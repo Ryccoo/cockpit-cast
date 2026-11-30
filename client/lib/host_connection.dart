@@ -120,6 +120,14 @@ class HostConnection extends ChangeNotifier {
   /// Identify from the host's monitor page: show this app's name on screen until then.
   DateTime? identifyUntil;
 
+  /// Layout buttons: would a press reach the cockpit? (Control switched on at the host, and this device
+  /// allowed there.) Buttons are greyed out when not.
+  bool canPress = false;
+
+  /// Why the host refused the last press (shown briefly), and until when.
+  String? pressRefused;
+  DateTime? pressRefusedUntil;
+
   String? _shows;
 
   LinkState state = LinkState.disconnected;
@@ -196,6 +204,7 @@ class HostConnection extends ChangeNotifier {
   }
 
   void saveLayout(GaugeLayout l) => _send(saveLayoutMessage(l));
+  void press(String event) => _send(pressMessage(event));
   void deleteLayout(String id) => _send(deleteLayoutMessage(id));
 
   void setMaxFps(int fps) {
@@ -278,6 +287,13 @@ class HostConnection extends ChangeNotifier {
       case 'error':
         lastError = msg['message'] as String?;
         AppLog.warn('link', 'host says: $lastError');
+      case 'control':
+        canPress = msg['enabled'] == true && msg['allowed'] == true;
+        AppLog.info('link', 'cockpit controls: ${canPress ? 'can press' : msg['reason'] == 'off' ? 'off on the host' : 'this device is not allowed on the host'}');
+      case 'pressRefused':
+        pressRefused = msg['message'] as String?;
+        pressRefusedUntil = DateTime.now().add(const Duration(seconds: 4));
+        Timer(const Duration(seconds: 4), notifyListeners);
       case 'paused':
         paused = msg['paused'] == true;
         AppLog.info('link', paused ? 'paused from the host' : 'resumed from the host');

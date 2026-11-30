@@ -3,7 +3,8 @@
 //
 // Layout: { id, name, width, height, gauges: [ { id, type, x, y, w, h, options } ] }
 // Items are steam gauges (drawn by the client from sim data) or 'glass': a captured display, or part of
-// one, with options { display, crop?: { x, y, w, h } as fractions of the picture, fit?: contain|cover|fill }.
+// one, with options { display, crop?: { x, y, w, h } as fractions of the picture, fit?: contain|cover|fill };
+// or 'button': presses a cockpit control (control.mjs), options { label, event (H-event name), round? }.
 // Coordinates are in the layout's own units (e.g. 1200 x 800); clients scale the whole layout to fit
 // their screen, keeping its shape.
 
@@ -12,15 +13,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLog } from './log.mjs';
+import { EVENT_NAME } from './control.mjs';
 
 const log = makeLog('layouts');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'layouts.json');
-const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass']);
+// Default layouts of versions before the list below was kept in layouts.json (defaultsSeen).
+const FIRST_DEFAULTS = ['six-pack', 'engine-radios'];
+const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button']);
 
 export class LayoutStore extends EventEmitter {
   constructor(dataDir) {
     super();
     this.file = path.join(dataDir, 'layouts.json');
+    this.defaultsSeen = [];
     this.layouts = this.load();
   }
 
@@ -28,22 +33,36 @@ export class LayoutStore extends EventEmitter {
     return JSON.parse(fs.readFileSync(DEFAULTS, 'utf8')).layouts;
   }
 
+  // Saved layouts, plus default layouts added in a newer version that this PC has not had yet (one the
+  // user deleted stays deleted).
   load() {
+    const defaults = this.defaults();
     try {
       if (fs.existsSync(this.file)) {
-        const list = JSON.parse(fs.readFileSync(this.file, 'utf8')).layouts;
-        if (Array.isArray(list)) return list;
+        const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+        if (Array.isArray(j.layouts)) {
+          const seen = new Set(Array.isArray(j.defaultsSeen) ? j.defaultsSeen : FIRST_DEFAULTS);
+          const added = defaults.filter((d) => !seen.has(d.id) && !j.layouts.some((l) => l.id === d.id));
+          this.defaultsSeen = defaults.map((d) => d.id);
+          if (added.length) {
+            this.layouts = [...j.layouts, ...added];
+            this.persist();
+            log.info(`added new default layouts: ${added.map((d) => d.name).join(', ')}`);
+          }
+          return j.layouts.concat(added);
+        }
       }
     } catch (e) {
       log.warn(`cannot read ${this.file} (${e.message}); using the default layouts`);
     }
-    return this.defaults();
+    this.defaultsSeen = defaults.map((d) => d.id);
+    return defaults;
   }
 
   persist() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ layouts: this.layouts }, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify({ layouts: this.layouts, defaultsSeen: this.defaultsSeen }, null, 2));
     fs.renameSync(tmp, this.file);
     this.emit('change', this.layouts);
   }
@@ -91,6 +110,14 @@ function glassOptions(o, i) {
   return out;
 }
 
+function buttonOptions(o, i) {
+  const event = String(o?.event ?? '');
+  if (!EVENT_NAME.test(event)) throw new Error(`item ${i + 1}: a button needs a cockpit event name (letters, digits, _ : . # -)`);
+  const out = { label: String(o.label ?? '').slice(0, 24), event };
+  if (o.round === true) out.round = true;
+  return out;
+}
+
 function validate(l) {
   if (!l || typeof l !== 'object') throw new Error('layout must be an object');
   const id = String(l.id ?? '').trim();
@@ -112,7 +139,7 @@ function validate(l) {
       y: num(g.y, `gauge ${i + 1} y`, -height, height * 2),
       w: num(g.w, `gauge ${i + 1} w`, 10, width * 2),
       h: num(g.h, `gauge ${i + 1} h`, 10, height * 2),
-      options: g.type === 'glass' ? glassOptions(g.options, i) : g.options && typeof g.options === 'object' ? g.options : {},
+      options: g.type === 'glass' ? glassOptions(g.options, i) : g.type === 'button' ? buttonOptions(g.options, i) : g.options && typeof g.options === 'object' ? g.options : {},
     };
   });
   return { id, name: String(l.name ?? id).slice(0, 80), width, height, gauges };

@@ -119,6 +119,10 @@ String subscribeMessage(String display, int maxFps) => jsonEncode({'type': 'subs
 
 String unsubscribeMessage(String display) => jsonEncode({'type': 'unsubscribe', 'display': display});
 
+/// A layout button was pressed: the host passes the cockpit event on, if control is on and this device
+/// is allowed (it answers with "pressRefused" otherwise).
+String pressMessage(String event) => jsonEncode({'type': 'press', 'event': event});
+
 // ---- gauge layouts and screens ----
 
 String subscribeDataMessage(int maxHz) => jsonEncode({'type': 'subscribeData', 'maxHz': maxHz});

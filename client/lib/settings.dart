@@ -15,6 +15,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -141,6 +142,10 @@ class Settings {
   String clientName;
   List<OutputConfig> outputs;
 
+  /// A random id this device keeps (all its windows and profiles): the host allows pressing cockpit
+  /// controls per device, by this id. Not a secret; it only tells devices apart.
+  String deviceId = '';
+
   // ---- this run ----
 
   /// The command line chose what to show: one window, no Settings page first.
@@ -201,6 +206,14 @@ class Settings {
       clientName: p.getString(k('clientName')) ?? _defaultName(),
       outputs: outputs,
     );
+
+    var id = p.getString('deviceId');
+    if (id == null || !RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id)) {
+      final r = Random.secure();
+      id = base64Url.encode([for (var i = 0; i < 16; i++) r.nextInt(256)]).replaceAll('=', '');
+      await p.setString('deviceId', id);
+    }
+    s.deviceId = id;
 
     // Extra window started by window 1.
     if (args.contains('--child')) {

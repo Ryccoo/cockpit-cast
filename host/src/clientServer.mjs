@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { PROTOCOL_VERSION } from './protocol.mjs';
 import { SIMVARS, SIMVAR_KEYS } from './simvars.mjs';
+import { DEVICE_ID } from './control.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('clients');
@@ -18,7 +19,7 @@ const MAX_BUFFERED = 1024 * 1024;
 const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
-  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
+  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
     // Paused apps (by device and window): they get nothing, so nothing is captured for them. Kept on disk.
     this.pausedFile = dataDir ? path.join(dataDir, 'paused-apps.json') : null;
     this.paused = new Set();
@@ -45,6 +46,7 @@ export class ClientServer {
     this.onSetUpdateBeta = onSetUpdateBeta;
     this.onCheckUpdate = onCheckUpdate;
     this.onSetLocalScreens = onSetLocalScreens;
+    this.control = control;
     this.layouts = layouts;
     this.catalog = catalog;
     this.screens = screens;
@@ -79,14 +81,25 @@ export class ClientServer {
     this.wss.on('connection', (ws, req) => this.onClient(ws, req));
     this.upgrades.set('/ws', this.wss);
     this.http.on('upgrade', (req, socket, head) => {
-      const wss = this.upgrades.get(new URL(req.url, 'http://x').pathname);
+      const where = new URL(req.url, 'http://x').pathname;
+      const wss = this.upgrades.get(where);
       if (!wss) return socket.destroy();
+      // A web page from another site must not drive CockpitCast through the visitor's browser. The hook's
+      // pages are the sim's own (their origin is the sim's UI, not ours); /hook takes localhost only.
+      if (where !== '/hook' && !sameOrigin(req)) {
+        log.warn(`refused a connection from a page on ${req.headers.origin}`);
+        return socket.destroy();
+      }
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     });
     this.hub.on('frame', (d) => {
       for (const c of this.clients) if (c.subs.has(d.id)) this.trySend(c, d.id);
     });
     this.hub.on('displays', () => this.broadcast({ type: 'displays', displays: this.hub.list() }));
+    this.control?.on('change', () => {
+      for (const c of this.clients) this.sendControl(c);
+      this.sendApps();
+    });
     this.catalog?.on('change', () => {
       const msg = { type: 'catalog', ...this.catalog.build() };
       for (const c of this.clients) if (c.catalog) this.send(c, msg);
@@ -105,6 +118,7 @@ export class ClientServer {
     const api = this.api.get(`${req.method} ${url.pathname}`);
     if (api) {
       if (!isLoopback(req.socket.remoteAddress)) return void res.writeHead(403).end('local only');
+      if (!sameOrigin(req)) return void res.writeHead(403).end('not from another site');
       Promise.resolve()
         .then(() => api(req))
         .then((out) => {
@@ -162,6 +176,8 @@ export class ClientServer {
 
   onClient(ws, req) {
     const c = { id: this.nextId++, ws, name: null, addr: String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''), subs: new Map(), sent: 0, skipped: 0, delaySum: 0, delayMax: 0, kind: 'app', paused: false, since: Date.now(), fps: 0, lastCount: 0 };
+    // Pages and apps on the sim PC itself may press cockpit controls without being allowed one by one.
+    c.local = isLoopback(c.addr);
     this.clients.add(c);
     log.info(`client #${c.id} connected from ${c.addr}`);
     this.send(c, { type: 'welcome', protocol: PROTOCOL_VERSION, host: os.hostname(), version: this.version });
@@ -212,12 +228,15 @@ export class ClientServer {
         c.shows = str(msg.shows, 80);
         c.appVersion = str(msg.version, 16);
         c.platform = str(msg.platform, 16);
+        // A random id the app keeps (display apps): the device's permission to press cockpit controls.
+        c.deviceId = typeof msg.deviceId === 'string' && DEVICE_ID.test(msg.deviceId) ? msg.deviceId : null;
         // 'local': a local screen's layout page (public/screen.html), part of CockpitCast itself: not listed
         // as a display app, not counted as an open window.
         c.kind = c.name === 'Layout editor' ? 'editor' : c.name === 'Debug monitor' ? 'monitor' : msg.role === 'settings' ? 'settings' : msg.role === 'local' ? 'local' : 'app';
         c.key = c.device ? `${c.device}|${c.window ?? ''}` : `${c.addr}|${c.name ?? ''}`;
         log.info(`client #${c.id} is "${c.name}"${c.window ? ` ${c.window}` : ''}${c.shows ? ` (${c.shows})` : ''} (protocol ${msg.protocol}${c.appVersion ? `, app ${c.appVersion}` : ''})`);
         if (c.kind === 'app' && this.paused.has(c.key)) this.setPaused(c, true, false);
+        this.sendControl(c);
         this.appsChanged();
         break;
       }
@@ -237,6 +256,15 @@ export class ClientServer {
         if (!t) return this.send(c, { type: 'error', message: 'that app is no longer connected' });
         if (msg.action === 'pause' || msg.action === 'resume') this.setPaused(t, msg.action === 'pause', true);
         else if (msg.action === 'identify') this.send(t, { type: 'identify', seconds: 8 });
+        else if (msg.action === 'allowControl' || msg.action === 'stopControl') {
+          // Only on the sim PC: a device must not allow itself.
+          if (!c.local) return this.send(c, { type: 'error', message: 'devices can be allowed to press cockpit controls only on the sim PC' });
+          try {
+            this.control?.setAllowed(t.deviceId, t.device ?? t.name, msg.action === 'allowControl');
+          } catch (e) {
+            this.send(c, { type: 'error', message: e.message });
+          }
+        }
         this.sendApps();
         break;
       }
@@ -317,6 +345,16 @@ export class ClientServer {
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'beta versions can be switched only on the sim PC' });
         else this.onSetUpdateBeta?.(!!msg.on);
         break;
+      case 'press': { // a button on a CockpitCast screen: { event: 'AS1000_PFD_SOFTKEYS_3' }
+        const why = this.control ? this.control.press(c, msg.event) : 'pressing cockpit controls is not available';
+        // Quietly dropped when pressed too fast (a knob turned quickly): the next press gets through.
+        if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: String(msg.event ?? '').slice(0, 80), message: why });
+        break;
+      }
+      case 'setControl': // Settings' "Press cockpit controls from CockpitCast screens"; pages on this PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'pressing cockpit controls can be switched on only on the sim PC' });
+        else this.control?.setEnabled(!!msg.on);
+        break;
       case 'setScreens':
         try {
           this.screens?.setAssignments(msg.screens, msg.aircraft);
@@ -380,6 +418,8 @@ export class ClientServer {
       fps: Math.round(c.fps * 10) / 10,
       connectedSec: Math.round((Date.now() - c.since) / 1000),
       canPause: c.kind === 'app',
+      // Pressing cockpit controls: true/false for this device, null for an app too old to send its id.
+      control: c.kind !== 'app' ? null : c.deviceId ? this.control?.devices[c.deviceId]?.allowed === true : null,
     }));
   }
 
@@ -508,6 +548,11 @@ export class ClientServer {
     this.onWanted(this.wanted());
   }
 
+  /// Whether this connection's presses would go through (apps grey their buttons out when not).
+  sendControl(c) {
+    if (this.control && c.name) this.send(c, { type: 'control', ...this.control.stateFor(c) });
+  }
+
   send(c, obj) {
     if (c.ws.readyState === 1) c.ws.send(JSON.stringify(obj));
   }
@@ -554,6 +599,18 @@ export class ClientServer {
     for (const c of this.clients) c.ws.terminate();
     this.wss?.close();
     this.http?.close();
+  }
+}
+
+/// No Origin (apps, tools) or one naming this host (our own pages). Browsers always send Origin for
+/// WebSocket and cross-site requests, so a page from elsewhere is refused.
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
   }
 }
 

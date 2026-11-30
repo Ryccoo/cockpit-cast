@@ -5,6 +5,7 @@
 //   SimConnect --> SimMonitor --> Injector (loads capture.dll once the flight is live)
 //   Community hook (every instrument page) --> InstrumentLog (what else the cockpit could stream)
 //   Tray icon (Windows): shows the host is running; click opens the layout editor
+//   button on a CockpitCast screen --> ClientServer --> Control (on? allowed?) --> HookServer --> Community hook --> cockpit
 
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,6 +30,7 @@ import { Tray } from './tray.mjs';
 import { Updater } from './updater.mjs';
 import { HookSetup, isElevated } from './hookSetup.mjs';
 import { LocalScreens } from './localScreens.mjs';
+import { Control } from './control.mjs';
 import { logToConsole, logToFile, makeLog } from './log.mjs';
 
 const cfg = loadConfig();
@@ -41,6 +43,8 @@ const { version, funding } = JSON.parse(fs.readFileSync(new URL('../package.json
 const registry = new DisplayRegistry({ builtIn: cfg.displays, dataDir: cfg.dataDir });
 const hub = new FrameHub(registry.all());
 const hook = new HookServer({ registry });
+// Buttons on CockpitCast screens press cockpit controls: off until switched on in Settings.
+const control = new Control({ dataDir: cfg.dataDir, hook });
 const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.present() });
 const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
 const sim = new SimMonitor();
@@ -80,7 +84,7 @@ isElevated().then((e) => {
   elevated = e;
   if (e) log.warn('running as administrator: start CockpitCast normally (not "Run as administrator"); an elevated copy can be refused the sim\'s Community folder');
 });
-const getStatus = () => ({ sim: sim.status(), capture: { ...capture.status(), injector: injector.status().state }, hook: hook.status(), update: updater.info(), elevated });
+const getStatus = () => ({ sim: sim.status(), capture: { ...capture.status(), injector: injector.status().state }, hook: hook.status(), control: control.status(), update: updater.info(), elevated });
 // Extra detail for /api/status only.
 const getDetail = () => ({
   injector: injector.status(),
@@ -106,6 +110,7 @@ const clients = new ClientServer({
   layouts,
   screens,
   catalog,
+  control,
   maxDataHz: cfg.maxDataHz,
   dataDir: cfg.dataDir,
   onWanted: (w) => {
@@ -225,6 +230,7 @@ function statusChanged() {
   clients.broadcastStatus();
 }
 for (const src of [sim, capture, hook, injector]) src.on('status', statusChanged);
+control.on('change', statusChanged);
 updater.on('change', (u) => {
   statusChanged();
   tray.setUpdate(u.available && u.canInstall ? u.latest : null);

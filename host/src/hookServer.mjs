@@ -104,6 +104,20 @@ export class HookServer extends EventEmitter {
     this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list });
   }
 
+  /// Press a cockpit control: every connected page hands the H-event to its instruments (control.mjs
+  /// checks the name and who pressed). Returns how many pages it went to.
+  sendHEvent(name) {
+    const msg = JSON.stringify({ type: 'hEvent', name });
+    let n = 0;
+    for (const p of this.pages) {
+      try {
+        p.ws.send(msg);
+        n++;
+      } catch {}
+    }
+    return n;
+  }
+
   /// Displays held by connected pages right now (the cockpit that is loaded).
   present() {
     const live = new Set();

@@ -4,6 +4,7 @@
 //
 //   drawGauge(ctx, widthPx, heightPx, type, options, V)
 //   V: { get(key, fallback), knows(key), live }
+//   drawButton(ctx, widthPx, heightPx, options, { pressed, dim }): a button item (presses a cockpit control)
 
 (function () {
   'use strict';
@@ -295,5 +296,29 @@
     ctx.restore();
   }
 
-  window.CockpitGauges = { drawGauge };
+  // A button item: a key with its label, lit while pressed, dimmed when pressing is not possible (control
+  // off, or this device not allowed). Same look as the client's ButtonItem (client/lib/layout_view.dart).
+  function drawButton(ctx, w, h, options, { pressed = false, dim = false } = {}) {
+    ctx.clearRect(0, 0, w, h);
+    const o = options || {};
+    const r = o.round ? Math.min(w, h) / 2 - 1 : Math.min(10, Math.min(w, h) / 4);
+    ctx.beginPath();
+    if (o.round) ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+    else ctx.roundRect(1, 1, w - 2, h - 2, r);
+    ctx.fillStyle = pressed ? '#55616d' : '#2a2e33';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = pressed ? '#a9bccf' : '#4a5058';
+    ctx.stroke();
+    const label = String(o.label || o.event || '');
+    if (!label) return;
+    const size = Math.max(8, Math.min(h * 0.4, (w * 0.9) / Math.max(1, label.length * 0.62)));
+    ctx.fillStyle = dim ? '#7a8088' : '#f0eee8';
+    ctx.font = `600 ${size}px system-ui, "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, w / 2, h / 2 + 1, w * 0.92);
+  }
+
+  window.CockpitGauges = { drawGauge, drawButton };
 })();

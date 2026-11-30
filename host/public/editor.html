@@ -407,6 +407,9 @@
   </div>
   <div class="hint">CockpitCast checks by itself a minute after it starts and every 12 hours. Installing restarts it; display PCs with the installed display app update too.</div>
   <label class="chk"><input type="checkbox" id="setBeta"> Beta versions <span class="hint">test versions published before a release, for testers. Off: normal releases only. A beta updates to its release by itself.</span></label>
+  <h2 style="margin-top:22px">Cockpit controls</h2>
+  <label class="chk"><input type="checkbox" id="setControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(layout buttons, e.g. the G1000 bezels). Off: buttons do nothing and nothing is sent to the sim.</span></label>
+  <div class="hint">Display apps on other devices also need to be allowed one by one: <a href="#status" data-go="status">Status</a> › Display apps › Allow. Screens on this PC and the editor's Test button need no permission.</div>
   <h2 style="margin-top:22px">Windows</h2>
   <label class="chk"><input type="checkbox" id="setStartup"> Start CockpitCast when I sign in to Windows <span class="hint">(tray icon only; open the window from it)</span></label>
   <div id="setStartupMsg" class="hint warn"></div>
@@ -448,11 +451,15 @@
       <div class="cards" id="insSteam"></div>
       <h2>Engine and system dials</h2>
       <div class="cards" id="insDials"></div>
+      <h2>Buttons</h2>
+      <div class="hint">A button presses a cockpit control, like a click in the cockpit (when <a href="#settings" data-go="settings">Settings</a> allows it). The G1000 PFD and MFD bezel layouts are ready-made sets.</div>
+      <div class="cards" id="insButtons"></div>
     </div>
   </div>
 </div>
 
 <script src="/gauges.js"></script>
+<script src="/events.js"></script>
 <script>
 'use strict';
 // ---- gauge catalogue ----
@@ -582,9 +589,11 @@ function drawAll(list) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (g.type === 'glass') drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {});
+    else if (g.type === 'button') CockpitGauges.drawButton(ctx, canvas.clientWidth, canvas.clientHeight, g.options, { pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0) });
     else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
   }
 }
+const pressedUntil = {}; // event -> time: the Test button lights its button briefly
 
 // ---- glass displays: frames from the host, drawn into layout items ----
 const frames = {};           // display id -> { bmp, at }
@@ -705,6 +714,7 @@ function captionOf(g) {
   if (g.type === 'dial') return [o.label, o.var ? `(${o.var})` : ''].filter(Boolean).join(' ') || 'Dial';
   if (g.type === 'cdi') return `VOR / ILS ${o.nav || 1}`;
   if (g.type === 'clock') return o.zone === 'zulu' ? 'Clock (UTC)' : 'Clock';
+  if (g.type === 'button') return `Button ${o.label || o.event || ''}`;
   return TYPES[g.type] || g.type;
 }
 
@@ -754,6 +764,7 @@ function connect() {
     else if (m.type === 'dataVars') { varInfo = m.info || m.vars.map((k) => ({ key: k, name: k, unit: '' })); varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i])); renderProps(); }
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
+    else if (m.type === 'pressRefused') showErr(m.message);
     else if (m.type === 'error') showErr(m.message);
     else if (m.type === 'layoutSaved') showErr('');
   };
@@ -1239,7 +1250,7 @@ function startDrag(e, g, mode) {
       g.y = clamp(snap(start.gy + dy), 0, draft.height - g.h);
     } else {
       let w = Math.max(40, snap(start.gw + dx)), h = Math.max(40, snap(start.gh + dy));
-      const round = $('square').checked && g.type !== 'glass';
+      const round = $('square').checked && g.type !== 'glass' && g.type !== 'button';
       if (round) w = h = Math.max(w, h);
       g.w = Math.min(w, draft.width - g.x);
       g.h = Math.min(h, draft.height - g.y);
@@ -1357,8 +1368,8 @@ function renderInsert() {
     container.appendChild(el);
     insertList.push({ canvas: el.querySelector('canvas'), g });
   };
-  const glassBox = $('insGlass'), steamBox = $('insSteam'), dialBox = $('insDials');
-  glassBox.innerHTML = steamBox.innerHTML = dialBox.innerHTML = '';
+  const glassBox = $('insGlass'), steamBox = $('insSteam'), dialBox = $('insDials'), buttonBox = $('insButtons');
+  glassBox.innerHTML = steamBox.innerHTML = dialBox.innerHTML = buttonBox.innerHTML = '';
   renderGlassCatalog(glassBox, card, hit, filter);
   for (const [t, n] of Object.entries(TYPES)) {
     if (t === 'dial') continue;
@@ -1369,6 +1380,8 @@ function renderInsert() {
   if (hit('Blank dial')) card(dialBox, 'Blank dial', 'set it up yourself', { type: 'dial', options: { var: 'rpm', label: 'DIAL', min: 0, max: 100, majorStep: 20, minorStep: 5 } });
   if (!steamBox.children.length) steamBox.innerHTML = '<div class="hint">None match.</div>';
   if (!dialBox.children.length) dialBox.innerHTML = '<div class="hint">None match.</div>';
+  if (hit('Button', 'cockpit control', 'softkey')) card(buttonBox, 'Button', 'pick its cockpit event', { type: 'button', options: { label: 'SOFT 1', event: 'AS1000_PFD_SOFTKEYS_1' } });
+  if (!buttonBox.children.length) buttonBox.innerHTML = '<div class="hint">None match.</div>';
   drawAll(insertList);
 }
 
@@ -1429,6 +1442,7 @@ function addGauge(type, options) {
   if (!draft) return;
   // Glass items take the shape of their picture (or of the picked part); round gauges are square.
   let w = type === 'dial' ? 200 : 300, h = w;
+  if (type === 'button') { w = 120; h = 60; }
   if (type === 'glass') {
     const [pw, ph] = pictureSize(options?.display);
     w = 400;
@@ -1461,10 +1475,11 @@ function renderProps() {
     h += `<h2>Gauge</h2><div class="hint">Click a gauge to edit it, drag to move, drag the corner to resize. Arrow keys nudge, Delete removes, Ctrl+S saves.</div>`;
   } else {
     const o = g.options || (g.options = {});
-    h += `<h2>${g.type === 'glass' ? 'Glass display' : `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
+    h += `<h2>${g.type === 'glass' ? 'Glass display' : g.type === 'button' ? 'Button' : `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
       <label class="f">Position <span class="row" style="flex-wrap:nowrap"><input data-g="x" type="number" value="${g.x}"><input data-g="y" type="number" value="${g.y}"></span></label>
       <label class="f">Size <span class="row" style="flex-wrap:nowrap"><input data-g="w" type="number" value="${g.w}"><input data-g="h" type="number" value="${g.h}"></span></label>`;
     if (g.type === 'glass') h += glassProps(o);
+    else if (g.type === 'button') h += buttonProps(o);
     else if (g.type === 'dial') h += dialProps(o);
     else if (g.type === 'asi') h += `<div class="hint">Arcs come from the sim: white Vs0–Vfe, green Vs1–Vno, yellow Vno–Vne, red line at Vne. Vfe/Vno come from the host's aircraft profiles (estimated if the aircraft is unknown). Fill these in only to override.</div>
         ${numField('max', 'Scale max', o.max, 'auto')}
@@ -1499,6 +1514,12 @@ function renderProps() {
     };
   }
   if (g.type === 'glass') wireGlassProps(g);
+  const test = $('bTest');
+  if (test) test.onclick = () => {
+    showErr('');
+    send({ type: 'press', event: g.options.event });
+    pressedUntil[g.options.event] = performance.now() + 200;
+  };
   const preset = $('preset');
   if (preset) preset.onchange = () => { if (preset.value) { g.options = clone(PRESETS[preset.value]); markDirty(); renderStage(); renderProps(); } };
   for (const el of p.querySelectorAll('[data-arc]')) {
@@ -1518,6 +1539,18 @@ function renderProps() {
     c.id = `${g.type}${n}`; c.x = Math.min(g.x + 50, draft.width - g.w); c.y = Math.min(g.y + 50, draft.height - g.h);
     draft.gauges.push(c); selId = c.id; markDirty(); renderStage(); renderProps();
   };
+}
+// A button: its label, the cockpit event it presses (pick from the list or type any name) and a Test button
+// that presses it in the sim now.
+function buttonProps(o) {
+  // Datalists show no groups: each name carries its instrument as the option's label.
+  const groups = Object.entries(window.COCKPIT_EVENTS || {}).map(([n, list]) => list.map((e) => `<option value="${esc(e)}" label="${esc(n)}"></option>`).join('')).join('');
+  return `${textField('label', 'Label', o.label)}
+    <label class="f">Cockpit event <input data-o="event" list="eventList" value="${esc(o.event ?? '')}" spellcheck="false" placeholder="e.g. AS1000_PFD_SOFTKEYS_1"></label>
+    <datalist id="eventList">${groups}</datalist>
+    <label class="chk"><input type="checkbox" data-o="round" ${o.round ? 'checked' : ''}> Round</label>
+    <div class="row" style="margin-top:8px"><button id="bTest" type="button">Test: press it in the sim</button></div>
+    <div class="hint">The event is what a click on that control in the cockpit sends (an H-event, e.g. <code>AS1000_PFD_SOFTKEYS_3</code>). Pressing needs <a href="#settings" data-go="settings">Settings</a> › Cockpit controls switched on, and a flight loaded.</div>`;
 }
 function numField(k, label, v, placeholder) {
   return `<label class="f">${esc(label)} <input data-o="${k}" data-num="1" type="number" step="any" value="${v ?? ''}" placeholder="${esc(placeholder ?? '')}"></label>`;

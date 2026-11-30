@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,8 +48,8 @@ after(async () => {
 });
 
 // A WebSocket client that collects messages; next(type) waits for one of that type.
-function client() {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+function client(where = '/ws', options = {}) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${where}`, options);
   const msgs = [];
   const waiters = [];
   ws.on('message', (data, binary) => {
@@ -156,4 +157,40 @@ test('update actions are refused for pages on other computers only (this one is 
   c.send({ type: 'checkUpdate' }); // updates are off when isolated: must just do nothing
   await new Promise((r) => setTimeout(r, 300));
   assert.ok(!c.msgs.some((m) => m.type === 'error'), JSON.stringify(c.msgs.filter((m) => m.type === 'error')));
+});
+
+test('pages from another site are refused: no WebSocket, no local API', async () => {
+  const c = client('/ws', { headers: { origin: 'http://some-site.example' } });
+  await assert.rejects(c.open);
+  const ours = client('/ws', { headers: { origin: `http://127.0.0.1:${port}` } });
+  await ours.open; // our own pages send our origin
+  ours.ws.close();
+  const status = await new Promise((resolve, reject) => {
+    const req = http.request(`${base}/api/inject`, { method: 'POST', headers: { origin: 'http://some-site.example' } }, (res) => resolve(res.statusCode));
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(status, 403);
+});
+
+test('cockpit controls: a press is refused while off and reaches the hook once switched on', async (t) => {
+  const hook = client('/hook'), app = client();
+  t.after(() => [hook, app].forEach((c) => c.ws.close()));
+  await Promise.all([hook.open, app.open]);
+  hook.send({ type: 'hello', page: 'smoke test page', version: 'test' });
+  app.send({ type: 'hello', client: 'tablet', device: 'tablet', deviceId: 'smoke-0123456789', protocol: 1 });
+  assert.deepEqual(await app.next('control'), { type: 'control', enabled: false, allowed: true, reason: 'off' });
+
+  app.send({ type: 'press', event: 'AS1000_PFD_SOFTKEYS_1' });
+  assert.match((await app.next('pressRefused')).message, /off/);
+
+  app.send({ type: 'setControl', on: true }); // this test runs on the sim PC (loopback): allowed
+  await app.next((m) => m.type === 'control' && m.enabled);
+  app.send({ type: 'press', event: 'AS1000_PFD_SOFTKEYS_2' });
+  assert.deepEqual(await hook.next('hEvent'), { type: 'hEvent', name: 'AS1000_PFD_SOFTKEYS_2' });
+
+  app.send({ type: 'press', event: '(>K:TOGGLE_MASTER_BATTERY)' });
+  assert.equal((await app.next((m) => m.type === 'pressRefused' && m.event.startsWith('('))).message, 'not a cockpit event name');
+  app.send({ type: 'setControl', on: false });
+  await app.next((m) => m.type === 'control' && !m.enabled);
 });

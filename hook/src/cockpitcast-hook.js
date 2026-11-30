@@ -5,7 +5,8 @@
 //     (instrument key -> display id + two marker colours), so new displays need no rebuild of this file;
 //   - for instruments in that table: paints the two marker pixels at the display's top-left corner, so
 //     capture.dll can tell which DirectX texture is which display, keeps static displays redrawn with a
-//     1 px heartbeat, and reports where the display sits in the page so capture.dll can crop it.
+//     1 px heartbeat, and reports where the display sits in the page so capture.dll can crop it;
+//   - passes cockpit controls pressed on CockpitCast screens (H-events from the host) to its instruments.
 // Pages without instruments do nothing. Without the host the hook paints only the built-in table.
 //
 // Instrument key: the element tag, plus "#<n>" when the instrument's url has Index=<n> (cockpits with two
@@ -143,6 +144,8 @@
         if (msg && msg.type === 'displays' && msg.table && typeof msg.table === 'object') {
           DISPLAYS = msg.table;
           items = null; // match the instruments against the new table on the next tick
+        } else if (msg && msg.type === 'hEvent') {
+          press(msg.name);
         }
       };
       s.onclose = s.onerror = function () { wsOpen = false; if (ws === s) ws = null; };
@@ -150,6 +153,23 @@
   }
   function sendText(text) {
     try { ws.send(text); } catch (e) {}
+  }
+
+  // A cockpit control pressed on a CockpitCast screen (the host checked who and what). Delivered the way the
+  // sim's VCockpit.js delivers a click in the cockpit: every instrument under #panel gets
+  // onInteractionEvent([name]), unless its url says noEvent. Each call is guarded, so one failing
+  // instrument never breaks another.
+  var EVENT_NAME = /^[A-Za-z0-9_:.#-]{1,80}$/;
+  function press(name) {
+    if (typeof name !== 'string' || !EVENT_NAME.test(name)) return;
+    var panel = document.getElementById('panel');
+    var kids = panel ? panel.children : [];
+    for (var i = 0; i < kids.length; i++) {
+      var inst = kids[i];
+      if (!inst || typeof inst.onInteractionEvent !== 'function') continue;
+      try { if (inst.urlConfig && inst.urlConfig.noEvent) continue; } catch (e) {}
+      try { inst.onInteractionEvent([name]); } catch (e) {}
+    }
   }
 
   // ---- once a second ----

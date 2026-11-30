@@ -203,7 +203,7 @@ $('btnBuildHook').onclick = () => localPost('/api/hook-setup/build', 'buildHookM
 $('btnOpenBuilt').onclick = () => localPost('/api/hook-setup/open-built', 'buildHookMsg');
 for (const id of ['btnOpenLogs', 'btnOpenLogs2']) $(id).onclick = () => localPost('/api/open-logs', id === 'btnOpenLogs' ? 'openLogsMsg' : 'openLogsMsg2');
 
-// Diagnostics: display apps (identify, pause) and the instruments in this cockpit.
+// Diagnostics: display apps (identify, pause, allow pressing cockpit controls) and the instruments in this cockpit.
 function renderAppsTable() {
   const box = $('diagApps'), m = shell.apps;
   if (!m) return void (box.innerHTML = '<p class="hint">Loading\u2026</p>');
@@ -215,13 +215,16 @@ function renderAppsTable() {
         : [a.displays.length ? `${esc(a.displays.join(', '))} \u00b7 ${a.fps} fps` : '', a.gauges ? 'gauge data' : ''].filter(Boolean).join(' + ')
           || `<span class="sub">${a.kind === 'settings' ? 'settings open' : a.shows ? 'waiting for the sim' : 'idle: no screen assigned'}</span>`;
       const kind = a.settingsOpen ? ' <span class="sub">(settings open)</span>' : a.kind === 'settings' ? ' <span class="sub">(settings)</span>' : '';
+      // Pressing cockpit controls: per device, on the sim PC only. null: an app too old to ask.
+      const control = !a.canPause || a.control === null || a.control === undefined ? ''
+        : ` <button class="icon" data-app="${a.id}" data-a="${a.control ? 'stopControl' : 'allowControl'}" ${isLocalPage ? '' : 'disabled'} title="${a.control ? 'This device may press cockpit controls: stop it' : 'Let this device press cockpit controls (its layout buttons)'}">${a.control ? 'Stop control' : 'Allow control'}</button>`;
       const actions = a.canPause
-        ? `<button class="icon" data-app="${a.id}" data-a="identify" title="Show this app's name on its screen for a few seconds">Identify</button> <button class="icon" data-app="${a.id}" data-a="${a.paused ? 'resume' : 'pause'}" title="${a.paused ? 'Start sending to it again' : 'Send it nothing (no capture for it), until resumed'}">${a.paused ? 'Resume' : 'Pause'}</button>`
+        ? `<button class="icon" data-app="${a.id}" data-a="identify" title="Show this app's name on its screen for a few seconds">Identify</button> <button class="icon" data-app="${a.id}" data-a="${a.paused ? 'resume' : 'pause'}" title="${a.paused ? 'Start sending to it again' : 'Send it nothing (no capture for it), until resumed'}">${a.paused ? 'Resume' : 'Pause'}</button>${control}`
         : '';
       return `<tr><td>${esc(a.name)}${kind}</td><td>${esc(a.window ?? '')}</td><td>${esc(a.shows ?? '')}</td><td>${recv}</td><td>${esc(a.address)}</td><td>${esc(a.version ?? 'old')}${a.platform ? ' \u00b7 ' + esc(a.platform) : ''} \u00b7 ${ago(a.connectedSec)}</td><td class="nowrap">${actions}</td></tr>`;
     }).join('')
   }</tbody></table></div>
-  <p class="hint"><b>Identify</b> shows the app's name on its screen. <b>Pause</b> sends it nothing, so nothing is captured just for it; it shows "Paused" and stays paused (also after restarts) until resumed here.</p>`;
+  <p class="hint"><b>Identify</b> shows the app's name on its screen. <b>Pause</b> sends it nothing, so nothing is captured just for it; it shows "Paused" and stays paused (also after restarts) until resumed here. <b>Allow control</b> lets that device's layout buttons press cockpit controls (remembered; also needs Settings › Cockpit controls on${shell.status?.control?.enabled ? '' : ', which is <b>off</b> now'}).</p>`;
 }
 $('diagApps').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-app]');
@@ -292,6 +295,8 @@ function renderSettings() {
   $('setStartup').disabled = !isLocalPage || shell.startup === null;
   $('setStartup').checked = !!shell.startup;
   $('setLocalOnly').style.display = isLocalPage ? 'none' : '';
+  $('setControl').checked = !!shell.status?.control?.enabled;
+  $('setControl').disabled = !isLocalPage || !connected;
 }
 $('btnCheckUpdate').onclick = () => {
   shell.checking = true;
@@ -302,6 +307,7 @@ $('btnCheckUpdate').onclick = () => {
 };
 $('btnInstallUpdate').onclick = () => { $('btnInstallUpdate').disabled = true; send({ type: 'installUpdate' }); };
 $('setBeta').onchange = (e) => send({ type: 'setUpdateBeta', on: e.target.checked });
+$('setControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });
 async function loadStartup() {
   if (!isLocalPage) return;
   try {

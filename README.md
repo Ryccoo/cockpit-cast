@@ -16,7 +16,8 @@ aircraft with classic round dials it draws the steam gauges itself, from live si
   app, no network, straight from the graphics card.
 - **No keyboard on the display box.** The client finds the host on the network by itself, can start
   at sign-in in full screen, and shows whatever the host assigns to its screen.
-- **One-way and read-only.** Nothing is sent back to the sim.
+- **Read-only unless you press a button.** Layout buttons (for example the ready-made G1000 PFD and MFD
+  bezels) press cockpit controls, once you switch that on in Settings. Nothing else is sent to the sim.
 
 > **Status: early, MSFS 2024 only.** Tested with MSFS 2024 (Steam edition, DirectX 12) in the default
 > Cessna 172 G1000 (glass) and Cessna 152 (steam). Other aircraft's displays are learned when
@@ -325,8 +326,18 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     can build layouts for other aircraft, or with the sim closed. A search field finds aircraft,
     displays and gauges.
 
+  - **Buttons:** a button presses a cockpit control, like a click on it in the cockpit: pick its event
+    from the list (G1000 NXi softkeys, knobs, keys) or type one, and **Test** presses it in the sim. The
+    **G1000 PFD bezel** and **G1000 MFD bezel** layouts are ready-made: the display with its softkeys,
+    knobs (as - and + buttons) and keys around it.
+
   A glass item can show a whole display or just part of it: drag on the picture in its properties to
   pick the part, for example the ADF frequency from a radio display next to your steam gauges.
+
+  **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on
+  the sim PC can then press at once; a display app on another device also needs **Allow control** on
+  the Status page (Display apps), once per device. Until then its buttons are greyed out and say why
+  when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
   set to *Screen N* follows these choices.
