@@ -1,6 +1,7 @@
 // Layout store (src/layouts.mjs): button items, and default layouts added by a newer version.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,6 +50,27 @@ test('saved layouts from an older version get the new default layouts once; a de
   assert.deepEqual(store.list().map((l) => l.id), ['six-pack', 'mine', 'g1000-pfd-bezel', 'g1000-mfd-bezel']);
   store.delete('g1000-mfd-bezel');
   assert.deepEqual(new LayoutStore(dir).list().map((l) => l.id), ['six-pack', 'mine', 'g1000-pfd-bezel']);
+});
+
+test('a newer version of a default layout replaces an unedited copy, never an edited one', (t) => {
+  const dir = scratch(t);
+  const store = new LayoutStore(dir);
+  const file = path.join(dir, 'layouts.json');
+  store.persist();
+  // Pretend this PC got an older version of both bezels, then the user edited the MFD one.
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const old = (id) => ({ ...j.layouts.find((l) => l.id === id), width: 1600, height: 940, gauges: [] });
+  for (const id of ['g1000-pfd-bezel', 'g1000-mfd-bezel']) {
+    const i = j.layouts.findIndex((l) => l.id === id);
+    j.layouts[i] = old(id);
+    j.defaultsSeen[id] = crypto.createHash('sha1').update(JSON.stringify(j.layouts[i])).digest('hex');
+  }
+  j.layouts.find((l) => l.id === 'g1000-mfd-bezel').name = 'My MFD';
+  fs.writeFileSync(file, JSON.stringify(j));
+  const again = new LayoutStore(dir).list();
+  assert.equal(again.find((l) => l.id === 'g1000-pfd-bezel').width, store.list().find((l) => l.id === 'g1000-pfd-bezel').width, 'unedited: updated');
+  assert.equal(again.find((l) => l.id === 'g1000-mfd-bezel').name, 'My MFD', 'edited: kept');
+  assert.equal(new LayoutStore(dir).list().find((l) => l.id === 'g1000-mfd-bezel').name, 'My MFD', 'and stays kept');
 });
 
 test('the PFD bezel has the autopilot keys, the MFD bezel does not', (t) => {

@@ -14,6 +14,7 @@
 // their screen, keeping its shape.
 
 import { EventEmitter } from 'node:events';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,13 +25,16 @@ const log = makeLog('layouts');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'layouts.json');
 // Default layouts of versions before the list below was kept in layouts.json (defaultsSeen).
 const FIRST_DEFAULTS = ['six-pack', 'engine-radios'];
+// A fingerprint of a default layout as it was delivered: a saved copy with the same fingerprint was never
+// edited, so a newer version of that default may replace it.
+const fingerprint = (l) => crypto.createHash('sha1').update(JSON.stringify(l)).digest('hex');
 const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label']);
 
 export class LayoutStore extends EventEmitter {
   constructor(dataDir) {
     super();
     this.file = path.join(dataDir, 'layouts.json');
-    this.defaultsSeen = [];
+    this.defaultsSeen = {}; // default layout id -> fingerprint as delivered (null: unknown)
     this.layouts = this.load();
   }
 
@@ -38,29 +42,48 @@ export class LayoutStore extends EventEmitter {
     return JSON.parse(fs.readFileSync(DEFAULTS, 'utf8')).layouts;
   }
 
-  // Saved layouts, plus default layouts added in a newer version that this PC has not had yet (one the
-  // user deleted stays deleted).
+  // Saved layouts, updated with the default layouts of a newer version: a default this PC has not had yet
+  // is added (one the user deleted stays deleted), and an unedited copy of an older default is replaced
+  // by the newer one (an edited copy is kept as it is).
   load() {
     const defaults = this.defaults();
     try {
       if (fs.existsSync(this.file)) {
         const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
         if (Array.isArray(j.layouts)) {
-          const seen = new Set(Array.isArray(j.defaultsSeen) ? j.defaultsSeen : FIRST_DEFAULTS);
-          const added = defaults.filter((d) => !seen.has(d.id) && !j.layouts.some((l) => l.id === d.id));
-          this.defaultsSeen = defaults.map((d) => d.id);
-          if (added.length) {
-            this.layouts = [...j.layouts, ...added];
-            this.persist();
-            log.info(`added new default layouts: ${added.map((d) => d.name).join(', ')}`);
+          // Older files: a list of ids (whether a copy was edited is unknown), or nothing at all.
+          const seen = Array.isArray(j.defaultsSeen) ? Object.fromEntries(j.defaultsSeen.map((id) => [id, null]))
+            : j.defaultsSeen && typeof j.defaultsSeen === 'object' ? { ...j.defaultsSeen }
+            : Object.fromEntries(FIRST_DEFAULTS.map((id) => [id, null]));
+          const layouts = [...j.layouts];
+          const added = [], updated = [];
+          for (const d of defaults) {
+            const now = fingerprint(d);
+            const i = layouts.findIndex((l) => l.id === d.id);
+            if (!(d.id in seen)) {
+              if (i < 0) { layouts.push(d); added.push(d.name); }
+            } else if (i >= 0 && seen[d.id] && seen[d.id] !== now && fingerprint(layouts[i]) === seen[d.id]) {
+              layouts[i] = d;
+              updated.push(d.name);
+            } else if (i < 0 || seen[d.id] === now || fingerprint(layouts[i]) !== seen[d.id]) {
+              continue; // deleted, current, or edited: leave its fingerprint as it is
+            }
+            seen[d.id] = now;
           }
-          return j.layouts.concat(added);
+          this.layouts = layouts;
+          this.defaultsSeen = seen;
+          if (added.length || updated.length || JSON.stringify(seen) !== JSON.stringify(j.defaultsSeen)) {
+            this.persist();
+            if (added.length) log.info(`added new default layouts: ${added.join(', ')}`);
+            if (updated.length) log.info(`updated default layouts to a newer version: ${updated.join(', ')}`);
+          }
+          return layouts;
         }
       }
     } catch (e) {
       log.warn(`cannot read ${this.file} (${e.message}); using the default layouts`);
     }
-    this.defaultsSeen = defaults.map((d) => d.id);
+    this.defaultsSeen = Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
     return defaults;
   }
 
@@ -97,6 +120,7 @@ export class LayoutStore extends EventEmitter {
 
   resetDefaults() {
     this.layouts = this.defaults();
+    this.defaultsSeen = Object.fromEntries(this.layouts.map((d) => [d.id, fingerprint(d)]));
     this.persist();
     log.info('layouts reset to defaults');
   }
