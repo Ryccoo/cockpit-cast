@@ -12,61 +12,78 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const FILE = fileURLToPath(new URL('../defaults/layouts.json', import.meta.url));
-const W = 1500, H = 960;
-const SCREEN = { x: 250, y: 40, w: 1000, h: 750 }; // 4:3, like the 1024x768 display
+// Proportions of the real unit: a 1.55:1 bezel, narrow control columns on each side (about 13% of the
+// width each) with a seam to the raised frame around the screen, the softkeys in a row under the screen.
+const W = 1545, H = 1000;
+const COL = 208;                                   // width of each control column
+const SCREEN = { x: 270, y: 66, w: 1005, h: 754 }; // 4:3, like the 1024x768 display
 
 function bezel(unit, withAutopilot) {
   const U = unit.toUpperCase(), P = `AS1000_${U}_`;
   const items = [];
   let n = 0;
-  const add = (type, x, y, w, h, options) => items.push({ id: `${type}${++n}`, type, x, y, w, h, options });
-  const label = (text, cx, y, size = 20, w = 180) => add('label', cx - w / 2, y, w, size * 1.4, { text, size, align: 'center' });
-  const key = (x, y, w, h, opt) => add('button', x, y, w, h, opt);
-  const knob = (cx, cy, d, opt) => add('knob', cx - d / 2, cy - d / 2, d, d, opt);
-  const dual = (o, i, push) => ({ outer: { inc: o + '_INC', dec: o + '_DEC' }, inner: { inc: i + '_INC', dec: i + '_DEC' }, ...(push ? { push } : {}) });
+  const add = (type, x, y, w, h, options) => items.push({ id: `${type}${++n}`, type, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), options });
+  // Printed text, centred on (cx, cy).
+  const label = (text, cx, cy, size = 24, w = 170) => add('label', cx - w / 2, cy - size * 0.7, w, size * 1.4, { text, size, align: 'center' });
+  const push = (lines, cx, cy) => lines.forEach((t, i) => label(t, cx, cy + i * 14, i ? 13 : 11, 150)); // "PUSH" over what it does
+  const key = (cx, cy, w, h, opt) => add('button', cx - w / 2, cy - h / 2, w, h, opt);
+  // A knob of diameter d, in an item a little bigger (the drawing is 86% of the item: an easier target).
+  const knob = (cx, cy, d, opt) => { const s = d / 0.86; add('knob', cx - s / 2, cy - s / 2, s, s, opt); };
+  const dual = (o, i, p) => ({ outer: { inc: o + '_INC', dec: o + '_DEC' }, inner: { inc: i + '_INC', dec: i + '_DEC' }, ...(p ? { push: p } : {}) });
+  const KW = 60, KH = 40; // a bezel key
 
   add('panel', 0, 0, W, H, { style: 'bezel' });
+  add('panel', COL, 0, W - 2 * COL, H, { style: 'frame' });
   add('panel', SCREEN.x - 12, SCREEN.y - 12, SCREEN.w + 24, SCREEN.h + 24, { style: 'recess' });
   add('glass', SCREEN.x, SCREEN.y, SCREEN.w, SCREEN.h, { display: unit, fit: 'contain' });
 
-  // Left: NAV volume, NAV swap, NAV frequency knob, heading, (autopilot keys), altitude select.
-  const L = 125;
-  knob(62, 92, 74, { label: 'NAV VOL', outer: { inc: P + 'VOL_1_INC', dec: P + 'VOL_1_DEC' } });
-  label('VOL', 62, 132, 15, 80);
-  key(132, 72, 86, 42, { label: 'NAV swap', icon: 'swap', event: P + 'NAV_Switch' });
-  label('NAV', L, 150, 22);
-  knob(L, 262, 140, { label: 'NAV', ...dual(P + 'NAV_Large', P + 'NAV_Small', P + 'NAV_Push') });
-  label('HDG', L, 318, 22);
-  knob(L, 408, 104, { label: 'HDG', outer: { inc: 'K:HEADING_BUG_INC', dec: 'K:HEADING_BUG_DEC' } });
+  // Left column: NAV volume and swap, NAV frequency knob, HDG, (autopilot keys), ALT.
+  const L = 120;
+  knob(L, 70, 60, { label: 'NAV VOL', outer: { inc: P + 'VOL_1_INC', dec: P + 'VOL_1_DEC' } });
+  label('VOL', 34, 134, 20, 60);
+  push(['PUSH', 'ID'], 74, 126);
+  key(156, 134, 64, 32, { label: 'NAV swap', icon: 'swap', event: P + 'NAV_Switch' });
+  label('NAV', L, 176, 26);
+  knob(L, 236, 88, { label: 'NAV', ...dual(P + 'NAV_Large', P + 'NAV_Small', P + 'NAV_Push') });
+  push(['PUSH', '1-2'], L, 294);
+  label('HDG', L, 340, 26);
+  knob(L, 400, 88, { label: 'HDG', outer: { inc: 'K:HEADING_BUG_INC', dec: 'K:HEADING_BUG_DEC' } });
+  push(['PUSH', 'HDG SYNC'], L, 458);
   if (withAutopilot) {
     const keys = [['AP', 'K:AP_MASTER'], ['FD', 'K:TOGGLE_FLIGHT_DIRECTOR'], ['HDG', 'K:AP_PANEL_HEADING_HOLD'], ['ALT', 'K:AP_PANEL_ALTITUDE_HOLD'],
       ['NAV', 'K:AP_NAV1_HOLD'], ['VNV', 'AS1000_VNAV_TOGGLE'], ['APR', 'K:AP_APR_HOLD'], ['BC', 'K:AP_BC_HOLD'],
-      ['VS', 'K:AP_PANEL_VS_HOLD'], ['FLC', 'K:FLIGHT_LEVEL_CHANGE'], ['NOSE UP', 'K:AP_PITCH_REF_INC_UP'], ['NOSE DN', 'K:AP_PITCH_REF_INC_DN']];
-    keys.forEach(([text, event], i) => key(i % 2 ? 128 : 26, 476 + Math.floor(i / 2) * 50, 96, 42, { label: text, event }));
+      ['VS', 'K:AP_PANEL_VS_HOLD'], ['NOSE\nUP', 'K:AP_PITCH_REF_INC_UP'], ['FLC', 'K:FLIGHT_LEVEL_CHANGE'], ['NOSE\nDN', 'K:AP_PITCH_REF_INC_DN']];
+    keys.forEach(([text, event], i) => key(i % 2 ? L + 36 : L - 36, 520 + Math.floor(i / 2) * 52, KW, KH, { label: text, event }));
   }
-  label('ALT', L, 786, 22);
-  knob(L, 884, 120, { label: 'ALT', outer: { inc: 'K:AP_ALT_VAR_INC:1000', dec: 'K:AP_ALT_VAR_DEC:1000' }, inner: { inc: 'K:AP_ALT_VAR_INC', dec: 'K:AP_ALT_VAR_DEC' } });
+  label('ALT', L, 850, 26);
+  knob(L, 914, 88, { label: 'ALT', outer: { inc: 'K:AP_ALT_VAR_INC:1000', dec: 'K:AP_ALT_VAR_DEC:1000' }, inner: { inc: 'K:AP_ALT_VAR_INC', dec: 'K:AP_ALT_VAR_DEC' } });
 
-  // Right: COM swap, COM volume, COM frequency knob, CRS/BARO, RANGE, the FMS keys, the FMS knob.
-  const R = 1375;
-  key(1282, 72, 86, 42, { label: 'COM swap', icon: 'swap', event: P + 'COM_Switch' });
-  knob(1438, 92, 74, { label: 'COM VOL', outer: { inc: P + 'VOL_2_INC', dec: P + 'VOL_2_DEC' } });
-  label('VOL', 1438, 132, 15, 80);
-  label('COM', R, 150, 22);
-  knob(R, 262, 140, { label: 'COM', ...dual(P + 'COM_Large', P + 'COM_Small', P + 'COM_Push') });
-  label('CRS / BARO', R, 326, 20);
-  knob(R, 424, 124, { label: 'CRS/BARO', ...dual(P + 'BARO', P + 'CRS', P + 'CRS_PUSH') });
-  label('RANGE', R, 494, 18);
-  knob(R, 570, 96, { label: 'RANGE', outer: { inc: P + 'RANGE_INC', dec: P + 'RANGE_DEC' }, push: P + 'JOYSTICK_PUSH' });
+  // Right column: COM swap and volume, COM frequency knob, CRS/BARO, RANGE, the FMS keys, the FMS knob.
+  const R = W - 120;
+  knob(R, 70, 60, { label: 'COM VOL', outer: { inc: P + 'VOL_2_INC', dec: P + 'VOL_2_DEC' } });
+  key(W - 156, 134, 64, 32, { label: 'COM swap', icon: 'swap', event: P + 'COM_Switch' });
+  push(['PUSH', 'SQ'], W - 74, 126);
+  label('VOL', W - 34, 134, 20, 60);
+  label('COM', R, 176, 26);
+  knob(R, 236, 88, { label: 'COM', ...dual(P + 'COM_Large', P + 'COM_Small', P + 'COM_Push') });
+  push(['PUSH', '1-2'], R, 294);
+  label('CRS - BARO', R, 340, 24, 190);
+  knob(R, 400, 88, { label: 'CRS/BARO', ...dual(P + 'BARO', P + 'CRS', P + 'CRS_PUSH') });
+  push(['PUSH', 'CRS CTR'], R, 458);
+  label('RANGE', R, 508, 24);
+  knob(R, 566, 66, { label: 'RANGE', outer: { inc: P + 'RANGE_INC', dec: P + 'RANGE_DEC' }, push: P + 'JOYSTICK_PUSH' });
+  label('-', R - 62, 566, 30, 30);
+  label('+', R + 62, 566, 26, 30);
+  push(['PUSH', 'PAN'], R, 618);
   const fms = [[{ icon: 'direct', label: 'Direct-to' }, 'DIRECTTO'], [{ label: 'MENU' }, 'MENU_Push'], [{ label: 'FPL' }, 'FPL_Push'], [{ label: 'PROC' }, 'PROC_Push'], [{ label: 'CLR' }, 'CLR'], [{ label: 'ENT' }, 'ENT_Push']];
-  fms.forEach(([o, ev], i) => key(i % 2 ? 1380 : 1278, 634 + Math.floor(i / 2) * 50, 96, 42, { ...o, event: P + ev }));
-  label('FMS', R, 786, 22);
-  knob(R, 880, 122, { label: 'FMS', ...dual(P + 'FMS_Lower', P + 'FMS_Upper', P + 'FMS_Upper_PUSH') });
-  label('PUSH CRSR', R, 939, 13, 140);
+  fms.forEach(([o, ev], i) => key(i % 2 ? R + 36 : R - 36, 680 + Math.floor(i / 2) * 52, KW, KH, { ...o, event: P + ev }));
+  label('FMS', R, 850, 26);
+  knob(R, 914, 88, { label: 'FMS', ...dual(P + 'FMS_Lower', P + 'FMS_Upper', P + 'FMS_Upper_PUSH') });
+  label('PUSH CRSR', R, 980, 12, 150);
 
-  // Softkeys under the screen; their labels are on the display above them, as on the real unit.
-  const kw = 66, pitch = SCREEN.w / 12;
-  for (let i = 0; i < 12; i++) key(Math.round(SCREEN.x + i * pitch + (pitch - kw) / 2), 822, kw, 38, { label: '', event: `${P}SOFTKEYS_${i + 1}` });
+  // Softkeys in a row under the screen, each with a white triangle; their labels are on the display above.
+  const pitch = SCREEN.w / 12;
+  for (let i = 0; i < 12; i++) key(SCREEN.x + (i + 0.5) * pitch, 905, 58, 40, { label: '', icon: 'up', event: `${P}SOFTKEYS_${i + 1}` });
 
   return { id: `g1000-${unit}-bezel`, name: `G1000 ${U} bezel${withAutopilot ? ' (autopilot)' : ''}`, width: W, height: H, gauges: items };
 }

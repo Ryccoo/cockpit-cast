@@ -12,15 +12,20 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _plateTop = Color(0xFF3B3E43), _plateBottom = Color(0xFF222428), _plateEdge = Color(0xFF0D0E10);
-const _keyTop = Color(0xFF4B4F55), _keyBottom = Color(0xFF2A2C30), _keyDownTop = Color(0xFF25272A), _keyDownBottom = Color(0xFF383B40);
-const _keyEdge = Color(0xFF101113), _text = Color(0xFFE6E6E3), _textDim = Color(0xFF7D8288), _print = Color(0xFFD4D4D0), _ring = Color(0xFF62B4FF);
+const _plateTop = Color(0xFF202124), _plateBottom = Color(0xFF131416), _plateEdge = Color(0xFF030303), _plateLight = Color(0x12FFFFFF);
+const _frameTop = Color(0xFF1D1E21), _frameBottom = Color(0xFF151618);
+const _keyTop = Color(0xFF2B2C2F), _keyBottom = Color(0xFF17181A), _keyDownTop = Color(0xFF121314), _keyDownBottom = Color(0xFF1E1F21);
+const _keyEdge = Color(0xFF040405), _text = Color(0xFFF4F4F2), _textDim = Color(0xFF6D7075), _print = Color(0xFFF0F0EE);
+const _knobLight = Color(0xFF34363A), _knobDark = Color(0xFF0C0C0D), _knobPushed = Color(0xFF1B1C1E), _knobRim = Color(0xFF1F2023);
+// A condensed font, like the print on a real bezel (Android's own; elsewhere the default font).
+const _font = 'sans-serif-condensed';
 
 /// Pixels of drag per knob click.
 const double knobStep = 18;
 const _longPress = Duration(milliseconds: 500);
 
-/// The bezel plate (style "bezel") or the dark opening a screen sits in (style "recess").
+/// The bezel plate (style "bezel"), a raised frame section of it (style "frame", e.g. around the screen, with
+/// a seam on each side) or the dark opening a screen sits in (style "recess").
 class PanelPainter extends CustomPainter {
   PanelPainter(this.options);
   final Map<String, dynamic> options;
@@ -28,37 +33,39 @@ class PanelPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     if (options['style'] == 'recess') {
-      final r = RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(s.shortestSide * 0.015 + 2));
-      c.drawRRect(r, Paint()..color = const Color(0xFF030303));
-      final e = math.max(2.0, s.shortestSide * 0.012);
-      c.save();
-      c.clipRRect(r);
-      c.drawRect(Offset.zero & s, Paint()..style = PaintingStyle.stroke..strokeWidth = e * 2..color = const Color(0xE6000000));
-      c.restore();
-      c.drawLine(Offset(e, s.height - 0.5), Offset(s.width - e, s.height - 0.5), Paint()..color = const Color(0x1FFFFFFF));
+      final r = RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(s.shortestSide * 0.01 + 1));
+      c.drawRRect(r, Paint()..color = const Color(0xFF020202));
+      c.drawLine(Offset(2, s.height - 0.5), Offset(s.width - 2, s.height - 0.5), Paint()..color = const Color(0x0FFFFFFF));
       return;
     }
-    final rad = math.min(28.0, s.shortestSide * 0.04);
+    final frame = options['style'] == 'frame';
+    final rad = frame ? math.min(6.0, s.shortestSide * 0.01) : math.min(18.0, s.shortestSide * 0.025);
     final r = RRect.fromRectAndRadius(const Offset(1, 1) & Size(s.width - 2, s.height - 2), Radius.circular(rad));
-    c.drawRRect(r, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_plateTop, _plateBottom]).createShader(Offset.zero & s));
-    // A fine grain so it reads as moulded plastic (a fixed pattern, like the editor's).
+    c.drawRRect(
+        r,
+        Paint()
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: frame ? [_frameTop, _frameBottom] : [_plateTop, _plateBottom])
+              .createShader(Offset.zero & s));
+    // A fine grain so it reads as matte moulded plastic (a fixed pattern, like the editor's).
     c.save();
     c.clipRRect(r);
-    final grain = Paint()..color = const Color(0x06FFFFFF);
-    final n = (s.width * s.height / 900).floor();
+    final grain = Paint()..color = const Color(0x05FFFFFF);
+    final n = (s.width * s.height / 700).floor();
     for (var k = 0; k < n; k++) {
       c.drawRect(Rect.fromLTWH((k * 7919) % s.width, ((k * 104729) / s.width) % s.height, 1, 1), grain);
     }
     c.restore();
+    // Edges: a dark outline (the seam) and a faint light line inside it.
     c.drawRRect(r, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = _plateEdge);
-    c.drawRRect(r.deflate(2), Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0x1AFFFFFF));
+    c.drawRRect(r.deflate(1.5), Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = _plateLight);
   }
 
   @override
   bool shouldRepaint(PanelPainter old) => old.options != options;
 }
 
-/// Text printed on the bezel. [unit]: pixels per layout unit (the size option is in layout units).
+/// Text printed on the bezel: white, bold, condensed. [unit]: pixels per layout unit (the size option is in
+/// layout units).
 class LabelPainter extends CustomPainter {
   LabelPainter(this.options, this.unit);
   final Map<String, dynamic> options;
@@ -70,28 +77,31 @@ class LabelPainter extends CustomPainter {
     if (text.isEmpty) return;
     final align = options['align'] == 'left' ? TextAlign.left : options['align'] == 'right' ? TextAlign.right : TextAlign.center;
     final size = ((options['size'] as num?)?.toDouble() ?? 22) * unit;
-    _paintText(c, s, text, size, _print, align: align);
+    _paintText(c, s, text, size, _print, align: align, weight: size < 14 * unit ? FontWeight.w600 : FontWeight.w700);
   }
 
   @override
   bool shouldRepaint(LabelPainter old) => old.options != options || old.unit != unit;
 }
 
-/// One line of text, shrunk to fit the width, centred vertically.
-void _paintText(Canvas c, Size s, String text, double size, Color color, {TextAlign align = TextAlign.center, double dy = 0, double maxWidth = 1}) {
+/// One line of text, shrunk to fit the width, centred vertically on [cy] (a fraction of the height).
+void _paintText(Canvas c, Size s, String text, double size, Color color,
+    {TextAlign align = TextAlign.center, double dy = 0, double maxWidth = 1, double cy = 0.5, FontWeight weight = FontWeight.w700}) {
   TextPainter layout(double px) => TextPainter(
-        text: TextSpan(text: text, style: TextStyle(color: color, fontSize: px, fontWeight: FontWeight.w600)),
+        text: TextSpan(text: text, style: TextStyle(color: color, fontSize: px, fontWeight: weight, fontFamily: _font, height: 1)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
   var tp = layout(size);
   final limit = s.width * maxWidth;
-  if (tp.width > limit && tp.width > 0) tp = layout(math.max(6, size * limit / tp.width));
+  if (tp.width > limit && tp.width > 0) tp = layout(math.max(5, size * limit / tp.width));
   final x = switch (align) { TextAlign.left => 0.0, TextAlign.right => s.width - tp.width, _ => (s.width - tp.width) / 2 };
-  tp.paint(c, Offset(x, (s.height - tp.height) / 2 + dy));
+  tp.paint(c, Offset(x, s.height * cy - tp.height / 2 + dy));
 }
 
-/// A bezel key: label or icon ("swap", "direct"), pushed in while pressed, dimmed when pressing is not possible.
+/// A bezel key: a black rubber key with white print, or an icon ("swap", "direct", "up": a softkey's
+/// triangle); pushed in while pressed, dimmed when pressing is not possible. A line break in the label puts a
+/// small first line over a big second one (NOSE / UP).
 class KeyPainter extends CustomPainter {
   KeyPainter(this.options, {this.pressed = false, this.dim = false});
   final Map<String, dynamic> options;
@@ -100,18 +110,18 @@ class KeyPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     final round = options['round'] == true;
-    final r = round ? s.shortestSide / 2 - 1 : math.min(8.0, s.shortestSide / 5);
+    final r = round ? s.shortestSide / 2 - 1 : math.min(6.0, s.shortestSide / 5);
     final Path shape = round
         ? (Path()..addOval(Rect.fromCircle(center: s.center(Offset.zero), radius: s.shortestSide / 2 - 1.5)))
         : (Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(1.5, 1.5, s.width - 3, s.height - 4), Radius.circular(r))));
-    if (!pressed) c.drawShadow(shape, Colors.black, 2.5, false);
+    if (!pressed) c.drawShadow(shape, Colors.black, 2, false);
     c.drawPath(
         shape,
         Paint()
           ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: pressed ? [_keyDownTop, _keyDownBottom] : [_keyTop, _keyBottom])
               .createShader(Offset.zero & s));
     c.drawPath(shape, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = _keyEdge);
-    if (!pressed && !round) c.drawLine(Offset(r + 2, 3), Offset(s.width - r - 2, 3), Paint()..color = const Color(0x21FFFFFF));
+    if (!pressed && !round) c.drawLine(Offset(r + 2, 3), Offset(s.width - r - 2, 3), Paint()..color = const Color(0x17FFFFFF));
     final color = dim ? _textDim : _text;
     final dy = pressed ? 1.0 : 0.0;
     final icon = options['icon'];
@@ -120,30 +130,49 @@ class KeyPainter extends CustomPainter {
       return;
     }
     final label = '${options['label'] ?? ''}';
-    if (label.isNotEmpty) _paintText(c, s, label, s.height * 0.36, color, dy: dy, maxWidth: 0.86);
+    if (label.isEmpty) return;
+    final lines = label.split('\n');
+    if (lines.length == 1) {
+      _paintText(c, s, label, s.height * 0.4, color, dy: dy, maxWidth: 0.84);
+    } else {
+      _paintText(c, s, lines[0], s.height * 0.24, color, dy: dy, maxWidth: 0.84, cy: 0.3, weight: FontWeight.w600);
+      _paintText(c, s, lines[1], s.height * 0.36, color, dy: dy, maxWidth: 0.84, cy: 0.64);
+    }
   }
 
   void _paintIcon(Canvas c, String icon, Offset ctr, double size, Color color) {
     final line = Paint()..color = color..strokeWidth = math.max(1.5, size * 0.09)..strokeCap = StrokeCap.round;
     final fill = Paint()..color = color;
-    final a = size * 0.45, head = size * 0.18;
+    final head = size * 0.2;
     void arrowHead(double tx, double y, double dir) => c.drawPath(
         Path()
           ..moveTo(tx, y)
-          ..lineTo(tx - dir * head, y - head * 0.8)
-          ..lineTo(tx - dir * head, y + head * 0.8)
+          ..lineTo(tx - dir * head, y - head * 0.75)
+          ..lineTo(tx - dir * head, y + head * 0.75)
           ..close(),
         fill);
     if (icon == 'swap') {
-      for (final (y, dir) in [(ctr.dy - size * 0.16, -1.0), (ctr.dy + size * 0.16, 1.0)]) {
-        c.drawLine(Offset(ctr.dx - a, y), Offset(ctr.dx + a, y), line);
-        arrowHead(ctr.dx + dir * a, y, dir);
-      }
+      final a = size * 0.55;
+      c.drawLine(Offset(ctr.dx - a + head, ctr.dy), Offset(ctr.dx + a - head, ctr.dy), line);
+      arrowHead(ctr.dx + a, ctr.dy, 1);
+      arrowHead(ctr.dx - a, ctr.dy, -1);
     } else if (icon == 'direct') {
-      final tp = TextPainter(text: TextSpan(text: 'D', style: TextStyle(color: color, fontSize: size * 0.62, fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)..layout();
-      tp.paint(c, Offset(ctr.dx - size * 0.22 - tp.width / 2, ctr.dy - tp.height / 2));
-      c.drawLine(Offset(ctr.dx - size * 0.05, ctr.dy), Offset(ctr.dx + size * 0.4, ctr.dy), line);
-      arrowHead(ctr.dx + size * 0.48, ctr.dy, 1);
+      final tp = TextPainter(
+          text: TextSpan(text: 'D', style: TextStyle(color: color, fontSize: size * 0.66, fontWeight: FontWeight.w700, fontFamily: _font, height: 1)),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      tp.paint(c, Offset(ctr.dx - size * 0.24 - tp.width / 2, ctr.dy - tp.height / 2));
+      c.drawLine(Offset(ctr.dx - size * 0.08, ctr.dy), Offset(ctr.dx + size * 0.34, ctr.dy), line);
+      arrowHead(ctr.dx + size * 0.5, ctr.dy, 1);
+    } else if (icon == 'up') {
+      final t = size * 0.32;
+      c.drawPath(
+          Path()
+            ..moveTo(ctr.dx, ctr.dy - t * 0.75)
+            ..lineTo(ctr.dx + t, ctr.dy + t * 0.6)
+            ..lineTo(ctr.dx - t, ctr.dy + t * 0.6)
+            ..close(),
+          fill);
     }
   }
 
@@ -151,8 +180,10 @@ class KeyPainter extends CustomPainter {
   bool shouldRepaint(KeyPainter old) => old.options != options || old.pressed != pressed || old.dim != dim;
 }
 
-/// A knob: one or two knurled rings, drawn turned by their angles; on a dual knob the ring a drag turns
-/// is marked with a thin light arc.
+/// A knob: a small black knob seen from the front (a knurled rim and a smooth top), or a dual one (a smaller
+/// knob on a bigger ring), drawn turned by their angles: the knurling moves as it turns. Drawn a little
+/// smaller than its item (an easier target for a finger). On a dual knob a faint ring marks the ring a drag
+/// turns.
 class KnobPainter extends CustomPainter {
   KnobPainter(this.options, {this.ring = 'outer', this.outer = 0, this.inner = 0, this.pushed = false});
   final Map<String, dynamic> options;
@@ -165,34 +196,39 @@ class KnobPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     final ctr = s.center(Offset.zero);
-    final big = s.shortestSide / 2 - 3;
-    void body(double rad, double angle, int teeth, Color light) {
-      c.drawShadow(Path()..addOval(Rect.fromCircle(center: ctr, radius: rad)), Colors.black, rad * 0.08, false);
-      c.drawCircle(
-          ctr,
-          rad,
-          Paint()
-            ..shader = RadialGradient(center: const Alignment(-0.3, -0.4), radius: 1, colors: [light, const Color(0xFF141517)])
-                .createShader(Rect.fromCircle(center: ctr, radius: rad)));
-      final ridge = Paint()..strokeWidth = math.max(1, rad * 0.035);
+    final big = s.shortestSide / 2 * 0.86;
+    void disc(double rad, Color light, Color dark) => c.drawCircle(
+        ctr,
+        rad,
+        Paint()
+          ..shader = RadialGradient(center: const Alignment(-0.35, -0.45), radius: 1, colors: [light, dark])
+              .createShader(Rect.fromCircle(center: ctr, radius: rad)));
+    void knob(double rad, double rIn, double angle, int teeth, bool down) {
+      c.drawShadow(Path()..addOval(Rect.fromCircle(center: ctr, radius: rad)), Colors.black, rad * 0.12, false);
+      disc(rad, _knobRim, _knobDark);
+      final ridge = Paint()..strokeWidth = math.max(1, rad * math.pi * 2 / teeth / 2.2);
       for (var k = 0; k < teeth; k++) {
         final a = angle + k / teeth * math.pi * 2;
-        ridge.color = k.isOdd ? const Color(0x8C000000) : const Color(0x1AFFFFFF);
-        c.drawLine(ctr + Offset(math.cos(a), math.sin(a)) * rad * 0.86, ctr + Offset(math.cos(a), math.sin(a)) * rad * 0.99, ridge);
+        // Ridges facing the light (top left) are lighter.
+        final lit = 0.05 + 0.09 * math.max(0, math.cos(a + math.pi * 0.75));
+        ridge.color = k.isOdd ? const Color(0x99000000) : Colors.white.withValues(alpha: lit);
+        final dir = Offset(math.cos(a), math.sin(a));
+        c.drawLine(ctr + dir * rIn, ctr + dir * rad * 0.98, ridge);
       }
-      c.drawCircle(ctr, rad, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0xFF0A0A0B));
+      disc(rIn, down ? _knobPushed : _knobLight, _knobDark);
+      c.drawCircle(ctr, rIn, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0xE6000000));
+      // The rim's edge catching the light, top left.
+      c.drawArc(Rect.fromCircle(center: ctr, radius: rad - 0.5), math.pi * 1.05, math.pi * 0.55, false,
+          Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0x29FFFFFF));
     }
 
-    body(big, outer, dual ? 40 : 32, pushed && !dual ? const Color(0xFF2C2E32) : const Color(0xFF45484D));
     if (dual) {
-      body(big * 0.6, inner, 26, pushed ? const Color(0xFF2C2E32) : const Color(0xFF50545A));
-      final rad = ring == 'inner' ? big * 0.6 + 2 : big + 1.5;
-      c.drawArc(Rect.fromCircle(center: ctr, radius: rad), -math.pi * 0.85, math.pi * 0.7, false,
-          Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1.5, big * 0.04)..color = _ring.withValues(alpha: 0.75));
+      knob(big, big * 0.72, outer, 44, false);
+      knob(big * 0.6, big * 0.42, inner, 30, pushed);
+      c.drawCircle(ctr, ring == 'inner' ? big * 0.6 + 1.5 : big + 1.5,
+          Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1, big * 0.025)..color = const Color(0x47FFFFFF));
     } else {
-      final a = outer - math.pi / 2;
-      c.drawLine(ctr + Offset(math.cos(a), math.sin(a)) * big * 0.35, ctr + Offset(math.cos(a), math.sin(a)) * big * 0.75,
-          Paint()..color = const Color(0x59FFFFFF)..strokeWidth = math.max(1.5, big * 0.05)..strokeCap = StrokeCap.round);
+      knob(big, big * 0.74, outer, 40, pushed);
     }
   }
 

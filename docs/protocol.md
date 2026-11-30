@@ -149,10 +149,10 @@ Client to host:
 //   "options": { "display": "pfd", "crop": { "x": 0.05, "y": 0, "w": 0.5, "h": 0.2 }, "fit": "contain" } }
 // A layout item of type "button" presses a cockpit control (see Cockpit controls above):
 // { "id": "b1", "type": "button", "x": 0, "y": 0, "w": 120, "h": 60,
-//   "options": { "label": "SOFT 1", "event": "AS1000_PFD_SOFTKEYS_1", "round": false, "icon": "swap" } }   // icon: swap | direct, optional
+//   "options": { "label": "SOFT 1", "event": "AS1000_PFD_SOFTKEYS_1", "round": false, "icon": "swap" } }   // icon: swap | direct | up (softkey triangle), optional; a line break ("\n") in the label: small line over big (NOSE / UP)
 // "knob": a single or dual concentric knob; screens: tap switches ring, drag up/down turns, long press pushes
 // { "type": "knob", "options": { "label": "FMS", "outer": { "inc": "...", "dec": "..." }, "inner": { "inc": "...", "dec": "..." }, "push": "..." } }
-// Bezel looks: "panel" { "style": "bezel" | "recess" } (drawn in list order, so put it first) and
+// Bezel looks: "panel" { "style": "bezel" | "frame" | "recess" } (plate, raised frame section, screen opening; drawn in list order, so put it first) and
 // "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }
 // crop is a fraction of the picture (omitted = all of it); fit is contain | cover | fill. Clients subscribe
 // to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).

@@ -5,11 +5,12 @@
 // Items are steam gauges (drawn by the client from sim data) or 'glass': a captured display, or part of
 // one, with options { display, crop?: { x, y, w, h } as fractions of the picture, fit?: contain|cover|fill };
 // or controls that press cockpit controls (control.mjs; event names: H-events or K:<key event>):
-//   'button'  options { label, event, round?, icon?: 'swap' | 'direct' }
+//   'button'  options { label (a line break puts a small first line over a big second, e.g. NOSE / UP), event,
+//             round?, icon?: 'swap' | 'direct' | 'up' (a softkey's triangle) }
 //   'knob'    options { label?, outer: { inc, dec }, inner?: { inc, dec }, push? }: a single or dual
 //             concentric knob (tap switches ring, drag turns it, long press pushes)
-// or parts of a bezel's look: 'panel' options { style: 'bezel' | 'recess' } (drawn first; a recess goes
-// behind a glass item) and 'label' options { text, size (layout units), align: left | center | right }.
+// or parts of a bezel's look: 'panel' options { style: 'bezel' | 'frame' | 'recess' } (drawn first: the
+// plate, a raised frame section of it, and the opening a glass item sits in) and 'label' options { text, size (layout units), align: left | center | right }.
 // Coordinates are in the layout's own units (e.g. 1200 x 800); clients scale the whole layout to fit
 // their screen, keeping its shape.
 
@@ -144,7 +145,7 @@ function buttonOptions(o, i) {
   if (!EVENT_NAME.test(event)) throw new Error(`item ${i + 1}: a button needs a cockpit event name (letters, digits, _ : . # -)`);
   const out = { label: String(o.label ?? '').slice(0, 24), event };
   if (o.round === true) out.round = true;
-  if (o.icon === 'swap' || o.icon === 'direct') out.icon = o.icon;
+  if (['swap', 'direct', 'up'].includes(o.icon)) out.icon = o.icon;
   return out;
 }
 
@@ -162,7 +163,7 @@ function knobOptions(o, i) {
 }
 
 function panelOptions(o) {
-  return { style: o?.style === 'recess' ? 'recess' : 'bezel' };
+  return { style: ['recess', 'frame'].includes(o?.style) ? o.style : 'bezel' };
 }
 
 function labelOptions(o) {
