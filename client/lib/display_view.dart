@@ -21,11 +21,13 @@ class DisplayView extends StatelessWidget {
       listenable: feed,
       builder: (context, _) {
         final img = feed.image;
+        final video = feed.showingVideo && feed.textureId != null;
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (img != null) CustomPaint(painter: _FramePainter(img, brightness: feed.brightness)),
-            if (img == null || feed.stale)
+            if (video) VideoPicture(feed: feed)
+            else if (img != null) CustomPaint(painter: _FramePainter(img, brightness: feed.brightness)),
+            if ((img == null && !video) || feed.stale)
               Center(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -33,14 +35,14 @@ class DisplayView extends StatelessWidget {
                   child: Text('${name ?? feed.id.toUpperCase()}\n$waitingText', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFB0B0B0), fontSize: 16)),
                 ),
               ),
-            if (showStats && img != null)
+            if (showStats && (img != null || video))
               Positioned(
                 left: 6,
                 top: 6,
                 child: Container(
                   color: const Color(0xAA000000),
                   padding: const EdgeInsets.all(4),
-                  child: Text('${feed.id}  ${feed.width}x${feed.height}  ${feed.fps.toStringAsFixed(1)} fps', style: const TextStyle(color: Color(0xFF7CFC00), fontSize: 12, fontFamily: 'monospace')),
+                  child: Text('${feed.id}  ${feed.width}x${feed.height}  ${feed.fps.toStringAsFixed(1)} fps${video ? '  video' : ''}', style: const TextStyle(color: Color(0xFF7CFC00), fontSize: 12, fontFamily: 'monospace')),
                 ),
               ),
           ],
@@ -65,6 +67,9 @@ class GlassItemView extends StatelessWidget {
       listenable: feed,
       builder: (context, _) {
         final img = feed.image;
+        if (feed.showingVideo && feed.textureId != null) {
+          return ColoredBox(color: Colors.black, child: VideoPicture(feed: feed, crop: crop, fit: fit));
+        }
         if (img == null) {
           return ColoredBox(
             color: Colors.black,
@@ -74,6 +79,48 @@ class GlassItemView extends StatelessWidget {
         return ColoredBox(color: Colors.black, child: ClipRect(child: CustomPaint(size: Size.infinite, painter: _FramePainter(img, crop: crop, fit: fit, brightness: feed.brightness))));
       },
     );
+  }
+}
+
+/// The video texture of a display, fitted and cropped like [_FramePainter] draws a JPEG picture, and
+/// dimmed by the cockpit's backlight level.
+class VideoPicture extends StatelessWidget {
+  const VideoPicture({super.key, required this.feed, this.crop, this.fit = BoxFit.contain});
+  final DisplayFeed feed;
+  final Rect? crop;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final size = box.biggest;
+      final iw = feed.width.toDouble(), ih = feed.height.toDouble();
+      if (iw <= 0 || ih <= 0 || !size.isFinite || size.isEmpty) return const SizedBox.expand();
+      final c = crop;
+      final src = c == null ? Rect.fromLTWH(0, 0, iw, ih) : Rect.fromLTWH(c.left * iw, c.top * ih, c.width * iw, c.height * ih);
+      final fitted = applyBoxFit(fit, src.size, size);
+      final dst = Alignment.center.inscribe(fitted.destination, Offset.zero & size);
+      final from = Alignment.center.inscribe(fitted.source, src);
+      final sx = dst.width / from.width, sy = dst.height / from.height;
+      final b = feed.brightness;
+      return Stack(children: [
+        Positioned.fromRect(
+          rect: dst,
+          child: ClipRect(
+            child: Stack(clipBehavior: Clip.none, children: [
+              Positioned(
+                left: -from.left * sx,
+                top: -from.top * sy,
+                width: iw * sx,
+                height: ih * sy,
+                child: Texture(textureId: feed.textureId!, filterQuality: FilterQuality.medium),
+              ),
+            ]),
+          ),
+        ),
+        if (b < 1) Positioned.fromRect(rect: dst, child: ColoredBox(color: Color.fromRGBO(0, 0, 0, 1 - b))),
+      ]);
+    });
   }
 }
 

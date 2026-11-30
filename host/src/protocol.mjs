@@ -109,3 +109,18 @@ export function encodeClientFrame(id, width, height, seq, hostTimeMs, jpeg) {
   idBuf.copy(head, o);
   return Buffer.concat([head, jpeg]);
 }
+
+// Video: one H.264 access unit (Annex B) of a display. flags: 1 = keyframe (a device can start here).
+export function encodeClientVideo(id, width, height, number, hostTimeMs, key, data) {
+  const idBuf = Buffer.from(id, 'ascii');
+  const head = Buffer.allocUnsafe(4 + 4 + 8 + 2 + 2 + 1 + 1 + idBuf.length);
+  head.write('CLV1', 0, 'ascii');
+  let o = head.writeUInt32LE(number >>> 0, 4);
+  o = head.writeDoubleLE(hostTimeMs, o);
+  o = head.writeUInt16LE(width, o);
+  o = head.writeUInt16LE(height, o);
+  o = head.writeUInt8(key ? 1 : 0, o);
+  o = head.writeUInt8(idBuf.length, o);
+  idBuf.copy(head, o);
+  return Buffer.concat([head, data]);
+}

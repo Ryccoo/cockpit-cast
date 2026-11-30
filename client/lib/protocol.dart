@@ -107,6 +107,28 @@ Frame? parseFrame(Uint8List b) {
   return Frame(id, seq, hostTimeMs, width, height, Uint8List.sublistView(b, 21 + idLen));
 }
 
+/// One video frame (H.264 access unit, Annex B) as received from the host. [key]: a keyframe, where a
+/// decoder can start.
+class VideoFrame {
+  VideoFrame(this.display, this.number, this.hostTimeMs, this.width, this.height, this.key, this.data);
+  final String display;
+  final int number;
+  final double hostTimeMs;
+  final int width;
+  final int height;
+  final bool key;
+  final Uint8List data;
+}
+
+VideoFrame? parseVideo(Uint8List b) {
+  if (b.length < 22 || b[0] != 0x43 || b[1] != 0x4C || b[2] != 0x56 || b[3] != 0x31) return null;
+  final v = ByteData.sublistView(b);
+  final idLen = b[21];
+  if (b.length < 22 + idLen) return null;
+  return VideoFrame(ascii.decode(b.sublist(22, 22 + idLen)), v.getUint32(4, Endian.little), v.getFloat64(8, Endian.little), v.getUint16(16, Endian.little),
+      v.getUint16(18, Endian.little), (b[20] & 1) == 1, Uint8List.sublistView(b, 22 + idLen));
+}
+
 /// [info]: what the host lists on its monitor page (device, window, shows, role, version, platform).
 String helloMessage(String clientName, [Map<String, String?> info = const {}]) => jsonEncode({
       'type': 'hello',
@@ -119,7 +141,12 @@ String helloMessage(String clientName, [Map<String, String?> info = const {}]) =
 /// What this window shows now (e.g. "screen 1: PFD"), for the host's list of apps.
 String showsMessage(String shows) => jsonEncode({'type': 'shows', 'shows': shows});
 
-String subscribeMessage(String display, int maxFps) => jsonEncode({'type': 'subscribe', 'display': display, 'maxFps': maxFps});
+/// [video]: this device plays H.264 video; the host sends that instead of JPEG frames when it can.
+String subscribeMessage(String display, int maxFps, {bool video = false}) =>
+    jsonEncode({'type': 'subscribe', 'display': display, 'maxFps': maxFps, if (video) 'video': 'h264'});
+
+/// The video decoder lost frames: the host sends a keyframe and nothing before it.
+String keyframeMessage(String display) => jsonEncode({'type': 'keyframe', 'display': display});
 
 String unsubscribeMessage(String display) => jsonEncode({'type': 'unsubscribe', 'display': display});
 

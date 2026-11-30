@@ -30,6 +30,7 @@ import { Tray } from './tray.mjs';
 import { Updater } from './updater.mjs';
 import { HookSetup, isElevated } from './hookSetup.mjs';
 import { LocalScreens } from './localScreens.mjs';
+import { VideoEncoders } from './video.mjs';
 import { Control } from './control.mjs';
 import { logToConsole, logToFile, makeLog } from './log.mjs';
 
@@ -46,6 +47,8 @@ const hook = new HookServer({ registry });
 // Buttons on CockpitCast screens press cockpit controls: off until switched on in Settings.
 const control = new Control({ dataDir: cfg.dataDir, hook });
 const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.present() });
+// Video for devices that can play it: H.264 from the graphics card (encoder/), fed from shared textures.
+const video = new VideoEncoders({ cfg, captureConfig });
 const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
 const sim = new SimMonitor();
 const injector = new Injector({ cfg, sim, capture });
@@ -104,6 +107,7 @@ const getDetail = () => ({
   captureConfig: captureConfig.current,
   screens: screens.list(),
   localScreens: localScreens.status(),
+  video: video.status(),
   gaugeData: {
     source: cfg.fakeData ? 'fake' : 'simconnect',
     frames: sim.dataCount,
@@ -122,6 +126,7 @@ const clients = new ClientServer({
   screens,
   catalog,
   control,
+  video,
   maxDataHz: cfg.maxDataHz,
   dataDir: cfg.dataDir,
   onWanted: (w) => {
@@ -328,6 +333,7 @@ async function shutdown() {
   log.info('shutting down');
   updater.close();
   localScreens.close();
+  video.close();
   tray.close();
   injector.close();
   screens.close();

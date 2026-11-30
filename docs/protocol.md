@@ -221,6 +221,34 @@ u8       idLen
 
 - Flow control: the host keeps only the latest frame per display. If a client's socket is backed up, older frames are skipped, never queued, so a slow client gets fewer frames rather than growing lag.
 
+### Video (H.264)
+
+A client that can play H.264 adds `"video": "h264"` to `subscribe`. The host then sends that display as
+video, encoded on the sim PC's graphics card by `cockpitcast-encoder.exe` (encoder/, run by
+host/src/video.mjs), instead of JPEG frames: much less data, so less delay on Wi-Fi. Until the video starts,
+and whenever it stops (no hardware encoder on the sim PC, the encoder stopped), the client gets JPEG frames as
+usual; it must handle both.
+
+```
+4 bytes  magic "CLV1"
+u32      number       frame counter of this video stream
+f64      hostTimeMs   host clock (ms since Unix epoch) when the frame was sent
+u16      width
+u16      height
+u8       flags        1 = keyframe (a decoder can start here)
+u8       idLen
+...      id (ASCII)
+...      one H.264 access unit (Annex B; keyframes carry SPS and PPS) to the end
+```
+
+- Each client's video starts at a keyframe; the host asks the encoder for one when a client joins.
+- Every video frame builds on the one before, so none can be skipped alone. When a client's socket is
+  backed up, the host stops sending it frames until the next keyframe (asked for at once).
+- A client whose decoder lost frames sends `{ "type": "keyframe", "display": "pfd" }`: the host sends it
+  nothing until the next keyframe, and asks for one.
+- A client that cannot play the video subscribes again without `video` and gets JPEG frames.
+- Low latency: constant bitrate (4 Mbit/s by default, `videoKbps`), no B-frames, a keyframe every 2 s.
+
 ## 3. Hook link: WebSocket on localhost
 
 - Endpoint: `ws://127.0.0.1:8800/hook`. Connections from other machines are refused.

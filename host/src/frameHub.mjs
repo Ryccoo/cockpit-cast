@@ -56,13 +56,30 @@ export class FrameHub extends EventEmitter {
     d.arrivedPerf = performance.now(); // precise in-process clock, for send-delay stats
     d.frame = encodeClientFrame(id, width, height, seq, now, jpeg);
     d.jpegBytes = jpeg.length;
-    d.times.push(now);
+    if (!(now - (d.videoAt ?? 0) < 1000)) d.times.push(now); // while video runs, its frames set the rate
     while (d.times.length && now - d.times[0] > 2000) d.times.shift();
     d.fps = d.times.length > 1 ? ((d.times.length - 1) * 1000) / (now - d.times[0]) : 0;
     const becameLive = !d.live;
     d.live = true;
     if (isNew || sizeChanged || becameLive) this.emit('displays');
     this.emit('frame', d);
+  }
+
+  // A video frame of a display (video.mjs): live, with its size and rate, like a JPEG frame.
+  putVideo(id, width, height) {
+    const now = Date.now();
+    const d = this.displays.get(id);
+    if (!d) return;
+    const changed = !d.live || d.width !== width || d.height !== height;
+    d.width = width;
+    d.height = height;
+    d.lastAt = now;
+    d.videoAt = now;
+    d.times.push(now);
+    while (d.times.length && now - d.times[0] > 2000) d.times.shift();
+    d.fps = d.times.length > 1 ? ((d.times.length - 1) * 1000) / (now - d.times[0]) : 0;
+    d.live = true;
+    if (changed) this.emit('displays');
   }
 
   // The capture source re-checked a display and the picture had not changed: still live, nothing to send.

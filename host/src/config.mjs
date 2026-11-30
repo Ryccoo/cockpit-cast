@@ -55,6 +55,13 @@ const DEFAULTS = {
   // Local screens on the sim PC (localScreens.mjs): the viewer, and how often it gets a new picture.
   screensPath: built('screens', 'cockpitcast-screens.exe'),
   localFps: 60,
+  // Video for devices that can play it (video.mjs): H.264 from the graphics card's own encoder, instead
+  // of a JPEG per frame. Devices without it, and every device when this is off, get JPEG frames.
+  video: true,
+  encoderPath: built('encoder', 'cockpitcast-encoder.exe'),
+  videoKbps: 4000,
+  // Tests: every video shows a generated moving picture instead of the sim's display.
+  videoTestPattern: false,
   // The DLL stops capturing (pass-through) when it hears nothing from the host for this long.
   heartbeatMs: 1000,
   heartbeatTimeoutMs: 10000,
@@ -98,6 +105,8 @@ const ENV = {
   COCKPITCAST_UPDATE_URL: ['updateUrl', String],
   COCKPITCAST_UPDATE_CHANNEL: ['updateChannel', String],
   // Tests: a host that never touches MSFS or this PC's setup (see loadConfig).
+  COCKPITCAST_VIDEO: ['video', (v) => v !== '0' && v !== 'false'],
+  COCKPITCAST_VIDEO_TEST: ['videoTestPattern', (v) => v === '1' || v === 'true'],
   COCKPITCAST_ISOLATED: ['isolated', (v) => v === '1' || v === 'true'],
 };
 

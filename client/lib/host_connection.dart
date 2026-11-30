@@ -13,11 +13,13 @@ import 'gauges/gauge_values.dart';
 import 'log.dart';
 import 'protocol.dart';
 import 'updater.dart';
+import 'video.dart';
 
 enum LinkState { connecting, connected, disconnected }
 
-/// Latest picture of one display. Decodes only the newest frame: if frames arrive
-/// faster than they decode, the ones in between are dropped (never queued).
+/// Latest picture of one display. JPEG frames: decodes only the newest frame; if frames arrive faster
+/// than they decode, the ones in between are dropped (never queued). Video (when the host sends it):
+/// every frame goes to the hardware decoder, which draws into texture [textureId].
 class DisplayFeed extends ChangeNotifier {
   DisplayFeed(this.id);
   final String id;
@@ -53,8 +55,90 @@ class DisplayFeed extends ChangeNotifier {
     return s;
   }
 
+  // ---- video ----
+
+  /// The texture the video decoder draws into, while the host sends video.
+  int? textureId;
+
+  /// Video frames are being drawn (else [image] shows, from JPEG frames).
+  bool showingVideo = false;
+
+  /// Set by the connection: ask the host for a keyframe; stop asking for video (it cannot be played).
+  void Function(String id)? onNeedKey;
+  void Function(String id)? onVideoFailed;
+
+  VideoDecoder? _video;
+  bool _creatingVideo = false;
+  final List<VideoFrame> _early = []; // arrived while the decoder was being created
+
+  void pushVideo(VideoFrame f) {
+    _received++;
+    if (_disposed) return;
+    final v = _video;
+    if (v != null) {
+      v.decode(f.data, key: f.key, width: f.width, height: f.height);
+      return;
+    }
+    if (!f.key && _early.isEmpty) return; // a decoder starts at a keyframe
+    _early.add(f);
+    if (_creatingVideo) return;
+    _creatingVideo = true;
+    VideoDecoder.create().then((d) {
+      _creatingVideo = false;
+      if (d == null) {
+        _early.clear();
+        onVideoFailed?.call(id);
+        return;
+      }
+      if (_disposed) {
+        d.release();
+        return;
+      }
+      AppLog.info('video', '$id: playing video from the host');
+      _video = d;
+      textureId = d.textureId;
+      d.onFrames = (count, w, h) {
+        if (_video != d) return;
+        width = w;
+        height = h;
+        _shown += count;
+        _countFrames(count);
+        if (!showingVideo) {
+          showingVideo = true;
+          image?.dispose();
+          image = null;
+        }
+        notifyListeners();
+      };
+      d.onNeedKey = () => onNeedKey?.call(id);
+      d.onError = (m) {
+        AppLog.warn('video', '$id: the video cannot be played ($m); using JPEG frames');
+        _stopVideo();
+        onVideoFailed?.call(id);
+        notifyListeners();
+      };
+      for (final e in _early) {
+        d.decode(e.data, key: e.key, width: e.width, height: e.height);
+      }
+      _early.clear();
+    });
+  }
+
+  void _stopVideo() {
+    _video?.release();
+    _video = null;
+    textureId = null;
+    showingVideo = false;
+    _early.clear();
+  }
+
   void push(Frame f) {
     _received++;
+    // JPEG frames while video plays: the host went back to them (its encoder stopped).
+    if (_video != null || _creatingVideo) {
+      AppLog.info('video', '$id: the host sends JPEG frames again');
+      _stopVideo();
+    }
     if (_pending != null) _dropped++;
     _pending = f;
     if (!_decoding) _decodeLatest();
@@ -73,6 +157,10 @@ class DisplayFeed extends ChangeNotifier {
           frame.image.dispose();
           break;
         }
+        if (_video != null || _creatingVideo) {
+          frame.image.dispose(); // an older frame; video plays now
+          continue;
+        }
         image?.dispose();
         image = frame.image;
         width = f.width;
@@ -88,10 +176,12 @@ class DisplayFeed extends ChangeNotifier {
     _decoding = false;
   }
 
-  void _countFrame() {
+  void _countFrame() => _countFrames(1);
+
+  void _countFrames(int n) {
     final now = DateTime.now();
     lastFrameAt = now;
-    _framesInWindow++;
+    _framesInWindow += n;
     final ms = now.difference(_windowStart).inMilliseconds;
     if (ms >= 1000) {
       fps = _framesInWindow * 1000 / ms;
@@ -106,6 +196,7 @@ class DisplayFeed extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopVideo();
     image?.dispose();
     image = null;
     super.dispose();
@@ -153,6 +244,8 @@ class HostConnection extends ChangeNotifier {
   int dataHz = 60;
 
   final Map<String, DisplayFeed> _feeds = {};
+  /// Displays whose video this device could not play: JPEG frames for them from now on.
+  final Set<String> _noVideo = {};
   final Set<String> _wanted = {};
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
@@ -167,7 +260,12 @@ class HostConnection extends ChangeNotifier {
 
   /// Feed for a display; created on first use. Call [want] to actually receive frames.
   DisplayFeed feed(String id) => _feeds.putIfAbsent(id, () {
-        final f = DisplayFeed(id);
+        final f = DisplayFeed(id)
+          ..onNeedKey = ((id) => _send(keyframeMessage(id)))
+          ..onVideoFailed = ((id) {
+            _noVideo.add(id);
+            if (_wanted.contains(id)) _send(subscribeMessage(id, maxFps));
+          });
         for (final d in displays) {
           if (d.id == id) f.brightness = d.brightness;
         }
@@ -190,12 +288,14 @@ class HostConnection extends ChangeNotifier {
       _send(unsubscribeMessage(id));
     }
     for (final id in next.difference(_wanted)) {
-      _send(subscribeMessage(id, maxFps));
+      _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
     _wanted
       ..clear()
       ..addAll(next);
   }
+
+  bool _videoFor(String id) => videoSupported && !_noVideo.contains(id);
 
   /// Turn the gauge data stream on or off.
   void wantData(bool on) {
@@ -225,7 +325,7 @@ class HostConnection extends ChangeNotifier {
   void setMaxFps(int fps) {
     maxFps = fps.clamp(1, 60);
     for (final id in _wanted) {
-      _send(subscribeMessage(id, maxFps));
+      _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
   }
 
@@ -268,13 +368,18 @@ class HostConnection extends ChangeNotifier {
     _sub = ch.stream.listen(_onMessage, onDone: () => _onDown('Connection closed'), onError: (e) => _onDown('Connection lost'));
     _send(helloMessage(clientName, {...info, 'shows': _shows}));
     for (final id in _wanted) {
-      _send(subscribeMessage(id, maxFps));
+      _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
     if (_wantData) _send(subscribeDataMessage(dataHz));
   }
 
   void _onMessage(dynamic data) {
     if (data is Uint8List) {
+      if (data.length > 3 && data[2] == 0x56) {
+        final v = parseVideo(data);
+        if (v != null) feed(v.display).pushVideo(v);
+        return;
+      }
       final f = parseFrame(data);
       if (f != null) feed(f.display).push(f);
       return;

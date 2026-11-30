@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { PROTOCOL_VERSION } from './protocol.mjs';
+import { PROTOCOL_VERSION, encodeClientVideo } from './protocol.mjs';
 import { SIMVARS, SIMVAR_KEYS } from './simvars.mjs';
 import { DEVICE_ID } from './control.mjs';
 import { makeLog } from './log.mjs';
@@ -14,12 +14,15 @@ import { makeLog } from './log.mjs';
 const log = makeLog('clients');
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const MAX_BUFFERED = 1024 * 1024;
+// Video: a device with more than this unsent skips frames until the next keyframe (it falls behind
+// otherwise: every video frame builds on the one before, so none can be left out alone).
+const VIDEO_MAX_BUFFERED = 256 * 1024;
 // The CockpitCast window (editor.html + shell.js); /editor and the former monitor page lead to it too.
 // /screen: one screen's layout, full window, for the local screen viewer (localScreens.mjs).
 const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
-  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
+  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
     // Paused apps (by device and window): they get nothing, so nothing is captured for them. Kept on disk.
     this.pausedFile = dataDir ? path.join(dataDir, 'paused-apps.json') : null;
     this.paused = new Set();
@@ -47,6 +50,7 @@ export class ClientServer {
     this.onCheckUpdate = onCheckUpdate;
     this.onSetLocalScreens = onSetLocalScreens;
     this.control = control;
+    this.video = video;
     this.layouts = layouts;
     this.catalog = catalog;
     this.screens = screens;
@@ -96,6 +100,8 @@ export class ClientServer {
       for (const c of this.clients) if (c.subs.has(d.id)) this.trySend(c, d.id);
     });
     this.hub.on('displays', () => this.broadcast({ type: 'displays', displays: this.hub.list() }));
+    this.video?.on('frame', (id, f) => this.sendVideo(id, f));
+    this.video?.on('state', (id, state) => this.videoState(id, state));
     this.control?.on('change', () => {
       for (const c of this.clients) this.sendControl(c);
       this.sendApps();
@@ -275,10 +281,22 @@ export class ClientServer {
         const maxFps = clamp(Number(msg.maxFps) || 30, 0.2, 60);
         const prev = c.subs.get(id);
         if (prev) clearTimeout(prev.timer);
-        c.subs.set(id, { maxFps, lastSentAt: 0, lastSeq: -1, timer: null });
-        log.info(`client #${c.id} subscribed to ${id} @ ${maxFps} fps`);
+        // video: 'h264' from devices that can play it. They get JPEG frames until the video starts, and
+        // again whenever it stops.
+        const video = msg.video === 'h264' && !!this.video?.canVideo();
+        c.subs.set(id, { maxFps, lastSentAt: 0, lastSeq: -1, timer: null, video, videoOn: false, synced: false });
+        log.info(`client #${c.id} subscribed to ${id} @ ${maxFps} fps${video ? ' (video)' : ''}`);
         this.wantedChanged();
+        if (video) this.video.requestKey(id);
         this.trySend(c, id);
+        break;
+      }
+      case 'keyframe': { // the device's video decoder lost frames: send from the next keyframe on
+        const s = c.subs.get(String(msg.display ?? ''));
+        if (s?.video) {
+          s.synced = false;
+          this.video?.requestKey(String(msg.display));
+        }
         break;
       }
       case 'unsubscribe': {
@@ -478,7 +496,7 @@ export class ClientServer {
     if (c.paused) return;
     const s = c.subs.get(id);
     const d = this.hub.get(id);
-    if (!s || !d?.frame || d.seq === s.lastSeq || s.timer) return;
+    if (!s || s.videoOn || !d?.frame || d.seq === s.lastSeq || s.timer) return;
     // 0.8 tolerance: frames from the sim arrive unevenly; only hold back frames that are clearly
     // early, otherwise a source running below the cap gets extra delay for nothing.
     const wait = s.lastSentAt + (0.8 * 1000) / s.maxFps - Date.now();
@@ -505,6 +523,61 @@ export class ClientServer {
     const delay = performance.now() - d.arrivedPerf; // time the frame waited in the host
     c.delaySum += delay;
     if (delay > c.delayMax) c.delayMax = delay;
+  }
+
+  /// One video frame of a display, to every device that watches it as video. A device starts at a
+  /// keyframe, and after falling behind waits for the next one (asked for at once).
+  sendVideo(id, f) {
+    let msg = null;
+    let changed = false;
+    for (const c of this.clients) {
+      const s = c.subs.get(id);
+      if (!s?.video || c.paused || c.ws.readyState !== 1) continue;
+      if (!s.synced) {
+        if (!f.key) {
+          this.video.requestKey(id);
+          continue;
+        }
+        s.synced = true;
+      }
+      if (c.ws.bufferedAmount > VIDEO_MAX_BUFFERED) {
+        s.synced = false;
+        c.skipped++;
+        this.video.requestKey(id);
+        continue;
+      }
+      msg ??= encodeClientVideo(id, f.width, f.height, f.number, Date.now(), f.key, f.data);
+      c.ws.send(msg, { binary: true });
+      c.sent++;
+      if (!s.videoOn) {
+        s.videoOn = true;
+        changed = true;
+        log.info(`client #${c.id} gets ${id} as video`);
+      }
+    }
+    this.hub.putVideo(id, f.width, f.height);
+    if (changed) this.wantedChanged(); // JPEG frames no longer needed for it
+  }
+
+  /// The encoder of a display started again (new stream: wait for its keyframe), or stopped (JPEG frames
+  /// until it is back), or cannot work on this PC (JPEG frames from now on).
+  videoState(id, state) {
+    let changed = false;
+    for (const c of this.clients) {
+      const s = c.subs.get(id);
+      if (!s?.video) continue;
+      s.synced = false;
+      if (state === 'starting' || state === 'running') continue;
+      if (state === 'failed') s.video = false;
+      if (s.videoOn) {
+        s.videoOn = false;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.wantedChanged();
+      for (const c of this.clients) if (c.subs.has(id)) this.trySend(c, id);
+    }
   }
 
   // Gauge data: is any client subscribed? Drives the SimConnect data request.
@@ -540,12 +613,20 @@ export class ClientServer {
   // Which displays anyone is watching, with the highest fps asked for. Drives capture on demand.
   wanted() {
     const m = new Map();
-    for (const c of this.clients) if (!c.paused) for (const [id, s] of c.subs) m.set(id, Math.max(m.get(id) ?? 0, s.maxFps));
+    for (const c of this.clients) if (!c.paused) for (const [id, s] of c.subs) if (!s.videoOn) m.set(id, Math.max(m.get(id) ?? 0, s.maxFps));
+    return m;
+  }
+
+  // Which displays devices watch as video, with the highest fps asked for.
+  videoWanted() {
+    const m = new Map();
+    for (const c of this.clients) if (!c.paused) for (const [id, s] of c.subs) if (s.video) m.set(id, Math.max(m.get(id) ?? 0, s.maxFps));
     return m;
   }
 
   wantedChanged() {
     this.onWanted(this.wanted());
+    this.video?.setWanted(this.videoWanted());
   }
 
   /// Whether this connection's presses would go through (apps grey their buttons out when not).
@@ -583,7 +664,7 @@ export class ClientServer {
         window: c.window ?? null,
         paused: c.paused,
         address: c.addr,
-        subscriptions: [...c.subs.entries()].map(([id, s]) => ({ display: id, maxFps: s.maxFps })),
+        subscriptions: [...c.subs.entries()].map(([id, s]) => ({ display: id, maxFps: s.maxFps, video: s.video ? (s.videoOn ? 'on' : 'waiting') : false })),
         gaugeData: c.data ? { maxHz: c.data.maxHz } : null,
         framesSent: c.sent,
         framesSkipped: c.skipped,
