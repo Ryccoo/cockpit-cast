@@ -9,7 +9,8 @@
   #stage { position: absolute; }
   #stage canvas { position: absolute; display: block; }
   #msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-         color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin; }
+         color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
+         pointer-events: none; /* lies over the layout (empty then): clicks go to its buttons */ }
   #msg small { color: #616b75; font-weight: 400; font-size: 0.55em; }
 </style>
 </head>
