@@ -1,10 +1,13 @@
-// Pressing cockpit controls from CockpitCast screens (layout items of type "button").
+// Pressing cockpit controls from CockpitCast screens (layout items "button" and "knob").
 //
 // The sim only changes when a person presses a control on a CockpitCast screen, and only when control is
 // switched on in Settings (off by default). Display apps on other devices also need to be allowed, one by
 // one, on the Status page; pages on the sim PC itself (the editor's Test button, local screens) need not.
-// A press is an H-event name (e.g. AS1000_PFD_SOFTKEYS_3): the hook hands it to the cockpit's instruments
-// the way the sim does for a click in the cockpit. Names only, never code or calculator expressions.
+// A press is an event name, never code or a calculator expression:
+//   H-event   AS1000_PFD_SOFTKEYS_3      the hook hands it to the cockpit's instruments, the way the sim does
+//                                        for a click on that control in the cockpit (displays' own keys);
+//   key event K:AP_PANEL_HEADING_HOLD    a sim key event (autopilot keys, heading bug, altitude select),
+//             K:AP_ALT_VAR_INC:1000      optionally with a whole-number value; fired once, from one page.
 //
 // Kept in %LOCALAPPDATA%\CockpitCast\control.json: { enabled, devices: { <deviceId>: { name, allowed } } }
 
@@ -15,6 +18,7 @@ import { makeLog } from './log.mjs';
 
 const log = makeLog('control');
 export const EVENT_NAME = /^[A-Za-z0-9_:.#-]{1,80}$/;
+export const KEY_EVENT = /^K:([A-Z0-9_]{1,60})(?::(-?\d{1,7}))?$/;
 export const DEVICE_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const RATE = 30; // presses per second per connection (knobs turned fast); more are dropped
 
@@ -85,7 +89,10 @@ export class Control extends EventEmitter {
     const r = (c.pressRate ??= { at: now, n: 0 });
     if (now - r.at >= 1000) Object.assign(r, { at: now, n: 0 });
     if (++r.n > RATE) return 'too many presses';
-    if (!this.hook.sendHEvent(name)) return 'The cockpit is not connected (no flight loaded, or the Community hook is missing).';
+    const key = name.startsWith('K:') ? KEY_EVENT.exec(name) : null;
+    if (name.startsWith('K:') && !key) return 'not a cockpit event name';
+    const sent = key ? this.hook.sendKEvent(key[1], key[2] === undefined ? 0 : Number(key[2])) : this.hook.sendHEvent(name);
+    if (!sent) return 'The cockpit is not connected (no flight loaded, or the Community hook is missing).';
     return null;
   }
 

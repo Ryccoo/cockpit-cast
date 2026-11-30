@@ -33,7 +33,9 @@ test('the default layouts include the G1000 bezels, and every button in them is 
     const l = store.list().find((x) => x.id === id);
     assert.ok(l, id);
     assert.doesNotThrow(() => store.save(l));
-    assert.ok(l.gauges.filter((g) => g.type === 'button').length >= 40);
+    assert.ok(l.gauges.filter((g) => g.type === 'button').length >= 20, 'keys');
+    assert.ok(l.gauges.filter((g) => g.type === 'knob').length >= 8, 'knobs');
+    assert.equal(l.gauges[0].type, 'panel', 'the plate is drawn first');
   }
 });
 
@@ -47,4 +49,32 @@ test('saved layouts from an older version get the new default layouts once; a de
   assert.deepEqual(store.list().map((l) => l.id), ['six-pack', 'mine', 'g1000-pfd-bezel', 'g1000-mfd-bezel']);
   store.delete('g1000-mfd-bezel');
   assert.deepEqual(new LayoutStore(dir).list().map((l) => l.id), ['six-pack', 'mine', 'g1000-pfd-bezel']);
+});
+
+test('the PFD bezel has the autopilot keys, the MFD bezel does not', (t) => {
+  const store = new LayoutStore(scratch(t));
+  const events = (id) => store.list().find((l) => l.id === id).gauges.filter((g) => g.type === 'button').map((g) => g.options.event);
+  assert.ok(events('g1000-pfd-bezel').includes('K:AP_MASTER'));
+  assert.ok(!events('g1000-mfd-bezel').some((e) => e.startsWith('K:AP')));
+});
+
+test('a knob keeps its ring events and push; a single knob has no inner ring', (t) => {
+  const store = new LayoutStore(scratch(t));
+  const knob = (options) => ({ id: 'k1', type: 'knob', x: 0, y: 0, w: 130, h: 130, options });
+  const dual = store.save(layout([knob({ label: 'ALT', outer: { inc: 'K:AP_ALT_VAR_INC:1000', dec: 'K:AP_ALT_VAR_DEC:1000' }, inner: { inc: 'K:AP_ALT_VAR_INC', dec: 'K:AP_ALT_VAR_DEC' }, push: 'X_PUSH', extra: 1 })]));
+  assert.deepEqual(dual.gauges[0].options, { label: 'ALT', outer: { inc: 'K:AP_ALT_VAR_INC:1000', dec: 'K:AP_ALT_VAR_DEC:1000' }, inner: { inc: 'K:AP_ALT_VAR_INC', dec: 'K:AP_ALT_VAR_DEC' }, push: 'X_PUSH' });
+  const single = store.save(layout([knob({ outer: { inc: 'A_INC', dec: 'A_DEC' }, inner: {} })]));
+  assert.equal(single.gauges[0].options.inner, undefined);
+  assert.throws(() => store.save(layout([knob({ outer: { inc: 'A_INC' } })])), /turn left/);
+  assert.throws(() => store.save(layout([knob({ outer: { inc: 'A_INC', dec: '1 (>K:X)' } })])), /event name/);
+});
+
+test('panels and labels: only known looks and sensible sizes', (t) => {
+  const store = new LayoutStore(scratch(t));
+  const saved = store.save(layout([
+    { id: 'p', type: 'panel', x: 0, y: 0, w: 1200, h: 800, options: { style: 'weird' } },
+    { id: 'l', type: 'label', x: 0, y: 0, w: 100, h: 30, options: { text: 'NAV', size: 9999, align: 'sideways' } },
+  ]));
+  assert.deepEqual(saved.gauges[0].options, { style: 'bezel' });
+  assert.deepEqual(saved.gauges[1].options, { text: 'NAV', size: 200, align: 'center' });
 });

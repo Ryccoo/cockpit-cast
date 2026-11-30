@@ -128,7 +128,8 @@ Host to client:
 - **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button.
   A `press` goes to the cockpit (hook link, `hEvent`) only if Settings' switch is on (`status.control.enabled`,
   off by default) and the connection is on the sim PC or its `deviceId` was allowed there (`appAction`
-  `allowControl`). `event` is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`), never code or a calculator
+  `allowControl`). `event` is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`) or a sim key event
+  `K:<NAME>` with an optional whole-number value (`K:AP_ALT_VAR_INC:1000`), never code or a calculator
   expression. At most 30 presses a second per connection; more are dropped silently. Any other refusal is
   answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
   would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
@@ -148,7 +149,11 @@ Client to host:
 //   "options": { "display": "pfd", "crop": { "x": 0.05, "y": 0, "w": 0.5, "h": 0.2 }, "fit": "contain" } }
 // A layout item of type "button" presses a cockpit control (see Cockpit controls above):
 // { "id": "b1", "type": "button", "x": 0, "y": 0, "w": 120, "h": 60,
-//   "options": { "label": "SOFT 1", "event": "AS1000_PFD_SOFTKEYS_1", "round": false } }
+//   "options": { "label": "SOFT 1", "event": "AS1000_PFD_SOFTKEYS_1", "round": false, "icon": "swap" } }   // icon: swap | direct, optional
+// "knob": a single or dual concentric knob; screens: tap switches ring, drag up/down turns, long press pushes
+// { "type": "knob", "options": { "label": "FMS", "outer": { "inc": "...", "dec": "..." }, "inner": { "inc": "...", "dec": "..." }, "push": "..." } }
+// Bezel looks: "panel" { "style": "bezel" | "recess" } (drawn in list order, so put it first) and
+// "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }
 // crop is a fraction of the picture (omitted = all of it); fit is contain | cover | fill. Clients subscribe
 // to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).
 { "type": "resetLayouts" }
@@ -233,10 +238,12 @@ Host to hook (a layout button was pressed and allowed; see Cockpit controls):
 
 ```json
 { "type": "hEvent", "name": "AS1000_PFD_SOFTKEYS_3" }
+{ "type": "kEvent", "name": "AP_ALT_VAR_INC", "value": 1000 }   // to one page only: fired once
 ```
 
 The hook hands it to every instrument under `#panel` as `onInteractionEvent([name])`, skipping instruments
-whose `url` says `noEvent`: the same call the sim makes for a click on that control in the cockpit.
+whose `url` says `noEvent`: the same call the sim makes for a click on that control in the cockpit. A
+`kEvent` is fired with `SimVar.SetSimVarValue('K:<name>', 'number', value)`, as instrument code does.
 
 Hook to host:
 

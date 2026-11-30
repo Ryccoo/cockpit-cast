@@ -4,7 +4,8 @@
 //
 //   drawGauge(ctx, widthPx, heightPx, type, options, V)
 //   V: { get(key, fallback), knows(key), live }
-//   drawButton(ctx, widthPx, heightPx, options, { pressed, dim }): a button item (presses a cockpit control)
+//   drawButton(ctx, w, h, options, { pressed, dim }), drawKnob(ctx, w, h, options, state),
+//   drawPanel(ctx, w, h, options), drawLabel(ctx, w, h, options, unit): bezel items
 
 (function () {
   'use strict';
@@ -296,29 +297,190 @@
     ctx.restore();
   }
 
-  // A button item: a key with its label, lit while pressed, dimmed when pressing is not possible (control
-  // off, or this device not allowed). Same look as the client's ButtonItem (client/lib/layout_view.dart).
+  // ---- bezel parts: the look of a real avionics bezel (our own drawing, no logos). KEEP IN SYNC with the
+  // client's bezel painters (client/lib/bezel.dart): same colours, proportions and shapes. ----
+  const B = {
+    plateTop: '#3b3e43', plateBottom: '#222428', plateEdge: '#0d0e10', plateLight: 'rgba(255,255,255,0.10)',
+    keyTop: '#4b4f55', keyBottom: '#2a2c30', keyDownTop: '#25272a', keyDownBottom: '#383b40', keyEdge: '#101113',
+    text: '#e6e6e3', textDim: '#7d8288', print: '#d4d4d0', ring: '#62b4ff',
+  };
+  function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); }
+  function fitFont(c, text, size, maxW, weight = 600) {
+    let px = size;
+    c.font = `${weight} ${px}px "Segoe UI", system-ui, sans-serif`;
+    const tw = c.measureText(text).width;
+    if (tw > maxW && tw > 0) { px = Math.max(6, (px * maxW) / tw); c.font = `${weight} ${px}px "Segoe UI", system-ui, sans-serif`; }
+    return px;
+  }
+
+  // The bezel plate (style 'bezel') or the dark opening a screen sits in (style 'recess').
+  function drawPanel(ctx, w, h, options) {
+    ctx.clearRect(0, 0, w, h);
+    const o = options || {};
+    if (o.style === 'recess') {
+      rr(ctx, 0, 0, w, h, Math.min(w, h) * 0.015 + 2);
+      ctx.fillStyle = '#030303';
+      ctx.fill();
+      // Bevel: a dark inner edge and a faint light line at the bottom, as a cut-out in the plate.
+      const e = Math.max(2, Math.min(w, h) * 0.012);
+      ctx.save();
+      ctx.clip();
+      ctx.lineWidth = e * 2;
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      ctx.strokeRect(0, 0, w, h);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(e, h - 0.5); ctx.lineTo(w - e, h - 0.5); ctx.stroke();
+      return;
+    }
+    const r = Math.min(28, Math.min(w, h) * 0.04);
+    rr(ctx, 1, 1, w - 2, h - 2, r);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, B.plateTop);
+    g.addColorStop(1, B.plateBottom);
+    ctx.fillStyle = g;
+    ctx.fill();
+    // A fine grain so it reads as moulded plastic, not a flat colour (a fixed pattern: same on every redraw).
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    for (let k = 0; k < (w * h) / 900; k++) ctx.fillRect((k * 7919) % w, ((k * 104729) / w) % h, 1, 1);
+    ctx.restore();
+    ctx.lineWidth = 2; ctx.strokeStyle = B.plateEdge; rr(ctx, 1, 1, w - 2, h - 2, r); ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = B.plateLight; rr(ctx, 3, 3, w - 6, h - 6, r - 2); ctx.stroke();
+  }
+
+  // Text printed on the bezel. unit: canvas pixels per layout unit (options.size is in layout units).
+  function drawLabel(ctx, w, h, options, unit = 1) {
+    ctx.clearRect(0, 0, w, h);
+    const o = options || {};
+    const text = String(o.text || '');
+    if (!text) return;
+    ctx.fillStyle = B.print;
+    fitFont(ctx, text, (o.size || 22) * unit, w, 600);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = o.align === 'left' ? 'left' : o.align === 'right' ? 'right' : 'center';
+    ctx.fillText(text, o.align === 'left' ? 0 : o.align === 'right' ? w : w / 2, h / 2);
+  }
+
+  // Key icons: 'swap' (frequency transfer, two arrows) and 'direct' (direct-to: D and an arrow).
+  function drawIcon(c, icon, cx, cy, size, color) {
+    c.strokeStyle = color;
+    c.fillStyle = color;
+    c.lineWidth = Math.max(1.5, size * 0.09);
+    c.lineCap = 'round';
+    const a = size * 0.45, head = size * 0.18;
+    const head3 = (tx, y, dir) => { c.beginPath(); c.moveTo(tx, y); c.lineTo(tx - dir * head, y - head * 0.8); c.lineTo(tx - dir * head, y + head * 0.8); c.closePath(); c.fill(); };
+    if (icon === 'swap') {
+      for (const [y, dir] of [[cy - size * 0.16, -1], [cy + size * 0.16, 1]]) {
+        c.beginPath(); c.moveTo(cx - a, y); c.lineTo(cx + a, y); c.stroke();
+        head3(cx + dir * a, y, dir);
+      }
+    } else if (icon === 'direct') {
+      c.font = `700 ${size * 0.62}px "Segoe UI", system-ui, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('D', cx - size * 0.22, cy);
+      c.beginPath(); c.moveTo(cx - size * 0.05, cy); c.lineTo(cx + size * 0.4, cy); c.stroke();
+      head3(cx + size * 0.48, cy, 1);
+    }
+  }
+
+  // A button item: a bezel key with its label (or icon), pushed in while pressed, label dimmed when
+  // pressing is not possible (control off, or this device not allowed).
   function drawButton(ctx, w, h, options, { pressed = false, dim = false } = {}) {
     ctx.clearRect(0, 0, w, h);
     const o = options || {};
-    const r = o.round ? Math.min(w, h) / 2 - 1 : Math.min(10, Math.min(w, h) / 4);
-    ctx.beginPath();
-    if (o.round) ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
-    else ctx.roundRect(1, 1, w - 2, h - 2, r);
-    ctx.fillStyle = pressed ? '#55616d' : '#2a2e33';
+    const r = o.round ? Math.min(w, h) / 2 - 1 : Math.min(8, Math.min(w, h) / 5);
+    const shape = () => {
+      if (o.round) { ctx.beginPath(); ctx.arc(w / 2, h / 2, Math.min(w, h) / 2 - 1.5, 0, Math.PI * 2); }
+      else rr(ctx, 1.5, 1.5, w - 3, h - 4, r);
+    };
+    // Shadow on the plate, then the key face.
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = pressed ? 1 : 4;
+    ctx.shadowOffsetY = pressed ? 0 : 2;
+    shape();
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, pressed ? B.keyDownTop : B.keyTop);
+    g.addColorStop(1, pressed ? B.keyDownBottom : B.keyBottom);
+    ctx.fillStyle = g;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = pressed ? '#a9bccf' : '#4a5058';
+    ctx.restore();
+    shape();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = B.keyEdge;
     ctx.stroke();
-    const label = String(o.label || o.event || '');
+    if (!pressed && !o.round) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.13)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(r + 2, 3); ctx.lineTo(w - r - 2, 3); ctx.stroke();
+    }
+    const color = dim ? B.textDim : B.text, dy = pressed ? 1 : 0;
+    if (o.icon) return drawIcon(ctx, o.icon, w / 2, h / 2 + dy, Math.min(h * 0.62, w * 0.5), color);
+    const label = String(o.label ?? '');
     if (!label) return;
-    const size = Math.max(8, Math.min(h * 0.4, (w * 0.9) / Math.max(1, label.length * 0.62)));
-    ctx.fillStyle = dim ? '#7a8088' : '#f0eee8';
-    ctx.font = `600 ${size}px system-ui, "Segoe UI", sans-serif`;
+    ctx.fillStyle = color;
+    fitFont(ctx, label, h * 0.36, w * 0.86, 600);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, w / 2, h / 2 + 1, w * 0.92);
+    ctx.fillText(label, w / 2, h / 2 + dy);
   }
 
-  window.CockpitGauges = { drawGauge, drawButton };
+  // A knob item: one or two concentric knurled rings, drawn turned by their angles (radians).
+  // state: { ring: 'outer' | 'inner' (the one a drag turns; marked on dual knobs), outer, inner, pushed }.
+  function drawKnob(ctx, w, h, options, state = {}) {
+    ctx.clearRect(0, 0, w, h);
+    const o = options || {}, dual = !!o.inner;
+    const R = Math.min(w, h) / 2 - 3, cx = w / 2, cy = h / 2;
+    const body = (rad, angle, teeth, light) => {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = rad * 0.12;
+      ctx.shadowOffsetY = rad * 0.05;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(cx - rad * 0.3, cy - rad * 0.4, rad * 0.1, cx, cy, rad);
+      g.addColorStop(0, light);
+      g.addColorStop(1, '#141517');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.restore();
+      // Knurling: ridges around the rim that move as the ring turns.
+      ctx.lineWidth = Math.max(1, rad * 0.035);
+      for (let k = 0; k < teeth; k++) {
+        const a = angle + (k / teeth) * Math.PI * 2;
+        ctx.strokeStyle = k % 2 ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.10)';
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * rad * 0.86, cy + Math.sin(a) * rad * 0.86);
+        ctx.lineTo(cx + Math.cos(a) * rad * 0.99, cy + Math.sin(a) * rad * 0.99);
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#0a0a0b';
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+    };
+    body(R, state.outer || 0, dual ? 40 : 32, state.pushed && !dual ? '#2c2e32' : '#45484d');
+    if (dual) body(R * 0.6, state.inner || 0, 26, state.pushed ? '#2c2e32' : '#50545a');
+    else { // a pointer line, so a single knob shows it turned
+      const a = (state.outer || 0) - Math.PI / 2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = Math.max(1.5, R * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * R * 0.35, cy + Math.sin(a) * R * 0.35);
+      ctx.lineTo(cx + Math.cos(a) * R * 0.75, cy + Math.sin(a) * R * 0.75);
+      ctx.stroke();
+    }
+    if (dual) { // which ring a drag turns: a thin light arc around it
+      const rad = state.ring === 'inner' ? R * 0.6 + 2 : R + 1.5;
+      ctx.strokeStyle = B.ring;
+      ctx.globalAlpha = 0.75;
+      ctx.lineWidth = Math.max(1.5, R * 0.04);
+      ctx.beginPath(); ctx.arc(cx, cy, rad, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  window.CockpitGauges = { drawGauge, drawButton, drawKnob, drawPanel, drawLabel };
 })();

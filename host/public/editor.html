@@ -451,8 +451,8 @@
       <div class="cards" id="insSteam"></div>
       <h2>Engine and system dials</h2>
       <div class="cards" id="insDials"></div>
-      <h2>Buttons</h2>
-      <div class="hint">A button presses a cockpit control, like a click in the cockpit (when <a href="#settings" data-go="settings">Settings</a> allows it). The G1000 PFD and MFD bezel layouts are ready-made sets.</div>
+      <h2>Buttons, knobs and bezel</h2>
+      <div class="hint">A button or knob presses a cockpit control, like a click in the cockpit (when <a href="#settings" data-go="settings">Settings</a> allows it). The G1000 PFD and MFD bezel layouts are ready-made sets.</div>
       <div class="cards" id="insButtons"></div>
     </div>
   </div>
@@ -590,10 +590,14 @@ function drawAll(list) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (g.type === 'glass') drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {});
     else if (g.type === 'button') CockpitGauges.drawButton(ctx, canvas.clientWidth, canvas.clientHeight, g.options, { pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0) });
+    else if (g.type === 'knob') CockpitGauges.drawKnob(ctx, canvas.clientWidth, canvas.clientHeight, g.options, knobState[g.id] || {});
+    else if (g.type === 'panel') CockpitGauges.drawPanel(ctx, canvas.clientWidth, canvas.clientHeight, g.options);
+    else if (g.type === 'label') CockpitGauges.drawLabel(ctx, canvas.clientWidth, canvas.clientHeight, g.options, canvas.clientWidth / g.w);
     else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
   }
 }
 const pressedUntil = {}; // event -> time: the Test button lights its button briefly
+const knobState = {};    // knob id -> { outer, inner } angles: the Test buttons turn the drawn knob
 
 // ---- glass displays: frames from the host, drawn into layout items ----
 const frames = {};           // display id -> { bmp, at }
@@ -715,6 +719,9 @@ function captionOf(g) {
   if (g.type === 'cdi') return `VOR / ILS ${o.nav || 1}`;
   if (g.type === 'clock') return o.zone === 'zulu' ? 'Clock (UTC)' : 'Clock';
   if (g.type === 'button') return `Button ${o.label || o.event || ''}`;
+  if (g.type === 'knob') return `Knob ${o.label || ''}`;
+  if (g.type === 'panel') return o.style === 'recess' ? 'Screen recess' : 'Bezel plate';
+  if (g.type === 'label') return `Label ${o.text || ''}`;
   return TYPES[g.type] || g.type;
 }
 
@@ -1249,8 +1256,8 @@ function startDrag(e, g, mode) {
       g.x = clamp(snap(start.gx + dx), 0, draft.width - g.w);
       g.y = clamp(snap(start.gy + dy), 0, draft.height - g.h);
     } else {
-      let w = Math.max(40, snap(start.gw + dx)), h = Math.max(40, snap(start.gh + dy));
-      const round = $('square').checked && g.type !== 'glass' && g.type !== 'button';
+      let w = Math.max(16, snap(start.gw + dx)), h = Math.max(16, snap(start.gh + dy));
+      const round = $('square').checked && !['glass', 'button', 'panel', 'label'].includes(g.type);
       if (round) w = h = Math.max(w, h);
       g.w = Math.min(w, draft.width - g.x);
       g.h = Math.min(h, draft.height - g.y);
@@ -1380,7 +1387,12 @@ function renderInsert() {
   if (hit('Blank dial')) card(dialBox, 'Blank dial', 'set it up yourself', { type: 'dial', options: { var: 'rpm', label: 'DIAL', min: 0, max: 100, majorStep: 20, minorStep: 5 } });
   if (!steamBox.children.length) steamBox.innerHTML = '<div class="hint">None match.</div>';
   if (!dialBox.children.length) dialBox.innerHTML = '<div class="hint">None match.</div>';
-  if (hit('Button', 'cockpit control', 'softkey')) card(buttonBox, 'Button', 'pick its cockpit event', { type: 'button', options: { label: 'SOFT 1', event: 'AS1000_PFD_SOFTKEYS_1' } });
+  if (hit('Button', 'cockpit control', 'softkey', 'key')) card(buttonBox, 'Button', 'pick its cockpit event', { type: 'button', options: { label: 'SOFT 1', event: 'AS1000_PFD_SOFTKEYS_1' } });
+  if (hit('Knob', 'dual knob', 'cockpit control')) card(buttonBox, 'Dual knob', 'tap: ring, drag: turn', { type: 'knob', options: { label: 'FMS', outer: { inc: 'AS1000_PFD_FMS_Lower_INC', dec: 'AS1000_PFD_FMS_Lower_DEC' }, inner: { inc: 'AS1000_PFD_FMS_Upper_INC', dec: 'AS1000_PFD_FMS_Upper_DEC' }, push: 'AS1000_PFD_FMS_Upper_PUSH' } });
+  if (hit('Knob', 'single knob', 'cockpit control')) card(buttonBox, 'Single knob', 'drag: turn', { type: 'knob', options: { label: 'RANGE', outer: { inc: 'AS1000_PFD_RANGE_INC', dec: 'AS1000_PFD_RANGE_DEC' } } });
+  if (hit('Bezel plate', 'panel', 'background')) card(buttonBox, 'Bezel plate', 'background, drawn first', { type: 'panel', options: { style: 'bezel' } });
+  if (hit('Screen recess', 'panel', 'background')) card(buttonBox, 'Screen recess', 'put a display on it', { type: 'panel', options: { style: 'recess' } });
+  if (hit('Label', 'text')) card(buttonBox, 'Label', 'text on the bezel', { type: 'label', options: { text: 'NAV', size: 22, align: 'center' } });
   if (!buttonBox.children.length) buttonBox.innerHTML = '<div class="hint">None match.</div>';
   drawAll(insertList);
 }
@@ -1442,7 +1454,10 @@ function addGauge(type, options) {
   if (!draft) return;
   // Glass items take the shape of their picture (or of the picked part); round gauges are square.
   let w = type === 'dial' ? 200 : 300, h = w;
-  if (type === 'button') { w = 120; h = 60; }
+  if (type === 'button') { w = 96; h = 42; }
+  if (type === 'knob') w = h = options?.inner ? 130 : 100;
+  if (type === 'label') { w = 140; h = 32; }
+  if (type === 'panel') { w = options?.style === 'recess' ? 400 : draft.width; h = options?.style === 'recess' ? 300 : draft.height; }
   if (type === 'glass') {
     const [pw, ph] = pictureSize(options?.display);
     w = 400;
@@ -1455,8 +1470,10 @@ function addGauge(type, options) {
       if (!draft.gauges.some((g) => x < g.x + g.w && x + w > g.x && y < g.y + g.h && y + h > g.y)) { px = x; py = y; found = true; break; }
   let n = 1;
   while (draft.gauges.some((g) => g.id === `${type}${n}`)) n++;
-  const g = { id: `${type}${n}`, type, x: px, y: py, w, h, options: options ?? (type === 'dial' ? clone(PRESETS['Fuel left']) : type === 'cdi' ? { nav: 1 } : {}) };
-  draft.gauges.push(g);
+  const g = { id: `${type}${n}`, type, x: type === 'panel' && options?.style !== 'recess' ? 0 : px, y: type === 'panel' && options?.style !== 'recess' ? 0 : py, w, h, options: options ?? (type === 'dial' ? clone(PRESETS['Fuel left']) : type === 'cdi' ? { nav: 1 } : {}) };
+  // Items are drawn in list order: a bezel plate or recess goes under everything else.
+  if (type === 'panel') draft.gauges.unshift(g);
+  else draft.gauges.push(g);
   selId = g.id;
   markDirty();
   renderStage();
@@ -1475,11 +1492,15 @@ function renderProps() {
     h += `<h2>Gauge</h2><div class="hint">Click a gauge to edit it, drag to move, drag the corner to resize. Arrow keys nudge, Delete removes, Ctrl+S saves.</div>`;
   } else {
     const o = g.options || (g.options = {});
-    h += `<h2>${g.type === 'glass' ? 'Glass display' : g.type === 'button' ? 'Button' : `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
+    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Bezel part', label: 'Label' };
+    h += `<h2>${heads[g.type] || `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
       <label class="f">Position <span class="row" style="flex-wrap:nowrap"><input data-g="x" type="number" value="${g.x}"><input data-g="y" type="number" value="${g.y}"></span></label>
       <label class="f">Size <span class="row" style="flex-wrap:nowrap"><input data-g="w" type="number" value="${g.w}"><input data-g="h" type="number" value="${g.h}"></span></label>`;
     if (g.type === 'glass') h += glassProps(o);
     else if (g.type === 'button') h += buttonProps(o);
+    else if (g.type === 'knob') h += knobProps(o);
+    else if (g.type === 'panel') h += `<label class="f">Look <select data-o="style"><option value="bezel" ${o.style !== 'recess' ? 'selected' : ''}>Bezel plate</option><option value="recess" ${o.style === 'recess' ? 'selected' : ''}>Screen recess</option></select></label><div class="hint">Drawn under the other items (it is first in the list). Put a glass display on a recess, a little inside it.</div>`;
+    else if (g.type === 'label') h += `${textField('text', 'Text', o.text)}${numField('size', 'Text size', o.size, '22')}<label class="f">Align <select data-o="align">${['left', 'center', 'right'].map((a) => `<option ${(o.align || 'center') === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
     else if (g.type === 'dial') h += dialProps(o);
     else if (g.type === 'asi') h += `<div class="hint">Arcs come from the sim: white Vs0–Vfe, green Vs1–Vno, yellow Vno–Vne, red line at Vne. Vfe/Vno come from the host's aircraft profiles (estimated if the aircraft is unknown). Fill these in only to override.</div>
         ${numField('max', 'Scale max', o.max, 'auto')}
@@ -1514,6 +1535,25 @@ function renderProps() {
     };
   }
   if (g.type === 'glass') wireGlassProps(g);
+  for (const b of p.querySelectorAll('[data-test]')) b.onclick = () => {
+    showErr('');
+    const [ring, dir] = b.dataset.test.split(':');
+    const ev = ring === 'push' ? g.options.push : g.options[ring]?.[dir];
+    if (!ev) return;
+    send({ type: 'press', event: ev });
+    if (ring !== 'push') { const st = (knobState[g.id] ||= {}); st[ring] = (st[ring] || 0) + (dir === 'inc' ? 1 : -1) * (Math.PI / 12); st.ring = ring; }
+  };
+  for (const el of p.querySelectorAll('[data-ko]')) el.onchange = () => {
+    const [ring, dir] = el.dataset.ko.split(':');
+    const v = el.value.trim();
+    if (ring === 'push') { if (v) g.options.push = v; else delete g.options.push; }
+    else {
+      const r = (g.options[ring] ||= {});
+      if (v) r[dir] = v; else delete r[dir];
+      if (ring === 'inner' && !r.inc && !r.dec) delete g.options.inner;
+    }
+    markDirty(); renderStage(); renderProps();
+  };
   const test = $('bTest');
   if (test) test.onclick = () => {
     showErr('');
@@ -1551,6 +1591,19 @@ function buttonProps(o) {
     <label class="chk"><input type="checkbox" data-o="round" ${o.round ? 'checked' : ''}> Round</label>
     <div class="row" style="margin-top:8px"><button id="bTest" type="button">Test: press it in the sim</button></div>
     <div class="hint">The event is what a click on that control in the cockpit sends (an H-event, e.g. <code>AS1000_PFD_SOFTKEYS_3</code>). Pressing needs <a href="#settings" data-go="settings">Settings</a> › Cockpit controls switched on, and a flight loaded.</div>`;
+}
+// A knob: the events of each ring (outer = the big ring; inner optional = a dual knob) and of a push.
+// In the cockpit screens: tap switches ring, drag up or down turns it, a long press pushes.
+function knobProps(o) {
+  const groups = Object.entries(window.COCKPIT_EVENTS || {}).map(([n, list]) => list.map((e) => `<option value="${esc(e)}" label="${esc(n)}"></option>`).join('')).join('');
+  const field = (key, label, v) => `<label class="f">${esc(label)} <input data-ko="${key}" list="eventList" value="${esc(v ?? '')}" spellcheck="false"></label>`;
+  return `${textField('label', 'Name', o.label)}
+    ${field('outer:dec', 'Outer ring, turn left', o.outer?.dec)}${field('outer:inc', 'Outer ring, turn right', o.outer?.inc)}
+    ${field('inner:dec', 'Inner ring, turn left (empty: single knob)', o.inner?.dec)}${field('inner:inc', 'Inner ring, turn right', o.inner?.inc)}
+    ${field('push:', 'Push (long press)', o.push)}
+    <datalist id="eventList">${groups}</datalist>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-test="outer:dec">Test outer &minus;</button><button type="button" data-test="outer:inc">Test outer +</button>${o.inner ? '<button type="button" data-test="inner:dec">Test inner &minus;</button><button type="button" data-test="inner:inc">Test inner +</button>' : ''}${o.push ? '<button type="button" data-test="push:">Test push</button>' : ''}</div>
+    <div class="hint">Cockpit events: what turning that ring in the cockpit sends. Display keys are H-events (e.g. <code>AS1000_PFD_FMS_Upper_INC</code>); sim key events start with <code>K:</code>, optionally with a value (<code>K:AP_ALT_VAR_INC:1000</code>). On a screen: tap switches between the rings, drag up or down turns, a long press pushes.</div>`;
 }
 function numField(k, label, v, placeholder) {
   return `<label class="f">${esc(label)} <input data-o="${k}" data-num="1" type="number" step="any" value="${v ?? ''}" placeholder="${esc(placeholder ?? '')}"></label>`;

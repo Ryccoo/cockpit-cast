@@ -4,7 +4,12 @@
 // Layout: { id, name, width, height, gauges: [ { id, type, x, y, w, h, options } ] }
 // Items are steam gauges (drawn by the client from sim data) or 'glass': a captured display, or part of
 // one, with options { display, crop?: { x, y, w, h } as fractions of the picture, fit?: contain|cover|fill };
-// or 'button': presses a cockpit control (control.mjs), options { label, event (H-event name), round? }.
+// or controls that press cockpit controls (control.mjs; event names: H-events or K:<key event>):
+//   'button'  options { label, event, round?, icon?: 'swap' | 'direct' }
+//   'knob'    options { label?, outer: { inc, dec }, inner?: { inc, dec }, push? }: a single or dual
+//             concentric knob (tap switches ring, drag turns it, long press pushes)
+// or parts of a bezel's look: 'panel' options { style: 'bezel' | 'recess' } (drawn first; a recess goes
+// behind a glass item) and 'label' options { text, size (layout units), align: left | center | right }.
 // Coordinates are in the layout's own units (e.g. 1200 x 800); clients scale the whole layout to fit
 // their screen, keeping its shape.
 
@@ -19,7 +24,7 @@ const log = makeLog('layouts');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'layouts.json');
 // Default layouts of versions before the list below was kept in layouts.json (defaultsSeen).
 const FIRST_DEFAULTS = ['six-pack', 'engine-radios'];
-const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button']);
+const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label']);
 
 export class LayoutStore extends EventEmitter {
   constructor(dataDir) {
@@ -115,8 +120,37 @@ function buttonOptions(o, i) {
   if (!EVENT_NAME.test(event)) throw new Error(`item ${i + 1}: a button needs a cockpit event name (letters, digits, _ : . # -)`);
   const out = { label: String(o.label ?? '').slice(0, 24), event };
   if (o.round === true) out.round = true;
+  if (o.icon === 'swap' || o.icon === 'direct') out.icon = o.icon;
   return out;
 }
+
+function knobOptions(o, i) {
+  const ev = (v, what) => {
+    const e = String(v ?? '');
+    if (!EVENT_NAME.test(e)) throw new Error(`item ${i + 1}: the knob's ${what} needs a cockpit event name`);
+    return e;
+  };
+  const ring = (r, name) => ({ inc: ev(r?.inc, `${name} ring (turn right)`), dec: ev(r?.dec, `${name} ring (turn left)`) });
+  const out = { label: String(o?.label ?? '').slice(0, 24), outer: ring(o?.outer, 'outer') };
+  if (o?.inner && (o.inner.inc || o.inner.dec)) out.inner = ring(o.inner, 'inner');
+  if (o?.push) out.push = ev(o.push, 'push');
+  return out;
+}
+
+function panelOptions(o) {
+  return { style: o?.style === 'recess' ? 'recess' : 'bezel' };
+}
+
+function labelOptions(o) {
+  const size = Number(o?.size);
+  return {
+    text: String(o?.text ?? '').slice(0, 40),
+    size: Number.isFinite(size) ? Math.min(200, Math.max(6, size)) : 22,
+    align: ['left', 'right'].includes(o?.align) ? o.align : 'center',
+  };
+}
+
+const OPTIONS = { glass: glassOptions, button: buttonOptions, knob: knobOptions, panel: panelOptions, label: labelOptions };
 
 function validate(l) {
   if (!l || typeof l !== 'object') throw new Error('layout must be an object');
@@ -129,7 +163,7 @@ function validate(l) {
   };
   const width = num(l.width, 'width', 100, 10000);
   const height = num(l.height, 'height', 100, 10000);
-  if (!Array.isArray(l.gauges) || l.gauges.length > 64) throw new Error('gauges must be a list of at most 64');
+  if (!Array.isArray(l.gauges) || l.gauges.length > 128) throw new Error('gauges must be a list of at most 128');
   const gauges = l.gauges.map((g, i) => {
     if (!GAUGE_TYPES.has(g?.type)) throw new Error(`gauge ${i + 1}: unknown type '${g?.type}'`);
     return {
@@ -139,7 +173,7 @@ function validate(l) {
       y: num(g.y, `gauge ${i + 1} y`, -height, height * 2),
       w: num(g.w, `gauge ${i + 1} w`, 10, width * 2),
       h: num(g.h, `gauge ${i + 1} h`, 10, height * 2),
-      options: g.type === 'glass' ? glassOptions(g.options, i) : g.type === 'button' ? buttonOptions(g.options, i) : g.options && typeof g.options === 'object' ? g.options : {},
+      options: OPTIONS[g.type] ? OPTIONS[g.type](g.options, i) : g.options && typeof g.options === 'object' ? g.options : {},
     };
   });
   return { id, name: String(l.name ?? id).slice(0, 80), width, height, gauges };

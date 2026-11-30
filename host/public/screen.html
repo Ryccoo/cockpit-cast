@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CockpitCast screen</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; user-select: none; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; user-select: none; touch-action: none; }
   #stage { position: absolute; }
   #stage canvas { position: absolute; display: block; }
   #msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -76,14 +76,14 @@ function render() {
     const cv = document.createElement('canvas');
     Object.assign(cv.style, { left: g.x * k + 'px', top: g.y * k + 'px', width: g.w * k + 'px', height: g.h * k + 'px' });
     stage.appendChild(cv);
-    const item = { canvas: cv, g, pressedUntil: 0 };
+    const item = { canvas: cv, g, pressedUntil: 0, knob: { ring: 'outer', outer: 0, inner: 0, pushed: false } };
     if (g.type === 'button') {
       cv.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         item.pressedUntil = performance.now() + 150;
         send({ type: 'press', event: g.options?.event });
       });
-    }
+    } else if (g.type === 'knob') knobInput(cv, g.options || {}, item.knob);
     items.push(item);
   }
   // Glass parts: frames for their displays, nothing else.
@@ -92,6 +92,50 @@ function render() {
   for (const id of want) if (!subs.has(id)) { send({ type: 'subscribe', display: id, maxFps: 30 }); subs.add(id); }
 }
 
+// A knob: tap switches between the rings (dual knobs), drag up turns right and down turns left (one click
+// per KNOB_STEP pixels), a long press pushes, the mouse wheel turns. Same as the app (client/lib/bezel.dart).
+const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8;
+function knobInput(cv, o, st) {
+  const turn = (dir) => {
+    const r = st.ring === 'inner' && o.inner ? o.inner : o.outer;
+    const ev = dir > 0 ? r?.inc : r?.dec;
+    if (!ev) return;
+    send({ type: 'press', event: ev });
+    st[st.ring === 'inner' && o.inner ? 'inner' : 'outer'] += dir * (Math.PI / 12);
+  };
+  let down = null;
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    cv.setPointerCapture(e.pointerId);
+    down = { y: e.clientY, steps: 0, moved: false, pushed: false };
+    down.timer = setTimeout(() => {
+      if (!down || down.moved || !o.push) return;
+      down.pushed = true;
+      send({ type: 'press', event: o.push });
+      st.pushed = true;
+      setTimeout(() => (st.pushed = false), 200);
+    }, LONG_PRESS_MS);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!down || down.pushed) return;
+    const dy = down.y - e.clientY;
+    if (!down.moved && Math.abs(dy) < SLOP) return;
+    down.moved = true;
+    clearTimeout(down.timer);
+    const steps = Math.trunc(dy / KNOB_STEP);
+    while (down.steps < steps) { down.steps++; turn(1); }
+    while (down.steps > steps) { down.steps--; turn(-1); }
+  });
+  const up = () => {
+    if (!down) return;
+    clearTimeout(down.timer);
+    if (!down.moved && !down.pushed && o.inner) st.ring = st.ring === 'inner' ? 'outer' : 'inner';
+    down = null;
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+}
 function drawGlass(ctx, w, h, o) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
@@ -122,13 +166,16 @@ function draw() {
   requestAnimationFrame(draw);
   const dpr = devicePixelRatio || 1;
   const now = performance.now();
-  for (const { canvas, g, pressedUntil } of items) {
+  for (const { canvas, g, pressedUntil, knob } of items) {
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (g.type === 'glass') drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {});
     else if (g.type === 'button') CockpitGauges.drawButton(ctx, canvas.clientWidth, canvas.clientHeight, g.options, { pressed: now < pressedUntil, dim: !(control.enabled && control.allowed) });
+    else if (g.type === 'knob') CockpitGauges.drawKnob(ctx, canvas.clientWidth, canvas.clientHeight, g.options, knob);
+    else if (g.type === 'panel') CockpitGauges.drawPanel(ctx, canvas.clientWidth, canvas.clientHeight, g.options);
+    else if (g.type === 'label') CockpitGauges.drawLabel(ctx, canvas.clientWidth, canvas.clientHeight, g.options, canvas.clientWidth / g.w);
     else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
   }
 }

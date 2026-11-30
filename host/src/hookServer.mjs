@@ -137,6 +137,19 @@ export class HookServer extends EventEmitter {
     return n;
   }
 
+  /// Fire a sim key event (K:<name>, with a value): once, from one page (every page would fire it again).
+  /// Returns 1 when a page took it, else 0.
+  sendKEvent(name, value) {
+    const msg = JSON.stringify({ type: 'kEvent', name, value });
+    for (const p of this.pages) {
+      try {
+        p.ws.send(msg);
+        return 1;
+      } catch {}
+    }
+    return 0;
+  }
+
   /// Displays held by connected pages right now (the cockpit that is loaded).
   present() {
     const live = new Set();

@@ -11,7 +11,7 @@ function setup(t, { pages = 1 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-control-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const sent = [];
-  const hook = { sendHEvent: (name) => (sent.push(name), pages) };
+  const hook = { sendHEvent: (name) => (sent.push(name), pages), sendKEvent: (name, value) => (sent.push(`K ${name} ${value}`), pages ? 1 : 0) };
   return { dir, sent, hook, control: new Control({ dataDir: dir, hook }) };
 }
 const remote = (deviceId = 'tablet-0123456789') => ({ local: false, deviceId });
@@ -77,4 +77,15 @@ test('the switch and the allowed devices are remembered', (t) => {
   assert.equal(again.enabled, true);
   assert.equal(again.allowed(remote()), true);
   assert.equal(again.allowed(remote('phone-0123456789')), false);
+});
+
+test('key events (K:) go to the sim as a name and a whole-number value', (t) => {
+  const { control, sent } = setup(t);
+  control.setEnabled(true);
+  assert.equal(control.press(local(), 'K:AP_MASTER'), null);
+  assert.equal(control.press(local(), 'K:AP_ALT_VAR_INC:1000'), null);
+  for (const bad of ['K:', 'K:ap_master', 'K:AP_MASTER:1.5', 'K:AP_MASTER:x', 'K:AP MASTER']) {
+    assert.equal(control.press(local(), bad), 'not a cockpit event name', bad);
+  }
+  assert.deepEqual(sent, ['K AP_MASTER 0', 'K AP_ALT_VAR_INC 1000']);
 });

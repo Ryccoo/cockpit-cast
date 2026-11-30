@@ -6,7 +6,8 @@
 //   - for instruments in that table: paints the two marker pixels at the display's top-left corner, so
 //     capture.dll can tell which DirectX texture is which display, keeps static displays redrawn with a
 //     1 px heartbeat, and reports where the display sits in the page so capture.dll can crop it;
-//   - passes cockpit controls pressed on CockpitCast screens (H-events from the host) to its instruments.
+//   - passes cockpit controls pressed on CockpitCast screens to the cockpit: H-events to its instruments,
+//     sim key events (K:) to the sim.
 // Pages without instruments do nothing. Without the host the hook paints only the built-in table.
 //
 // Instrument key: the element tag, plus "#<n>" when the instrument's url has Index=<n> (cockpits with two
@@ -147,6 +148,8 @@
           items = null; // match the instruments against the new table on the next tick
         } else if (msg && msg.type === 'hEvent') {
           press(msg.name);
+        } else if (msg && msg.type === 'kEvent') {
+          keyEvent(msg.name, msg.value);
         }
       };
       s.onclose = s.onerror = function () { wsOpen = false; if (ws === s) ws = null; };
@@ -171,6 +174,13 @@
       try { if (inst.urlConfig && inst.urlConfig.noEvent) continue; } catch (e) {}
       try { inst.onInteractionEvent([name]); } catch (e) {}
     }
+  }
+  // A sim key event (autopilot keys, heading bug, altitude select), the way instrument code fires them.
+  var KEY_NAME = /^[A-Z0-9_]{1,60}$/;
+  function keyEvent(name, value) {
+    if (typeof name !== 'string' || !KEY_NAME.test(name) || typeof SimVar === 'undefined') return;
+    var v = typeof value === 'number' && isFinite(value) ? Math.round(value) : 0;
+    try { SimVar.SetSimVarValue('K:' + name, 'number', v); } catch (e) {}
   }
 
   // ---- once a second ----

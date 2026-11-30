@@ -326,10 +326,12 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     can build layouts for other aircraft, or with the sim closed. A search field finds aircraft,
     displays and gauges.
 
-  - **Buttons:** a button presses a cockpit control, like a click on it in the cockpit: pick its event
-    from the list (G1000 NXi softkeys, knobs, keys) or type one, and **Test** presses it in the sim. The
-    **G1000 PFD bezel** and **G1000 MFD bezel** layouts are ready-made: the display with its softkeys,
-    knobs (as - and + buttons) and keys around it.
+  - **Buttons and knobs:** a button or knob presses a cockpit control, like a click on it in the
+    cockpit: pick its events from the list (G1000 NXi keys and knobs, autopilot) or type one, and
+    **Test** presses it in the sim. On a screen, tap a dual knob to switch between its rings, drag up or
+    down to turn it, and hold it to push. **Bezel plate**, **screen recess** and **label** items give a
+    layout the look of a real unit. Two layouts are ready-made: **G1000 PFD bezel (autopilot)**, as in
+    the Cessna 172, and the basic **G1000 MFD bezel**.
 
   A glass item can show a whole display or just part of it: drag on the picture in its properties to
   pick the part, for example the ADF frequency from a radio display next to your steam gauges.

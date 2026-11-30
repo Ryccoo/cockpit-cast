@@ -188,6 +188,8 @@ test('cockpit controls: a press is refused while off and reaches the hook once s
   await app.next((m) => m.type === 'control' && m.enabled);
   app.send({ type: 'press', event: 'AS1000_PFD_SOFTKEYS_2' });
   assert.deepEqual(await hook.next('hEvent'), { type: 'hEvent', name: 'AS1000_PFD_SOFTKEYS_2' });
+  app.send({ type: 'press', event: 'K:AP_ALT_VAR_INC:1000' });
+  assert.deepEqual(await hook.next('kEvent'), { type: 'kEvent', name: 'AP_ALT_VAR_INC', value: 1000 });
 
   app.send({ type: 'press', event: '(>K:TOGGLE_MASTER_BATTERY)' });
   assert.equal((await app.next((m) => m.type === 'pressRefused' && m.event.startsWith('('))).message, 'not a cockpit event name');

@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bezel.dart';
 import 'display_view.dart';
 import 'gauges/gauge_base.dart';
 import 'gauges/gauge_values.dart';
@@ -80,6 +81,9 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
                 child: switch (g.type) {
               'glass' => _glass(g),
               'button' => ButtonItem(options: g.options, onPress: widget.onPress, dim: !widget.canPress),
+              'knob' => KnobItem(options: g.options, onPress: widget.onPress),
+              'panel' => CustomPaint(painter: PanelPainter(g.options)),
+              'label' => CustomPaint(painter: LabelPainter(g.options, scale)),
               _ => CustomPaint(painter: _painterFor(g)),
             }),
           ),
@@ -96,7 +100,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
 }
 
 /// A layout button: presses its cockpit event on touch (at once, not on release, like a real key) and
-/// lights up briefly. Same look as the editor's (host/public/gauges.js drawButton).
+/// shows pushed in briefly. Drawn as a bezel key (bezel.dart), like the editor's.
 class ButtonItem extends StatefulWidget {
   const ButtonItem({super.key, required this.options, this.onPress, this.dim = false});
   final Map<String, dynamic> options;
@@ -127,32 +131,13 @@ class _ButtonItemState extends State<ButtonItem> {
 
   @override
   Widget build(BuildContext context) {
-    final o = widget.options;
-    final label = '${o['label'] ?? o['event'] ?? ''}';
-    final round = o['round'] == true;
     return Listener(
       onPointerDown: _down,
       // Takes the tap, so pressing a button does not also open the screen's overlay bar.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {},
-        child: LayoutBuilder(builder: (context, c) {
-          final size = (c.maxHeight * 0.4).clamp(8.0, (c.maxWidth * 0.9) / (label.length * 0.62).clamp(1, 1000));
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              color: _pressed ? const Color(0xFF55616D) : const Color(0xFF2A2E33),
-              border: Border.all(color: _pressed ? const Color(0xFFA9BCCF) : const Color(0xFF4A5058), width: 2),
-              shape: round ? BoxShape.circle : BoxShape.rectangle,
-              borderRadius: round ? null : BorderRadius.circular((c.biggest.shortestSide / 4).clamp(0, 10)),
-            ),
-            child: Center(
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: TextStyle(color: widget.dim ? const Color(0xFF7A8088) : const Color(0xFFF0EEE8), fontSize: size, fontWeight: FontWeight.w600)),
-            ),
-          );
-        }),
+        child: CustomPaint(painter: KeyPainter(widget.options, pressed: _pressed, dim: widget.dim), size: Size.infinite),
       ),
     );
   }

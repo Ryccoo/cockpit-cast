@@ -1,5 +1,6 @@
-// Cockpit events for the editor's button picker: H-event names the sim's instruments listen for, by
-// instrument. Names only (any other name can be typed in). G1000 NXi: from the MSFS 2024 instrument files.
+// Cockpit events for the editor's button and knob pickers, by instrument. Names only (any other name can be
+// typed in). G1000 NXi: H-events from the MSFS 2024 instrument files; autopilot keys, heading bug and altitude
+// select are sim key events (K:<name>, optionally :<value>), which the NXi's autopilot takes from the sim.
 window.COCKPIT_EVENTS = {
   "G1000 NXi PFD": [
     "AS1000_PFD_BARO_DEC",
@@ -11,6 +12,9 @@ window.COCKPIT_EVENTS = {
     "AS1000_PFD_COM_Small_DEC",
     "AS1000_PFD_COM_Small_INC",
     "AS1000_PFD_COM_Switch",
+    "AS1000_PFD_CRS_DEC",
+    "AS1000_PFD_CRS_INC",
+    "AS1000_PFD_CRS_PUSH",
     "AS1000_PFD_DIRECTTO",
     "AS1000_PFD_ENT_Push",
     "AS1000_PFD_FMS_Lower_DEC",
@@ -54,6 +58,7 @@ window.COCKPIT_EVENTS = {
     "AS1000_PFD_XPDR_Large_INC",
     "AS1000_PFD_XPDR_Small_DEC",
     "AS1000_PFD_XPDR_Small_INC",
+    "AS1000_VNAV_TOGGLE",
   ],
   "G1000 NXi MFD": [
     "AS1000_MFD_BARO_DEC",
@@ -65,6 +70,9 @@ window.COCKPIT_EVENTS = {
     "AS1000_MFD_COM_Small_DEC",
     "AS1000_MFD_COM_Small_INC",
     "AS1000_MFD_COM_Switch",
+    "AS1000_MFD_CRS_DEC",
+    "AS1000_MFD_CRS_INC",
+    "AS1000_MFD_CRS_PUSH",
     "AS1000_MFD_DIRECTTO",
     "AS1000_MFD_ENT_Push",
     "AS1000_MFD_FMS_Lower_DEC",
@@ -170,5 +178,24 @@ window.COCKPIT_EVENTS = {
     "AS1000_CONTROL_PAD_XPDR",
     "AS1000_CONTROL_PAD_Y",
     "AS1000_CONTROL_PAD_Z",
+  ],
+  "Autopilot and sim key events": [
+    "K:AP_MASTER",
+    "K:TOGGLE_FLIGHT_DIRECTOR",
+    "K:AP_PANEL_HEADING_HOLD",
+    "K:AP_PANEL_ALTITUDE_HOLD",
+    "K:AP_NAV1_HOLD",
+    "K:AP_APR_HOLD",
+    "K:AP_BC_HOLD",
+    "K:AP_PANEL_VS_HOLD",
+    "K:FLIGHT_LEVEL_CHANGE",
+    "K:AP_PITCH_REF_INC_UP",
+    "K:AP_PITCH_REF_INC_DN",
+    "K:HEADING_BUG_INC",
+    "K:HEADING_BUG_DEC",
+    "K:AP_ALT_VAR_INC",
+    "K:AP_ALT_VAR_DEC",
+    "K:AP_ALT_VAR_INC:1000",
+    "K:AP_ALT_VAR_DEC:1000",
   ],
 };

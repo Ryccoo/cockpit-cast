@@ -20,7 +20,6 @@ void main() {
         ),
       ),
     ));
-    expect(find.text('SOFT 1'), findsOneWidget);
     await tester.tap(find.byType(ButtonItem));
     await tester.pump(const Duration(milliseconds: 200)); // the lit-up state ends
     expect(pressed, ['AS1000_PFD_SOFTKEYS_1']);
