@@ -122,7 +122,7 @@
 
   // ---- link to the host (best effort, retried slowly) ----
   var ws = null, wsOpen = false, retryMs = 5000, nextTry = 0;
-  var lastLayout = '', invSent = '';
+  var lastLayout = '', invSent = '', lastBright = '';
   function connect(names) {
     var now = Date.now();
     if (ws || now < nextTry) return;
@@ -136,6 +136,7 @@
         retryMs = 5000;
         lastLayout = '';
         invSent = '';
+        lastBright = '';
         sendText(JSON.stringify({ type: 'hello', page: names + ' ' + location.pathname, version: VERSION }));
       };
       s.onmessage = function (ev) {
@@ -222,6 +223,20 @@
       };
     }) });
     if (layout !== lastLayout) { lastLayout = layout; sendText(layout); }
+
+    // How bright the cockpit shows each display: the sim dims the 3D screen by a variable (b in the
+    // table), not the picture we capture, so screens follow this value. Read-only.
+    var levels = {}, any = false;
+    for (var j = 0; j < items.length; j++) {
+      var b = items[j].def.b;
+      if (typeof b !== 'string' || typeof SimVar === 'undefined') continue;
+      try {
+        var v = SimVar.GetSimVarValue(b, 'number');
+        if (typeof v === 'number' && isFinite(v)) { levels[items[j].def.id] = Math.round(v * 1000) / 1000; any = true; }
+      } catch (e) {}
+    }
+    var bright = any ? JSON.stringify({ type: 'brightness', displays: levels }) : '';
+    if (bright && bright !== lastBright) { lastBright = bright; sendText(bright); }
   }
 
   function start() { setInterval(function () { try { tick(); } catch (e) {} }, 1000); }

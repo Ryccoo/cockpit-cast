@@ -2,7 +2,7 @@
 // one borderless window per screen on any part of any monitor (full, a half), so no display app is needed
 // on the sim PC. Glass displays reach it as shared GPU textures straight from capture.dll (zero copy; see
 // capture/src/localshare.h); this module tells capture.dll which displays are wanted locally.
-// Steam-gauge layouts are not drawn by the viewer yet: such a screen stays black on this PC.
+// Steam-gauge layouts are shown as the host's /screen page in a browser view (WebView2).
 //
 // The viewer is started with the host (Windows, when built or installed) and reports the monitors; the
 // editor's Screens tab offers them. It is restarted if it exits, and ends when the host ends.
@@ -22,8 +22,9 @@ import { makeLog } from './log.mjs';
 const log = makeLog('local');
 
 export class LocalScreens extends EventEmitter {
-  constructor({ cfg, screens, captureConfig }) {
+  constructor({ cfg, screens, captureConfig, brightness = () => 1 }) {
     super();
+    this.brightness = brightness; // display id -> 0-1, how bright the cockpit shows it
     this.cfg = cfg;
     this.screens = screens;
     this.captureConfig = captureConfig;
@@ -128,6 +129,7 @@ export class LocalScreens extends EventEmitter {
         // A glass display: drawn by the viewer straight from the GPU. A layout: the viewer shows the host's
         // /screen page for this screen (steam gauges with live data; public/screen.html) in a browser view.
         display: s.show?.kind === 'display' ? s.show.id : null,
+        brightness: s.show?.kind === 'display' ? this.brightness(s.show.id) : 1,
         page: s.show?.kind === 'layout' ? `http://127.0.0.1:${this.cfg.port}/screen?screen=${encodeURIComponent(s.id)}` : null,
         label: s.name,
         onTop: this.onTop,

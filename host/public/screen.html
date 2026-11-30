@@ -35,6 +35,7 @@ let screens = [], layouts = [];
 let varIndex = {}, latest = null, latestAt = 0, refs = {};
 let shown = '';            // JSON of what is drawn now
 let control = { enabled: false, allowed: false };
+let brightness = {};       // display id -> 0-1: how bright the cockpit shows it (glass parts are dimmed by it)
 let items = [];            // [{ canvas, g }]
 const frames = {};         // display id -> { bmp, at }
 const decoding = new Set();
@@ -109,6 +110,11 @@ function drawGlass(ctx, w, h, o) {
   ctx.clip();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(f.bmp, sx, sy, sw, sh, dx, dy, dw, dh);
+  const b = brightness[o.display] ?? 1;
+  if (b < 1) {
+    ctx.fillStyle = `rgba(0,0,0,${1 - b})`;
+    ctx.fillRect(dx, dy, dw, dh);
+  }
   ctx.restore();
 }
 
@@ -162,6 +168,7 @@ function connect() {
     if (m.type === 'screens') { screens = m.screens || []; render(); }
     else if (m.type === 'layouts') { layouts = m.layouts || []; render(); }
     else if (m.type === 'control') control = m;
+    else if (m.type === 'displays') brightness = Object.fromEntries((m.displays || []).map((d) => [d.id, d.brightness ?? 1]));
     else if (m.type === 'dataVars') varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i]));
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }

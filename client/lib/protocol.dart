@@ -20,7 +20,7 @@ class Frame {
 
 /// A display the host offers.
 class DisplayInfo {
-  DisplayInfo({required this.id, required this.name, required this.width, required this.height, required this.live, required this.fps});
+  DisplayInfo({required this.id, required this.name, required this.width, required this.height, required this.live, required this.fps, this.brightness = 1});
 
   factory DisplayInfo.fromJson(Map<String, dynamic> j) => DisplayInfo(
         id: j['id'] as String,
@@ -29,6 +29,7 @@ class DisplayInfo {
         height: (j['height'] as num?)?.toInt() ?? 0,
         live: j['live'] == true,
         fps: (j['fps'] as num?)?.toDouble() ?? 0,
+        brightness: ((j['brightness'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
       );
 
   final String id;
@@ -37,6 +38,9 @@ class DisplayInfo {
   final int height;
   final bool live;
   final double fps;
+
+  /// How bright the cockpit shows this display now (its backlight setting), 0-1: pictures are dimmed by it.
+  final double brightness;
 }
 
 /// Sim and capture state as reported by the host.

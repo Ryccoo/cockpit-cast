@@ -28,6 +28,15 @@ class DisplayFeed extends ChangeNotifier {
   DateTime? lastFrameAt;
   double fps = 0;
 
+  /// How bright the cockpit shows this display (0-1, from the host): the picture is dimmed by it.
+  double brightness = 1;
+
+  void setBrightness(double b) {
+    if (b == brightness) return;
+    brightness = b;
+    notifyListeners();
+  }
+
   Frame? _pending;
   bool _decoding = false;
   bool _disposed = false;
@@ -157,7 +166,13 @@ class HostConnection extends ChangeNotifier {
   Uri get uri => Uri(scheme: 'ws', host: host, port: port, path: '/ws');
 
   /// Feed for a display; created on first use. Call [want] to actually receive frames.
-  DisplayFeed feed(String id) => _feeds.putIfAbsent(id, () => DisplayFeed(id));
+  DisplayFeed feed(String id) => _feeds.putIfAbsent(id, () {
+        final f = DisplayFeed(id);
+        for (final d in displays) {
+          if (d.id == id) f.brightness = d.brightness;
+        }
+        return f;
+      });
 
   /// What this window shows, for the host's list of apps (sent when it changes).
   void setShows(String shows) {
@@ -281,6 +296,9 @@ class HostConnection extends ChangeNotifier {
         AppLog.info('link', 'host: $hostName, version ${msg['version'] ?? '?'}');
       case 'displays':
         displays = [for (final d in (msg['displays'] as List? ?? const [])) DisplayInfo.fromJson((d as Map).cast<String, dynamic>())];
+        for (final d in displays) {
+          _feeds[d.id]?.setBrightness(d.brightness);
+        }
       case 'status':
         status = HostStatus.fromJson(msg);
         gaugeValues.setRefs({if (status.vfe != null) 'vfe': status.vfe!, if (status.vno != null) 'vno': status.vno!});

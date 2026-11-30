@@ -104,7 +104,7 @@ Host to client:
 
 ```json
 { "type": "welcome", "protocol": 1, "host": "SIM-PC", "version": "0.1.0" }
-{ "type": "displays", "displays": [ { "id": "pfd", "name": "PFD", "width": 1024, "height": 768, "live": true, "fps": 24.8 } ] }
+{ "type": "displays", "displays": [ { "id": "pfd", "name": "PFD", "width": 1024, "height": 768, "live": true, "fps": 24.8, "brightness": 0.64 } ] }
 { "type": "status",
   "sim": { "connected": true, "inFlight": true, "paused": false, "aircraft": "...", "liveForSec": 42 },
   "capture": { "connected": true, "source": "capture.dll", "pid": 42164, "injector": "connected" },
@@ -118,6 +118,11 @@ Host to client:
 ```
 
 - `displays` lists every display in `config/displays.json` from the start (width 0 and not live until frames arrive), plus any other id a capture source sends. It is sent on connect and whenever the set, sizes or `live` flags change. A display is live when a frame or UNCHANGED arrived in the last 2 s.
+- `brightness` (0-1): how bright the cockpit shows that display now. The sim dims a 3D screen by a light
+  level (its backlight setting, e.g. the G1000's DSPL menu or its automatic mode) rather than the picture we
+  capture, so screens multiply the picture by this value. 1 when the cockpit has no known brightness
+  variable for it (`config/displays.json`: `brightness.var` and its value at `full`; the host converts the
+  level to perceived brightness, `(level / full)^(1/2.2)`).
 - `status` is sent on connect and whenever it changes. `capture.injector` is the host's injection state: `waiting-sim`, `waiting-simconnect`, `waiting-flight`, `stabilizing`, `injecting`, `loaded`, `connected`, `failed`, `manual`, `no-dll`, `no-injector`, `error`.
 - `status.update` (host/src/updater.mjs): `state` is `idle`, `available`, `downloading`, `installing` or `error`; `canInstall` is false for copies not installed with the Setup program. The pages show a banner from it; client apps ignore it and act on `update` (client/lib/updater.dart).
 - **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button.
@@ -220,7 +225,7 @@ u8       idLen
 Host to hook (on connect, and whenever the display registry changes):
 
 ```json
-{ "type": "displays", "table": { "wtg1000-pfd": { "id": "pfd", "px": [[201,13,77],[17,190,233]] },
+{ "type": "displays", "table": { "wtg1000-pfd": { "id": "pfd", "px": [[201,13,77],[17,190,233]], "b": "L:AS1000_PFD_Brightness" },
                                  "wt21-pfd#2": { "id": "wt21-pfd-2", "px": [[53,86,201],[37,201,118]] } } }
 ```
 
@@ -246,6 +251,8 @@ Hook to host:
     "read": { "x": 0, "y": 0 }, "crop": { "w": 1024, "h": 768 }, "texture": { "w": 1024, "h": 768 } } ] }
 ```
 
+- `brightness`: `{ "type": "brightness", "displays": { "pfd": 0.758 } }`, the raw value of each table display's
+  brightness variable (`b` in the table), sent when it changes (checked every second). Read-only.
 - `instruments` is sent after connecting and when the list changes (rescanned every 10 s). Instruments are elements with a `url` under `/pages/vcockpit/instruments/`, or `BaseInstrument` objects in the first two levels under `<vcockpit-panel>`. `w`/`h` are texture pixels. The host learns all of them (at least 32x16) as displays (`host/src/displayRegistry.mjs`) and logs all of them per aircraft (`host/src/instruments.mjs`).
 - `layout` lists every display on the page that is in the table. It is sent after connecting and whenever it changes; a display missing from it is gone from that page. All values are texture pixels: page CSS pixels times `devicePixelRatio`. `read` is the display's visible top-left corner, where the hook paints the marker; `crop` is the visible size; `texture` is the page size.
 - The host merges the latest layout per display into CONFIG. CONFIG holds only displays in the loaded cockpit or watched by a client, at most 16. When all 16 entries in capture.dll are taken, it reuses an idle entry that is no longer in CONFIG.

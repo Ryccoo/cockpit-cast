@@ -194,3 +194,18 @@ test('cockpit controls: a press is refused while off and reaches the hook once s
   app.send({ type: 'setControl', on: false });
   await app.next((m) => m.type === 'control' && !m.enabled);
 });
+
+test('cockpit brightness: the hook reports the backlight level, apps get it per display (perceived, 0-1)', async (t) => {
+  const hook = client('/hook'), app = client();
+  t.after(() => [hook, app].forEach((c) => c.ws.close()));
+  await Promise.all([hook.open, app.open]);
+  hook.send({ type: 'hello', page: 'smoke test page', version: 'test' });
+  app.send({ type: 'hello', client: 'smoke brightness', protocol: 1 });
+  await app.next('displays');
+  hook.send({ type: 'brightness', displays: { pfd: 0.5 } }); // the G1000 NXi's 0.01-2 scale (config/displays.json)
+  const m = await app.next((x) => x.type === 'displays' && x.displays.find((d) => d.id === 'pfd')?.brightness < 1);
+  assert.equal(m.displays.find((d) => d.id === 'pfd').brightness, Math.round((0.25 ** (1 / 2.2)) * 100) / 100);
+  assert.equal(m.displays.find((d) => d.id === 'mfd').brightness, 1, 'not reported: full');
+  hook.ws.close(); // the cockpit is gone: full brightness again
+  await app.next((x) => x.type === 'displays' && x.displays.find((d) => d.id === 'pfd')?.brightness === 1);
+});

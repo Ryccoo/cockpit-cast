@@ -39,7 +39,7 @@ export class FrameHub extends EventEmitter {
   }
 
   blank(id, name) {
-    return { id, name: name ?? id.toUpperCase(), width: 0, height: 0, live: false, fps: 0, times: [], seq: -1, frame: null, lastAt: 0, unchanged: 0 };
+    return { id, name: name ?? id.toUpperCase(), width: 0, height: 0, live: false, fps: 0, brightness: 1, times: [], seq: -1, frame: null, lastAt: 0, unchanged: 0 };
   }
 
   // Called for every frame from the capture link.
@@ -105,7 +105,22 @@ export class FrameHub extends EventEmitter {
       height: d.height,
       live: d.live,
       fps: Math.round(d.fps * 10) / 10,
+      brightness: d.brightness,
     }));
+  }
+
+  /// How bright each display shows in the cockpit now, 0-1 (displays left out: 1, full). Screens dim
+  /// the picture by it.
+  setBrightness(levels) {
+    let changed = false;
+    for (const [id, d] of this.displays) {
+      const b = Math.round((levels[id] ?? 1) * 100) / 100;
+      if (b !== d.brightness) {
+        d.brightness = b;
+        changed = true;
+      }
+    }
+    if (changed) this.emit('displays');
   }
 
   close() {

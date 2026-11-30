@@ -1,16 +1,18 @@
 {
-  "_comment": "Single source for display ids, instrument element tags and marker colours. Used by hook/build-hook.mjs (painted by the hook) and by the host (sent to capture.dll). Rebuild the hook after changing it.",
+  "_comment": "Single source for display ids, instrument element tags and marker colours (brightness: the sim variable the cockpit dims that screen by, and its value at full brightness; screens follow it). Used by hook/build-hook.mjs (painted by the hook) and by the host (sent to capture.dll). Rebuild the hook after changing it.",
   "displays": [
     {
       "id": "pfd",
       "name": "PFD",
       "tags": ["wtg1000-pfd"],
+      "brightness": { "var": "L:AS1000_PFD_Brightness", "full": 2 },
       "marker": [[201, 13, 77], [17, 190, 233]]
     },
     {
       "id": "mfd",
       "name": "MFD",
       "tags": ["wtg1000-mfd"],
+      "brightness": { "var": "L:AS1000_MFD_Brightness", "full": 2 },
       "marker": [[77, 201, 13], [233, 17, 190]]
     }
   ]

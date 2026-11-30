@@ -24,7 +24,7 @@ class DisplayView extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (img != null) CustomPaint(painter: _FramePainter(img)),
+            if (img != null) CustomPaint(painter: _FramePainter(img, brightness: feed.brightness)),
             if (img == null || feed.stale)
               Center(
                 child: Container(
@@ -71,17 +71,20 @@ class GlassItemView extends StatelessWidget {
             child: Center(child: Text(name ?? feed.id.toUpperCase(), style: const TextStyle(color: Color(0xFF3A3F46), fontSize: 14))),
           );
         }
-        return ColoredBox(color: Colors.black, child: ClipRect(child: CustomPaint(size: Size.infinite, painter: _FramePainter(img, crop: crop, fit: fit))));
+        return ColoredBox(color: Colors.black, child: ClipRect(child: CustomPaint(size: Size.infinite, painter: _FramePainter(img, crop: crop, fit: fit, brightness: feed.brightness))));
       },
     );
   }
 }
 
 class _FramePainter extends CustomPainter {
-  _FramePainter(this.image, {this.crop, this.fit = BoxFit.contain});
+  _FramePainter(this.image, {this.crop, this.fit = BoxFit.contain, this.brightness = 1});
   final ui.Image image;
   final Rect? crop;
   final BoxFit fit;
+
+  /// The cockpit's backlight level for this display (0-1): the picture's colours are multiplied by it.
+  final double brightness;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -91,9 +94,14 @@ class _FramePainter extends CustomPainter {
     final fitted = applyBoxFit(fit, src.size, size);
     final dst = Alignment.center.inscribe(fitted.destination, Offset.zero & size);
     final from = Alignment.center.inscribe(fitted.source, src);
-    canvas.drawImageRect(image, from, dst, Paint()..filterQuality = FilterQuality.medium);
+    final paint = Paint()..filterQuality = FilterQuality.medium;
+    if (brightness < 1) {
+      final b = brightness;
+      paint.colorFilter = ColorFilter.matrix([b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, 1, 0]);
+    }
+    canvas.drawImageRect(image, from, dst, paint);
   }
 
   @override
-  bool shouldRepaint(_FramePainter old) => old.image != image || old.crop != crop || old.fit != fit;
+  bool shouldRepaint(_FramePainter old) => old.image != image || old.crop != crop || old.fit != fit || old.brightness != brightness;
 }

@@ -70,7 +70,7 @@ if (stock.includes('CockpitCast hook')) {
 // Fill the hook's display table and host port from the shared config.
 const { displays } = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'config', 'displays.json'), 'utf8'));
 const table = {};
-for (const d of displays) for (const tag of d.tags) table[tag.toLowerCase()] = { id: d.id, px: d.marker };
+for (const d of displays) for (const tag of d.tags) table[tag.toLowerCase()] = { id: d.id, px: d.marker, ...(d.brightness?.var ? { b: d.brightness.var } : {}) };
 const port = Number(process.env.COCKPITCAST_PORT) || 8800;
 const version = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'host', 'package.json'), 'utf8')).version;
 let hook = fs.readFileSync(path.join(HERE, 'src', 'cockpitcast-hook.js'), 'utf8');

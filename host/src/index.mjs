@@ -53,7 +53,8 @@ const layouts = new LayoutStore(cfg.dataDir);
 const instruments = new InstrumentLog({ dataDir: cfg.dataDir, sim, hook, registry });
 const screens = new Screens({ cfg, sim, hook, registry, instruments });
 // Screens set to "On this PC": borderless windows of the local screen viewer, fed straight from the GPU.
-const localScreens = new LocalScreens({ cfg, screens, captureConfig });
+const localScreens = new LocalScreens({ cfg, screens, captureConfig, brightness: (id) => hub.list().find((d) => d.id === id)?.brightness ?? 1 });
+hub.on('displays', () => localScreens.update());
 screens.localMonitors = () => localScreens.monitors;
 screens.localState = () => localScreens.state();
 screens.localOnTop = () => localScreens.onTop;
@@ -65,6 +66,16 @@ registry.on('change', () => {
   captureConfig.update();
 });
 hook.on('status', () => captureConfig.update());
+// Cockpit brightness: the sim dims a 3D screen by a light level (0 to "full"), not the picture we capture.
+// Screens multiply the picture by the matching perceived brightness (gamma 2.2).
+hook.on('brightness', (raw) => {
+  const levels = {};
+  for (const [id, v] of Object.entries(raw)) {
+    const full = registry.get(id)?.brightness?.full;
+    if (full > 0) levels[id] = Math.min(1, Math.max(0, v / full)) ** (1 / 2.2);
+  }
+  hub.setBrightness(levels);
+});
 // What capture.dll captures: what clients watch, plus short grabs for the catalog's saved pictures.
 let clientWanted = new Map();
 function pushWanted() {
