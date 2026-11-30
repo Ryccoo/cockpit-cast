@@ -301,11 +301,11 @@
   // white print, small black knurled knobs (our own drawing, no logos). KEEP IN SYNC with the client's
   // bezel painters (client/lib/bezel.dart): same colours, proportions and shapes. ----
   const B = {
-    plateTop: '#202124', plateBottom: '#131416', plateEdge: '#030303', plateLight: 'rgba(255,255,255,0.07)',
-    frameTop: '#1d1e21', frameBottom: '#151618',
-    keyTop: '#2b2c2f', keyBottom: '#17181a', keyDownTop: '#121314', keyDownBottom: '#1e1f21', keyEdge: '#040405',
-    text: '#f4f4f2', textDim: '#6d7075', print: '#f0f0ee',
-    knobLight: '#34363a', knobDark: '#0c0c0d', knobPushed: '#1b1c1e',
+    plateTop: '#3a3c40', plateBottom: '#2a2c2f', plateEdge: '#0a0a0b', plateLight: 'rgba(255,255,255,0.13)',
+    frameTop: '#323438', frameBottom: '#26282b',
+    keyTop: '#5a5d63', keyBottom: '#36383c', keyDownTop: '#26282b', keyDownBottom: '#323438', keyEdge: '#0b0b0c',
+    text: '#ffffff', textDim: '#8a8d92', print: '#f4f4f2',
+    knobLight: '#6a6d73', knobDark: '#151618', knobPushed: '#3a3c40', knobRim: '#45484d',
   };
   const FONT = '"Arial Narrow", "Roboto Condensed", Arial, sans-serif';
   function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); }
@@ -418,7 +418,7 @@
     ctx.strokeStyle = B.keyEdge;
     ctx.stroke();
     if (!pressed && !o.round) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(r + 2, 3); ctx.lineTo(w - r - 2, 3); ctx.stroke();
     }
@@ -464,13 +464,17 @@
       ctx.shadowColor = 'rgba(0,0,0,0.85)';
       ctx.shadowBlur = rad * 0.18;
       ctx.shadowOffsetY = rad * 0.08;
-      disc(rad, '#1f2023', B.knobDark);
+      disc(rad, B.knobRim, B.knobDark);
       ctx.restore();
+      // A dark outline: the knob stands off the plate.
+      ctx.lineWidth = Math.max(1, rad * 0.04);
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = Math.max(1, (rad * Math.PI * 2) / teeth / 2.2);
       for (let k = 0; k < teeth; k++) {
         const a = angle + (k / teeth) * Math.PI * 2;
         // Ridges facing the light (top left) are lighter.
-        const lit = 0.05 + 0.09 * Math.max(0, Math.cos(a + Math.PI * 0.75));
+        const lit = 0.1 + 0.2 * Math.max(0, Math.cos(a + Math.PI * 0.75));
         ctx.strokeStyle = k % 2 ? 'rgba(0,0,0,0.6)' : `rgba(255,255,255,${lit.toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
@@ -482,14 +486,14 @@
       ctx.strokeStyle = 'rgba(0,0,0,0.9)';
       ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.stroke();
       // The rim's edge catching the light, top left.
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.beginPath(); ctx.arc(cx, cy, rad - 0.5, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke();
     };
     if (dual) {
       knob(R, R * 0.72, state.outer || 0, 44, false);
       knob(R * 0.6, R * 0.42, state.inner || 0, 30, state.pushed);
       // Which ring a drag turns: a faint light ring around it.
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
       ctx.lineWidth = Math.max(1, R * 0.025);
       ctx.beginPath(); ctx.arc(cx, cy, state.ring === 'inner' ? R * 0.6 + 1.5 : R + 1.5, 0, Math.PI * 2); ctx.stroke();
     } else {

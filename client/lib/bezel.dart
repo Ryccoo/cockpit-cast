@@ -12,11 +12,11 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _plateTop = Color(0xFF202124), _plateBottom = Color(0xFF131416), _plateEdge = Color(0xFF030303), _plateLight = Color(0x12FFFFFF);
-const _frameTop = Color(0xFF1D1E21), _frameBottom = Color(0xFF151618);
-const _keyTop = Color(0xFF2B2C2F), _keyBottom = Color(0xFF17181A), _keyDownTop = Color(0xFF121314), _keyDownBottom = Color(0xFF1E1F21);
-const _keyEdge = Color(0xFF040405), _text = Color(0xFFF4F4F2), _textDim = Color(0xFF6D7075), _print = Color(0xFFF0F0EE);
-const _knobLight = Color(0xFF34363A), _knobDark = Color(0xFF0C0C0D), _knobPushed = Color(0xFF1B1C1E), _knobRim = Color(0xFF1F2023);
+const _plateTop = Color(0xFF3A3C40), _plateBottom = Color(0xFF2A2C2F), _plateEdge = Color(0xFF0A0A0B), _plateLight = Color(0x21FFFFFF);
+const _frameTop = Color(0xFF323438), _frameBottom = Color(0xFF26282B);
+const _keyTop = Color(0xFF5A5D63), _keyBottom = Color(0xFF36383C), _keyDownTop = Color(0xFF26282B), _keyDownBottom = Color(0xFF323438);
+const _keyEdge = Color(0xFF0B0B0C), _text = Color(0xFFFFFFFF), _textDim = Color(0xFF8A8D92), _print = Color(0xFFF4F4F2);
+const _knobLight = Color(0xFF6A6D73), _knobDark = Color(0xFF151618), _knobPushed = Color(0xFF3A3C40), _knobRim = Color(0xFF45484D);
 // A condensed font, like the print on a real bezel (Android's own; elsewhere the default font).
 const _font = 'sans-serif-condensed';
 
@@ -121,7 +121,7 @@ class KeyPainter extends CustomPainter {
           ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: pressed ? [_keyDownTop, _keyDownBottom] : [_keyTop, _keyBottom])
               .createShader(Offset.zero & s));
     c.drawPath(shape, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = _keyEdge);
-    if (!pressed && !round) c.drawLine(Offset(r + 2, 3), Offset(s.width - r - 2, 3), Paint()..color = const Color(0x17FFFFFF));
+    if (!pressed && !round) c.drawLine(Offset(r + 2, 3), Offset(s.width - r - 2, 3), Paint()..color = const Color(0x40FFFFFF));
     final color = dim ? _textDim : _text;
     final dy = pressed ? 1.0 : 0.0;
     final icon = options['icon'];
@@ -206,11 +206,13 @@ class KnobPainter extends CustomPainter {
     void knob(double rad, double rIn, double angle, int teeth, bool down) {
       c.drawShadow(Path()..addOval(Rect.fromCircle(center: ctr, radius: rad)), Colors.black, rad * 0.12, false);
       disc(rad, _knobRim, _knobDark);
+      // A dark outline: the knob stands off the plate.
+      c.drawCircle(ctr, rad, Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1, rad * 0.04)..color = const Color(0xE6000000));
       final ridge = Paint()..strokeWidth = math.max(1, rad * math.pi * 2 / teeth / 2.2);
       for (var k = 0; k < teeth; k++) {
         final a = angle + k / teeth * math.pi * 2;
         // Ridges facing the light (top left) are lighter.
-        final lit = 0.05 + 0.09 * math.max(0, math.cos(a + math.pi * 0.75));
+        final lit = 0.1 + 0.2 * math.max(0, math.cos(a + math.pi * 0.75));
         ridge.color = k.isOdd ? const Color(0x99000000) : Colors.white.withValues(alpha: lit);
         final dir = Offset(math.cos(a), math.sin(a));
         c.drawLine(ctr + dir * rIn, ctr + dir * rad * 0.98, ridge);
@@ -219,14 +221,14 @@ class KnobPainter extends CustomPainter {
       c.drawCircle(ctr, rIn, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0xE6000000));
       // The rim's edge catching the light, top left.
       c.drawArc(Rect.fromCircle(center: ctr, radius: rad - 0.5), math.pi * 1.05, math.pi * 0.55, false,
-          Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0x29FFFFFF));
+          Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0x59FFFFFF));
     }
 
     if (dual) {
       knob(big, big * 0.72, outer, 44, false);
       knob(big * 0.6, big * 0.42, inner, 30, pushed);
       c.drawCircle(ctr, ring == 'inner' ? big * 0.6 + 1.5 : big + 1.5,
-          Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1, big * 0.025)..color = const Color(0x47FFFFFF));
+          Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1, big * 0.025)..color = const Color(0x73FFFFFF));
     } else {
       knob(big, big * 0.74, outer, 40, pushed);
     }
