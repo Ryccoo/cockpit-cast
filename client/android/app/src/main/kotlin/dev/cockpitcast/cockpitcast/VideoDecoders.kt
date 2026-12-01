@@ -177,7 +177,10 @@ class VideoDecoders(private val textures: TextureRegistry, messenger: BinaryMess
             val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
             // Show each frame as soon as it is decoded: no reordering, nothing held back.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-            f.setInteger("vendor.qti-ext-dec-low-latency.enable", 1) // older Qualcomm decoders; others ignore it
+            // Older Qualcomm decoders: low latency, and frames out in decode order (we send no B-frames).
+            // Other decoders ignore these.
+            f.setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
+            f.setInteger("vendor.qti-ext-dec-picture-order.enable", 1)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f.setInteger(MediaFormat.KEY_PRIORITY, 0) // real time
             val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
             c.configure(f, producer.surface, null, 0)

@@ -336,6 +336,9 @@ bool StartEncoder(UINT32 index, UINT w, UINT h, int fps, int kbps) {
     SetCodec(CODECAPI_AVLowLatencyMode, TRUE);
     SetCodec(CODECAPI_AVEncMPVDefaultBPictureCount, 0);
     SetCodec(CODECAPI_AVEncMPVGOPSize, UINT32(fps * 2));
+    // One reference frame: the stream's header then says decoders need to hold at most 1 frame (with
+    // the default 4, older Android decoders hold up to 4 decoded frames back, about 130 ms at 30 fps).
+    SetCodec(CODECAPI_AVEncVideoMaxNumRefFrame, 1);
 
     IMFMediaType* t = nullptr;
     CHECK(MFCreateMediaType(&t), "MFCreateMediaType");
