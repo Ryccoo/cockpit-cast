@@ -183,9 +183,9 @@ class VideoDecoders(private val textures: TextureRegistry, messenger: BinaryMess
             f.setInteger("vendor.qti-ext-dec-picture-order.enable", 1)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f.setInteger(MediaFormat.KEY_PRIORITY, 0) // real time
             val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            codec = c // before configure/start: if they fail, stopCodec() still releases it
             c.configure(f, producer.surface, null, 0)
             c.start()
-            codec = c
             Log.i(TAG, "video $id: ${c.name}, ${w}x$h")
         }
 

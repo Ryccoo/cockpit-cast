@@ -102,7 +102,7 @@ export class Control extends EventEmitter {
     const r = (c.pressRate ??= { at: now, n: 0 });
     if (now - r.at >= 1000) Object.assign(r, { at: now, n: 0 });
     if (++r.n > RATE) return 'too many presses';
-    if (ACTIONS[name]) return this.hook.sendKEvent(ACTIONS[name](this.apMode()), 0) ? null : NOT_CONNECTED;
+    if (Object.hasOwn(ACTIONS, name)) return this.hook.sendKEvent(ACTIONS[name](this.apMode()), 0) ? null : NOT_CONNECTED;
     if (name.startsWith('CC:')) return 'not a cockpit event name';
     const key = name.startsWith('K:') ? KEY_EVENT.exec(name) : null;
     if (name.startsWith('K:') && !key) return 'not a cockpit event name';

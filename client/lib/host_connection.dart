@@ -69,6 +69,7 @@ class DisplayFeed extends ChangeNotifier {
 
   VideoDecoder? _video;
   bool _creatingVideo = false;
+  int _videoGen = 0; // a decoder created for an older generation (video stopped since) is released
   final List<VideoFrame> _early = []; // arrived while the decoder was being created
 
   void pushVideo(VideoFrame f) {
@@ -83,7 +84,12 @@ class DisplayFeed extends ChangeNotifier {
     _early.add(f);
     if (_creatingVideo) return;
     _creatingVideo = true;
+    final gen = _videoGen;
     VideoDecoder.create().then((d) {
+      if (gen != _videoGen) {
+        d?.release(); // video stopped while it was being created
+        return;
+      }
       _creatingVideo = false;
       if (d == null) {
         _early.clear();
@@ -125,11 +131,20 @@ class DisplayFeed extends ChangeNotifier {
   }
 
   void _stopVideo() {
+    _videoGen++;
+    _creatingVideo = false;
     _video?.release();
     _video = null;
     textureId = null;
     showingVideo = false;
     _early.clear();
+  }
+
+  /// The display is no longer shown: free its video decoder (devices have only a few).
+  void stopVideo() {
+    if (_video == null && !_creatingVideo) return;
+    _stopVideo();
+    notifyListeners();
   }
 
   void push(Frame f) {
@@ -286,6 +301,7 @@ class HostConnection extends ChangeNotifier {
     if (!setEquals(next, _wanted)) AppLog.info('screen', 'displays wanted: ${next.isEmpty ? '(none)' : next.join(', ')} at up to $maxFps fps');
     for (final id in _wanted.difference(next)) {
       _send(unsubscribeMessage(id));
+      _feeds[id]?.stopVideo();
     }
     for (final id in next.difference(_wanted)) {
       _send(subscribeMessage(id, maxFps, video: _videoFor(id)));

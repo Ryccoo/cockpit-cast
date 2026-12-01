@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { ownName } from '../src/clientServer.mjs';
 
 const HOST = fileURLToPath(new URL('../src/index.mjs', import.meta.url));
 let proc, port, root, base, output = '';
@@ -171,6 +172,20 @@ test('pages from another site are refused: no WebSocket, no local API', async ()
     req.end();
   });
   assert.equal(status, 403);
+});
+
+test('a site that points its own name at this PC (DNS rebinding) is refused', async () => {
+  // Origin and Host match, but the name is not one of this PC's.
+  const c = client('/ws', { headers: { origin: `http://rebind.example:${port}`, host: `rebind.example:${port}` } });
+  await assert.rejects(c.open);
+  const named = client('/ws', { headers: { origin: `http://localhost:${port}`, host: `localhost:${port}` } });
+  await named.open; // our own pages opened as localhost
+  named.ws.close();
+});
+
+test("this PC's own names: localhost, its name, NAME.local and its addresses", () => {
+  for (const h of ['localhost', '127.0.0.1', '[::1]', os.hostname(), `${os.hostname()}.local`.toUpperCase()]) assert.ok(ownName(h), h);
+  for (const h of ['rebind.example', 'localhost.example', '10.255.255.254x']) assert.ok(!ownName(h), h);
 });
 
 test('cockpit controls: a press is refused while off and reaches the hook once switched on', async (t) => {

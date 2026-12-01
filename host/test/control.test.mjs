@@ -47,6 +47,15 @@ test('only event names: no expressions, spaces or other values', (t) => {
   assert.deepEqual(sent, []);
 });
 
+test('names of built-in object properties are plain event names, not CockpitCast actions', (t) => {
+  const { control, sent } = setup(t);
+  control.setEnabled(true);
+  for (const name of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    assert.equal(control.press(local(), name), null, name); // must not throw (it stopped the host)
+  }
+  assert.deepEqual(sent, ['__proto__', 'constructor', 'toString', 'hasOwnProperty']);
+});
+
 test('an app without a device id cannot be allowed', (t) => {
   const { control } = setup(t);
   assert.throws(() => control.setAllowed(null, 'Old app', true), /too old/);

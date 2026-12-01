@@ -601,6 +601,7 @@ bool Draw(Screen& s, ID3D11ShaderResourceView* srv, UINT tw, UINT th) {
         g_ctx->VSSetShader(g_vs, nullptr, 0);
         g_ctx->VSSetConstantBuffers(0, 1, &g_cb);
         g_ctx->PSSetShader(g_ps, nullptr, 0);
+        g_ctx->PSSetConstantBuffers(0, 1, &g_cb); // brightness (tint)
         g_ctx->PSSetShaderResources(0, 1, &srv);
         g_ctx->PSSetSamplers(0, 1, &g_sampler);
         g_ctx->Draw(3, 0);

@@ -283,7 +283,8 @@ export class ClientServer {
         if (prev) clearTimeout(prev.timer);
         // video: 'h264' from devices that can play it. They get JPEG frames until the video starts, and
         // again whenever it stops.
-        const video = msg.video === 'h264' && !!this.video?.canVideo();
+        // Only for displays the sim has: each display watched as video starts an encoder.
+        const video = msg.video === 'h264' && !!this.video?.canVideo() && !!this.hub.get(id);
         c.subs.set(id, { maxFps, lastSentAt: 0, lastSeq: -1, timer: null, video, videoOn: false, synced: false });
         log.info(`client #${c.id} subscribed to ${id} @ ${maxFps} fps${video ? ' (video)' : ''}`);
         this.wantedChanged();
@@ -532,7 +533,11 @@ export class ClientServer {
     let changed = false;
     for (const c of this.clients) {
       const s = c.subs.get(id);
-      if (!s?.video || c.paused || c.ws.readyState !== 1) continue;
+      if (!s?.video || c.ws.readyState !== 1) continue;
+      if (c.paused) {
+        s.synced = false; // misses frames: starts again at a keyframe when it resumes
+        continue;
+      }
       if (!s.synced) {
         if (!f.key) {
           this.video.requestKey(id);
@@ -684,15 +689,30 @@ export class ClientServer {
 }
 
 /// No Origin (apps, tools) or one naming this host (our own pages). Browsers always send Origin for
-/// WebSocket and cross-site requests, so a page from elsewhere is refused.
+/// WebSocket and cross-site requests, so a page from elsewhere is refused. The name the page used must
+/// also be one of this PC's own: a site that points its own name at this PC (DNS rebinding) sends a
+/// matching Origin and Host, but not one of these names.
 function sameOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return true;
   try {
-    return new URL(origin).host === req.headers.host;
+    const o = new URL(origin);
+    return o.host === req.headers.host && ownName(o.hostname);
   } catch {
     return false;
   }
+}
+
+/// localhost, this PC's name (also as NAME.local) or one of its addresses.
+export function ownName(hostname) {
+  const h = String(hostname).toLowerCase().replace(/^\[|\]$/g, '');
+  const pc = os.hostname().toLowerCase();
+  if (h === 'localhost' || h.endsWith('.localhost') || h === pc || h === `${pc}.local`) return true;
+  if (h === '127.0.0.1' || h === '::1') return true;
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list ?? []) if (a.address.toLowerCase() === h) return true;
+  }
+  return false;
 }
 
 function isLoopback(addr = '') {

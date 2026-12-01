@@ -52,7 +52,7 @@ function bezel(unit, withAutopilot) {
   if (withAutopilot) {
     const keys = [['AP', 'K:AP_MASTER'], ['FD', 'K:TOGGLE_FLIGHT_DIRECTOR'], ['HDG', 'K:AP_PANEL_HEADING_HOLD'], ['ALT', 'K:AP_PANEL_ALTITUDE_HOLD'],
       ['NAV', 'K:AP_NAV1_HOLD'], ['VNV', 'AS1000_VNAV_TOGGLE'], ['APR', 'K:AP_APR_HOLD'], ['BC', 'K:AP_BC_HOLD'],
-      ['VS', 'K:AP_PANEL_VS_HOLD'], ['NOSE\nUP', 'K:AP_PITCH_REF_INC_UP'], ['FLC', 'K:FLIGHT_LEVEL_CHANGE'], ['NOSE\nDN', 'K:AP_PITCH_REF_INC_DN']];
+      ['VS', 'K:AP_PANEL_VS_HOLD'], ['NOSE\nUP', 'CC:NOSE_UP'], ['FLC', 'K:FLIGHT_LEVEL_CHANGE'], ['NOSE\nDN', 'CC:NOSE_DN']];
     keys.forEach(([text, event], i) => key(i % 2 ? L + 36 : L - 36, 520 + Math.floor(i / 2) * 52, KW, KH, { label: text, event }));
   }
   label('ALT', L, 850, 26);

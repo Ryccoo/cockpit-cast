@@ -82,9 +82,10 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
               'glass' => _glass(g),
               'button' => ButtonItem(options: g.options, onPress: widget.onPress, dim: !widget.canPress),
               'knob' => KnobItem(options: g.options, onPress: widget.onPress),
-              'panel' => CustomPaint(painter: PanelPainter(g.options)),
-              'label' => CustomPaint(painter: LabelPainter(g.options, scale)),
-              _ => CustomPaint(painter: _painterFor(g)),
+              // Drawn only: touches go through to keys under them (labels overlap some keys).
+              'panel' => IgnorePointer(child: CustomPaint(painter: PanelPainter(g.options))),
+              'label' => IgnorePointer(child: CustomPaint(painter: LabelPainter(g.options, scale))),
+              _ => IgnorePointer(child: CustomPaint(painter: _painterFor(g))),
             }),
           ),
       ]);

@@ -84,6 +84,7 @@ function render() {
         send({ type: 'press', event: g.options?.event });
       });
     } else if (g.type === 'knob') knobInput(cv, g.options || {}, item.knob);
+    else cv.style.pointerEvents = 'none'; // labels, panels, gauges: clicks go through to keys under them
     items.push(item);
   }
   // Glass parts: frames for their displays, nothing else.

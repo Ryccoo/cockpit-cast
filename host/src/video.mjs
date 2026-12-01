@@ -5,8 +5,9 @@
 // number, one access unit). Writing "key" on its stdin makes the next frame a keyframe.
 //
 // Per display: 'starting' -> 'running'; 'waiting' while the display is not shared (yet), retried every
-// second; 'failed' when this PC has no hardware encoder that works (devices then get JPEG frames, and it
-// is not tried again until the host restarts).
+// second; 'stopped' after it stopped, until it starts again (devices get JPEG frames meanwhile); 'failed'
+// when this PC has no hardware encoder that works (devices then get JPEG frames, and it is not tried
+// again until the host restarts).
 // Events: 'frame' (id, { key, number, width, height, data }), 'state' (id, state).
 
 import { EventEmitter } from 'node:events';
@@ -164,6 +165,7 @@ export class VideoEncoders extends EventEmitter {
         return;
       }
       delay = 2000;
+      this.setState(id, e, 'stopped'); // JPEG frames until it runs again
     }
     e.timer = setTimeout(() => this.start(id), delay);
   }
