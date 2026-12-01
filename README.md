@@ -16,8 +16,7 @@ aircraft with classic round dials it draws the steam gauges itself, from live si
   app, no network, straight from the graphics card.
 - **No keyboard on the display box.** The client finds the host on the network by itself, can start
   at sign-in in full screen, and shows whatever the host assigns to its screen.
-- **Read-only unless you press a button.** Layout buttons (for example the ready-made G1000 PFD and MFD
-  bezels) press cockpit controls, once you switch that on in Settings. Nothing else is sent to the sim.
+- **One-way and read-only.** Nothing is sent back to the sim.
 
 > **Status: early, MSFS 2024 only.** Tested with MSFS 2024 (Steam edition, DirectX 12) in the default
 > Cessna 172 G1000 (glass) and Cessna 152 (steam). Other aircraft's displays are learned when
@@ -70,7 +69,10 @@ former monitor page (now the window's Status and Help).
    - starts the injection;
    - reads flight data over SimConnect;
    - decides per screen whether to show glass or steam;
-   - serves frames, gauge data and layouts to the clients over WebSocket;
+   - serves frames, gauge data and layouts to the clients over WebSocket. Devices that can play video
+     (the Android app) get H.264 instead of JPEG frames: `cockpitcast-encoder.exe` (`encoder/`, C++)
+     encodes the display on the graphics card's own video encoder, from the same GPU textures the local
+     screens use. Without a working hardware encoder they get JPEG frames;
    - advertises itself on the network with mDNS.
 
    Its window (a web page, shown by the tray in a window of its own) has the status, screens, layouts,
@@ -171,6 +173,12 @@ cmake --build injector/build --config Release
 
 cmake -S tray -B tray/build -G "Visual Studio 17 2022" -A x64
 cmake --build tray/build --config Release
+
+cmake -S screens -B screens/build -G "Visual Studio 17 2022" -A x64
+cmake --build screens/build --config Release
+
+cmake -S encoder -B encoder/build -G "Visual Studio 17 2022" -A x64
+cmake --build encoder/build --config Release
 
 cd host
 npm install
@@ -326,20 +334,8 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     can build layouts for other aircraft, or with the sim closed. A search field finds aircraft,
     displays and gauges.
 
-  - **Buttons and knobs:** a button or knob presses a cockpit control, like a click on it in the
-    cockpit: pick its events from the list (G1000 NXi keys and knobs, autopilot) or type one, and
-    **Test** presses it in the sim. On a screen, tap a dual knob to switch between its rings, drag up or
-    down to turn it, and hold it to push. **Bezel plate**, **screen recess** and **label** items give a
-    layout the look of a real unit. Two layouts are ready-made: **G1000 PFD bezel (autopilot)**, as in
-    the Cessna 172, and the basic **G1000 MFD bezel**.
-
   A glass item can show a whole display or just part of it: drag on the picture in its properties to
   pick the part, for example the ADF frequency from a radio display next to your steam gauges.
-
-  **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on
-  the sim PC can then press at once; a display app on another device also needs **Allow control** on
-  the Status page (Display apps), once per device. Until then its buttons are greyed out and say why
-  when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
   set to *Screen N* follows these choices.
@@ -447,6 +443,8 @@ keys. For example:
 |---|---|
 | `capture/` | capture.dll (C++), plus `panel-sim.exe`, a D3D12 stand-in for the sim, for testing |
 | `injector/` | `cockpitcast-injector.exe` (C++), plus a fake sim and a test DLL |
+| `screens/` | `cockpitcast-screens.exe` (C++): the local screens on the sim PC, fed straight from the GPU |
+| `encoder/` | `cockpitcast-encoder.exe` (C++): H.264 video of a display on the graphics card, for devices that play video |
 | `tray/` | `cockpitcast-tray.exe` (C++): the tray icon. `npm start` starts it; installed copies start the host from it (launcher, no console window) |
 | `site/` | The landing page (cockpitcast.ludvigh.dev), published by `.github/workflows/pages.yml` |
 | `.github/workflows/` | `tests.yml` (tests on every push and pull request), `release.yml` (runs the tests, then builds installers and clients on a version tag), `pages.yml` (website), `cla.yml` (CLA bot) |
