@@ -130,7 +130,9 @@ Host to client:
   off by default) and the connection is on the sim PC or its `deviceId` was allowed there (`appAction`
   `allowControl`). `event` is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`) or a sim key event
   `K:<NAME>` with an optional whole-number value (`K:AP_ALT_VAR_INC:1000`), never code or a calculator
-  expression. At most 30 presses a second per connection; more are dropped silently. Any other refusal is
+  expression, or one of CockpitCast's own actions: `CC:NOSE_UP` / `CC:NOSE_DN` act like the G1000's NOSE
+  UP / NOSE DN keys, a key event picked by the autopilot's active vertical mode (read over SimConnect): VS
+  `AP_VS_VAR_INC`/`_DEC`, FLC `AP_SPD_VAR_DEC`/`_INC` (nose up = slower), else `AP_PITCH_REF_INC_UP`/`_DN`. At most 30 presses a second per connection; more are dropped silently. Any other refusal is
   answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
   would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
 - `maxFps` is 0.2-60 (0.2: one picture every 5 s, for previews); the host never sends a display faster than that to that client. Default 30. Subscriptions also drive capture: a display nobody subscribes to is not captured.

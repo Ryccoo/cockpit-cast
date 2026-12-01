@@ -89,3 +89,26 @@ test('key events (K:) go to the sim as a name and a whole-number value', (t) => 
   }
   assert.deepEqual(sent, ['K AP_MASTER 0', 'K AP_ALT_VAR_INC 1000']);
 });
+
+test('NOSE UP / NOSE DN follow the autopilot vertical mode, like the G1000 keys', (t) => {
+  const { dir, sent, hook } = setup(t);
+  let ap = null;
+  const control = new Control({ dataDir: dir, hook, apMode: () => ap });
+  control.setEnabled(true);
+  const press = (mode, name) => {
+    ap = mode;
+    assert.equal(control.press(local(), name), null);
+  };
+  press({ vs: true, flc: false, pitch: false }, 'CC:NOSE_UP');
+  press({ vs: true, flc: false, pitch: false }, 'CC:NOSE_DN');
+  press({ vs: false, flc: true, pitch: false }, 'CC:NOSE_UP');
+  press({ vs: false, flc: true, pitch: false }, 'CC:NOSE_DN');
+  press({ vs: false, flc: false, pitch: true }, 'CC:NOSE_UP');
+  press(null, 'CC:NOSE_DN');
+  assert.deepEqual(sent, [
+    'K AP_VS_VAR_INC 0', 'K AP_VS_VAR_DEC 0',
+    'K AP_SPD_VAR_DEC 0', 'K AP_SPD_VAR_INC 0',
+    'K AP_PITCH_REF_INC_UP 0', 'K AP_PITCH_REF_INC_DN 0',
+  ]);
+  assert.equal(control.press(local(), 'CC:SOMETHING'), 'not a cockpit event name');
+});

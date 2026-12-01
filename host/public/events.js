@@ -189,6 +189,8 @@ window.COCKPIT_EVENTS = {
     "K:AP_BC_HOLD",
     "K:AP_PANEL_VS_HOLD",
     "K:FLIGHT_LEVEL_CHANGE",
+    "CC:NOSE_UP",
+    "CC:NOSE_DN",
     "K:AP_PITCH_REF_INC_UP",
     "K:AP_PITCH_REF_INC_DN",
     "K:HEADING_BUG_INC",

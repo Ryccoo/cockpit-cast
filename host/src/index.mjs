@@ -45,12 +45,12 @@ const registry = new DisplayRegistry({ builtIn: cfg.displays, dataDir: cfg.dataD
 const hub = new FrameHub(registry.all());
 const hook = new HookServer({ registry });
 // Buttons on CockpitCast screens press cockpit controls: off until switched on in Settings.
-const control = new Control({ dataDir: cfg.dataDir, hook });
+const sim = new SimMonitor();
+const control = new Control({ dataDir: cfg.dataDir, hook, apMode: () => sim.apMode() });
 const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.present() });
 // Video for devices that can play it: H.264 from the graphics card (encoder/), fed from shared textures.
 const video = new VideoEncoders({ cfg, captureConfig });
 const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
-const sim = new SimMonitor();
 const injector = new Injector({ cfg, sim, capture });
 const layouts = new LayoutStore(cfg.dataDir);
 const instruments = new InstrumentLog({ dataDir: cfg.dataDir, sim, hook, registry });
