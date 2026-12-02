@@ -210,7 +210,7 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
 
     Widget body;
     if (layout != null) {
-      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, canPress: c.canPress);
+      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, canPress: c.canPress, knobs: s.knobs);
     } else if (displays.isNotEmpty) {
       body = LayoutBuilder(builder: (context, box) {
         final views = [

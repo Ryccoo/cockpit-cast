@@ -19,6 +19,7 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'bezel.dart';
 import 'protocol.dart';
 
 enum SplitLayout { auto, row, column }
@@ -110,6 +111,9 @@ class Settings {
     this.autoStart = false,
     this.launchAtLogin = false,
     this.hideCursor = false,
+    this.knobHoldSeconds = 5,
+    this.knobDragAnywhere = true,
+    this.knobTapDeselects = true,
     this.autoUpdate = true,
     this.betaUpdates = false,
     this.profile = '',
@@ -130,6 +134,14 @@ class Settings {
 
   /// Hide the mouse pointer over the displays.
   bool hideCursor;
+
+  /// Knobs (see KnobOptions in bezel.dart): how long a tapped knob stays selected (0: until a tap
+  /// elsewhere), whether a drag anywhere turns it, whether tapping a selected single knob deselects it.
+  int knobHoldSeconds;
+  bool knobDragAnywhere;
+  bool knobTapDeselects;
+
+  KnobOptions get knobs => KnobOptions(holdSeconds: knobHoldSeconds, dragAnywhere: knobDragAnywhere, tapDeselects: knobTapDeselects);
 
   /// Install a new version when the app starts (Windows, installed copies; see updater.dart).
   bool autoUpdate;
@@ -200,6 +212,9 @@ class Settings {
       autoStart: p.getBool(k('autoStart')) ?? false,
       launchAtLogin: p.getBool(k('launchAtLogin')) ?? false,
       hideCursor: p.getBool(k('hideCursor')) ?? false,
+      knobHoldSeconds: KnobOptions.holdChoices.contains(p.getInt(k('knobHoldSeconds'))) ? p.getInt(k('knobHoldSeconds'))! : 5,
+      knobDragAnywhere: p.getBool(k('knobDragAnywhere')) ?? true,
+      knobTapDeselects: p.getBool(k('knobTapDeselects')) ?? true,
       autoUpdate: p.getBool(k('autoUpdate')) ?? true,
       betaUpdates: p.getBool(k('betaUpdates')) ?? false,
       profile: profile,
@@ -279,6 +294,9 @@ class Settings {
     await p.setBool(k('autoStart'), autoStart);
     await p.setBool(k('launchAtLogin'), launchAtLogin);
     await p.setBool(k('hideCursor'), hideCursor);
+    await p.setInt(k('knobHoldSeconds'), knobHoldSeconds);
+    await p.setBool(k('knobDragAnywhere'), knobDragAnywhere);
+    await p.setBool(k('knobTapDeselects'), knobTapDeselects);
     await p.setBool(k('autoUpdate'), autoUpdate);
     await p.setBool(k('betaUpdates'), betaUpdates);
     await p.setString(k('clientName'), clientName);

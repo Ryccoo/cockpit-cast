@@ -100,15 +100,16 @@ function render() {
 // A knob: drag up (or right) turns right and down (or left) turns left, one click per KNOB_STEP pixels; a
 // long press pushes; the mouse wheel turns. A tap selects it (its ring turns green): then a drag anywhere
 // that is not a key turns it, so a knob at the screen's edge has room. Tapping it again switches a dual
-// knob's ring (a single knob: deselects); it is deselected KNOB_SELECT_MS after it was last turned. Same as
-// the app (client/lib/bezel.dart).
-const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8, KNOB_SELECT_MS = 5000;
+// knob's ring (a single knob: deselects); it is deselected 5 s after it was last turned. Settings › Knobs
+// changes these (knobOpts, from the host with the screens list). Same as the app (client/lib/bezel.dart).
+const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8;
+let knobOpts = { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
 const dragAmount = (x0, y0, x, y) => (y0 - y) + (x - x0); // up and right: positive
 let selKnob = null; // { st, turn, timer }
 function keepKnob() {
   if (!selKnob) return;
   clearTimeout(selKnob.timer);
-  selKnob.timer = setTimeout(clearKnob, KNOB_SELECT_MS);
+  if (knobOpts.holdSeconds > 0) selKnob.timer = setTimeout(clearKnob, knobOpts.holdSeconds * 1000);
 }
 function selectKnob(st, turn) {
   if (selKnob?.st !== st) { clearKnob(); selKnob = { st, turn }; st.selected = true; }
@@ -160,7 +161,8 @@ function knobInput(cv, o, st) {
     if (!down.moved && !down.pushed) {
       if (!st.selected) selectKnob(st, turn);
       else if (o.inner) { st.ring = st.ring === 'inner' ? 'outer' : 'inner'; keepKnob(); }
-      else clearKnob();
+      else if (knobOpts.tapDeselects) clearKnob();
+      else keepKnob();
     }
     down = null;
   };
@@ -244,7 +246,11 @@ function connect() {
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
-    if (m.type === 'screens') { screens = m.screens || []; render(); }
+    if (m.type === 'screens') {
+      screens = m.screens || [];
+      if (m.localKnobs) { knobOpts = m.localKnobs; keepKnob(); }
+      render();
+    }
     else if (m.type === 'layouts') { layouts = m.layouts || []; render(); }
     else if (m.type === 'control') control = m;
     else if (m.type === 'displays') brightness = Object.fromEntries((m.displays || []).map((d) => [d.id, d.brightness ?? 1]));
@@ -287,12 +293,12 @@ addEventListener('pointercancel', () => { tap = null; lastTap = null; });
 let knobDrag = null;
 addEventListener('pointerdown', (e) => {
   if (!selKnob || knobDrag || e.target.dataset?.press || e.button !== 0) return;
-  knobDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, steps: 0, moved: false };
+  knobDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), steps: 0, moved: false };
   keepKnob();
 });
 addEventListener('pointermove', (e) => {
   const k = knobDrag;
-  if (!k || e.pointerId !== k.id || !selKnob) return;
+  if (!k || e.pointerId !== k.id || !selKnob || !knobOpts.dragAnywhere) return;
   const d = dragAmount(k.x, k.y, e.clientX, e.clientY);
   if (!k.moved && Math.abs(d) < SLOP) return;
   if (!k.moved && tap?.id === e.pointerId) { tap = null; lastTap = null; } // a turn, not a tap for the menu
@@ -302,7 +308,13 @@ addEventListener('pointermove', (e) => {
   while (k.steps > steps) { k.steps--; selKnob.turn(-1); keepKnob(); }
 });
 const endKnobDrag = (e) => { if (knobDrag?.id === e.pointerId) knobDrag = null; };
-addEventListener('pointerup', endKnobDrag);
+// Kept until a tap elsewhere: a short tap on an empty part of the screen deselects.
+addEventListener('pointerup', (e) => {
+  const k = knobDrag;
+  if (k && e.pointerId === k.id && !k.moved && knobOpts.holdSeconds === 0 && performance.now() - k.at < TAP_MS
+    && Math.hypot(e.clientX - k.x, e.clientY - k.y) < TAP_SLOP) clearKnob();
+  endKnobDrag(e);
+});
 addEventListener('pointercancel', endKnobDrag);
 addEventListener('resize', render);
 render();

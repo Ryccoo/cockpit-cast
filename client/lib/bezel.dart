@@ -6,8 +6,8 @@
 // press pushes; a mouse wheel turns. In a layout (with a [KnobSelection]) a tap selects the knob: its ring
 // turns green, and a drag anywhere on the layout that is not a key turns it, so a knob at the screen's
 // edge has room. Tapping it again switches a dual knob's ring (a single knob: deselects); it is deselected
-// 5 s after it was last turned. Without a selection a tap switches the rings. Same as local screens
-// (host/public/screen.html).
+// 5 s after it was last turned. Each device can change these ([KnobOptions], the app's Settings). Without
+// a selection a tap switches the rings. Same as local screens (host/public/screen.html).
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -253,10 +253,29 @@ class KnobPainter extends CustomPainter {
   bool shouldRepaint(KnobPainter old) => old.options != options || old.ring != ring || old.outer != outer || old.inner != inner || old.pushed != pushed || old.selected != selected;
 }
 
-/// The knob a drag anywhere on the layout turns: the last one tapped, until [timeout] after it was last
-/// turned (or used), or until it is tapped off.
+/// How knobs behave on this device (the app's Settings › Knobs).
+class KnobOptions {
+  const KnobOptions({this.holdSeconds = 5, this.dragAnywhere = true, this.tapDeselects = true});
+
+  /// A selected knob is deselected this long after it was last turned; 0: until a tap on an empty part of
+  /// the layout (or another knob).
+  final int holdSeconds;
+
+  /// While a knob is selected, a drag anywhere on the layout (not on a key) turns it. Off: knobs turn only
+  /// when dragged on themselves.
+  final bool dragAnywhere;
+
+  /// Tapping a selected single knob deselects it (off: it stays selected until its time is up).
+  final bool tapDeselects;
+
+  static const holdChoices = [3, 5, 10, 30, 0];
+}
+
+/// The knob a drag anywhere on the layout turns: the last one tapped, until [KnobOptions.holdSeconds] after
+/// it was last turned (or used), or until it is tapped off.
 class KnobSelection extends ChangeNotifier {
-  static const timeout = Duration(seconds: 5);
+  KnobSelection([this.options = const KnobOptions()]);
+  KnobOptions options;
   Object? _owner;
   void Function(int dir)? _turn;
   Timer? _timer;
@@ -283,7 +302,7 @@ class KnobSelection extends ChangeNotifier {
 
   void keepAlive() {
     _timer?.cancel();
-    _timer = Timer(timeout, clear);
+    if (options.holdSeconds > 0) _timer = Timer(Duration(seconds: options.holdSeconds), clear);
   }
 
   void turn(int dir) {
@@ -314,6 +333,7 @@ class KnobDragArea extends StatefulWidget {
 class _KnobDragAreaState extends State<KnobDragArea> {
   int? _pointer;
   Offset _start = Offset.zero;
+  Duration _downTime = Duration.zero;
   int _steps = 0;
   bool _moved = false;
 
@@ -322,13 +342,14 @@ class _KnobDragAreaState extends State<KnobDragArea> {
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return;
     _pointer = e.pointer;
     _start = e.position;
+    _downTime = e.timeStamp;
     _steps = 0;
     _moved = false;
     widget.selection.keepAlive();
   }
 
   void _move(PointerMoveEvent e) {
-    if (e.pointer != _pointer) return;
+    if (e.pointer != _pointer || !widget.selection.options.dragAnywhere) return;
     final d = _dragAmount(_start, e.position);
     if (!_moved && d.abs() < 8) return;
     if (!_moved) {
@@ -347,7 +368,13 @@ class _KnobDragAreaState extends State<KnobDragArea> {
   }
 
   void _up(PointerEvent e) {
-    if (e.pointer == _pointer) _pointer = null;
+    if (e.pointer != _pointer) return;
+    _pointer = null;
+    // Kept until a tap elsewhere: a short tap on an empty part of the layout deselects.
+    final sel = widget.selection;
+    if (e is PointerUpEvent && !_moved && sel.options.holdSeconds == 0 && (e.position - _start).distance < 20 && e.timeStamp - _downTime < const Duration(milliseconds: 350)) {
+      sel.clear();
+    }
   }
 
   @override
@@ -487,8 +514,10 @@ class _KnobItemState extends State<KnobItem> {
     } else if (_dual) {
       setState(() => _ring = _ring == 'inner' ? 'outer' : 'inner');
       sel.keepAlive();
-    } else {
+    } else if (sel.options.tapDeselects) {
       sel.clear(this);
+    } else {
+      sel.keepAlive();
     }
   }
 

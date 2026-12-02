@@ -18,7 +18,7 @@ import 'overlay_gesture.dart';
 import 'protocol.dart';
 
 class LayoutView extends StatefulWidget {
-  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false});
+  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false, this.knobs = const KnobOptions()});
   final GaugeLayout layout;
   final GaugeValues values;
 
@@ -29,6 +29,9 @@ class LayoutView extends StatefulWidget {
 
   /// Button items: send this cockpit event (null: buttons do nothing).
   final void Function(String event)? onPress;
+
+  /// How knobs behave on this device (selection time, drag anywhere, tap to deselect).
+  final KnobOptions knobs;
 
   /// Would a press reach the cockpit? Buttons are dimmed when not (they still send, so the host can say why).
   final bool canPress;
@@ -41,7 +44,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
   final Map<String, GaugePainter> _painters = {};
-  final _knobs = KnobSelection(); // the knob drags anywhere on the layout turn
+  late final _knobs = KnobSelection(widget.knobs); // the knob drags anywhere on the layout turn
 
   @override
   void initState() {
@@ -53,6 +56,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   void didUpdateWidget(LayoutView old) {
     super.didUpdateWidget(old);
     if (old.layout != widget.layout) _painters.clear(); // options may have changed
+    _knobs.options = widget.knobs;
   }
 
   @override

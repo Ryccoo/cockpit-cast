@@ -61,6 +61,7 @@ hub.on('displays', () => localScreens.update());
 screens.localMonitors = () => localScreens.monitors;
 screens.localState = () => localScreens.state();
 screens.localOnTop = () => localScreens.onTop;
+screens.localKnobs = () => localScreens.knobs;
 localScreens.layoutName = (id) => layouts.list().find((l) => l.id === id)?.name ?? null;
 // For the editor's Insert window: displays by aircraft, with a saved picture of each.
 const catalog = new DisplayCatalog({ registry, instruments, hook, sim, hub, dataDir: cfg.dataDir });
@@ -144,6 +145,7 @@ const clients = new ClientServer({
   onSetLocalScreens: (msg) => {
     if (typeof msg.on === 'boolean') localScreens.setEnabled(msg.on);
     if (typeof msg.onTop === 'boolean') localScreens.setOnTop(msg.onTop);
+    if (msg.knobs && typeof msg.knobs === 'object') localScreens.setKnobs(msg.knobs);
   },
 });
 let latestGauge = null;

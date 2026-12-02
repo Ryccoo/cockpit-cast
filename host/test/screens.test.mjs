@@ -143,3 +143,18 @@ test('setAssignments: checks ids, saves, and is read back', (t) => {
   t.after(() => again.close());
   assert.deepEqual(again.list().map((s) => s.id), ['a']);
 });
+
+test('knob settings for local screens: checked and remembered', async (t) => {
+  const { LocalScreens, KNOB_DEFAULTS } = await import('../src/localScreens.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-local-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const screens = Object.assign(new EventEmitter(), { list: () => [] });
+  const make = () => new LocalScreens({ cfg: { dataDir: dir, port: 0 }, screens, captureConfig: { setLocal() {} } });
+  const a = make();
+  assert.deepEqual(a.knobs, KNOB_DEFAULTS);
+  a.update = () => {};
+  a.setKnobs({ holdSeconds: 0, tapDeselects: false });
+  a.setKnobs({ holdSeconds: 7, dragAnywhere: 'yes' }); // not a choice, not a boolean: unchanged
+  assert.deepEqual(a.knobs, { holdSeconds: 0, dragAnywhere: true, tapDeselects: false });
+  assert.deepEqual(make().knobs, { holdSeconds: 0, dragAnywhere: true, tapDeselects: false }, 'remembered');
+});

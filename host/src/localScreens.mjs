@@ -10,7 +10,8 @@
 // On/off for all local screens at once (tray menu "Show local screens", the editor's Screens tab), so the
 // screens' monitors and areas stay set: off closes the windows and stops the local copies in capture.dll.
 // Remembered in <dataDir>/local-screens.json, with the mode: always on top (default; covers the taskbar,
-// not in Alt+Tab) or normal windows (in Alt+Tab and on the taskbar).
+// not in Alt+Tab) or normal windows (in Alt+Tab and on the taskbar), and how knobs behave on them
+// (KNOB_DEFAULTS; Settings › Knobs; the app has the same settings per device).
 
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -20,6 +21,19 @@ import readline from 'node:readline';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('local');
+
+// Knobs on local screens (screen.html): how long a tapped knob stays selected (0: until a tap elsewhere),
+// whether a drag anywhere turns it, whether tapping a selected single knob deselects it.
+export const KNOB_DEFAULTS = Object.freeze({ holdSeconds: 5, dragAnywhere: true, tapDeselects: true });
+const HOLD_CHOICES = [3, 5, 10, 30, 0];
+/// Valid values from k; the rest from base.
+export function knobOptions(k, base = KNOB_DEFAULTS) {
+  return {
+    holdSeconds: HOLD_CHOICES.includes(k?.holdSeconds) ? k.holdSeconds : base.holdSeconds,
+    dragAnywhere: typeof k?.dragAnywhere === 'boolean' ? k.dragAnywhere : base.dragAnywhere,
+    tapDeselects: typeof k?.tapDeselects === 'boolean' ? k.tapDeselects : base.tapDeselects,
+  };
+}
 
 export class LocalScreens extends EventEmitter {
   constructor({ cfg, screens, captureConfig, brightness = () => 1 }) {
@@ -36,10 +50,12 @@ export class LocalScreens extends EventEmitter {
     this.file = path.join(cfg.dataDir, 'local-screens.json');
     this.enabled = true;
     this.onTop = true;
+    this.knobs = { ...KNOB_DEFAULTS };
     try {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       this.enabled = saved.enabled !== false;
       this.onTop = saved.onTop !== false;
+      this.knobs = knobOptions(saved.knobs);
     } catch {}
     this.lastState = '';
     screens.on('change', () => this.update());
@@ -66,10 +82,17 @@ export class LocalScreens extends EventEmitter {
     this.update();
   }
 
+  setKnobs(k) {
+    this.knobs = knobOptions(k, this.knobs);
+    this.save();
+    this.lastState = ''; // tell the pages (the screens list carries it)
+    this.update();
+  }
+
   save() {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ enabled: this.enabled, onTop: this.onTop }, null, 2) + '\n');
+      fs.writeFileSync(this.file, JSON.stringify({ enabled: this.enabled, onTop: this.onTop, knobs: this.knobs }, null, 2) + '\n');
     } catch (e) {
       log.warn(`cannot save ${this.file}: ${e.message}`);
     }

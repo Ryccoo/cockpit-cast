@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'about.dart';
+import 'bezel.dart';
 import 'desktop.dart';
 import 'discovery.dart';
 import 'displays_screen.dart';
@@ -284,6 +285,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     value: s.hideCursor,
                     onChanged: (v) => setState(() => s.hideCursor = v),
                   ),
+              ]),
+              section('Knobs', [
+                const Text('Tap a knob to select it (its ring turns green), then turn it by dragging up or down.'),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: s.knobHoldSeconds,
+                  decoration: const InputDecoration(labelText: 'Keep a tapped knob selected', border: OutlineInputBorder()),
+                  items: [
+                    for (final v in KnobOptions.holdChoices)
+                      DropdownMenuItem(value: v, child: Text(v == 0 ? 'Until I tap somewhere else' : '$v seconds after the last turn')),
+                  ],
+                  onChanged: (v) => setState(() => s.knobHoldSeconds = v ?? 5),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Drag anywhere to turn the selected knob'),
+                  subtitle: const Text('Anywhere but on a key, so a knob at the edge has room. Off: drag on the knob itself.'),
+                  value: s.knobDragAnywhere,
+                  onChanged: (v) => setState(() => s.knobDragAnywhere = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Tap a selected knob again to deselect it'),
+                  subtitle: const Text('Single knobs. On a dual knob a tap switches between its rings.'),
+                  value: s.knobTapDeselects,
+                  onChanged: (v) => setState(() => s.knobTapDeselects = v),
+                ),
               ]),
               section('Other', [
                 TextField(

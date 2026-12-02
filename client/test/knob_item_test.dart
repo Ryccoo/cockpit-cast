@@ -84,9 +84,9 @@ void main() {
   });
 
   // In a layout: a knob near the bottom, a key, and room above them.
-  Future<(List<String>, KnobSelection)> area(WidgetTester tester, Map<String, dynamic> options) async {
+  Future<(List<String>, KnobSelection)> area(WidgetTester tester, Map<String, dynamic> options, [KnobOptions knobs = const KnobOptions()]) async {
     final sent = <String>[];
-    final sel = KnobSelection();
+    final sel = KnobSelection(knobs);
     addTearDown(sel.dispose);
     await tester.pumpWidget(MaterialApp(
       home: KnobDragArea(
@@ -152,6 +152,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byType(KnobItem));
     await tester.pump();
+    expect(sel.active, isFalse);
+  });
+
+  testWidgets('"until I tap somewhere else": no time limit; a tap on an empty part deselects', (tester) async {
+    final (sent, sel) = await area(tester, dual, const KnobOptions(holdSeconds: 0));
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump(const Duration(minutes: 2));
+    expect(sel.active, isTrue);
+    await tester.tap(find.byType(ButtonItem)); // a key keeps it
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(sel.active, isTrue);
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep + 2)));
+    expect(sel.active, isTrue);
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump();
+    expect(sel.active, isFalse);
+    expect(sent, ['ENT', 'OUT_INC']);
+  });
+
+  testWidgets('"drag anywhere" off: only a drag on the knob turns it', (tester) async {
+    final (sent, sel) = await area(tester, dual, const KnobOptions(dragAnywhere: false));
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump();
+    expect(sel.active, isTrue);
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep * 2 + 2)));
+    expect(sent, isEmpty);
+    await tester.drag(find.byType(KnobItem), Offset(0, -(knobStep + 2)));
+    expect(sent, ['OUT_INC']);
+  });
+
+  testWidgets('"tap again to deselect" off: a single knob stays selected when tapped again', (tester) async {
+    final (_, sel) = await area(tester, {'outer': {'inc': 'R_INC', 'dec': 'R_DEC'}}, const KnobOptions(tapDeselects: false));
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump();
+    expect(sel.active, isTrue);
+    await tester.pump(const Duration(seconds: 6));
     expect(sel.active, isFalse);
   });
 }

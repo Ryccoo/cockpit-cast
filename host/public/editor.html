@@ -416,6 +416,12 @@
   <h2 style="margin-top:22px">Cockpit controls</h2>
   <label class="chk"><input type="checkbox" id="setControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(layout buttons, e.g. the G1000 bezels). Off: buttons do nothing and nothing is sent to the sim.</span></label>
   <div class="hint">Display apps on other devices also need to be allowed one by one: <a href="#devices" data-go="devices">Devices</a> › Allow control. Screens on this PC and the editor's Test button need no permission.</div>
+  <h2 style="margin-top:22px">Knobs on screens on this PC</h2>
+  <div class="hint">Tap a knob to select it (its ring turns green), then turn it by dragging up or down. Display apps on other devices have the same settings in their own Settings.</div>
+  <div class="row"><label for="setKnobHold">Keep a tapped knob selected</label>
+    <select id="setKnobHold"><option value="3">3 seconds after the last turn</option><option value="5">5 seconds after the last turn</option><option value="10">10 seconds after the last turn</option><option value="30">30 seconds after the last turn</option><option value="0">until I tap somewhere else</option></select></div>
+  <label class="chk"><input type="checkbox" id="setKnobAnywhere"> Drag anywhere to turn the selected knob <span class="hint">anywhere but on a key, so a knob at the edge has room. Off: drag on the knob itself.</span></label>
+  <label class="chk"><input type="checkbox" id="setKnobDeselect"> Tap a selected knob again to deselect it <span class="hint">single knobs; on a dual knob a tap switches between its rings.</span></label>
   <h2 style="margin-top:22px">Windows</h2>
   <label class="chk"><input type="checkbox" id="setStartup"> Start CockpitCast when I sign in to Windows <span class="hint">(tray icon only; open the window from it)</span></label>
   <div id="setStartupMsg" class="hint warn"></div>
@@ -753,11 +759,12 @@ function connect() {
     if (m.type === 'layouts') onLayouts(m.layouts);
     else if (m.type === 'screens') {
       screens = m.screens;
-      if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; }
+      if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; localKnobs = m.localKnobs || null; }
       if (!screensDirty) { screensDraft = null; aircraftDraft = null; }
       renderScreens();
       renderLayouts();
       if (previewShown()) renderPreview();
+      if (document.body.dataset.tab === 'settings' && typeof renderShell === 'function') renderShell(); // knob settings
     }
     else if (m.type === 'displays') {
       displayIds = m.displays.map((d) => d.id);
@@ -877,6 +884,7 @@ let perAircraft = {}, aircraftDraft = null, knownAircraft = [], loadedAircraft =
 let localMonitors = [];      // monitors of this PC, for "On this PC" (the host's local screen viewer)
 let localState = 'none';     // all local screens: 'none' (none set up), 'on' or 'off'
 let localOnTop = true;       // their mode: always on top, or normal windows
+let localKnobs = null;       // how knobs behave on them (Settings › Knobs)
 let extraCols = [];          // aircraft columns added on this page that have no choices yet
 let apps = null;             // connected display apps (host 'apps' message, while this tab is shown)
 const acName = (a) => aircraftNames[a] || a;

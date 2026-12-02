@@ -304,6 +304,11 @@ function renderSettings() {
   $('setLocalOnly').style.display = isLocalPage ? 'none' : '';
   $('setControl').checked = !!shell.status?.control?.enabled;
   $('setControl').disabled = !isLocalPage || !connected;
+  const k = localKnobs ?? { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
+  $('setKnobHold').value = String(k.holdSeconds);
+  $('setKnobAnywhere').checked = k.dragAnywhere;
+  $('setKnobDeselect').checked = k.tapDeselects;
+  for (const id of ['setKnobHold', 'setKnobAnywhere', 'setKnobDeselect']) $(id).disabled = !isLocalPage || !connected || !localKnobs;
 }
 $('btnCheckUpdate').onclick = () => {
   shell.checking = true;
@@ -315,6 +320,10 @@ $('btnCheckUpdate').onclick = () => {
 $('btnInstallUpdate').onclick = () => { $('btnInstallUpdate').disabled = true; send({ type: 'installUpdate' }); };
 $('setBeta').onchange = (e) => send({ type: 'setUpdateBeta', on: e.target.checked });
 $('setControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });
+const sendKnobs = (knobs) => send({ type: 'setLocalScreens', knobs });
+$('setKnobHold').onchange = (e) => sendKnobs({ holdSeconds: Number(e.target.value) });
+$('setKnobAnywhere').onchange = (e) => sendKnobs({ dragAnywhere: e.target.checked });
+$('setKnobDeselect').onchange = (e) => sendKnobs({ tapDeselects: e.target.checked });
 async function loadStartup() {
   if (!isLocalPage) return;
   try {
