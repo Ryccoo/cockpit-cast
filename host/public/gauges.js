@@ -446,6 +446,7 @@
   // The knob is drawn a little smaller than its item, so the item is an easier target for a finger.
   // state: { ring: 'outer' | 'inner' (the one a drag turns; a faint ring marks it on dual knobs), outer,
   // inner, pushed }.
+  const KNOB_SELECTED = 'rgba(41,204,92,0.4)';
   function drawKnob(ctx, w, h, options, state = {}) {
     ctx.clearRect(0, 0, w, h);
     const o = options || {}, dual = !!o.inner;
@@ -492,12 +493,22 @@
     if (dual) {
       knob(R, R * 0.72, state.outer || 0, 44, false);
       knob(R * 0.6, R * 0.42, state.inner || 0, 30, state.pushed);
-      // Which ring a drag turns: a faint light ring around it.
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = Math.max(1, R * 0.025);
-      ctx.beginPath(); ctx.arc(cx, cy, state.ring === 'inner' ? R * 0.6 + 1.5 : R + 1.5, 0, Math.PI * 2); ctx.stroke();
+      if (state.selected) {
+        // Selected (local screens, the app): the ring a drag turns is see-through green.
+        ctx.fillStyle = KNOB_SELECTED;
+        ctx.beginPath();
+        if (state.ring === 'inner') ctx.arc(cx, cy, R * 0.6, 0, Math.PI * 2);
+        else { ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.arc(cx, cy, R * 0.6, 0, Math.PI * 2, true); }
+        ctx.fill('evenodd');
+      } else {
+        // Which ring a drag turns: a faint light ring around it.
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = Math.max(1, R * 0.025);
+        ctx.beginPath(); ctx.arc(cx, cy, state.ring === 'inner' ? R * 0.6 + 1.5 : R + 1.5, 0, Math.PI * 2); ctx.stroke();
+      }
     } else {
       knob(R, R * 0.74, state.outer || 0, 40, state.pushed);
+      if (state.selected) { ctx.fillStyle = KNOB_SELECTED; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill(); }
     }
   }
 

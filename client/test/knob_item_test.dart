@@ -2,6 +2,7 @@
 // turns left, a tap switches a dual knob's ring, a long press pushes.
 import 'package:cockpitcast/bezel.dart';
 import 'package:flutter/gestures.dart';
+import 'package:cockpitcast/layout_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,5 +81,77 @@ void main() {
     expect(sent, isEmpty);
     await a.up();
     await b.up();
+  });
+
+  // In a layout: a knob near the bottom, a key, and room above them.
+  Future<(List<String>, KnobSelection)> area(WidgetTester tester, Map<String, dynamic> options) async {
+    final sent = <String>[];
+    final sel = KnobSelection();
+    addTearDown(sel.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: KnobDragArea(
+        selection: sel,
+        child: Stack(children: [
+          Positioned(left: 300, top: 480, width: 100, height: 100, child: KnobItem(options: options, onPress: sent.add, selection: sel)),
+          Positioned(left: 500, top: 500, width: 80, height: 50, child: ButtonItem(options: const {'label': 'ENT', 'event': 'ENT'}, onPress: sent.add)),
+        ]),
+      ),
+    ));
+    return (sent, sel);
+  }
+
+  testWidgets('a tap selects a knob; then a drag anywhere turns it, up or right turning right', (tester) async {
+    final (sent, sel) = await area(tester, dual);
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep + 2))); // nothing selected: nothing
+    expect(sent, isEmpty);
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump();
+    expect(sel.active, isTrue);
+    expect(sent, isEmpty, reason: 'selecting only selects');
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep * 2 + 2)));
+    await tester.dragFrom(const Offset(100, 300), Offset(knobStep + 2, 0));
+    await tester.dragFrom(const Offset(100, 300), Offset(-(knobStep + 2), 0));
+    expect(sent, ['OUT_INC', 'OUT_INC', 'OUT_INC', 'OUT_DEC']);
+  });
+
+  testWidgets('tapping the selected dual knob switches its ring; a key keeps the selection', (tester) async {
+    final (sent, _) = await area(tester, dual);
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byType(ButtonItem));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep + 2)));
+    expect(sent, ['ENT', 'IN_INC']);
+  });
+
+  testWidgets('a drag that starts on a key does not turn the selected knob', (tester) async {
+    final (sent, _) = await area(tester, dual);
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump();
+    await tester.drag(find.byType(ButtonItem), Offset(0, -(knobStep * 2 + 2)));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(sent, ['ENT']);
+  });
+
+  testWidgets('the selection ends 5 s after the last turn, or when a single knob is tapped again', (tester) async {
+    var (sent, sel) = await area(tester, dual);
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep + 2)));
+    await tester.pump(const Duration(seconds: 4)); // 4 s after the turn: still selected
+    expect(sel.active, isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    expect(sel.active, isFalse);
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep + 2)));
+    expect(sent, ['OUT_INC']);
+
+    (sent, sel) = await area(tester, {'outer': {'inc': 'R_INC', 'dec': 'R_DEC'}});
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump();
+    expect(sel.active, isFalse);
   });
 }

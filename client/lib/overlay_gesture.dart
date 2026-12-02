@@ -12,6 +12,12 @@ abstract final class ControlTouches {
   /// A key or knob calls this from its own onPointerDown (which runs before the screen's).
   static void take(PointerDownEvent e) => _pointers.add(e.pointer);
 
+  /// A touch that became a knob turn after it went down (a drag for a selected knob).
+  static void takeLater(int pointer) => _pointers.add(pointer);
+
+  /// Did this touch go to a key or knob (or turn a selected knob)? Asked before the screen's handler.
+  static bool has(int pointer) => _pointers.contains(pointer);
+
   static bool _taken(int pointer) => _pointers.remove(pointer);
 }
 
@@ -63,8 +69,13 @@ class _OverlayGestureState extends State<OverlayGesture> {
   }
 
   void _up(PointerUpEvent e) {
+    final turned = ControlTouches._taken(e.pointer);
     if (e.pointer != _pointer) return;
     _pointer = null;
+    if (turned) {
+      _lastTap = null; // it turned a selected knob
+      return;
+    }
     if (e.timeStamp - _downTime > _maxTap) {
       _lastTap = null;
       return;

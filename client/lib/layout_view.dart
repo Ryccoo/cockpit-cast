@@ -41,6 +41,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
   final Map<String, GaugePainter> _painters = {};
+  final _knobs = KnobSelection(); // the knob drags anywhere on the layout turn
 
   @override
   void initState() {
@@ -58,6 +59,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   void dispose() {
     _ticker.dispose();
     _frame.dispose();
+    _knobs.dispose();
     super.dispose();
   }
 
@@ -72,7 +74,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     return LayoutBuilder(builder: (context, c) {
       final scale = (c.maxWidth / l.width) < (c.maxHeight / l.height) ? c.maxWidth / l.width : c.maxHeight / l.height;
       final ox = (c.maxWidth - l.width * scale) / 2, oy = (c.maxHeight - l.height * scale) / 2;
-      return Stack(children: [
+      return KnobDragArea(selection: _knobs, child: Stack(children: [
         for (final g in l.gauges)
           Positioned(
             left: ox + g.x * scale,
@@ -83,14 +85,14 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
                 child: switch (g.type) {
               'glass' => _glass(g),
               'button' => ButtonItem(options: g.options, onPress: widget.onPress, dim: !widget.canPress),
-              'knob' => KnobItem(options: g.options, onPress: widget.onPress),
+              'knob' => KnobItem(options: g.options, onPress: widget.onPress, selection: _knobs),
               // Drawn only: touches go through to keys under them (labels overlap some keys).
               'panel' => IgnorePointer(child: CustomPaint(painter: PanelPainter(g.options))),
               'label' => IgnorePointer(child: CustomPaint(painter: LabelPainter(g.options, scale))),
               _ => IgnorePointer(child: CustomPaint(painter: _painterFor(g))),
             }),
           ),
-      ]);
+      ]));
     });
   }
 

@@ -2,8 +2,11 @@
 // and knobs ("knob") that press cockpit controls. KEEP IN SYNC with the editor's drawing
 // (host/public/gauges.js: drawPanel, drawLabel, drawButton, drawKnob): same colours, proportions, shapes.
 //
-// Knob: tap switches between the rings of a dual knob, drag up turns right and down turns left (one click
-// per [knobStep] pixels), a long press pushes, a mouse wheel turns. Same as local screens
+// Knob: drag up (or right) turns right and down (or left) turns left, one click per [knobStep] pixels; a long
+// press pushes; a mouse wheel turns. In a layout (with a [KnobSelection]) a tap selects the knob: its ring
+// turns green, and a drag anywhere on the layout that is not a key turns it, so a knob at the screen's
+// edge has room. Tapping it again switches a dual knob's ring (a single knob: deselects); it is deselected
+// 5 s after it was last turned. Without a selection a tap switches the rings. Same as local screens
 // (host/public/screen.html).
 
 import 'dart:async';
@@ -17,6 +20,7 @@ const _plateTop = Color(0xFF3A3C40), _plateBottom = Color(0xFF2A2C2F), _plateEdg
 const _frameTop = Color(0xFF323438), _frameBottom = Color(0xFF26282B);
 const _keyTop = Color(0xFF5A5D63), _keyBottom = Color(0xFF36383C), _keyDownTop = Color(0xFF26282B), _keyDownBottom = Color(0xFF323438);
 const _keyEdge = Color(0xFF0B0B0C), _text = Color(0xFFFFFFFF), _textDim = Color(0xFF8A8D92), _print = Color(0xFFF4F4F2);
+const _selected = Color(0x6629CC5C); // the selected knob's active ring: see-through green
 const _knobLight = Color(0xFF6A6D73), _knobDark = Color(0xFF151618), _knobPushed = Color(0xFF3A3C40), _knobRim = Color(0xFF45484D);
 // A condensed font, like the print on a real bezel (Android's own; elsewhere the default font).
 const _font = 'sans-serif-condensed';
@@ -186,11 +190,11 @@ class KeyPainter extends CustomPainter {
 /// smaller than its item (an easier target for a finger). On a dual knob a faint ring marks the ring a drag
 /// turns.
 class KnobPainter extends CustomPainter {
-  KnobPainter(this.options, {this.ring = 'outer', this.outer = 0, this.inner = 0, this.pushed = false});
+  KnobPainter(this.options, {this.ring = 'outer', this.outer = 0, this.inner = 0, this.pushed = false, this.selected = false});
   final Map<String, dynamic> options;
   final String ring;
   final double outer, inner;
-  final bool pushed;
+  final bool pushed, selected;
 
   bool get dual => options['inner'] is Map;
 
@@ -228,22 +232,143 @@ class KnobPainter extends CustomPainter {
     if (dual) {
       knob(big, big * 0.72, outer, 44, false);
       knob(big * 0.6, big * 0.42, inner, 30, pushed);
-      c.drawCircle(ctr, ring == 'inner' ? big * 0.6 + 1.5 : big + 1.5,
-          Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1, big * 0.025)..color = const Color(0x73FFFFFF));
+      if (selected) {
+        final green = Paint()..color = _selected;
+        if (ring == 'inner') {
+          c.drawCircle(ctr, big * 0.6, green);
+        } else {
+          c.drawPath(Path()..fillType = PathFillType.evenOdd..addOval(Rect.fromCircle(center: ctr, radius: big))..addOval(Rect.fromCircle(center: ctr, radius: big * 0.6)), green);
+        }
+      } else {
+        c.drawCircle(ctr, ring == 'inner' ? big * 0.6 + 1.5 : big + 1.5,
+            Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1, big * 0.025)..color = const Color(0x73FFFFFF));
+      }
     } else {
       knob(big, big * 0.74, outer, 40, pushed);
+      if (selected) c.drawCircle(ctr, big, Paint()..color = _selected);
     }
   }
 
   @override
-  bool shouldRepaint(KnobPainter old) => old.options != options || old.ring != ring || old.outer != outer || old.inner != inner || old.pushed != pushed;
+  bool shouldRepaint(KnobPainter old) => old.options != options || old.ring != ring || old.outer != outer || old.inner != inner || old.pushed != pushed || old.selected != selected;
+}
+
+/// The knob a drag anywhere on the layout turns: the last one tapped, until [timeout] after it was last
+/// turned (or used), or until it is tapped off.
+class KnobSelection extends ChangeNotifier {
+  static const timeout = Duration(seconds: 5);
+  Object? _owner;
+  void Function(int dir)? _turn;
+  Timer? _timer;
+
+  bool get active => _owner != null;
+  bool isSelected(Object owner) => _owner == owner;
+
+  void select(Object owner, void Function(int dir) turn) {
+    final changed = _owner != owner;
+    _owner = owner;
+    _turn = turn;
+    keepAlive();
+    if (changed) notifyListeners();
+  }
+
+  /// Deselects (only [owner], when given).
+  void clear([Object? owner]) {
+    if (_owner == null || (owner != null && owner != _owner)) return;
+    _timer?.cancel();
+    _owner = null;
+    _turn = null;
+    notifyListeners();
+  }
+
+  void keepAlive() {
+    _timer?.cancel();
+    _timer = Timer(timeout, clear);
+  }
+
+  void turn(int dir) {
+    _turn?.call(dir);
+    keepAlive();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// Clicks for a drag from [start] to [at]: up and right turn right (positive), down and left turn left.
+double _dragAmount(Offset start, Offset at) => (start.dy - at.dy) + (at.dx - start.dx);
+
+/// Over a whole layout: while a knob is selected, a drag that starts anywhere but on a key or knob turns it.
+class KnobDragArea extends StatefulWidget {
+  const KnobDragArea({super.key, required this.selection, required this.child});
+  final KnobSelection selection;
+  final Widget child;
+
+  @override
+  State<KnobDragArea> createState() => _KnobDragAreaState();
+}
+
+class _KnobDragAreaState extends State<KnobDragArea> {
+  int? _pointer;
+  Offset _start = Offset.zero;
+  int _steps = 0;
+  bool _moved = false;
+
+  void _down(PointerDownEvent e) {
+    if (_pointer != null || !widget.selection.active || ControlTouches.has(e.pointer)) return;
+    if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return;
+    _pointer = e.pointer;
+    _start = e.position;
+    _steps = 0;
+    _moved = false;
+    widget.selection.keepAlive();
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (e.pointer != _pointer) return;
+    final d = _dragAmount(_start, e.position);
+    if (!_moved && d.abs() < 8) return;
+    if (!_moved) {
+      _moved = true;
+      ControlTouches.takeLater(e.pointer); // a turn, not a tap for the overlay
+    }
+    final steps = (d / knobStep).truncate();
+    while (_steps < steps) {
+      _steps++;
+      widget.selection.turn(1);
+    }
+    while (_steps > steps) {
+      _steps--;
+      widget.selection.turn(-1);
+    }
+  }
+
+  void _up(PointerEvent e) {
+    if (e.pointer == _pointer) _pointer = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _down,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: _up,
+        child: widget.child,
+      );
 }
 
 /// A knob item: sends its rings' events when turned and its push event on a long press.
 class KnobItem extends StatefulWidget {
-  const KnobItem({super.key, required this.options, this.onPress});
+  const KnobItem({super.key, required this.options, this.onPress, this.selection});
   final Map<String, dynamic> options;
   final void Function(String event)? onPress;
+
+  /// In a layout: a tap selects the knob, and drags anywhere on the layout turn it (null: tap switches rings).
+  final KnobSelection? selection;
 
   @override
   State<KnobItem> createState() => _KnobItemState();
@@ -255,7 +380,7 @@ class _KnobItemState extends State<KnobItem> {
   bool _pushed = false;
   // The current touch (only the first finger counts): where it started, clicks sent so far, and what it became.
   int? _pointer;
-  double? _startY;
+  Offset? _start;
   int _steps = 0;
   bool _moved = false, _didPush = false;
   Timer? _hold;
@@ -264,10 +389,34 @@ class _KnobItemState extends State<KnobItem> {
   bool get _dual => _o['inner'] is Map;
 
   @override
+  void initState() {
+    super.initState();
+    widget.selection?.addListener(_selectionChanged);
+  }
+
+  @override
+  void didUpdateWidget(KnobItem old) {
+    super.didUpdateWidget(old);
+    if (old.selection != widget.selection) {
+      old.selection?.removeListener(_selectionChanged);
+      old.selection?.clear(this);
+      widget.selection?.addListener(_selectionChanged);
+    }
+  }
+
+  @override
   void dispose() {
     _hold?.cancel();
+    widget.selection?.removeListener(_selectionChanged);
+    widget.selection?.clear(this);
     super.dispose();
   }
+
+  void _selectionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _selected => widget.selection?.isSelected(this) ?? false;
 
   void _send(String? event) {
     if (event != null && event.isNotEmpty) widget.onPress?.call(event);
@@ -285,7 +434,7 @@ class _KnobItemState extends State<KnobItem> {
     if (_pointer != null) return; // a second finger
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return; // right-click: the overlay, not the knob
     _pointer = e.pointer;
-    _startY = e.position.dy;
+    _start = e.position;
     _steps = 0;
     _moved = false;
     _didPush = false;
@@ -302,13 +451,15 @@ class _KnobItemState extends State<KnobItem> {
 
   void _move(PointerMoveEvent e) {
     if (e.pointer != _pointer) return;
-    final start = _startY;
+    final start = _start;
     if (start == null || _didPush) return;
-    final dy = start - e.position.dy;
-    if (!_moved && dy.abs() < 8) return;
+    final d = _dragAmount(start, e.position);
+    if (!_moved && d.abs() < 8) return;
+    if (!_moved) widget.selection?.select(this, _turn); // turning it on the knob selects it too
     _moved = true;
     _hold?.cancel();
-    final steps = (dy / knobStep).truncate();
+    widget.selection?.keepAlive();
+    final steps = (d / knobStep).truncate();
     while (_steps < steps) {
       _steps++;
       _turn(1);
@@ -323,8 +474,22 @@ class _KnobItemState extends State<KnobItem> {
     if (e.pointer != _pointer) return;
     _pointer = null;
     _hold?.cancel();
-    if (_startY != null && !_moved && !_didPush && _dual) setState(() => _ring = _ring == 'inner' ? 'outer' : 'inner');
-    _startY = null;
+    if (_start != null && !_moved && !_didPush) _tap();
+    _start = null;
+  }
+
+  void _tap() {
+    final sel = widget.selection;
+    if (sel == null) {
+      if (_dual) setState(() => _ring = _ring == 'inner' ? 'outer' : 'inner');
+    } else if (!sel.isSelected(this)) {
+      sel.select(this, _turn);
+    } else if (_dual) {
+      setState(() => _ring = _ring == 'inner' ? 'outer' : 'inner');
+      sel.keepAlive();
+    } else {
+      sel.clear(this);
+    }
   }
 
   @override
@@ -342,7 +507,8 @@ class _KnobItemState extends State<KnobItem> {
         behavior: HitTestBehavior.opaque,
         onTap: () {},
         onVerticalDragStart: (_) {},
-        child: CustomPaint(painter: KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed), size: Size.infinite),
+        onHorizontalDragStart: (_) {},
+        child: CustomPaint(painter: KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed, selected: _selected), size: Size.infinite),
       ),
     );
   }
