@@ -108,10 +108,11 @@ function knobInput(cv, o, st) {
     st[st.ring === 'inner' && o.inner ? 'inner' : 'outer'] += dir * (Math.PI / 12);
   };
   let down = null;
+  // Only the first finger counts: a second one would move the starting point and send stray turns.
   cv.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || down) return;
     cv.setPointerCapture(e.pointerId);
-    down = { y: e.clientY, steps: 0, moved: false, pushed: false };
+    down = { id: e.pointerId, y: e.clientY, steps: 0, moved: false, pushed: false };
     down.timer = setTimeout(() => {
       if (!down || down.moved || !o.push) return;
       down.pushed = true;
@@ -121,7 +122,7 @@ function knobInput(cv, o, st) {
     }, LONG_PRESS_MS);
   });
   cv.addEventListener('pointermove', (e) => {
-    if (!down || down.pushed) return;
+    if (!down || e.pointerId !== down.id || down.pushed) return;
     const dy = down.y - e.clientY;
     if (!down.moved && Math.abs(dy) < SLOP) return;
     down.moved = true;
@@ -130,8 +131,8 @@ function knobInput(cv, o, st) {
     while (down.steps < steps) { down.steps++; turn(1); }
     while (down.steps > steps) { down.steps--; turn(-1); }
   });
-  const up = () => {
-    if (!down) return;
+  const up = (e) => {
+    if (!down || e.pointerId !== down.id) return;
     clearTimeout(down.timer);
     if (!down.moved && !down.pushed && o.inner) st.ring = st.ring === 'inner' ? 'outer' : 'inner';
     down = null;

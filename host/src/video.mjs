@@ -18,6 +18,7 @@ import { makeLog } from './log.mjs';
 
 const log = makeLog('video');
 const EXIT = { NOT_SHARED: 2, NO_ENCODER: 3, RESIZED: 4 };
+const HEALTHY_MS = 30000; // running this long: earlier crashes no longer count
 
 export class VideoEncoders extends EventEmitter {
   constructor({ cfg, captureConfig }) {
@@ -121,9 +122,12 @@ export class VideoEncoders extends EventEmitter {
       } catch {}
       e.width = info.width ?? 0;
       e.height = info.height ?? 0;
-      e.crashes = 0;
       e.waits = 0;
       e.logged.clear();
+      // Crashes are forgiven only after it has run a while: one that starts and soon crashes, again and
+      // again, still ends on JPEG frames after 5 tries.
+      clearTimeout(e.healthy);
+      e.healthy = setTimeout(() => { e.crashes = 0; }, HEALTHY_MS);
       if (Number.isInteger(info.index)) this.encoderIndex = info.index;
       this.setState(id, e, 'running');
     } else if (type === 2 && payload.length > 5) {
@@ -136,6 +140,7 @@ export class VideoEncoders extends EventEmitter {
 
   onExit(id, e, code) {
     e.proc = null;
+    clearTimeout(e.healthy);
     if (this.encoders.get(id) !== e) return; // replaced already
     if (!this.wanted.has(id)) {
       this.encoders.delete(id);
@@ -213,6 +218,7 @@ export class VideoEncoders extends EventEmitter {
   close() {
     for (const e of this.encoders.values()) {
       clearTimeout(e.timer);
+      clearTimeout(e.healthy);
       e.proc?.kill();
     }
     this.encoders.clear();

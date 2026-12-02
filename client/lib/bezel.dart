@@ -253,7 +253,8 @@ class _KnobItemState extends State<KnobItem> {
   String _ring = 'outer';
   double _outer = 0, _inner = 0;
   bool _pushed = false;
-  // The current touch: where it started, clicks sent so far, and what it became.
+  // The current touch (only the first finger counts): where it started, clicks sent so far, and what it became.
+  int? _pointer;
   double? _startY;
   int _steps = 0;
   bool _moved = false, _didPush = false;
@@ -281,6 +282,9 @@ class _KnobItemState extends State<KnobItem> {
 
   void _down(PointerDownEvent e) {
     ControlTouches.take(e); // turning or tapping it is not the screen's double tap
+    if (_pointer != null) return; // a second finger
+    if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return; // right-click: the overlay, not the knob
+    _pointer = e.pointer;
     _startY = e.position.dy;
     _steps = 0;
     _moved = false;
@@ -297,6 +301,7 @@ class _KnobItemState extends State<KnobItem> {
   }
 
   void _move(PointerMoveEvent e) {
+    if (e.pointer != _pointer) return;
     final start = _startY;
     if (start == null || _didPush) return;
     final dy = start - e.position.dy;
@@ -314,7 +319,9 @@ class _KnobItemState extends State<KnobItem> {
     }
   }
 
-  void _up(PointerEvent _) {
+  void _up(PointerEvent e) {
+    if (e.pointer != _pointer) return;
+    _pointer = null;
     _hold?.cancel();
     if (_startY != null && !_moved && !_didPush && _dual) setState(() => _ring = _ring == 'inner' ? 'outer' : 'inner');
     _startY = null;

@@ -1,5 +1,6 @@
 // Layout buttons (ButtonItem in layout_view.dart): a touch sends the button's cockpit event at once, and
 // the screen's own tap and double tap (which opens the overlay bar) do not fire as well.
+import 'package:flutter/gestures.dart';
 import 'package:cockpitcast/gauges/gauge_values.dart';
 import 'package:cockpitcast/layout_view.dart';
 import 'package:cockpitcast/overlay_gesture.dart';
@@ -86,6 +87,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tapAt(const Offset(5, 5));
     await tester.pump(const Duration(milliseconds: 500));
+    expect(toggles, 1);
+  });
+
+  testWidgets('a right-click on a key opens the overlay and does not press the key', (tester) async {
+    final pressed = <String>[];
+    var toggles = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayGesture(
+        onToggle: () => toggles++,
+        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'AP', 'event': 'K:AP_MASTER'}, onPress: pressed.add))),
+      ),
+    ));
+    final g = await tester.startGesture(tester.getCenter(find.byType(ButtonItem)), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(pressed, isEmpty);
     expect(toggles, 1);
   });
 }

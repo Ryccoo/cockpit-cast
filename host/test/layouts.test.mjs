@@ -100,3 +100,13 @@ test('panels and labels: only known looks and sensible sizes', (t) => {
   assert.deepEqual(saved.gauges[0].options, { style: 'bezel' });
   assert.deepEqual(saved.gauges[1].options, { text: 'NAV', size: 200, align: 'center' });
 });
+
+test('a failed write while updating the saved file keeps the layouts that were read', (t) => {
+  const dir = scratch(t);
+  const mine = layout([button({ label: 'MINE', event: 'AS1000_PFD_SOFTKEYS_1' })]);
+  // An older file (no defaultsSeen): loading it writes the file again, and that write fails.
+  fs.writeFileSync(path.join(dir, 'layouts.json'), JSON.stringify({ layouts: [mine] }));
+  fs.mkdirSync(path.join(dir, 'layouts.json.tmp')); // a folder where the temporary file goes: the write fails
+  const store = new LayoutStore(dir);
+  assert.ok(store.list().some((l) => l.id === 'test' && l.gauges[0].options.label === 'MINE'), 'my layout is still there');
+});

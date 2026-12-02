@@ -1,6 +1,7 @@
 // Bezel knobs (KnobItem in bezel.dart): drag up turns right (one click per knobStep pixels), drag down
 // turns left, a tap switches a dual knob's ring, a long press pushes.
 import 'package:cockpitcast/bezel.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,5 +58,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.drag(find.byType(KnobItem), Offset(0, knobStep + 2));
     expect(sent, ['R_DEC']);
+  });
+
+  testWidgets('a right-click neither switches the ring nor pushes', (tester) async {
+    final sent = await knob(tester, dual);
+    final g = await tester.startGesture(tester.getCenter(find.byType(KnobItem)), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await tester.pump(const Duration(milliseconds: 800));
+    await g.up();
+    await tester.drag(find.byType(KnobItem), Offset(0, -(knobStep + 2)));
+    expect(sent, ['OUT_INC']); // still the outer ring, and no push
+  });
+
+  testWidgets('a second finger does not turn the knob', (tester) async {
+    final sent = await knob(tester, dual);
+    final c = tester.getCenter(find.byType(KnobItem));
+    final a = await tester.startGesture(c + const Offset(0, -40), pointer: 1);
+    final b = await tester.startGesture(c + const Offset(0, 40), pointer: 2);
+    await a.moveBy(const Offset(0, 1));
+    await b.moveBy(const Offset(0, 1));
+    await tester.pump();
+    expect(sent, isEmpty);
+    await a.up();
+    await b.up();
   });
 }

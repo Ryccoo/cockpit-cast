@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -125,6 +126,7 @@ class _ButtonItemState extends State<ButtonItem> {
 
   void _down(PointerDownEvent e) {
     ControlTouches.take(e); // pressing it twice fast is not the screen's double tap
+    if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return; // right-click: the overlay, not the key
     final event = '${widget.options['event'] ?? ''}';
     if (event.isNotEmpty) widget.onPress?.call(event);
     _release?.cancel();

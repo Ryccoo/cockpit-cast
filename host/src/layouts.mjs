@@ -74,7 +74,12 @@ export class LayoutStore extends EventEmitter {
           this.layouts = layouts;
           this.defaultsSeen = seen;
           if (added.length || updated.length || JSON.stringify(seen) !== JSON.stringify(j.defaultsSeen)) {
-            this.persist();
+            // A failed write must not lose the layouts just read: keep them, and write on the next save.
+            try {
+              this.persist();
+            } catch (e) {
+              log.warn(`cannot write ${this.file} (${e.message}); the layouts are kept and written on the next change`);
+            }
             if (added.length) log.info(`added new default layouts: ${added.join(', ')}`);
             if (updated.length) log.info(`updated default layouts to a newer version: ${updated.join(', ')}`);
           }
