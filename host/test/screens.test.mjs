@@ -75,6 +75,19 @@ test('glass cockpit: each screen shows its assigned display', (t) => {
   assert.deepEqual(shows(sc), { 1: 'display:pfd', 2: 'display:mfd' });
 });
 
+test('the sim closed: every screen waits (no last picture left standing), glass and steam alike', (t) => {
+  const { sc, sim } = make(t, { screens: TWO, present: ['pfd', 'mfd'] });
+  assert.equal(sc.mode, 'glass');
+  sim.set({ connected: false, inFlight: false });
+  assert.equal(sc.mode, 'waiting');
+  assert.deepEqual(shows(sc), { 1: 'waiting', 2: 'waiting' });
+
+  const steam = make(t, { screens: TWO, present: [], sim: new FakeSim({ liveForSec: 60 }) });
+  assert.equal(steam.sc.mode, 'steam');
+  steam.sim.set({ connected: false, inFlight: false });
+  assert.deepEqual(shows(steam.sc), { 1: 'waiting', 2: 'waiting' });
+});
+
 test('Automatic: screens without a display take the primary ones, PFD first', (t) => {
   const { sc } = make(t, { screens: [{ id: '1', steam: 'six' }, { id: '2', steam: 'engine' }, { id: '3', steam: 'radios' }], present: ['mfd', 'pfd', 'gps'] });
   // GPS is not primary: screen 3 keeps its layout.

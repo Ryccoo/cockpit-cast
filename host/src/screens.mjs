@@ -80,6 +80,12 @@ export class Screens extends EventEmitter {
   decideMode() {
     if (this.cfg.screenMode === 'glass' || this.cfg.screenMode === 'steam') return this.cfg.screenMode;
     const s = this.sim.status();
+    // The sim is closed: every screen waits for it (no last picture left standing), and the next flight
+    // decides again.
+    if (!s.connected) {
+      this.aircraft = null;
+      return 'waiting';
+    }
     // Another aircraft: decide again (its instruments arrive within seconds).
     if (s.aircraft && s.aircraft !== this.aircraft) {
       const first = this.aircraft === null;
@@ -126,8 +132,10 @@ export class Screens extends EventEmitter {
   }
 
   list() {
-    const present = this.hook.present();
-    const aircraft = this.sim.status().aircraft ?? null;
+    // The sim is closed: nothing to show anywhere, whatever was assigned.
+    const closed = this.mode === 'waiting' && !this.sim.status().connected;
+    const present = closed ? new Set() : this.hook.present();
+    const aircraft = closed ? null : this.sim.status().aircraft ?? null;
     const own = (aircraft && this.perAircraft[aircraft]) || {};
     // Assigned displays the cockpit has (screens with a per-aircraft choice take no part).
     const pick = this.assignments.map((s) => (!own[s.id] && s.glass && present.has(s.glass) ? s.glass : null));

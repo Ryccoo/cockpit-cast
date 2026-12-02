@@ -79,7 +79,8 @@ export class VideoEncoders extends EventEmitter {
     const fps = this.wanted.get(id);
     if (fps === undefined || this.failed) return;
     const old = this.encoders.get(id);
-    const e = { proc: null, state: 'starting', width: 0, height: 0, timer: null, fps, crashes: old?.crashes ?? 0, waits: old?.waits ?? 0 };
+    // logged: what the encoder said since it last ran, so a retry every second does not repeat it.
+    const e = { proc: null, state: 'starting', width: 0, height: 0, timer: null, fps, crashes: old?.crashes ?? 0, waits: old?.waits ?? 0, logged: old?.logged ?? new Set() };
     this.encoders.set(id, e);
     const args = ['--display', this.cfg.videoTestPattern ? 'test' : id, '--fps', String(fps), '--kbps', String(this.cfg.videoKbps)];
     if (this.encoderIndex !== null) args.push('--encoder', String(this.encoderIndex));
@@ -100,8 +101,10 @@ export class VideoEncoders extends EventEmitter {
       while ((i = errText.indexOf('\n')) >= 0) {
         const line = errText.slice(0, i).trim();
         errText = errText.slice(i + 1);
-        // "not shared" repeats every second while the sim starts: once is enough.
-        if (line && !(e.waits > 1 && /not shared|no shared displays/.test(line))) log.info(`${id}: ${line}`);
+        // Until it runs, it is started again every second (the sim starting or closed): each line once.
+        if (!line || (e.state !== 'running' && e.logged.has(line))) continue;
+        if (e.state !== 'running') e.logged.add(line);
+        log.info(`${id}: ${line}`);
       }
     });
     p.stdin.on('error', () => {});
@@ -120,6 +123,7 @@ export class VideoEncoders extends EventEmitter {
       e.height = info.height ?? 0;
       e.crashes = 0;
       e.waits = 0;
+      e.logged.clear();
       if (Number.isInteger(info.index)) this.encoderIndex = info.index;
       this.setState(id, e, 'running');
     } else if (type === 2 && payload.length > 5) {
