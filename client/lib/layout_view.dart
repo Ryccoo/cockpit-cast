@@ -134,10 +134,11 @@ class _ButtonItemState extends State<ButtonItem> {
   Widget build(BuildContext context) {
     return Listener(
       onPointerDown: _down,
-      // Takes the tap, so pressing a button does not also open the screen's overlay bar.
+      // Takes the tap and a held touch, so pressing a button never also opens the screen's overlay bar.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {},
+        onLongPress: () {},
         child: CustomPaint(painter: KeyPainter(widget.options, pressed: _pressed, dim: widget.dim), size: Size.infinite),
       ),
     );

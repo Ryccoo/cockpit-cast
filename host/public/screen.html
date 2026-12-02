@@ -12,11 +12,17 @@
          color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
          pointer-events: none; /* lies over the layout (empty then): clicks go to its buttons */ }
   #msg small { color: #616b75; font-weight: 400; font-size: 0.55em; }
+  /* The ring under a held finger or mouse button (hold 2 s for the menu). */
+  #hold { position: absolute; width: 72px; height: 72px; margin: -36px 0 0 -36px; pointer-events: none; display: none; }
+  #hold circle { fill: none; stroke-width: 6; }
+  #hold .track { stroke: rgba(255,255,255,0.12); }
+  #hold .fill { stroke: rgba(255,255,255,0.7); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 36px 36px; }
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <div id="msg"></div>
+<svg id="hold" viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/><circle class="fill" cx="36" cy="36" r="30"/></svg>
 <script src="/gauges.js"></script>
 <script>
 'use strict';
@@ -26,7 +32,9 @@
 // a layout come as pictures from the host, like in the editor. Whole glass screens never come here: the
 // viewer draws those straight from the GPU.
 // Buttons press cockpit controls (when control is on in Settings; this page is on the sim PC, so it needs
-// no per-device permission). Right-click asks the viewer for its menu (Turn local screens off / Open CockpitCast).
+// no per-device permission). The viewer's menu (Turn local screens off / Open CockpitCast): right-click with
+// the mouse, or hold 2 s anywhere that is not a key or knob (touch or mouse; a ring fills meanwhile). A tap
+// opens it only where there is nothing to press, so a key missed by a millimetre does not open it.
 
 const screenId = new URLSearchParams(location.search).get('screen') || '1';
 const $ = (id) => document.getElementById(id);
@@ -77,6 +85,7 @@ function render() {
     Object.assign(cv.style, { left: g.x * k + 'px', top: g.y * k + 'px', width: g.w * k + 'px', height: g.h * k + 'px' });
     stage.appendChild(cv);
     const item = { canvas: cv, g, pressedUntil: 0, knob: { ring: 'outer', outer: 0, inner: 0, pushed: false } };
+    if (g.type === 'button' || g.type === 'knob') cv.dataset.press = '1';
     if (g.type === 'button') {
       cv.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
@@ -223,11 +232,53 @@ function connect() {
   };
 }
 
-// The viewer's menu instead of the browser's.
+// The viewer's menu instead of the browser's: right-click with the mouse. Not the touch screen's own
+// long press (it comes as a contextmenu too): that is a knob push or a key held, maybe just missed.
+const HOLD_MS = 2000, HOLD_SHOW_MS = 500;
+const openMenu = () => window.chrome?.webview?.postMessage('menu');
+let lastPointer = 'mouse';
+addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }, true);
 addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  window.chrome?.webview?.postMessage('menu');
+  if (lastPointer === 'mouse') openMenu();
 });
+// Hold anywhere that is not a key or knob: the menu after HOLD_MS. A tap: the menu only when nothing on
+// the screen can be pressed.
+let hold = null;
+function endHold() {
+  if (!hold) return;
+  clearTimeout(hold.timer);
+  cancelAnimationFrame(hold.raf);
+  $('hold').style.display = 'none';
+  hold = null;
+}
+addEventListener('pointerdown', (e) => {
+  endHold();
+  if (e.target.dataset?.press || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const h = (hold = { x: e.clientX, y: e.clientY, at: performance.now(), id: e.pointerId, fired: false });
+  h.timer = setTimeout(() => { h.fired = true; endHold(); openMenu(); }, HOLD_MS);
+  const ring = $('hold'), fill = ring.querySelector('.fill'), len = 2 * Math.PI * 30;
+  Object.assign(ring.style, { left: h.x + 'px', top: h.y + 'px' });
+  fill.style.strokeDasharray = `${len}`;
+  const step = () => {
+    if (hold !== h) return;
+    const t = performance.now() - h.at;
+    ring.style.display = t < HOLD_SHOW_MS ? 'none' : 'block';
+    fill.style.strokeDashoffset = `${len * (1 - Math.min(1, (t - HOLD_SHOW_MS) / (HOLD_MS - HOLD_SHOW_MS)))}`;
+    h.raf = requestAnimationFrame(step);
+  };
+  step();
+});
+addEventListener('pointermove', (e) => {
+  if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP) endHold();
+});
+addEventListener('pointerup', (e) => {
+  if (!hold || e.pointerId !== hold.id) return;
+  const short = performance.now() - hold.at < HOLD_MS;
+  endHold();
+  if (short && !items.some((i) => i.g.type === 'button' || i.g.type === 'knob')) openMenu();
+});
+addEventListener('pointercancel', endHold);
 addEventListener('resize', render);
 render();
 connect();

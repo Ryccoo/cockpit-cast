@@ -1,5 +1,6 @@
 // Layout buttons (ButtonItem in layout_view.dart): a touch sends the button's cockpit event at once, and
 // the screen's own tap (which opens the overlay bar) does not fire as well.
+import 'package:flutter/gestures.dart';
 import 'package:cockpitcast/gauges/gauge_values.dart';
 import 'package:cockpitcast/layout_view.dart';
 import 'package:cockpitcast/protocol.dart';
@@ -52,5 +53,33 @@ void main() {
     await tester.tapAt(Offset(key.right - 10, key.center.dy)); // under the label
     await tester.pump(const Duration(milliseconds: 200));
     expect(pressed, ['COM_SWAP']);
+  });
+
+  testWidgets('holding a key does not count as holding the screen (which opens the overlay)', (tester) async {
+    final pressed = <String>[];
+    var held = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        gestures: {
+          LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+            () => LongPressGestureRecognizer(duration: const Duration(seconds: 2)),
+            (r) => r.onLongPress = () => held++,
+          ),
+        },
+        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'K', 'event': 'KEY'}, onPress: pressed.add))),
+      ),
+    ));
+    final g = await tester.startGesture(tester.getCenter(find.byType(ButtonItem)));
+    await tester.pump(const Duration(seconds: 3));
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(pressed, ['KEY']);
+    expect(held, 0);
+    // Beside the key: the hold counts.
+    final h = await tester.startGesture(const Offset(5, 5));
+    await tester.pump(const Duration(seconds: 3));
+    await h.up();
+    expect(held, 1);
   });
 }

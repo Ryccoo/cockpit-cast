@@ -328,10 +328,11 @@ class _KnobItemState extends State<KnobItem> {
       onPointerSignal: (e) {
         if (e is PointerScrollEvent) _turn(e.scrollDelta.dy < 0 ? 1 : -1);
       },
-      // Takes taps and drags, so turning a knob neither opens the overlay bar nor scrolls anything.
+      // Takes taps, holds and drags, so using a knob neither opens the overlay bar nor scrolls anything.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {},
+        onLongPress: () {},
         onVerticalDragStart: (_) {},
         child: CustomPaint(painter: KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed), size: Size.infinite),
       ),
