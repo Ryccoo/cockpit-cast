@@ -4,14 +4,13 @@
 //   displays: the chosen glass displays side by side;
 //   layout:   one gauge layout.
 // Without a host address it finds the host on the network (kiosk boxes need no keyboard).
-// The overlay (status, back): hold anywhere that is not a key or knob for 2 s (a ring fills meanwhile), or
-// right-click. A tap opens it only where there is nothing to press (no layout with keys or knobs), so a
-// key missed by a millimetre does not cover the cockpit.
+// The overlay (status, back): double tap anything that is not a key or knob, or right-click
+// (overlay_gesture.dart). A single tap never opens it, so a key missed by a millimetre does not cover the
+// cockpit.
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -21,6 +20,7 @@ import 'discovery.dart';
 import 'display_view.dart';
 import 'host_connection.dart';
 import 'layout_view.dart';
+import 'overlay_gesture.dart';
 import 'protocol.dart';
 import 'settings.dart';
 
@@ -32,11 +32,7 @@ class DisplaysScreen extends StatefulWidget {
   State<DisplaysScreen> createState() => _DisplaysScreenState();
 }
 
-class _DisplaysScreenState extends State<DisplaysScreen> with SingleTickerProviderStateMixin {
-  static const _holdTime = Duration(seconds: 2);
-  late final AnimationController _hold = AnimationController(vsync: this, duration: _holdTime);
-  Offset? _holdAt; // where the finger is held, while the ring fills
-  bool _hasControls = false; // the shown layout has keys or knobs: taps do not open the overlay
+class _DisplaysScreenState extends State<DisplaysScreen> {
   HostConnection? conn;
   bool overlay = false;
   Timer? _hideOverlay;
@@ -90,39 +86,12 @@ class _DisplaysScreenState extends State<DisplaysScreen> with SingleTickerProvid
   @override
   void dispose() {
     _hideOverlay?.cancel();
-    _hold.dispose();
     _discoverRetry?.cancel();
     conn?.dispose();
     WakelockPlus.disable().catchError((_) {});
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).catchError((_) {});
     super.dispose();
   }
-
-  void _holdStart(Offset at) {
-    setState(() => _holdAt = at);
-    _hold.forward(from: 0);
-  }
-
-  void _holdEnd() {
-    _hold.stop();
-    if (_holdAt != null) setState(() => _holdAt = null);
-  }
-
-  /// The ring under a held finger. Shows only after a quarter of the time, so taps draw nothing.
-  Widget _holdRing() => Positioned(
-        left: _holdAt!.dx - 36,
-        top: _holdAt!.dy - 36,
-        width: 72,
-        height: 72,
-        child: IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _hold,
-            builder: (context, _) => _hold.value < 0.25
-                ? const SizedBox.shrink()
-                : CircularProgressIndicator(value: (_hold.value - 0.25) / 0.75, strokeWidth: 6, color: Colors.white70, backgroundColor: Colors.white12),
-          ),
-        ),
-      );
 
   void _toggleOverlay() {
     setState(() => overlay = !overlay);
@@ -183,35 +152,11 @@ class _DisplaysScreenState extends State<DisplaysScreen> with SingleTickerProvid
     final c = conn;
     return Scaffold(
       backgroundColor: Colors.black,
-      body: RawGestureDetector(
-        behavior: HitTestBehavior.opaque,
-        gestures: {
-          TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-            () => TapGestureRecognizer(),
-            (r) => r
-              ..onTap = () {
-                if (!_hasControls || overlay) _toggleOverlay(); // closing it is always fine
-              }
-              ..onSecondaryTap = _toggleOverlay,
-          ),
-          LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-            () => LongPressGestureRecognizer(duration: _holdTime),
-            (r) {
-              r.onLongPressDown = (d) => _holdStart(d.localPosition);
-              r.onLongPressCancel = _holdEnd;
-              r.onLongPress = () {
-                _holdEnd();
-                if (!overlay) _toggleOverlay();
-              };
-            },
-          ),
-        },
-        child: Stack(fit: StackFit.expand, children: [
-          c == null
-              ? Stack(fit: StackFit.expand, children: [_message(_discoverText), if (overlay) _overlayBar(context, null)])
-              : ListenableBuilder(listenable: c, builder: (context, _) => _content(context, c)),
-          if (_holdAt != null) _holdRing(),
-        ]),
+      body: OverlayGesture(
+        onToggle: _toggleOverlay,
+        child: c == null
+            ? Stack(fit: StackFit.expand, children: [_message(_discoverText), if (overlay) _overlayBar(context, null)])
+            : ListenableBuilder(listenable: c, builder: (context, _) => _content(context, c)),
       ),
     );
   }
@@ -262,7 +207,6 @@ class _DisplaysScreenState extends State<DisplaysScreen> with SingleTickerProvid
       ContentMode.layout => 'layout ${layout?.name ?? o.layoutId}',
     });
     c.wantData(layout != null && layout.gauges.any((g) => g.type != 'glass'));
-    _hasControls = layout != null && layout.gauges.any((g) => g.type == 'button' || g.type == 'knob');
 
     Widget body;
     if (layout != null) {

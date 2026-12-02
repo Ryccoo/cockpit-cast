@@ -1,8 +1,8 @@
 // Layout buttons (ButtonItem in layout_view.dart): a touch sends the button's cockpit event at once, and
-// the screen's own tap (which opens the overlay bar) does not fire as well.
-import 'package:flutter/gestures.dart';
+// the screen's own tap and double tap (which opens the overlay bar) do not fire as well.
 import 'package:cockpitcast/gauges/gauge_values.dart';
 import 'package:cockpitcast/layout_view.dart';
+import 'package:cockpitcast/overlay_gesture.dart';
 import 'package:cockpitcast/protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,31 +55,37 @@ void main() {
     expect(pressed, ['COM_SWAP']);
   });
 
-  testWidgets('holding a key does not count as holding the screen (which opens the overlay)', (tester) async {
+  testWidgets('a double tap opens the overlay beside the keys, not on them, and a single tap never does', (tester) async {
     final pressed = <String>[];
-    var held = 0;
+    var toggles = 0;
     await tester.pumpWidget(MaterialApp(
-      home: RawGestureDetector(
-        behavior: HitTestBehavior.opaque,
-        gestures: {
-          LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-            () => LongPressGestureRecognizer(duration: const Duration(seconds: 2)),
-            (r) => r.onLongPress = () => held++,
-          ),
-        },
+      home: OverlayGesture(
+        onToggle: () => toggles++,
         child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'K', 'event': 'KEY'}, onPress: pressed.add))),
       ),
     ));
-    final g = await tester.startGesture(tester.getCenter(find.byType(ButtonItem)));
-    await tester.pump(const Duration(seconds: 3));
-    await g.up();
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(pressed, ['KEY']);
-    expect(held, 0);
-    // Beside the key: the hold counts.
-    final h = await tester.startGesture(const Offset(5, 5));
-    await tester.pump(const Duration(seconds: 3));
-    await h.up();
-    expect(held, 1);
+    final key = tester.getCenter(find.byType(ButtonItem));
+    // The key twice fast: two presses, no overlay.
+    await tester.tapAt(key);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(key);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(pressed, ['KEY', 'KEY']);
+    expect(toggles, 0);
+    // Beside the key: one tap does nothing, two open it.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(toggles, 0);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(const Offset(8, 6));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(toggles, 1);
+    // A key then the background fast: not a double tap.
+    await tester.tapAt(key);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(toggles, 1);
   });
 }

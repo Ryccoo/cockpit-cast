@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'overlay_gesture.dart';
 
 const _plateTop = Color(0xFF3A3C40), _plateBottom = Color(0xFF2A2C2F), _plateEdge = Color(0xFF0A0A0B), _plateLight = Color(0x21FFFFFF);
 const _frameTop = Color(0xFF323438), _frameBottom = Color(0xFF26282B);
@@ -279,6 +280,7 @@ class _KnobItemState extends State<KnobItem> {
   }
 
   void _down(PointerDownEvent e) {
+    ControlTouches.take(e); // turning or tapping it is not the screen's double tap
     _startY = e.position.dy;
     _steps = 0;
     _moved = false;
@@ -328,11 +330,10 @@ class _KnobItemState extends State<KnobItem> {
       onPointerSignal: (e) {
         if (e is PointerScrollEvent) _turn(e.scrollDelta.dy < 0 ? 1 : -1);
       },
-      // Takes taps, holds and drags, so using a knob neither opens the overlay bar nor scrolls anything.
+      // Takes drags, so turning a knob scrolls nothing.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {},
-        onLongPress: () {},
         onVerticalDragStart: (_) {},
         child: CustomPaint(painter: KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed), size: Size.infinite),
       ),

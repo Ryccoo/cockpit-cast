@@ -13,6 +13,7 @@ import 'gauges/gauge_base.dart';
 import 'gauges/gauge_values.dart';
 import 'gauges/instruments.dart';
 import 'host_connection.dart';
+import 'overlay_gesture.dart';
 import 'protocol.dart';
 
 class LayoutView extends StatefulWidget {
@@ -122,7 +123,8 @@ class _ButtonItemState extends State<ButtonItem> {
     super.dispose();
   }
 
-  void _down(PointerDownEvent _) {
+  void _down(PointerDownEvent e) {
+    ControlTouches.take(e); // pressing it twice fast is not the screen's double tap
     final event = '${widget.options['event'] ?? ''}';
     if (event.isNotEmpty) widget.onPress?.call(event);
     _release?.cancel();
@@ -134,11 +136,9 @@ class _ButtonItemState extends State<ButtonItem> {
   Widget build(BuildContext context) {
     return Listener(
       onPointerDown: _down,
-      // Takes the tap and a held touch, so pressing a button never also opens the screen's overlay bar.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {},
-        onLongPress: () {},
         child: CustomPaint(painter: KeyPainter(widget.options, pressed: _pressed, dim: widget.dim), size: Size.infinite),
       ),
     );
