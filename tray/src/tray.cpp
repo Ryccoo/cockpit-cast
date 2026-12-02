@@ -335,6 +335,7 @@ void ShowApp(const std::wstring& url) {
   }
   NavigateApp(url);
   if (IsIconic(g_app)) ShowWindow(g_app, SW_RESTORE);
+  else if (!IsWindowVisible(g_app)) ShowWindow(g_app, SW_SHOW);  // e.g. started hidden by whoever started us
   SetForegroundWindow(g_app);
 }
 

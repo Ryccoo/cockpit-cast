@@ -122,7 +122,7 @@ Host to client:
   level (its backlight setting, e.g. the G1000's DSPL menu or its automatic mode) rather than the picture we
   capture, so screens multiply the picture by this value. 1 when the cockpit has no known brightness
   variable for it (`config/displays.json`: `brightness.var` and its value at `full`; the host converts the
-  level to perceived brightness, `(level / full)^(1/2.2)`).
+  level to the cockpit's setting, `sqrt(level / full)`, and keeps screens readable: `0.4 + 0.6 * setting`).
 - `status` is sent on connect and whenever it changes. `capture.injector` is the host's injection state: `waiting-sim`, `waiting-simconnect`, `waiting-flight`, `stabilizing`, `injecting`, `loaded`, `connected`, `failed`, `manual`, `no-dll`, `no-injector`, `error`.
 - `status.update` (host/src/updater.mjs): `state` is `idle`, `available`, `downloading`, `installing` or `error`; `canInstall` is false for copies not installed with the Setup program. The pages show a banner from it; client apps ignore it and act on `update` (client/lib/updater.dart).
 - **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button.

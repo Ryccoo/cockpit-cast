@@ -70,12 +70,16 @@ registry.on('change', () => {
 });
 hook.on('status', () => captureConfig.update());
 // Cockpit brightness: the sim dims a 3D screen by a light level (0 to "full"), not the picture we capture.
-// Screens multiply the picture by the matching perceived brightness (gamma 2.2).
+// The level goes with the square of the G1000's own setting (30% in its setup menu: about 0.16 of 2), so
+// the setting is sqrt(level / full). Screens multiply the picture by it, but never below MIN_BRIGHTNESS:
+// the sim brightens its picture at night (the camera adapts), a monitor in the room does not, so the
+// cockpit's night setting would be hard to read on it.
+const MIN_BRIGHTNESS = 0.4;
 hook.on('brightness', (raw) => {
   const levels = {};
   for (const [id, v] of Object.entries(raw)) {
     const full = registry.get(id)?.brightness?.full;
-    if (full > 0) levels[id] = Math.min(1, Math.max(0, v / full)) ** (1 / 2.2);
+    if (full > 0) levels[id] = MIN_BRIGHTNESS + (1 - MIN_BRIGHTNESS) * Math.sqrt(Math.min(1, Math.max(0, v / full)));
   }
   hub.setBrightness(levels);
 });

@@ -165,7 +165,7 @@ class VideoDecoders(private val textures: TextureRegistry, messenger: BinaryMess
                 send("error", mapOf("id" to id, "message" to (e.message ?: e.javaClass.simpleName)))
             } finally {
                 stopCodec()
-                producer.release()
+                main.post { producer.release() } // Flutter: textures are released on the main thread only
             }
         }
 
