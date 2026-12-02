@@ -19,7 +19,7 @@ const local = () => ({ local: true, deviceId: null });
 
 test('off by default: nothing reaches the cockpit, and the reason says where to switch it on', (t) => {
   const { control, sent } = setup(t);
-  assert.match(control.press(local(), 'AS1000_PFD_SOFTKEYS_1'), /Settings/);
+  assert.match(control.press(local(), 'AS1000_PFD_SOFTKEYS_1'), /Devices/);
   assert.deepEqual(sent, []);
   assert.deepEqual(control.stateFor(local()), { enabled: false, allowed: true, reason: 'off' });
 });

@@ -2,7 +2,7 @@
 //
 // The sim only changes when a person presses a control on a CockpitCast screen, and only when control is
 // switched on in Settings (off by default). Display apps on other devices also need to be allowed, one by
-// one, on the Status page; pages on the sim PC itself (the editor's Test button, local screens) need not.
+// one, in the Devices section; pages on the sim PC itself (the editor's Test button, local screens) need not.
 // A press is an event name, never code or a calculator expression:
 //   H-event   AS1000_PFD_SOFTKEYS_3      the hook hands it to the cockpit's instruments, the way the sim does
 //                                        for a click on that control in the cockpit (displays' own keys);
@@ -96,8 +96,8 @@ export class Control extends EventEmitter {
   /// A press from a connection. Returns null when it went to the cockpit, else why not (a message for people).
   press(c, name) {
     if (typeof name !== 'string' || !EVENT_NAME.test(name)) return 'not a cockpit event name';
-    if (!this.enabled) return 'Pressing cockpit controls is off. Switch it on in CockpitCast Settings on the sim PC.';
-    if (!this.allowed(c)) return 'This device may not press cockpit controls. Allow it on the Status page on the sim PC.';
+    if (!this.enabled) return 'Pressing cockpit controls is off. Switch it on in CockpitCast › Devices on the sim PC.';
+    if (!this.allowed(c)) return 'This device may not press cockpit controls. Allow it in CockpitCast › Devices on the sim PC.';
     const now = Date.now();
     const r = (c.pressRate ??= { at: now, n: 0 });
     if (now - r.at >= 1000) Object.assign(r, { at: now, n: 0 });

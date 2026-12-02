@@ -41,7 +41,7 @@
   body:not([data-tab=layouts]) main { display: none; }
   /* Status, Help, Settings */
   .page { display: none; flex: 1; min-height: 0; min-width: 0; flex-direction: column; }
-  body[data-tab=status] #statusPage, body[data-tab=help] #helpPage, body[data-tab=settings] #settingsPage { display: flex; }
+  body[data-tab=status] #statusPage, body[data-tab=devices] #devicesPage, body[data-tab=help] #helpPage, body[data-tab=settings] #settingsPage { display: flex; }
   .page > .body { overflow: auto; padding: 14px 16px 24px; min-width: 0; }
   .hero { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 12px; }
   .hero.ok { background: linear-gradient(120deg, #18261d 0%, var(--panel) 65%); border-color: #2c4a36; }
@@ -218,6 +218,7 @@
   <div class="brand">CockpitCast</div>
   <button class="nav" data-tab="status">Status</button>
   <button class="nav" data-tab="screens">Screens</button>
+  <button class="nav" data-tab="devices">Devices</button>
   <button class="nav" data-tab="layouts">Layouts</button>
   <button class="nav" data-tab="addon">Sim add-on <span id="navAddonDot" class="navdot"></span></button>
   <button class="nav" data-tab="help">Help</button>
@@ -390,11 +391,15 @@
     <p>For a bug report, this puts them into <code>CockpitCast-logs.zip</code> on your desktop, with Windows' records of crashes from the last 3 hours, to attach to a message or a GitHub issue. They contain this PC's name, user name, folder paths and aircraft names, nothing else personal. Paste it into Windows PowerShell:</p>
     <div class="cmd"><pre id="cmdLogs"></pre><button data-copy="cmdLogs">Copy</button></div>
   </details>
-  <h2 style="margin-top:24px">Diagnostics</h2>
-  <details open>
-    <summary>Display apps</summary>
-    <div id="diagApps"></div>
-  </details>
+  <p class="hint" style="margin-top:18px">Connected tablets and display PCs, and which may press cockpit controls: <a href="#devices" data-go="devices">Devices</a>.</p>
+</div></div></section>
+
+<section id="devicesPage" class="page"><div class="body"><div class="doc">
+  <h2>Cockpit controls</h2>
+  <label class="chk"><input type="checkbox" id="devControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(the same switch as in Settings). Off: buttons do nothing and nothing is sent to the sim.</span></label>
+  <div class="hint">Each device below also needs <b>Allow control</b>. Screens on this PC and the editor's Test button need no permission.</div>
+  <h2 style="margin-top:22px">Connected devices</h2>
+  <div id="diagApps"></div>
 </div></div></section>
 
 <section id="settingsPage" class="page"><div class="body"><div class="doc" style="max-width:780px">
@@ -410,7 +415,7 @@
   <label class="chk"><input type="checkbox" id="setBeta"> Beta versions <span class="hint">test versions published before a release, for testers. Off: normal releases only. A beta updates to its release by itself.</span></label>
   <h2 style="margin-top:22px">Cockpit controls</h2>
   <label class="chk"><input type="checkbox" id="setControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(layout buttons, e.g. the G1000 bezels). Off: buttons do nothing and nothing is sent to the sim.</span></label>
-  <div class="hint">Display apps on other devices also need to be allowed one by one: <a href="#status" data-go="status">Status</a> › Display apps › Allow. Screens on this PC and the editor's Test button need no permission.</div>
+  <div class="hint">Display apps on other devices also need to be allowed one by one: <a href="#devices" data-go="devices">Devices</a> › Allow control. Screens on this PC and the editor's Test button need no permission.</div>
   <h2 style="margin-top:22px">Windows</h2>
   <label class="chk"><input type="checkbox" id="setStartup"> Start CockpitCast when I sign in to Windows <span class="hint">(tray icon only; open the window from it)</span></label>
   <div id="setStartupMsg" class="hint warn"></div>
@@ -431,7 +436,7 @@
   <span id="sbSim" class="sbi">Sim <b>…</b></span>
   <span id="sbHook" class="sbi" data-go="addon">Hook <b>…</b></span>
   <span id="sbCap" class="sbi">Capture <b>…</b></span>
-  <span id="sbApps" class="sbi" data-go="help">Display apps <b>…</b></span>
+  <span id="sbApps" class="sbi" data-go="devices">Display apps <b>…</b></span>
   <span id="sbAdmin" class="sbi bad" data-go="help" style="display:none"><b>running as administrator</b></span>
 </footer>
 
@@ -1166,7 +1171,7 @@ $('btnHookReinstall').onclick = async () => {
 };
 
 // ---- tabs ----
-const TABS = ['status', 'screens', 'layouts', 'addon', 'help', 'settings'];
+const TABS = ['status', 'screens', 'devices', 'layouts', 'addon', 'help', 'settings'];
 function setTab(tab) {
   if (!TABS.includes(tab)) tab = 'status';
   document.body.dataset.tab = tab;
