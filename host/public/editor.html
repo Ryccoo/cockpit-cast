@@ -1044,6 +1044,10 @@ function renderScreensToolbar() {
   lb.textContent = localState === 'on' ? 'Local screens: on' : 'Local screens: off';
   lb.className = localState === 'on' ? 'primary' : '';
   $('localMode').style.display = localState === 'none' ? 'none' : '';
+  // Changed on the sim PC only (the host refuses other computers).
+  const remote = typeof isLocalPage !== 'undefined' && !isLocalPage;
+  lb.disabled = $('localMode').disabled = remote;
+  lb.title = remote ? 'Only on the sim PC' : '';
   $('localMode').value = localOnTop ? 'top' : 'normal';
   $('btnScreens').disabled = !screensDirty;
   $('btnScreensRevert').disabled = !screensDirty;

@@ -96,7 +96,10 @@ class _OverlayGestureState extends State<OverlayGesture> {
         onPointerDown: _down,
         onPointerMove: _move,
         onPointerUp: _up,
-        onPointerCancel: (e) => e.pointer == _pointer ? _reset() : null,
+        onPointerCancel: (e) {
+          ControlTouches._taken(e.pointer);
+          if (e.pointer == _pointer) _reset();
+        },
         child: widget.child,
       );
 }

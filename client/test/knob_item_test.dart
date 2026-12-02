@@ -2,7 +2,9 @@
 // turns left, a tap switches a dual knob's ring, a long press pushes.
 import 'package:cockpitcast/bezel.dart';
 import 'package:flutter/gestures.dart';
+import 'package:cockpitcast/gauges/gauge_values.dart';
 import 'package:cockpitcast/layout_view.dart';
+import 'package:cockpitcast/protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -191,5 +193,56 @@ void main() {
     expect(sel.active, isTrue);
     await tester.pump(const Duration(seconds: 6));
     expect(sel.active, isFalse);
+  });
+
+  testWidgets('a drag follows the direction it first moved in: a diagonal neither cancels out nor speeds up', (tester) async {
+    final sent = await knob(tester, dual);
+    await tester.drag(find.byType(KnobItem), Offset(knobStep * 2 + 2, knobStep * 0.8)); // mostly right, a bit down
+    await tester.pump();
+    expect(sent, ['OUT_INC', 'OUT_INC']);
+    sent.clear();
+    await tester.drag(find.byType(KnobItem), Offset(-(knobStep * 0.8), -(knobStep + 2))); // mostly up, a bit left
+    await tester.pump();
+    expect(sent, ['OUT_INC']);
+  });
+
+  testWidgets('a touch the system cancels is not a tap: it neither selects nor switches the ring', (tester) async {
+    final (sent, sel) = await area(tester, dual);
+    final g = await tester.startGesture(tester.getCenter(find.byType(KnobItem)));
+    await g.cancel();
+    await tester.pump();
+    expect(sel.active, isFalse);
+    await tester.tap(find.byType(KnobItem));
+    await tester.pump();
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep + 2)));
+    expect(sent, ['OUT_INC'], reason: 'still the outer ring');
+  });
+
+  group('a layout that changes while a knob is selected', () {
+    LayoutGauge k(String id, double x, String ev) => LayoutGauge(id: id, type: 'knob', x: x, y: 0, w: 100, h: 100, options: {'outer': {'inc': '${ev}_INC', 'dec': '${ev}_DEC'}});
+    GaugeLayout layout(List<LayoutGauge> g) => GaugeLayout(id: 'l', name: 'l', width: 800, height: 400, gauges: g);
+    Future<void> show(WidgetTester tester, GaugeLayout l, List<String> sent) =>
+        tester.pumpWidget(MaterialApp(home: SizedBox(width: 800, height: 400, child: LayoutView(layout: l, values: GaugeValues(), onPress: sent.add, canPress: true))));
+
+    testWidgets('an item added before it: nothing stays selected, no other knob turns', (tester) async {
+      final sent = <String>[];
+      await show(tester, layout([k('hdg', 0, 'HDG'), k('alt', 200, 'ALT')]), sent);
+      await tester.tap(find.byType(KnobItem).at(1)); // ALT
+      await tester.pump();
+      await show(tester, layout([k('crs', 400, 'CRS'), k('hdg', 0, 'HDG'), k('alt', 200, 'ALT')]), sent);
+      await tester.dragFrom(const Offset(700, 300), Offset(0, -(knobStep + 2)));
+      expect(sent, isEmpty);
+    });
+
+    testWidgets('the selected knob removed: no error, nothing turns', (tester) async {
+      final sent = <String>[];
+      await show(tester, layout([k('hdg', 0, 'HDG'), k('alt', 200, 'ALT')]), sent);
+      await tester.tap(find.byType(KnobItem).at(1));
+      await tester.pump();
+      await show(tester, layout([k('hdg', 0, 'HDG')]), sent);
+      expect(tester.takeException(), isNull);
+      await tester.dragFrom(const Offset(700, 300), Offset(0, -(knobStep + 2)));
+      expect(sent, isEmpty);
+    });
   });
 }

@@ -152,7 +152,8 @@ Client to host:
 // A layout item of type "button" presses a cockpit control (see Cockpit controls above):
 // { "id": "b1", "type": "button", "x": 0, "y": 0, "w": 120, "h": 60,
 //   "options": { "label": "SOFT 1", "event": "AS1000_PFD_SOFTKEYS_1", "round": false, "icon": "swap" } }   // icon: swap | direct | up (softkey triangle), optional; a line break ("\n") in the label: small line over big (NOSE / UP)
-// "knob": a single or dual concentric knob; screens: tap switches ring, drag up/down turns, long press pushes
+// "knob": a single or dual concentric knob; screens: a tap selects it (then a drag anywhere but on a key turns it;
+//   a tap on the selected knob switches a dual knob's ring), drag up/right turns right, down/left left, long press pushes
 // { "type": "knob", "options": { "label": "FMS", "outer": { "inc": "...", "dec": "..." }, "inner": { "inc": "...", "dec": "..." }, "push": "..." } }
 // Bezel looks: "panel" { "style": "bezel" | "frame" | "recess" } (plate, raised frame section, screen opening; drawn in list order, so put it first) and
 // "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }
@@ -167,6 +168,9 @@ Client to host:
                                                        // "allowControl", "stopControl" (id from "apps")
 { "type": "setScreens", "screens": [ { "id": "1", "name": "Screen 1", "glass": "pfd", "steam": "six-pack" } ],
   "aircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } } }   // aircraft: optional, left out = keep
+{ "type": "setLocalScreens", "on": true, "onTop": true,
+  "knobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // screens on the sim PC; every field
+  // optional. knobs: how knobs behave on them (holdSeconds 3, 5, 10, 30, or 0: until a tap elsewhere). Sim PC only
 ```
 
 Host to client:
@@ -179,7 +183,9 @@ Host to client:
                                   { "id": "2", "name": "Screen 2", "mode": "steam", "show": { "kind": "layout", "id": "engine-radios" }, "custom": false } ],
   "aircraft": "asobo_c152", "perAircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } },
   "knownAircraft": ["asobo_c152", "asobo_tbm930"],
-  "aircraftNames": { "asobo_c152": "Cessna 152 Asobo" } }
+  "aircraftNames": { "asobo_c152": "Cessna 152 Asobo" },
+  "localMonitors": [], "localState": "on", "localOnTop": true,
+  "localKnobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // local screens (screen.html)
 { "type": "layoutSaved", "id": "six-pack" }
 { "type": "catalog", "simRunning": true, "aircraft": "asobo_sr22_g3x", "present": ["g3x-pfd-1", "gtn750"],
   "aircraftList": [ { "name": "asobo_sr22_g3x", "lastSeen": "2026-11-25T13:20:30Z", "displays": ["g3x-pfd-1", "gtn750"] },

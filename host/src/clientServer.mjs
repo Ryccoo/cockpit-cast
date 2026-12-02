@@ -353,8 +353,9 @@ export class ClientServer {
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'updates can be installed only from the sim PC' });
         else if (this.onInstallUpdate) this.onInstallUpdate().catch((e) => this.send(c, { type: 'error', message: `update failed: ${e.message}` }));
         break;
-      case 'setLocalScreens': // the editor's Screens tab: on/off ("on") and the mode ("onTop"); Settings: knobs
-        this.onSetLocalScreens?.(c.local ? msg : { ...msg, knobs: undefined }); // knob settings: on the sim PC only
+      case 'setLocalScreens': // the editor's Screens tab: on/off ("on") and the mode ("onTop"); Settings: knobs. Sim PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'screens on the sim PC can be changed only on the sim PC' });
+        else this.onSetLocalScreens?.(msg);
         break;
       case 'checkUpdate': // Settings' "Check for updates"; pages on this PC only
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'updates can be checked only on the sim PC' });

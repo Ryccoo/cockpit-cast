@@ -103,7 +103,7 @@ export class VideoEncoders extends EventEmitter {
         const line = errText.slice(0, i).trim();
         errText = errText.slice(i + 1);
         // Until it runs, it is started again every second (the sim starting or closed): each line once.
-        if (!line || (e.state !== 'running' && e.logged.has(line))) continue;
+        if (!line || (e.state !== 'running' && (e.logged.has(line) || e.logged.size >= 50))) continue; // at most 50 different lines
         if (e.state !== 'running') e.logged.add(line);
         log.info(`${id}: ${line}`);
       }

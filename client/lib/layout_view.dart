@@ -55,7 +55,10 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(LayoutView old) {
     super.didUpdateWidget(old);
-    if (old.layout != widget.layout) _painters.clear(); // options may have changed
+    if (old.layout != widget.layout) {
+      _painters.clear(); // options may have changed
+      _knobs.clear(null, false); // knobs may have moved or gone (like local screens); they are rebuilt now
+    }
     _knobs.options = widget.knobs;
   }
 
@@ -79,8 +82,9 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
       final scale = (c.maxWidth / l.width) < (c.maxHeight / l.height) ? c.maxWidth / l.width : c.maxHeight / l.height;
       final ox = (c.maxWidth - l.width * scale) / 2, oy = (c.maxHeight - l.height * scale) / 2;
       return KnobDragArea(selection: _knobs, child: Stack(children: [
-        for (final g in l.gauges)
+        for (final (g, key) in _keyed(l.gauges))
           Positioned(
+            key: key, // an item keeps its state (a knob's ring, its selection) when others are added or removed
             left: ox + g.x * scale,
             top: oy + g.y * scale,
             width: g.w * scale,
@@ -98,6 +102,15 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
           ),
       ]));
     });
+  }
+
+  /// Each item with a key from its id (ids are not checked to be unique: a repeated one gets "#2", "#3").
+  static List<(LayoutGauge, Key)> _keyed(List<LayoutGauge> gauges) {
+    final seen = <String, int>{};
+    return [
+      for (final g in gauges)
+        (g, ValueKey(switch (seen[g.id] = (seen[g.id] ?? 0) + 1) { 1 => g.id, final n => '${g.id}#$n' })),
+    ];
   }
 
   Widget _glass(LayoutGauge g) {

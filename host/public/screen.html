@@ -97,14 +97,33 @@ function render() {
   for (const id of want) if (!subs.has(id)) { send({ type: 'subscribe', display: id, maxFps: 30 }); subs.add(id); }
 }
 
-// A knob: drag up (or right) turns right and down (or left) turns left, one click per KNOB_STEP pixels; a
-// long press pushes; the mouse wheel turns. A tap selects it (its ring turns green): then a drag anywhere
+// A knob: drag up (or right) turns right and down (or left) turns left, one click per KNOB_STEP pixels (a
+// drag follows the direction it first moved in, so diagonals do not cancel out); a long press pushes; the mouse wheel turns. A tap selects it (its ring turns green): then a drag anywhere
 // that is not a key turns it, so a knob at the screen's edge has room. Tapping it again switches a dual
 // knob's ring (a single knob: deselects); it is deselected 5 s after it was last turned. Settings › Knobs
 // changes these (knobOpts, from the host with the screens list). Same as the app (client/lib/bezel.dart).
 const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8;
 let knobOpts = { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
-const dragAmount = (x0, y0, x, y) => (y0 - y) + (x - x0); // up and right: positive
+// A drag that turns a knob (see bezel.dart's _TurnDrag): move(x, y) gives the clicks to send now, positive
+// right. It follows the direction it first moved in, up/down or left/right.
+function turnDrag(x0, y0) {
+  let vertical = null, steps = 0;
+  return {
+    x: x0, y: y0, at: performance.now(),
+    get moved() { return vertical !== null; },
+    move(x, y) {
+      const dy = y0 - y, dx = x - x0;
+      if (vertical === null) {
+        if (Math.max(Math.abs(dy), Math.abs(dx)) < SLOP) return 0;
+        vertical = Math.abs(dy) >= Math.abs(dx);
+      }
+      const now = Math.trunc((vertical ? dy : dx) / KNOB_STEP), n = now - steps;
+      steps = now;
+      return n;
+    },
+  };
+}
+const repeat = (n, f) => { for (let i = 0; i < Math.abs(n); i++) f(Math.sign(n)); };
 let selKnob = null; // { st, turn, timer }
 function keepKnob() {
   if (!selKnob) return;
@@ -134,7 +153,7 @@ function knobInput(cv, o, st) {
   cv.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || down) return;
     cv.setPointerCapture(e.pointerId);
-    down = { id: e.pointerId, x: e.clientX, y: e.clientY, steps: 0, moved: false, pushed: false };
+    down = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId, pushed: false });
     down.timer = setTimeout(() => {
       if (!down || down.moved || !o.push) return;
       down.pushed = true;
@@ -145,15 +164,11 @@ function knobInput(cv, o, st) {
   });
   cv.addEventListener('pointermove', (e) => {
     if (!down || e.pointerId !== down.id || down.pushed) return;
-    const d = dragAmount(down.x, down.y, e.clientX, e.clientY);
-    if (!down.moved && Math.abs(d) < SLOP) return;
-    if (!down.moved) selectKnob(st, turn); // turning it on the knob selects it too
-    down.moved = true;
-    clearTimeout(down.timer);
+    const was = down.moved, n = down.move(e.clientX, e.clientY);
+    if (!down.moved) return;
+    if (!was) { selectKnob(st, turn); clearTimeout(down.timer); } // turning it on the knob selects it too
     keepKnob();
-    const steps = Math.trunc(d / KNOB_STEP);
-    while (down.steps < steps) { down.steps++; turn(1); }
-    while (down.steps > steps) { down.steps--; turn(-1); }
+    repeat(n, turn);
   });
   const up = (e) => {
     if (!down || e.pointerId !== down.id) return;
@@ -167,7 +182,12 @@ function knobInput(cv, o, st) {
     down = null;
   };
   cv.addEventListener('pointerup', up);
-  cv.addEventListener('pointercancel', up);
+  // Cancelled by the system (palm rejection, a gesture): not a tap.
+  cv.addEventListener('pointercancel', (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    clearTimeout(down.timer);
+    down = null;
+  });
   cv.addEventListener('wheel', (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
 }
 function drawGlass(ctx, w, h, o) {
@@ -293,19 +313,16 @@ addEventListener('pointercancel', () => { tap = null; lastTap = null; });
 let knobDrag = null;
 addEventListener('pointerdown', (e) => {
   if (!selKnob || knobDrag || e.target.dataset?.press || e.button !== 0) return;
-  knobDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), steps: 0, moved: false };
+  knobDrag = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId });
   keepKnob();
 });
 addEventListener('pointermove', (e) => {
   const k = knobDrag;
   if (!k || e.pointerId !== k.id || !selKnob || !knobOpts.dragAnywhere) return;
-  const d = dragAmount(k.x, k.y, e.clientX, e.clientY);
-  if (!k.moved && Math.abs(d) < SLOP) return;
-  if (!k.moved && tap?.id === e.pointerId) { tap = null; lastTap = null; } // a turn, not a tap for the menu
-  k.moved = true;
-  const steps = Math.trunc(d / KNOB_STEP);
-  while (k.steps < steps) { k.steps++; selKnob.turn(1); keepKnob(); }
-  while (k.steps > steps) { k.steps--; selKnob.turn(-1); keepKnob(); }
+  const was = k.moved, n = k.move(e.clientX, e.clientY);
+  if (!k.moved) return;
+  if (!was && tap?.id === e.pointerId) { tap = null; lastTap = null; } // a turn, not a tap for the menu
+  repeat(n, (d) => { selKnob?.turn(d); keepKnob(); });
 });
 const endKnobDrag = (e) => { if (knobDrag?.id === e.pointerId) knobDrag = null; };
 // Kept until a tap elsewhere: a short tap on an empty part of the screen deselects.

@@ -120,6 +120,20 @@ test('a client gets welcome, status, displays, layouts and screens', async (t) =
   assert.ok(Array.isArray(screens.screens) && screens.screens.length >= 1);
 });
 
+test('knob settings for screens on this PC: changed from this PC, sent with the screens list', async (t) => {
+  const c = client();
+  t.after(() => c.ws.close());
+  await c.open;
+  c.send({ type: 'hello', client: 'Layout editor', protocol: 1 });
+  const first = await c.next('screens');
+  assert.deepEqual(first.localKnobs, { holdSeconds: 5, dragAnywhere: true, tapDeselects: true });
+  c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 0, dragAnywhere: false } }); // loopback: allowed
+  const m = await c.next((x) => x.type === 'screens' && x.localKnobs?.holdSeconds === 0);
+  assert.deepEqual(m.localKnobs, { holdSeconds: 0, dragAnywhere: false, tapDeselects: true });
+  c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 5, dragAnywhere: true } });
+  await c.next((x) => x.type === 'screens' && x.localKnobs?.holdSeconds === 5);
+});
+
 test('display apps: one row per app window, the settings page as a mark', async (t) => {
   const app = client(), settings = client(), page = client();
   t.after(() => [app, settings, page].forEach((c) => c.ws.close()));
