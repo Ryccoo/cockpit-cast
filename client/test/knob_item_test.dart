@@ -234,6 +234,16 @@ void main() {
       expect(sent, isEmpty);
     });
 
+    testWidgets('the same layout sent again (another layout was saved): the knob stays selected', (tester) async {
+      final sent = <String>[];
+      await show(tester, layout([k('hdg', 0, 'HDG'), k('alt', 200, 'ALT')]), sent);
+      await tester.tap(find.byType(KnobItem).at(1));
+      await tester.pump();
+      await show(tester, layout([k('hdg', 0, 'HDG'), k('alt', 200, 'ALT')]), sent); // equal, not the same object
+      await tester.dragFrom(const Offset(700, 300), Offset(0, -(knobStep + 2)));
+      expect(sent, ['ALT_INC']);
+    });
+
     testWidgets('the selected knob removed: no error, nothing turns', (tester) async {
       final sent = <String>[];
       await show(tester, layout([k('hdg', 0, 'HDG'), k('alt', 200, 'ALT')]), sent);
@@ -244,5 +254,39 @@ void main() {
       await tester.dragFrom(const Offset(700, 300), Offset(0, -(knobStep + 2)));
       expect(sent, isEmpty);
     });
+  });
+
+  testWidgets('while a finger turns a knob, a second finger elsewhere turns nothing', (tester) async {
+    final (sent, _) = await area(tester, dual);
+    final onKnob = await tester.startGesture(tester.getCenter(find.byType(KnobItem)), pointer: 1);
+    await onKnob.moveBy(Offset(0, -(knobStep + 2))); // selects it and turns it once
+    await tester.pump();
+    final elsewhere = await tester.startGesture(const Offset(100, 300), pointer: 2);
+    await elsewhere.moveBy(Offset(0, -(knobStep * 3 + 2)));
+    await tester.pump();
+    expect(sent, ['OUT_INC']);
+    await elsewhere.up();
+    await onKnob.up();
+    // Both lifted: a drag anywhere turns the selected knob again.
+    await tester.dragFrom(const Offset(100, 300), Offset(0, -(knobStep + 2)));
+    expect(sent, ['OUT_INC', 'OUT_INC']);
+  });
+
+  testWidgets('the layout redrawn with equal knob settings does not keep the knob selected longer', (tester) async {
+    final sent = <String>[];
+    final l = GaugeLayout(id: 'l', name: 'l', width: 800, height: 400, gauges: [
+      LayoutGauge(id: 'k', type: 'knob', x: 0, y: 0, w: 100, h: 100, options: {'outer': {'inc': 'K_INC', 'dec': 'K_DEC'}}),
+    ]);
+    var hold = 5; // not a constant: a new KnobOptions each time, like Settings.knobs
+    Future<void> show() => tester.pumpWidget(MaterialApp(
+        home: SizedBox(width: 800, height: 400, child: LayoutView(layout: l, values: GaugeValues(), onPress: sent.add, canPress: true, knobs: KnobOptions(holdSeconds: hold)))));
+    await show();
+    await tester.tap(find.byType(KnobItem));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      await show(); // the screen redraws every second (status updates)
+    }
+    await tester.dragFrom(const Offset(700, 300), Offset(0, -(knobStep + 2)));
+    expect(sent, isEmpty, reason: 'deselected 5 s after the tap');
   });
 }

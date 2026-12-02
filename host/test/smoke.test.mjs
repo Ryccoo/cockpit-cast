@@ -49,8 +49,8 @@ after(async () => {
 });
 
 // A WebSocket client that collects messages; next(type) waits for one of that type.
-function client(where = '/ws', options = {}) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${where}`, options);
+function client(where = '/ws', options = {}, address = '127.0.0.1') {
+  const ws = new WebSocket(`ws://${address}:${port}${where}`, options);
   const msgs = [];
   const waiters = [];
   ws.on('message', (data, binary) => {
@@ -132,6 +132,27 @@ test('knob settings for screens on this PC: changed from this PC, sent with the 
   assert.deepEqual(m.localKnobs, { holdSeconds: 0, dragAnywhere: false, tapDeselects: true });
   c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 5, dragAnywhere: true } });
   await c.next((x) => x.type === 'screens' && x.localKnobs?.holdSeconds === 5);
+});
+
+// This PC's own network address: a connection to it does not come from loopback, like another computer's.
+const lanAddress = Object.values(os.networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
+
+test('settings for screens on this PC are refused from another computer', { skip: !lanAddress && 'no network address' }, async (t) => {
+  const c = client('/ws', {}, lanAddress);
+  t.after(() => c.ws.close());
+  await c.open;
+  c.send({ type: 'hello', client: 'Layout editor', protocol: 1 });
+  await c.next('screens');
+  c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 30 }, onTop: false });
+  const err = await c.next('error');
+  assert.match(err.message, /only on the sim PC/);
+  const local = client();
+  t.after(() => local.ws.close());
+  await local.open;
+  local.send({ type: 'hello', client: 'Layout editor', protocol: 1 });
+  const s = await local.next('screens');
+  assert.equal(s.localKnobs.holdSeconds, 5, 'unchanged');
+  assert.equal(s.localOnTop, true, 'unchanged');
 });
 
 test('display apps: one row per app window, the settings page as a mark', async (t) => {

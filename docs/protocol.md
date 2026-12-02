@@ -152,7 +152,7 @@ Client to host:
 // A layout item of type "button" presses a cockpit control (see Cockpit controls above):
 // { "id": "b1", "type": "button", "x": 0, "y": 0, "w": 120, "h": 60,
 //   "options": { "label": "SOFT 1", "event": "AS1000_PFD_SOFTKEYS_1", "round": false, "icon": "swap" } }   // icon: swap | direct | up (softkey triangle), optional; a line break ("\n") in the label: small line over big (NOSE / UP)
-// "knob": a single or dual concentric knob; screens: a tap selects it (then a drag anywhere but on a key turns it;
+// "knob": a single or dual concentric knob; screens: a tap selects it (then a drag anywhere but on a key or another knob turns it;
 //   a tap on the selected knob switches a dual knob's ring), drag up/right turns right, down/left left, long press pushes
 // { "type": "knob", "options": { "label": "FMS", "outer": { "inc": "...", "dec": "..." }, "inner": { "inc": "...", "dec": "..." }, "push": "..." } }
 // Bezel looks: "panel" { "style": "bezel" | "frame" | "recess" } (plate, raised frame section, screen opening; drawn in list order, so put it first) and

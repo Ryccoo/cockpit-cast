@@ -83,7 +83,10 @@ export class LocalScreens extends EventEmitter {
   }
 
   setKnobs(k) {
+    const before = JSON.stringify(this.knobs);
     this.knobs = knobOptions(k, this.knobs);
+    if (JSON.stringify(this.knobs) === before) return;
+    log.info(`local screens: knobs stay selected ${this.knobs.holdSeconds ? `${this.knobs.holdSeconds} s` : 'until a tap elsewhere'}, drag anywhere ${this.knobs.dragAnywhere ? 'on' : 'off'}, tap to deselect ${this.knobs.tapDeselects ? 'on' : 'off'}`);
     this.save();
     this.lastState = ''; // tell the pages (the screens list carries it)
     this.update();

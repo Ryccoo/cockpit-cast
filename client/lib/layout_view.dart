@@ -3,6 +3,7 @@
 // (or part of one) from the host, next to the steam gauges. Button items press a cockpit control.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
@@ -55,11 +56,15 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(LayoutView old) {
     super.didUpdateWidget(old);
-    if (old.layout != widget.layout) {
+    // The host sends all layouts again when any one is saved: only a change to this one counts.
+    if (!_sameLayout(old.layout, widget.layout)) {
       _painters.clear(); // options may have changed
       _knobs.clear(null, false); // knobs may have moved or gone (like local screens); they are rebuilt now
     }
-    _knobs.options = widget.knobs;
+    if (old.knobs != widget.knobs) {
+      _knobs.options = widget.knobs;
+      _knobs.keepAlive(); // a new time for the selected knob, from now (as local screens do)
+    }
   }
 
   @override
@@ -103,6 +108,8 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
       ]));
     });
   }
+
+  static bool _sameLayout(GaugeLayout a, GaugeLayout b) => identical(a, b) || jsonEncode(a.toJson()) == jsonEncode(b.toJson());
 
   /// Each item with a key from its id (ids are not checked to be unique: a repeated one gets "#2", "#3").
   static List<(LayoutGauge, Key)> _keyed(List<LayoutGauge> gauges) {

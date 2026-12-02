@@ -7,7 +7,7 @@
 // press pushes; a mouse wheel turns. In a layout (with a [KnobSelection]) a tap selects the knob: its ring
 // turns green, and a drag anywhere on the layout that is not a key turns it, so a knob at the screen's
 // edge has room. Tapping it again switches a dual knob's ring (a single knob: deselects); it is deselected
-// 5 s after it was last turned. Each device can change these ([KnobOptions], the app's Settings). Without
+// 5 s after it was last used (turned or touched). Each device can change these ([KnobOptions], the app's Settings). Without
 // a selection a tap switches the rings. Same as local screens (host/public/screen.html).
 
 import 'dart:async';
@@ -258,8 +258,8 @@ class KnobPainter extends CustomPainter {
 class KnobOptions {
   const KnobOptions({this.holdSeconds = 5, this.dragAnywhere = true, this.tapDeselects = true});
 
-  /// A selected knob is deselected this long after it was last turned; 0: until a tap on an empty part of
-  /// the layout (or another knob).
+  /// A selected knob is deselected this long after it was last used (turned or touched); 0: until a tap on
+  /// an empty part of the layout (or another knob).
   final int holdSeconds;
 
   /// While a knob is selected, a drag anywhere on the layout (not on a key) turns it. Off: knobs turn only
@@ -270,14 +270,24 @@ class KnobOptions {
   final bool tapDeselects;
 
   static const holdChoices = [3, 5, 10, 30, 0];
+
+  @override
+  bool operator ==(Object other) => other is KnobOptions && other.holdSeconds == holdSeconds && other.dragAnywhere == dragAnywhere && other.tapDeselects == tapDeselects;
+
+  @override
+  int get hashCode => Object.hash(holdSeconds, dragAnywhere, tapDeselects);
 }
 
 /// The knob a drag anywhere on the layout turns: the last one tapped, until [KnobOptions.holdSeconds] after
-/// it was last turned (or used), or until it is tapped off.
+/// it was last used, or until it is tapped off.
 class KnobSelection extends ChangeNotifier {
   KnobSelection([this.options = const KnobOptions()]);
   KnobOptions options;
   Object? _owner;
+
+  /// Fingers on knobs right now: while one is turning a knob, a drag elsewhere turns nothing (a second
+  /// finger or a resting palm would turn it twice as fast).
+  int knobTouches = 0;
   void Function(int dir)? _turn;
   Timer? _timer;
 
@@ -304,6 +314,7 @@ class KnobSelection extends ChangeNotifier {
 
   void keepAlive() {
     _timer?.cancel();
+    if (_owner == null) return;
     if (options.holdSeconds > 0) _timer = Timer(Duration(seconds: options.holdSeconds), clear);
   }
 
@@ -361,7 +372,7 @@ class _KnobDragAreaState extends State<KnobDragArea> {
   _TurnDrag? _drag;
 
   void _down(PointerDownEvent e) {
-    if (_pointer != null || !widget.selection.active || ControlTouches.has(e.pointer)) return;
+    if (_pointer != null || !widget.selection.active || widget.selection.knobTouches > 0 || ControlTouches.has(e.pointer)) return;
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return;
     _pointer = e.pointer;
     _drag = _TurnDrag(e.position, e.timeStamp);
@@ -371,6 +382,7 @@ class _KnobDragAreaState extends State<KnobDragArea> {
   void _move(PointerMoveEvent e) {
     final drag = _drag;
     if (e.pointer != _pointer || drag == null || !widget.selection.options.dragAnywhere) return;
+    if (widget.selection.knobTouches > 0) return; // a finger on a knob turns it: this one does not
     final wasMoved = drag.moved;
     final n = drag.move(e.position);
     if (drag.moved && !wasMoved) ControlTouches.takeLater(e.pointer); // a turn, not a tap for the overlay
@@ -447,6 +459,10 @@ class _KnobItemState extends State<KnobItem> {
     if (old.selection != widget.selection) {
       old.selection?.removeListener(_selectionChanged);
       old.selection?.clear(this, false);
+      if (_pointer != null) {
+        old.selection?.knobTouches--;
+        widget.selection?.knobTouches++;
+      }
       widget.selection?.addListener(_selectionChanged);
     }
   }
@@ -456,6 +472,7 @@ class _KnobItemState extends State<KnobItem> {
     _hold?.cancel();
     widget.selection?.removeListener(_selectionChanged);
     widget.selection?.clear(this, false); // no other knob looks different: none needs telling
+    if (_pointer != null) widget.selection?.knobTouches--;
     super.dispose();
   }
 
@@ -481,6 +498,7 @@ class _KnobItemState extends State<KnobItem> {
     if (_pointer != null) return; // a second finger
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return; // right-click: the overlay, not the knob
     _pointer = e.pointer;
+    widget.selection?.knobTouches++;
     final drag = _drag = _TurnDrag(e.position, e.timeStamp);
     _didPush = false;
     _hold?.cancel();
@@ -514,6 +532,7 @@ class _KnobItemState extends State<KnobItem> {
     final drag = _drag;
     if (e.pointer != _pointer) return;
     _pointer = null;
+    widget.selection?.knobTouches--;
     _drag = null;
     _hold?.cancel();
     if (drag != null && !drag.moved && !_didPush) _tap();
@@ -523,6 +542,7 @@ class _KnobItemState extends State<KnobItem> {
   void _cancel(PointerCancelEvent e) {
     if (e.pointer != _pointer) return;
     _pointer = null;
+    widget.selection?.knobTouches--;
     _drag = null;
     _hold?.cancel();
   }

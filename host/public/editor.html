@@ -420,7 +420,7 @@
   <div class="hint">Tap a knob to select it (its ring turns green), then turn it by dragging up or down. Display apps on other devices have the same settings in their own Settings.</div>
   <div class="row"><label for="setKnobHold">Keep a tapped knob selected</label>
     <select id="setKnobHold"><option value="3">3 seconds after the last turn</option><option value="5">5 seconds after the last turn</option><option value="10">10 seconds after the last turn</option><option value="30">30 seconds after the last turn</option><option value="0">until I tap somewhere else</option></select></div>
-  <label class="chk"><input type="checkbox" id="setKnobAnywhere"> Drag anywhere to turn the selected knob <span class="hint">anywhere but on a key, so a knob at the edge has room. Off: drag on the knob itself.</span></label>
+  <label class="chk"><input type="checkbox" id="setKnobAnywhere"> Drag anywhere to turn the selected knob <span class="hint">anywhere but on a key or another knob, so a knob at the edge has room. Off: drag on the knob itself.</span></label>
   <label class="chk"><input type="checkbox" id="setKnobDeselect"> Tap a selected knob again to deselect it <span class="hint">single knobs; on a dual knob a tap switches between its rings.</span></label>
   <h2 style="margin-top:22px">Windows</h2>
   <label class="chk"><input type="checkbox" id="setStartup"> Start CockpitCast when I sign in to Windows <span class="hint">(tray icon only; open the window from it)</span></label>
@@ -1612,7 +1612,8 @@ function buttonProps(o) {
     <div class="hint">The event is what a click on that control in the cockpit sends (an H-event, e.g. <code>AS1000_PFD_SOFTKEYS_3</code>). Pressing needs <a href="#settings" data-go="settings">Settings</a> › Cockpit controls switched on, and a flight loaded.</div>`;
 }
 // A knob: the events of each ring (outer = the big ring; inner optional = a dual knob) and of a push.
-// In the cockpit screens: tap switches ring, drag up or down turns it, a long press pushes.
+// On a screen: a tap selects it (a second tap switches a dual knob's ring), a drag up/down or left/right turns it
+// (while selected, a drag anywhere but on a key or another knob), a long press pushes.
 function knobProps(o) {
   const groups = Object.entries(window.COCKPIT_EVENTS || {}).map(([n, list]) => list.map((e) => `<option value="${esc(e)}" label="${esc(n)}"></option>`).join('')).join('');
   const field = (key, label, v) => `<label class="f">${esc(label)} <input data-ko="${key}" list="eventList" value="${esc(v ?? '')}" spellcheck="false"></label>`;
@@ -1622,7 +1623,7 @@ function knobProps(o) {
     ${field('push:', 'Push (long press)', o.push)}
     <datalist id="eventList">${groups}</datalist>
     <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-test="outer:dec">Test outer &minus;</button><button type="button" data-test="outer:inc">Test outer +</button>${o.inner ? '<button type="button" data-test="inner:dec">Test inner &minus;</button><button type="button" data-test="inner:inc">Test inner +</button>' : ''}${o.push ? '<button type="button" data-test="push:">Test push</button>' : ''}</div>
-    <div class="hint">Cockpit events: what turning that ring in the cockpit sends. Display keys are H-events (e.g. <code>AS1000_PFD_FMS_Upper_INC</code>); sim key events start with <code>K:</code>, optionally with a value (<code>K:AP_ALT_VAR_INC:1000</code>). On a screen: tap switches between the rings, drag up or down turns, a long press pushes.</div>`;
+    <div class="hint">Cockpit events: what turning that ring in the cockpit sends. Display keys are H-events (e.g. <code>AS1000_PFD_FMS_Upper_INC</code>); sim key events start with <code>K:</code>, optionally with a value (<code>K:AP_ALT_VAR_INC:1000</code>). On a screen: a tap selects the knob (its ring turns green; tap again to switch rings), then a drag up or down (or left and right) turns it, also anywhere but on a key or another knob; a long press pushes.</div>`;
 }
 function numField(k, label, v, placeholder) {
   return `<label class="f">${esc(label)} <input data-o="${k}" data-num="1" type="number" step="any" value="${v ?? ''}" placeholder="${esc(placeholder ?? '')}"></label>`;

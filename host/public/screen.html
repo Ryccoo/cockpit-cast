@@ -38,7 +38,9 @@ let varIndex = {}, latest = null, latestAt = 0, refs = {};
 let shown = '';            // JSON of what is drawn now
 let control = { enabled: false, allowed: false };
 let brightness = {};       // display id -> 0-1: how bright the cockpit shows it (glass parts are dimmed by it)
-let items = [];            // [{ canvas, g }]
+let items = [];            // [{ canvas, g, stop }]
+let shownLayout = '';      // JSON of the layout drawn: knob rings and the selection survive other re-renders
+let knobStates = new Map(); // item key -> a knob's state (ring, angles, selected)
 const frames = {};         // display id -> { bmp, at }
 const decoding = new Set();
 const subs = new Set();
@@ -66,20 +68,31 @@ function render() {
   if (key === shown) return;
   shown = key;
   const stage = $('stage');
+  for (const it of items) it.stop?.(); // a finger on a knob: its pending push is dropped
   stage.innerHTML = '';
   items = [];
-  clearKnob();
+  // Only a change to this layout deselects (like the app); a resize or another layout saved does not.
+  const layoutKey = JSON.stringify(layout ?? null);
+  if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); clearKnob(); }
   if (!connected) return message(s?.name || `Screen ${screenId}`, 'Waiting for CockpitCast');
   if (!layout) return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight');
   message('');
   // Fit the layout into the window, keeping its shape (black bars), centred.
   const k = Math.min(innerWidth / layout.width, innerHeight / layout.height);
   Object.assign(stage.style, { width: layout.width * k + 'px', height: layout.height * k + 'px', left: (innerWidth - layout.width * k) / 2 + 'px', top: (innerHeight - layout.height * k) / 2 + 'px' });
+  const seen = new Map();
   for (const g of layout.gauges) {
+    const n = (seen.get(g.id) ?? 0) + 1;
+    seen.set(g.id, n);
+    const itemKey = n === 1 ? g.id : `${g.id}#${n}`;
     const cv = document.createElement('canvas');
     Object.assign(cv.style, { left: g.x * k + 'px', top: g.y * k + 'px', width: g.w * k + 'px', height: g.h * k + 'px' });
     stage.appendChild(cv);
-    const item = { canvas: cv, g, pressedUntil: 0, knob: { ring: 'outer', outer: 0, inner: 0, pushed: false } };
+    const item = { canvas: cv, g, pressedUntil: 0, knob: null };
+    if (g.type === 'knob') {
+      item.knob = knobStates.get(itemKey) ?? { ring: 'outer', outer: 0, inner: 0, pushed: false };
+      knobStates.set(itemKey, item.knob);
+    }
     if (g.type === 'button' || g.type === 'knob') cv.dataset.press = '1';
     if (g.type === 'button') {
       cv.addEventListener('pointerdown', (e) => {
@@ -87,7 +100,7 @@ function render() {
         item.pressedUntil = performance.now() + 150;
         send({ type: 'press', event: g.options?.event });
       });
-    } else if (g.type === 'knob') knobInput(cv, g.options || {}, item.knob);
+    } else if (g.type === 'knob') item.stop = knobInput(cv, g.options || {}, item.knob);
     else cv.style.pointerEvents = 'none'; // labels, panels, gauges: clicks go through to keys under them
     items.push(item);
   }
@@ -100,7 +113,7 @@ function render() {
 // A knob: drag up (or right) turns right and down (or left) turns left, one click per KNOB_STEP pixels (a
 // drag follows the direction it first moved in, so diagonals do not cancel out); a long press pushes; the mouse wheel turns. A tap selects it (its ring turns green): then a drag anywhere
 // that is not a key turns it, so a knob at the screen's edge has room. Tapping it again switches a dual
-// knob's ring (a single knob: deselects); it is deselected 5 s after it was last turned. Settings › Knobs
+// knob's ring (a single knob: deselects); it is deselected 5 s after it was last used (turned or touched). Settings › Knobs
 // changes these (knobOpts, from the host with the screens list). Same as the app (client/lib/bezel.dart).
 const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8;
 let knobOpts = { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
@@ -125,6 +138,7 @@ function turnDrag(x0, y0) {
 }
 const repeat = (n, f) => { for (let i = 0; i < Math.abs(n); i++) f(Math.sign(n)); };
 let selKnob = null; // { st, turn, timer }
+let knobTouches = 0; // fingers on knobs now: while one turns a knob, a drag elsewhere turns nothing
 function keepKnob() {
   if (!selKnob) return;
   clearTimeout(selKnob.timer);
@@ -154,6 +168,7 @@ function knobInput(cv, o, st) {
     if (e.button !== 0 || down) return;
     cv.setPointerCapture(e.pointerId);
     down = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId, pushed: false });
+    knobTouches++;
     down.timer = setTimeout(() => {
       if (!down || down.moved || !o.push) return;
       down.pushed = true;
@@ -180,15 +195,19 @@ function knobInput(cv, o, st) {
       else keepKnob();
     }
     down = null;
+    knobTouches--;
   };
   cv.addEventListener('pointerup', up);
   // Cancelled by the system (palm rejection, a gesture): not a tap.
-  cv.addEventListener('pointercancel', (e) => {
-    if (!down || e.pointerId !== down.id) return;
+  const stop = () => {
+    if (!down) return;
     clearTimeout(down.timer);
     down = null;
-  });
+    knobTouches--;
+  };
+  cv.addEventListener('pointercancel', (e) => { if (down && e.pointerId === down.id) stop(); });
   cv.addEventListener('wheel', (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  return stop; // the layout is drawn again: a finger on this knob ends here (no push later)
 }
 function drawGlass(ctx, w, h, o) {
   ctx.fillStyle = '#000';
@@ -312,13 +331,13 @@ addEventListener('pointercancel', () => { tap = null; lastTap = null; });
 // While a knob is selected: a drag that starts anywhere but on a key or knob turns it.
 let knobDrag = null;
 addEventListener('pointerdown', (e) => {
-  if (!selKnob || knobDrag || e.target.dataset?.press || e.button !== 0) return;
+  if (!selKnob || knobDrag || knobTouches > 0 || e.target.dataset?.press || e.button !== 0) return;
   knobDrag = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId });
   keepKnob();
 });
 addEventListener('pointermove', (e) => {
   const k = knobDrag;
-  if (!k || e.pointerId !== k.id || !selKnob || !knobOpts.dragAnywhere) return;
+  if (!k || e.pointerId !== k.id || !selKnob || !knobOpts.dragAnywhere || knobTouches > 0) return;
   const was = k.moved, n = k.move(e.clientX, e.clientY);
   if (!k.moved) return;
   if (!was && tap?.id === e.pointerId) { tap = null; lastTap = null; } // a turn, not a tap for the menu

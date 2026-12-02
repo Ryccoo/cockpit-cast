@@ -274,7 +274,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Open the windows straight away'),
-                  subtitle: const Text('Skip this page when the app starts. Tap a display to come back here.'),
+                  subtitle: const Text('Skip this page when the app starts. Double-tap or right-click a display to come back here.'),
                   value: s.autoStart,
                   onChanged: (v) => setState(() => s.autoStart = v),
                 ),
@@ -301,7 +301,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Drag anywhere to turn the selected knob'),
-                  subtitle: const Text('Anywhere but on a key, so a knob at the edge has room. Off: drag on the knob itself.'),
+                  subtitle: const Text('Anywhere but on a key or another knob, so a knob at the edge has room. Off: drag on the knob itself.'),
                   value: s.knobDragAnywhere,
                   onChanged: (v) => setState(() => s.knobDragAnywhere = v),
                 ),
