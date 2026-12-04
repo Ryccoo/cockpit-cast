@@ -69,9 +69,32 @@
     try { if (typeof el.instrumentIdentifier === 'string') identifier = el.instrumentIdentifier; } catch (e) {}
     return {
       key: keyOf(el), tag: el.tagName.toLowerCase(), url: (el.getAttribute('url') || '').slice(0, 300),
-      templateID: templateID, identifier: identifier,
+      templateID: templateID, identifier: identifier, detail: detailOf(el),
       w: Math.round(r.width * dpr), h: Math.round(r.height * dpr)
     };
+  }
+
+  // What else could tell two copies of an instrument apart (the A330's two MCDUs share one key): the
+  // page's address, the instrument's index and the attributes of the instrument and its panel. The host
+  // logs it when two pages report the same key.
+  function attrs(el) {
+    var out = [];
+    if (!el || !el.attributes) return out;
+    for (var i = 0; i < el.attributes.length && i < 12; i++) {
+      var a = el.attributes[i];
+      if (a.name !== 'url' && a.name !== 'style') out.push(a.name + '=' + String(a.value).slice(0, 60));
+    }
+    return out;
+  }
+  function detailOf(el) {
+    var d = { href: String(location.href).slice(0, 200) };
+    try { if (el.instrumentIndex !== undefined) d.index = String(el.instrumentIndex); } catch (e) {}
+    try { if (el.urlConfig && el.urlConfig.index !== undefined) d.urlIndex = String(el.urlConfig.index); } catch (e) {}
+    d.attrs = attrs(el);
+    var p = el.parentElement;
+    while (p && p.tagName && p.tagName.toLowerCase() !== 'vcockpit-panel' && p.id !== 'panel') p = p.parentElement;
+    if (p) d.panel = attrs(p);
+    try { return JSON.stringify(d).slice(0, 600); } catch (e) { return null; }
   }
 
   // Visible part of an element in page (CSS) pixels, clipped to the viewport.

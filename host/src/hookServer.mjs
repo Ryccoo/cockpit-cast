@@ -43,7 +43,7 @@ export class HookServer extends EventEmitter {
         page.version = msg.version ? String(msg.version).slice(0, 40) : null;
         this.emit('status');
       } else if (msg.type === 'layout') this.onLayout(page, msg);
-      else if (msg.type === 'instruments') this.onInstruments(msg);
+      else if (msg.type === 'instruments') this.onInstruments(msg, page);
       else if (msg.type === 'brightness') this.onBrightness(page, msg);
     });
     ws.on('close', () => {
@@ -94,16 +94,16 @@ export class HookServer extends EventEmitter {
     this.emit('status');
   }
 
-  onInstruments(msg) {
+  onInstruments(msg, from = null) {
     const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
     const list = (Array.isArray(msg.instruments) ? msg.instruments : []).slice(0, 64).flatMap((i) => {
       const tag = str(i?.tag, 80);
       const key = str(i?.key, 84) ?? tag;
       if (!tag || !key || !KEY.test(key) || !KEY.test(tag)) return [];
-      return [{ key, tag, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), w: int(i.w), h: int(i.h) }];
+      return [{ key, tag, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), detail: str(i.detail, 600), w: int(i.w), h: int(i.h) }];
     });
     const texture = msg.texture ? { w: int(msg.texture.w), h: int(msg.texture.h) } : null;
-    this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list });
+    this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list, from });
   }
 
   // The cockpit's brightness variable per display (raw sim values; see config/displays.json).

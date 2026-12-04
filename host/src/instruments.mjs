@@ -21,6 +21,10 @@ export class InstrumentLog extends EventEmitter {
     // Instruments in the cockpit now: key -> { at, page, texture, instrument }. Keyed by instrument,
     // not page: every instrument view in the sim has the same page path.
     this.live = new Map();
+    // Pages reporting each key in this cockpit: key -> Map(page connection -> detail). Two pages with the
+    // same key are two copies of one instrument (e.g. both MCDUs of an A330), which CockpitCast cannot tell
+    // apart yet; logged with their details so we can find what differs.
+    this.copies = new Map();
     this.byAircraft = {};
     try {
       if (fs.existsSync(this.file)) this.byAircraft = JSON.parse(fs.readFileSync(this.file, 'utf8')).aircraft ?? {};
@@ -43,16 +47,18 @@ export class InstrumentLog extends EventEmitter {
       for (const [k, r] of this.live) if (Date.now() - r.at > 5000) this.live.delete(k);
     }
     this.aircraft = a;
+    this.copies.clear();
     for (const r of this.live.values()) this.record(r.page, { texture: r.texture, instruments: [r.instrument] });
     this.emit('change');
   }
 
-  onReport({ page, texture, instruments }) {
+  onReport({ page, texture, instruments, from = null }) {
     this.syncAircraft();
     const at = Date.now();
     for (const i of instruments) {
       if (!this.live.has(i.key)) this.changedAt = at;
       this.live.set(i.key, { at, page, texture, instrument: i });
+      if (from) this.noteCopy(i, from);
       try {
         this.registry.consider(i, this.aircraft);
       } catch (e) {
@@ -61,6 +67,18 @@ export class InstrumentLog extends EventEmitter {
     }
     this.record(page, { texture, instruments });
     this.emit('change');
+  }
+
+  noteCopy(i, from) {
+    const pages = this.copies.get(i.key) ?? new Map();
+    this.copies.set(i.key, pages);
+    for (const p of pages.keys()) if (p.ws && p.ws.readyState > 1) pages.delete(p); // closed (a reloaded page)
+    if (pages.get(from) === i.detail) return;
+    const known = pages.has(from);
+    pages.set(from, i.detail ?? null);
+    if (pages.size < 2 || known) return;
+    const list = [...pages.values()].map((d, n) => `  page ${n + 1}: ${d ?? '(no detail: older hook)'}`).join('\n');
+    log.info(`${this.aircraft ?? 'cockpit'}: ${pages.size} pages report <${i.key}>; CockpitCast shows only one of them:\n${list}`);
   }
 
   record(page, { texture, instruments }) {
@@ -77,6 +95,7 @@ export class InstrumentLog extends EventEmitter {
         url: i.url,
         templateID: i.templateID,
         identifier: i.identifier,
+        details: [...new Set([...(prev?.details ?? []), ...(i.detail ? [i.detail] : [])])].slice(-4),
         size: i.w && i.h ? `${i.w}x${i.h}` : (prev?.size ?? null),
         page,
         pageSize: texture ? `${texture.w}x${texture.h}` : null,
