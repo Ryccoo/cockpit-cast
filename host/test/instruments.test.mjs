@@ -8,13 +8,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { InstrumentLog } from '../src/instruments.mjs';
 
-function setup(t) {
+function setup(t, aircraft = 'a330') {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-instruments-'));
   const sim = new EventEmitter();
-  sim.status = () => ({ aircraft: 'a330' });
+  const state = { aircraft };
+  sim.status = () => state;
   const hook = new EventEmitter();
   const splits = [];
-  const registry = { consider: () => null, byKey: () => null, splitCopies: (key, panels) => splits.push([key, panels]) };
+  const registry = { consider: () => null, byKey: () => null, splitCopies: (key, panels, aircraft) => splits.push([key, panels, aircraft]) };
   const ilog = new InstrumentLog({ dataDir, sim, hook, registry });
   const lines = [];
   t.mock.method(console, 'log', (l) => lines.push(l));
@@ -27,7 +29,11 @@ function setup(t) {
       page: '/Pages/VCockpit/Core/VCockpit.html', texture: { w: 512, h: 512 }, from,
       instruments: [{ key: 'wasm-instrument:fmgs', tag: 'wasm-instrument', panel, url: 'x?wasm_gauge=fmgs', detail, w: 512, h: 512 }],
     });
-  return { ilog, lines, report, splits };
+  const setAircraft = (a) => {
+    state.aircraft = a;
+    sim.emit('status');
+  };
+  return { ilog, lines, report, splits, setAircraft };
 }
 
 const copiesLogged = (lines) => lines.filter((l) => l.includes('pages report <wasm-instrument:fmgs>'));
@@ -56,16 +62,44 @@ test('a reloaded page is not a second copy', (t) => {
   assert.equal(copiesLogged(lines).length, 0);
 });
 
-test('two copies on different panels are split into one display per panel; without panels they are not', (t) => {
-  const { lines, report, splits } = setup(t);
-  report({ ws: { readyState: 1 } }, '{"panel":"VCockpit10"}', 'vcockpit10');
-  report({ ws: { readyState: 1 } }, '{"panel":"VCockpit11"}', 'vcockpit11');
-  assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit10', 'vcockpit11']]]);
-  assert.match(copiesLogged(lines)[0], /on panels vcockpit10, vcockpit11: one display each/);
+const open = () => ({ ws: { readyState: 1 } });
 
+test('two copies on different panels are split, 5 s after they were reported', (t) => {
+  const { lines, report, splits } = setup(t);
+  report(open(), '{"panel":"VCockpit10"}', 'vcockpit10');
+  report(open(), '{"panel":"VCockpit11"}', 'vcockpit11');
+  assert.deepEqual(splits, []);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit10', 'vcockpit11'], 'a330']]);
+  assert.match(copiesLogged(lines)[0], /on panels vcockpit10, vcockpit11: one display each/);
+});
+
+test('two copies without panels (an older hook) are logged, not split', (t) => {
   const other = setup(t);
-  other.report({ ws: { readyState: 1 } }, null);
-  other.report({ ws: { readyState: 1 } }, null);
+  other.report(open(), null);
+  other.report(open(), null);
+  t.mock.timers.tick(5000);
   assert.deepEqual(other.splits, []);
   assert.match(copiesLogged(other.lines)[0], /shows only one of them/);
+});
+
+test('pages that reported before the aircraft name was known are split once it is', (t) => {
+  const { report, splits, setAircraft } = setup(t, null);
+  report(open(), null, 'vcockpit10');
+  report(open(), null, 'vcockpit11');
+  t.mock.timers.tick(5000);
+  assert.deepEqual(splits, [], 'no aircraft, no split');
+  setAircraft('a330'); // the pages do not report again
+  t.mock.timers.tick(5000);
+  assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit10', 'vcockpit11'], 'a330']]);
+});
+
+test('the aircraft changes while a split waits: it is made for the new aircraft, never the old one', (t) => {
+  const { report, splits, setAircraft } = setup(t, 'old-aircraft');
+  report(open(), null, 'vcockpit10'); // the A330's pages, while the sim still names the old aircraft
+  report(open(), null, 'vcockpit11');
+  t.mock.timers.tick(3000);
+  setAircraft('a330');
+  t.mock.timers.tick(5000);
+  assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit10', 'vcockpit11'], 'a330']]);
 });

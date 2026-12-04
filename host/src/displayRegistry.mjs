@@ -260,16 +260,24 @@ export function guessPrimary(key, url) {
 }
 
 function validLearned(d) {
-  return d && typeof d.id === 'string' && Array.isArray(d.tags) && d.tags.length && Array.isArray(d.marker) && d.marker.length === 2
-    ? Object.assign(d, {
-        learned: true,
-        primary: d.primary ?? guessPrimary(d.tags[0], ''),
-        aircraft: Array.isArray(d.aircraft) ? d.aircraft : [],
-        ...(typeof d.copyOf === 'string' && Number.isInteger(d.copy) && d.copy > 0 && d.panels && typeof d.panels === 'object'
-          ? {}
-          : { copyOf: undefined, copy: undefined, panels: undefined }),
-      })
-    : false;
+  if (!(d && typeof d.id === 'string' && Array.isArray(d.tags) && d.tags.length && Array.isArray(d.marker) && d.marker.length === 2)) return false;
+  // A copy of a split key (splitCopies): its panels per aircraft. Broken copy data (a hand-edited file):
+  // the display stays as an ordinary one, or goes if it only has a copy's own tag (nothing would find it).
+  const panelsOk =
+    d.panels && typeof d.panels === 'object' && !Array.isArray(d.panels) && Object.values(d.panels).every((p) => typeof p === 'string' && PANEL.test(p));
+  const copyOk = typeof d.copyOf === 'string' && Number.isInteger(d.copy) && d.copy > 0 && panelsOk;
+  if (!copyOk) {
+    delete d.copyOf;
+    delete d.copy;
+    delete d.panels;
+    d.tags = d.tags.filter((t) => typeof t === 'string' && !t.includes('@'));
+    if (!d.tags.length) return false;
+  }
+  return Object.assign(d, {
+    learned: true,
+    primary: d.primary ?? guessPrimary(d.tags[0], ''),
+    aircraft: Array.isArray(d.aircraft) ? d.aircraft : [],
+  });
 }
 
 const ACRONYMS = new Set(['eicas', 'efis', 'ecam', 'ahrs', 'fadec', 'tcas', 'egpws', 'cdu', 'fmc', 'mcdu', 'xpdr']);

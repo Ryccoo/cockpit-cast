@@ -112,6 +112,9 @@ export class CaptureConfig extends EventEmitter {
     const ids = previews.map((d) => d.id);
     const current = t.ids.filter((id) => ids.includes(id));
     t.ids = current; // a preview that went away holds up nobody (frameSeen waits for all of t.ids)
+    // Fewer free slots than when the batch started (a screen opened): the ones cut wait for the next batch.
+    for (const id of t.ids.slice(Math.max(0, size))) t.had.delete(id);
+    t.ids = t.ids.slice(0, Math.max(0, size));
     const done = current.length === 0 || current.every((id) => t.seen.has(id)) || now - t.at >= BATCH_MS;
     if (done && size > 0) {
       // Who had a turn this round is kept by id, so previews added or removed meanwhile skip nobody.
@@ -127,6 +130,7 @@ export class CaptureConfig extends EventEmitter {
         t.restUntil = 0;
         waiting = ids;
       }
+      t.restUntil = 0; // a preview that came during the rest starts a batch: the next round rests again
       t.ids = waiting.slice(0, size);
       for (const id of t.ids) t.had.add(id);
       t.at = now;

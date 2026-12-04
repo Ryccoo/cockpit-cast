@@ -102,7 +102,7 @@ export class HookServer extends EventEmitter {
       const key = str(i?.key, 84) ?? tag;
       if (!tag || !key || !KEY.test(key) || !KEY.test(tag)) return [];
       const panel = typeof i.panel === 'string' && PANEL.test(i.panel) ? i.panel : null;
-      return [{ key, tag, panel, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), detail: str(i.detail, 900), w: int(i.w), h: int(i.h) }];
+      return [{ key, tag, panel, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), detail: str(i.detail, 900)?.replace(/[\x00-\x1f]/g, ' ') ?? null, w: int(i.w), h: int(i.h) }];
     });
     const texture = msg.texture ? { w: int(msg.texture.w), h: int(msg.texture.h) } : null;
     this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list, from });

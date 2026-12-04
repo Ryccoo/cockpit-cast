@@ -140,3 +140,20 @@ test('built-in displays, unknown keys, a single panel and an unknown aircraft ar
   assert.equal(reg.byKey(FMGS).copy, undefined);
   assert.equal(changes(), 1, 'only the learned display');
 });
+
+test('broken copy data in displays.json: kept as an ordinary display, or dropped if nothing could find it', (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-displays-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  t.mock.method(console, 'log', () => {});
+  const m = [[5, 185, 70], [185, 5, 70]];
+  fs.writeFileSync(path.join(dataDir, 'displays.json'), JSON.stringify({ displays: [
+    { id: 'one', name: 'Fmgs 1', tags: [FMGS], copyOf: FMGS, copy: 1, panels: ['vcockpit10'], marker: m },
+    { id: 'two', name: 'Fmgs 2', tags: [`${FMGS}@copy2`], copyOf: FMGS, copy: 2, panels: { a330: 'bad panel!' }, marker: m },
+    { id: 'ok', name: 'PFD 2', tags: ['wasm-instrument:pfd@copy2'], copyOf: 'wasm-instrument:pfd', copy: 2, panels: { a330: 'vcockpit06' }, marker: m },
+  ] }));
+  const reg = new DisplayRegistry({ builtIn: [], dataDir });
+  assert.deepEqual(reg.learned.map((d) => d.id), ['one', 'ok']);
+  assert.equal(reg.get('one').copy, undefined);
+  assert.deepEqual(reg.get('one').tags, [FMGS]);
+  assert.equal(reg.get('ok').copy, 2);
+});

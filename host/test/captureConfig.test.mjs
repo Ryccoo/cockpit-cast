@@ -66,3 +66,28 @@ test('a preview added or removed mid-round skips nobody', (t) => {
   for (const id of ids(16).slice(1)) cc.frameSeen(id);
   assert.deepEqual(picked(), ['d17', 'd18', 'd19', 'd20']);
 });
+
+test('a screen opening mid-batch: the previews cut from the batch get their turn in the next one', (t) => {
+  const { cc, picked } = setup(t, 21);
+  cc.setWanted(new Map(ids(20).map((id) => [id, 0.2])));
+  assert.deepEqual(picked(), ids(16));
+  cc.setWanted(new Map([...ids(20).map((id) => [id, 0.2]), ['d21', 10]])); // a screen takes a slot
+  assert.deepEqual(picked(), ['d21', ...ids(15)]);
+  for (const id of ids(15)) cc.frameSeen(id); // the batch is done without waiting for d16
+  assert.deepEqual(picked(), ['d21', 'd16', 'd17', 'd18', 'd19', 'd20']);
+});
+
+test('a preview that comes during the rest does not cut the next rest short', (t) => {
+  const { cc, picked } = setup(t, 20);
+  cc.setWanted(new Map(ids(17).map((id) => [id, 0.2])));
+  for (const id of ids(16)) cc.frameSeen(id);
+  cc.frameSeen('d17'); // round done: resting
+  t.mock.timers.tick(3000);
+  cc.setWanted(new Map(ids(18).map((id) => [id, 0.2]))); // d18 comes during the rest: its turn now
+  assert.deepEqual(picked(), ['d18']);
+  cc.frameSeen('d18'); // that round is done too: a full 10 s rest again
+  t.mock.timers.tick(9000);
+  assert.deepEqual(picked(), ['d18']);
+  t.mock.timers.tick(1100);
+  assert.deepEqual(picked(), ids(16));
+});
