@@ -61,10 +61,10 @@ export class DisplayRegistry extends EventEmitter {
     return all.find((d) => d.tags.includes(key)) ?? all.find((d) => d.tags.includes(tag)) ?? null;
   }
 
-  /// For the hook: instrument key -> { id, px: [[r,g,b],[r,g,b]] }.
+  /// For the hook: instrument key -> { id, px: [[r,g,b],[r,g,b]], b?: brightness variable }.
   hookTable() {
     const table = {};
-    for (const d of this.all()) for (const t of d.tags) table[t] = { id: d.id, px: d.marker };
+    for (const d of this.all()) for (const t of d.tags) table[t] = { id: d.id, px: d.marker, ...(d.brightness?.var ? { b: d.brightness.var } : {}) };
     return table;
   }
 

@@ -5,7 +5,9 @@
 //     (instrument key -> display id + two marker colours), so new displays need no rebuild of this file;
 //   - for instruments in that table: paints the two marker pixels at the display's top-left corner, so
 //     capture.dll can tell which DirectX texture is which display, keeps static displays redrawn with a
-//     1 px heartbeat, and reports where the display sits in the page so capture.dll can crop it.
+//     1 px heartbeat, and reports where the display sits in the page so capture.dll can crop it;
+//   - passes cockpit controls pressed on CockpitCast screens to the cockpit: H-events to its instruments,
+//     sim key events (K:) to the sim.
 // Pages without instruments do nothing. Without the host the hook paints only the built-in table.
 //
 // Instrument key: the element tag, plus "#<n>" when the instrument's url has Index=<n> (cockpits with two
@@ -121,7 +123,7 @@
 
   // ---- link to the host (best effort, retried slowly) ----
   var ws = null, wsOpen = false, retryMs = 5000, nextTry = 0;
-  var lastLayout = '', invSent = '';
+  var lastLayout = '', invSent = '', lastBright = '';
   function connect(names) {
     var now = Date.now();
     if (ws || now < nextTry) return;
@@ -135,6 +137,7 @@
         retryMs = 5000;
         lastLayout = '';
         invSent = '';
+        lastBright = '';
         sendText(JSON.stringify({ type: 'hello', page: names + ' ' + location.pathname, version: VERSION }));
       };
       s.onmessage = function (ev) {
@@ -143,6 +146,10 @@
         if (msg && msg.type === 'displays' && msg.table && typeof msg.table === 'object') {
           DISPLAYS = msg.table;
           items = null; // match the instruments against the new table on the next tick
+        } else if (msg && msg.type === 'hEvent') {
+          press(msg.name);
+        } else if (msg && msg.type === 'kEvent') {
+          keyEvent(msg.name, msg.value);
         }
       };
       s.onclose = s.onerror = function () { wsOpen = false; if (ws === s) ws = null; };
@@ -150,6 +157,30 @@
   }
   function sendText(text) {
     try { ws.send(text); } catch (e) {}
+  }
+
+  // A cockpit control pressed on a CockpitCast screen (the host checked who and what). Delivered the way the
+  // sim's VCockpit.js delivers a click in the cockpit: every instrument under #panel gets
+  // onInteractionEvent([name]), unless its url says noEvent. Each call is guarded, so one failing
+  // instrument never breaks another.
+  var EVENT_NAME = /^[A-Za-z0-9_:.#-]{1,80}$/;
+  function press(name) {
+    if (typeof name !== 'string' || !EVENT_NAME.test(name)) return;
+    var panel = document.getElementById('panel');
+    var kids = panel ? panel.children : [];
+    for (var i = 0; i < kids.length; i++) {
+      var inst = kids[i];
+      if (!inst || typeof inst.onInteractionEvent !== 'function') continue;
+      try { if (inst.urlConfig && inst.urlConfig.noEvent) continue; } catch (e) {}
+      try { inst.onInteractionEvent([name]); } catch (e) {}
+    }
+  }
+  // A sim key event (autopilot keys, heading bug, altitude select), the way instrument code fires them.
+  var KEY_NAME = /^[A-Z0-9_]{1,60}$/;
+  function keyEvent(name, value) {
+    if (typeof name !== 'string' || !KEY_NAME.test(name) || typeof SimVar === 'undefined') return;
+    var v = typeof value === 'number' && isFinite(value) ? Math.round(value) : 0;
+    try { SimVar.SetSimVarValue('K:' + name, 'number', v); } catch (e) {}
   }
 
   // ---- once a second ----
@@ -202,6 +233,20 @@
       };
     }) });
     if (layout !== lastLayout) { lastLayout = layout; sendText(layout); }
+
+    // How bright the cockpit shows each display: the sim dims the 3D screen by a variable (b in the
+    // table), not the picture we capture, so screens follow this value. Read-only.
+    var levels = {}, any = false;
+    for (var j = 0; j < items.length; j++) {
+      var b = items[j].def.b;
+      if (typeof b !== 'string' || typeof SimVar === 'undefined') continue;
+      try {
+        var v = SimVar.GetSimVarValue(b, 'number');
+        if (typeof v === 'number' && isFinite(v)) { levels[items[j].def.id] = Math.round(v * 1000) / 1000; any = true; }
+      } catch (e) {}
+    }
+    var bright = any ? JSON.stringify({ type: 'brightness', displays: levels }) : '';
+    if (bright && bright !== lastBright) { lastBright = bright; sendText(bright); }
   }
 
   function start() { setInterval(function () { try { tick(); } catch (e) {} }, 1000); }

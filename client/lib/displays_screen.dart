@@ -4,7 +4,9 @@
 //   displays: the chosen glass displays side by side;
 //   layout:   one gauge layout.
 // Without a host address it finds the host on the network (kiosk boxes need no keyboard).
-// Tap anywhere for the overlay (status, back).
+// The overlay (status, back): double tap anything that is not a key or knob, or right-click
+// (overlay_gesture.dart). A single tap never opens it, so a key missed by a millimetre does not cover the
+// cockpit.
 
 import 'dart:async';
 import 'dart:io';
@@ -18,6 +20,7 @@ import 'discovery.dart';
 import 'display_view.dart';
 import 'host_connection.dart';
 import 'layout_view.dart';
+import 'overlay_gesture.dart';
 import 'protocol.dart';
 import 'settings.dart';
 
@@ -75,7 +78,7 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
         port: port,
         clientName: s.clientName,
         maxFps: s.maxFps,
-        info: {'device': s.clientName, 'window': 'Window ${s.outputIndex + 1}', 'role': 'display', 'version': appVersion, 'platform': Platform.operatingSystem},
+        info: {'device': s.clientName, 'deviceId': s.deviceId, 'window': 'Window ${s.outputIndex + 1}', 'role': 'display', 'version': appVersion, 'platform': Platform.operatingSystem},
       )..start();
     });
   }
@@ -149,9 +152,8 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
     final c = conn;
     return Scaffold(
       backgroundColor: Colors.black,
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _toggleOverlay,
+      body: OverlayGesture(
+        onToggle: _toggleOverlay,
         child: c == null
             ? Stack(fit: StackFit.expand, children: [_message(_discoverText), if (overlay) _overlayBar(context, null)])
             : ListenableBuilder(listenable: c, builder: (context, _) => _content(context, c)),
@@ -208,7 +210,7 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
 
     Widget body;
     if (layout != null) {
-      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id));
+      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, canPress: c.canPress, knobs: s.knobs);
     } else if (displays.isNotEmpty) {
       body = LayoutBuilder(builder: (context, box) {
         final views = [
@@ -220,8 +222,25 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
       body = _message(missing ?? waiting ?? _waitingText(c));
     }
     if (s.hideCursor) body = MouseRegion(cursor: SystemMouseCursors.none, child: body);
-    return Stack(fit: StackFit.expand, children: [body, if (identify) _identifyCard(c), if (overlay) _overlayBar(context, c)]);
+    final refused = c.pressRefusedUntil != null && DateTime.now().isBefore(c.pressRefusedUntil!) ? c.pressRefused : null;
+    return Stack(fit: StackFit.expand, children: [body, if (identify) _identifyCard(c), if (refused != null) _refusedNote(refused), if (overlay) _overlayBar(context, c)]);
   }
+
+  /// Why a button press did not reach the cockpit (control off, device not allowed, no flight), for 4 s.
+  Widget _refusedNote(String text) => Positioned(
+        left: 24,
+        right: 24,
+        top: 24,
+        child: IgnorePointer(
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              decoration: BoxDecoration(color: const Color(0xEE2A1D1D), border: Border.all(color: const Color(0xFFC0504D), width: 2), borderRadius: BorderRadius.circular(10)),
+              child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18)),
+            ),
+          ),
+        ),
+      );
 
   /// Large name card, from Identify on the host's monitor page.
   Widget _identifyCard(HostConnection c) => Center(

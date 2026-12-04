@@ -5,11 +5,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { ownName } from '../src/clientServer.mjs';
 
 const HOST = fileURLToPath(new URL('../src/index.mjs', import.meta.url));
 let proc, port, root, base, output = '';
@@ -47,8 +49,8 @@ after(async () => {
 });
 
 // A WebSocket client that collects messages; next(type) waits for one of that type.
-function client() {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+function client(where = '/ws', options = {}, address = '127.0.0.1') {
+  const ws = new WebSocket(`ws://${address}:${port}${where}`, options);
   const msgs = [];
   const waiters = [];
   ws.on('message', (data, binary) => {
@@ -118,6 +120,41 @@ test('a client gets welcome, status, displays, layouts and screens', async (t) =
   assert.ok(Array.isArray(screens.screens) && screens.screens.length >= 1);
 });
 
+test('knob settings for screens on this PC: changed from this PC, sent with the screens list', async (t) => {
+  const c = client();
+  t.after(() => c.ws.close());
+  await c.open;
+  c.send({ type: 'hello', client: 'Layout editor', protocol: 1 });
+  const first = await c.next('screens');
+  assert.deepEqual(first.localKnobs, { holdSeconds: 5, dragAnywhere: true, tapDeselects: true });
+  c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 0, dragAnywhere: false } }); // loopback: allowed
+  const m = await c.next((x) => x.type === 'screens' && x.localKnobs?.holdSeconds === 0);
+  assert.deepEqual(m.localKnobs, { holdSeconds: 0, dragAnywhere: false, tapDeselects: true });
+  c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 5, dragAnywhere: true } });
+  await c.next((x) => x.type === 'screens' && x.localKnobs?.holdSeconds === 5);
+});
+
+// This PC's own network address: a connection to it does not come from loopback, like another computer's.
+const lanAddress = Object.values(os.networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
+
+test('settings for screens on this PC are refused from another computer', { skip: !lanAddress && 'no network address' }, async (t) => {
+  const c = client('/ws', {}, lanAddress);
+  t.after(() => c.ws.close());
+  await c.open;
+  c.send({ type: 'hello', client: 'Layout editor', protocol: 1 });
+  await c.next('screens');
+  c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 30 }, onTop: false });
+  const err = await c.next('error');
+  assert.match(err.message, /only on the sim PC/);
+  const local = client();
+  t.after(() => local.ws.close());
+  await local.open;
+  local.send({ type: 'hello', client: 'Layout editor', protocol: 1 });
+  const s = await local.next('screens');
+  assert.equal(s.localKnobs.holdSeconds, 5, 'unchanged');
+  assert.equal(s.localOnTop, true, 'unchanged');
+});
+
 test('display apps: one row per app window, the settings page as a mark', async (t) => {
   const app = client(), settings = client(), page = client();
   t.after(() => [app, settings, page].forEach((c) => c.ws.close()));
@@ -156,4 +193,71 @@ test('update actions are refused for pages on other computers only (this one is 
   c.send({ type: 'checkUpdate' }); // updates are off when isolated: must just do nothing
   await new Promise((r) => setTimeout(r, 300));
   assert.ok(!c.msgs.some((m) => m.type === 'error'), JSON.stringify(c.msgs.filter((m) => m.type === 'error')));
+});
+
+test('pages from another site are refused: no WebSocket, no local API', async () => {
+  const c = client('/ws', { headers: { origin: 'http://some-site.example' } });
+  await assert.rejects(c.open);
+  const ours = client('/ws', { headers: { origin: `http://127.0.0.1:${port}` } });
+  await ours.open; // our own pages send our origin
+  ours.ws.close();
+  const status = await new Promise((resolve, reject) => {
+    const req = http.request(`${base}/api/inject`, { method: 'POST', headers: { origin: 'http://some-site.example' } }, (res) => resolve(res.statusCode));
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(status, 403);
+});
+
+test('a site that points its own name at this PC (DNS rebinding) is refused', async () => {
+  // Origin and Host match, but the name is not one of this PC's.
+  const c = client('/ws', { headers: { origin: `http://rebind.example:${port}`, host: `rebind.example:${port}` } });
+  await assert.rejects(c.open);
+  const named = client('/ws', { headers: { origin: `http://localhost:${port}`, host: `localhost:${port}` } });
+  await named.open; // our own pages opened as localhost
+  named.ws.close();
+});
+
+test("this PC's own names: localhost, its name, NAME.local and its addresses", () => {
+  for (const h of ['localhost', '127.0.0.1', '[::1]', os.hostname(), `${os.hostname()}.local`.toUpperCase()]) assert.ok(ownName(h), h);
+  for (const h of ['rebind.example', 'localhost.example', '10.255.255.254x']) assert.ok(!ownName(h), h);
+});
+
+test('cockpit controls: a press is refused while off and reaches the hook once switched on', async (t) => {
+  const hook = client('/hook'), app = client();
+  t.after(() => [hook, app].forEach((c) => c.ws.close()));
+  await Promise.all([hook.open, app.open]);
+  hook.send({ type: 'hello', page: 'smoke test page', version: 'test' });
+  app.send({ type: 'hello', client: 'tablet', device: 'tablet', deviceId: 'smoke-0123456789', protocol: 1 });
+  assert.deepEqual(await app.next('control'), { type: 'control', enabled: false, allowed: true, reason: 'off' });
+
+  app.send({ type: 'press', event: 'AS1000_PFD_SOFTKEYS_1' });
+  assert.match((await app.next('pressRefused')).message, /off/);
+
+  app.send({ type: 'setControl', on: true }); // this test runs on the sim PC (loopback): allowed
+  await app.next((m) => m.type === 'control' && m.enabled);
+  app.send({ type: 'press', event: 'AS1000_PFD_SOFTKEYS_2' });
+  assert.deepEqual(await hook.next('hEvent'), { type: 'hEvent', name: 'AS1000_PFD_SOFTKEYS_2' });
+  app.send({ type: 'press', event: 'K:AP_ALT_VAR_INC:1000' });
+  assert.deepEqual(await hook.next('kEvent'), { type: 'kEvent', name: 'AP_ALT_VAR_INC', value: 1000 });
+
+  app.send({ type: 'press', event: '(>K:TOGGLE_MASTER_BATTERY)' });
+  assert.equal((await app.next((m) => m.type === 'pressRefused' && m.event.startsWith('('))).message, 'not a cockpit event name');
+  app.send({ type: 'setControl', on: false });
+  await app.next((m) => m.type === 'control' && !m.enabled);
+});
+
+test('cockpit brightness: the hook reports the backlight level, apps get it per display (0.4-1)', async (t) => {
+  const hook = client('/hook'), app = client();
+  t.after(() => [hook, app].forEach((c) => c.ws.close()));
+  await Promise.all([hook.open, app.open]);
+  hook.send({ type: 'hello', page: 'smoke test page', version: 'test' });
+  app.send({ type: 'hello', client: 'smoke brightness', protocol: 1 });
+  await app.next('displays');
+  hook.send({ type: 'brightness', displays: { pfd: 0.5 } }); // the G1000 NXi's 0.01-2 scale (config/displays.json)
+  const m = await app.next((x) => x.type === 'displays' && x.displays.find((d) => d.id === 'pfd')?.brightness < 1);
+  assert.equal(m.displays.find((d) => d.id === 'pfd').brightness, 0.7); // setting sqrt(0.5 / 2) = 50%: 0.4 + 0.6 * 0.5
+  assert.equal(m.displays.find((d) => d.id === 'mfd').brightness, 1, 'not reported: full');
+  hook.ws.close(); // the cockpit is gone: full brightness again
+  await app.next((x) => x.type === 'displays' && x.displays.find((d) => d.id === 'pfd')?.brightness === 1);
 });

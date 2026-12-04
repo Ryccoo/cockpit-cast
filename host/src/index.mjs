@@ -5,6 +5,7 @@
 //   SimConnect --> SimMonitor --> Injector (loads capture.dll once the flight is live)
 //   Community hook (every instrument page) --> InstrumentLog (what else the cockpit could stream)
 //   Tray icon (Windows): shows the host is running; click opens the layout editor
+//   button on a CockpitCast screen --> ClientServer --> Control (on? allowed?) --> HookServer --> Community hook --> cockpit
 
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,6 +30,8 @@ import { Tray } from './tray.mjs';
 import { Updater } from './updater.mjs';
 import { HookSetup, isElevated } from './hookSetup.mjs';
 import { LocalScreens } from './localScreens.mjs';
+import { VideoEncoders } from './video.mjs';
+import { Control } from './control.mjs';
 import { logToConsole, logToFile, makeLog } from './log.mjs';
 
 const cfg = loadConfig();
@@ -41,18 +44,24 @@ const { version, funding } = JSON.parse(fs.readFileSync(new URL('../package.json
 const registry = new DisplayRegistry({ builtIn: cfg.displays, dataDir: cfg.dataDir });
 const hub = new FrameHub(registry.all());
 const hook = new HookServer({ registry });
-const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.present() });
-const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
+// Buttons on CockpitCast screens press cockpit controls: off until switched on in Settings.
 const sim = new SimMonitor();
+const control = new Control({ dataDir: cfg.dataDir, hook, apMode: () => sim.apMode() });
+const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.present() });
+// Video for devices that can play it: H.264 from the graphics card (encoder/), fed from shared textures.
+const video = new VideoEncoders({ cfg, captureConfig });
+const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
 const injector = new Injector({ cfg, sim, capture });
 const layouts = new LayoutStore(cfg.dataDir);
 const instruments = new InstrumentLog({ dataDir: cfg.dataDir, sim, hook, registry });
 const screens = new Screens({ cfg, sim, hook, registry, instruments });
 // Screens set to "On this PC": borderless windows of the local screen viewer, fed straight from the GPU.
-const localScreens = new LocalScreens({ cfg, screens, captureConfig });
+const localScreens = new LocalScreens({ cfg, screens, captureConfig, brightness: (id) => hub.list().find((d) => d.id === id)?.brightness ?? 1 });
+hub.on('displays', () => localScreens.update());
 screens.localMonitors = () => localScreens.monitors;
 screens.localState = () => localScreens.state();
 screens.localOnTop = () => localScreens.onTop;
+screens.localKnobs = () => localScreens.knobs;
 localScreens.layoutName = (id) => layouts.list().find((l) => l.id === id)?.name ?? null;
 // For the editor's Insert window: displays by aircraft, with a saved picture of each.
 const catalog = new DisplayCatalog({ registry, instruments, hook, sim, hub, dataDir: cfg.dataDir });
@@ -61,6 +70,20 @@ registry.on('change', () => {
   captureConfig.update();
 });
 hook.on('status', () => captureConfig.update());
+// Cockpit brightness: the sim dims a 3D screen by a light level (0 to "full"), not the picture we capture.
+// The level goes with the square of the G1000's own setting (30% in its setup menu: about 0.16 of 2), so
+// the setting is sqrt(level / full). Screens multiply the picture by it, but never below MIN_BRIGHTNESS:
+// the sim brightens its picture at night (the camera adapts), a monitor in the room does not, so the
+// cockpit's night setting would be hard to read on it.
+const MIN_BRIGHTNESS = 0.4;
+hook.on('brightness', (raw) => {
+  const levels = {};
+  for (const [id, v] of Object.entries(raw)) {
+    const full = registry.get(id)?.brightness?.full;
+    if (full > 0) levels[id] = MIN_BRIGHTNESS + (1 - MIN_BRIGHTNESS) * Math.sqrt(Math.min(1, Math.max(0, v / full)));
+  }
+  hub.setBrightness(levels);
+});
 // What capture.dll captures: what clients watch, plus short grabs for the catalog's saved pictures.
 let clientWanted = new Map();
 function pushWanted() {
@@ -80,7 +103,7 @@ isElevated().then((e) => {
   elevated = e;
   if (e) log.warn('running as administrator: start CockpitCast normally (not "Run as administrator"); an elevated copy can be refused the sim\'s Community folder');
 });
-const getStatus = () => ({ sim: sim.status(), capture: { ...capture.status(), injector: injector.status().state }, hook: hook.status(), update: updater.info(), elevated });
+const getStatus = () => ({ sim: sim.status(), capture: { ...capture.status(), injector: injector.status().state }, hook: hook.status(), control: control.status(), update: updater.info(), elevated });
 // Extra detail for /api/status only.
 const getDetail = () => ({
   injector: injector.status(),
@@ -89,6 +112,7 @@ const getDetail = () => ({
   captureConfig: captureConfig.current,
   screens: screens.list(),
   localScreens: localScreens.status(),
+  video: video.status(),
   gaugeData: {
     source: cfg.fakeData ? 'fake' : 'simconnect',
     frames: sim.dataCount,
@@ -106,6 +130,8 @@ const clients = new ClientServer({
   layouts,
   screens,
   catalog,
+  control,
+  video,
   maxDataHz: cfg.maxDataHz,
   dataDir: cfg.dataDir,
   onWanted: (w) => {
@@ -119,6 +145,7 @@ const clients = new ClientServer({
   onSetLocalScreens: (msg) => {
     if (typeof msg.on === 'boolean') localScreens.setEnabled(msg.on);
     if (typeof msg.onTop === 'boolean') localScreens.setOnTop(msg.onTop);
+    if (msg.knobs && typeof msg.knobs === 'object') localScreens.setKnobs(msg.knobs);
   },
 });
 let latestGauge = null;
@@ -225,6 +252,7 @@ function statusChanged() {
   clients.broadcastStatus();
 }
 for (const src of [sim, capture, hook, injector]) src.on('status', statusChanged);
+control.on('change', statusChanged);
 updater.on('change', (u) => {
   statusChanged();
   tray.setUpdate(u.available && u.canInstall ? u.latest : null);
@@ -311,6 +339,7 @@ async function shutdown() {
   log.info('shutting down');
   updater.close();
   localScreens.close();
+  video.close();
   tray.close();
   injector.close();
   screens.close();

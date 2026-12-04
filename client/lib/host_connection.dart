@@ -13,11 +13,13 @@ import 'gauges/gauge_values.dart';
 import 'log.dart';
 import 'protocol.dart';
 import 'updater.dart';
+import 'video.dart';
 
 enum LinkState { connecting, connected, disconnected }
 
-/// Latest picture of one display. Decodes only the newest frame: if frames arrive
-/// faster than they decode, the ones in between are dropped (never queued).
+/// Latest picture of one display. JPEG frames: decodes only the newest frame; if frames arrive faster
+/// than they decode, the ones in between are dropped (never queued). Video (when the host sends it):
+/// every frame goes to the hardware decoder, which draws into texture [textureId].
 class DisplayFeed extends ChangeNotifier {
   DisplayFeed(this.id);
   final String id;
@@ -27,6 +29,15 @@ class DisplayFeed extends ChangeNotifier {
   int height = 0;
   DateTime? lastFrameAt;
   double fps = 0;
+
+  /// How bright the cockpit shows this display (0-1, from the host): the picture is dimmed by it.
+  double brightness = 1;
+
+  void setBrightness(double b) {
+    if (b == brightness) return;
+    brightness = b;
+    notifyListeners();
+  }
 
   Frame? _pending;
   bool _decoding = false;
@@ -44,8 +55,105 @@ class DisplayFeed extends ChangeNotifier {
     return s;
   }
 
+  // ---- video ----
+
+  /// The texture the video decoder draws into, while the host sends video.
+  int? textureId;
+
+  /// Video frames are being drawn (else [image] shows, from JPEG frames).
+  bool showingVideo = false;
+
+  /// Set by the connection: ask the host for a keyframe; stop asking for video (it cannot be played).
+  void Function(String id)? onNeedKey;
+  void Function(String id)? onVideoFailed;
+
+  VideoDecoder? _video;
+  bool _creatingVideo = false;
+  int _videoGen = 0; // a decoder created for an older generation (video stopped since) is released
+  final List<VideoFrame> _early = []; // arrived while the decoder was being created
+
+  void pushVideo(VideoFrame f) {
+    _received++;
+    if (_disposed) return;
+    final v = _video;
+    if (v != null) {
+      v.decode(f.data, key: f.key, width: f.width, height: f.height);
+      return;
+    }
+    if (!f.key && _early.isEmpty) return; // a decoder starts at a keyframe
+    _early.add(f);
+    if (_creatingVideo) return;
+    _creatingVideo = true;
+    final gen = _videoGen;
+    VideoDecoder.create().then((d) {
+      if (gen != _videoGen) {
+        d?.release(); // video stopped while it was being created
+        return;
+      }
+      _creatingVideo = false;
+      if (d == null) {
+        _early.clear();
+        onVideoFailed?.call(id);
+        return;
+      }
+      if (_disposed) {
+        d.release();
+        return;
+      }
+      AppLog.info('video', '$id: playing video from the host');
+      _video = d;
+      textureId = d.textureId;
+      d.onFrames = (count, w, h) {
+        if (_video != d) return;
+        width = w;
+        height = h;
+        _shown += count;
+        _countFrames(count);
+        if (!showingVideo) {
+          showingVideo = true;
+          image?.dispose();
+          image = null;
+        }
+        notifyListeners();
+      };
+      d.onNeedKey = () => onNeedKey?.call(id);
+      d.onError = (m) {
+        AppLog.warn('video', '$id: the video cannot be played ($m); using JPEG frames');
+        _stopVideo();
+        onVideoFailed?.call(id);
+        notifyListeners();
+      };
+      for (final e in _early) {
+        d.decode(e.data, key: e.key, width: e.width, height: e.height);
+      }
+      _early.clear();
+    });
+  }
+
+  void _stopVideo() {
+    _videoGen++;
+    _creatingVideo = false;
+    _video?.release();
+    _video = null;
+    textureId = null;
+    showingVideo = false;
+    _early.clear();
+  }
+
+  /// The display is no longer shown: free its video decoder (devices have only a few).
+  void stopVideo() {
+    if (_video == null && !_creatingVideo) return;
+    _stopVideo();
+    notifyListeners();
+  }
+
   void push(Frame f) {
     _received++;
+    // JPEG frames while video plays: the host went back to them (its encoder stopped).
+    if (_video != null || _creatingVideo) {
+      AppLog.info('video', '$id: the host sends JPEG frames again');
+      _stopVideo();
+    }
     if (_pending != null) _dropped++;
     _pending = f;
     if (!_decoding) _decodeLatest();
@@ -64,6 +172,10 @@ class DisplayFeed extends ChangeNotifier {
           frame.image.dispose();
           break;
         }
+        if (_video != null || _creatingVideo) {
+          frame.image.dispose(); // an older frame; video plays now
+          continue;
+        }
         image?.dispose();
         image = frame.image;
         width = f.width;
@@ -79,10 +191,12 @@ class DisplayFeed extends ChangeNotifier {
     _decoding = false;
   }
 
-  void _countFrame() {
+  void _countFrame() => _countFrames(1);
+
+  void _countFrames(int n) {
     final now = DateTime.now();
     lastFrameAt = now;
-    _framesInWindow++;
+    _framesInWindow += n;
     final ms = now.difference(_windowStart).inMilliseconds;
     if (ms >= 1000) {
       fps = _framesInWindow * 1000 / ms;
@@ -97,6 +211,7 @@ class DisplayFeed extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopVideo();
     image?.dispose();
     image = null;
     super.dispose();
@@ -120,6 +235,14 @@ class HostConnection extends ChangeNotifier {
   /// Identify from the host's monitor page: show this app's name on screen until then.
   DateTime? identifyUntil;
 
+  /// Layout buttons: would a press reach the cockpit? (Control switched on at the host, and this device
+  /// allowed there.) Buttons are greyed out when not.
+  bool canPress = false;
+
+  /// Why the host refused the last press (shown briefly), and until when.
+  String? pressRefused;
+  DateTime? pressRefusedUntil;
+
   String? _shows;
 
   LinkState state = LinkState.disconnected;
@@ -136,6 +259,8 @@ class HostConnection extends ChangeNotifier {
   int dataHz = 60;
 
   final Map<String, DisplayFeed> _feeds = {};
+  /// Displays whose video this device could not play: JPEG frames for them from now on.
+  final Set<String> _noVideo = {};
   final Set<String> _wanted = {};
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
@@ -149,7 +274,18 @@ class HostConnection extends ChangeNotifier {
   Uri get uri => Uri(scheme: 'ws', host: host, port: port, path: '/ws');
 
   /// Feed for a display; created on first use. Call [want] to actually receive frames.
-  DisplayFeed feed(String id) => _feeds.putIfAbsent(id, () => DisplayFeed(id));
+  DisplayFeed feed(String id) => _feeds.putIfAbsent(id, () {
+        final f = DisplayFeed(id)
+          ..onNeedKey = ((id) => _send(keyframeMessage(id)))
+          ..onVideoFailed = ((id) {
+            _noVideo.add(id);
+            if (_wanted.contains(id)) _send(subscribeMessage(id, maxFps));
+          });
+        for (final d in displays) {
+          if (d.id == id) f.brightness = d.brightness;
+        }
+        return f;
+      });
 
   /// What this window shows, for the host's list of apps (sent when it changes).
   void setShows(String shows) {
@@ -165,14 +301,17 @@ class HostConnection extends ChangeNotifier {
     if (!setEquals(next, _wanted)) AppLog.info('screen', 'displays wanted: ${next.isEmpty ? '(none)' : next.join(', ')} at up to $maxFps fps');
     for (final id in _wanted.difference(next)) {
       _send(unsubscribeMessage(id));
+      _feeds[id]?.stopVideo();
     }
     for (final id in next.difference(_wanted)) {
-      _send(subscribeMessage(id, maxFps));
+      _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
     _wanted
       ..clear()
       ..addAll(next);
   }
+
+  bool _videoFor(String id) => videoSupported && !_noVideo.contains(id);
 
   /// Turn the gauge data stream on or off.
   void wantData(bool on) {
@@ -196,12 +335,13 @@ class HostConnection extends ChangeNotifier {
   }
 
   void saveLayout(GaugeLayout l) => _send(saveLayoutMessage(l));
+  void press(String event) => _send(pressMessage(event));
   void deleteLayout(String id) => _send(deleteLayoutMessage(id));
 
   void setMaxFps(int fps) {
     maxFps = fps.clamp(1, 60);
     for (final id in _wanted) {
-      _send(subscribeMessage(id, maxFps));
+      _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
   }
 
@@ -244,13 +384,18 @@ class HostConnection extends ChangeNotifier {
     _sub = ch.stream.listen(_onMessage, onDone: () => _onDown('Connection closed'), onError: (e) => _onDown('Connection lost'));
     _send(helloMessage(clientName, {...info, 'shows': _shows}));
     for (final id in _wanted) {
-      _send(subscribeMessage(id, maxFps));
+      _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
     if (_wantData) _send(subscribeDataMessage(dataHz));
   }
 
   void _onMessage(dynamic data) {
     if (data is Uint8List) {
+      if (data.length > 3 && data[2] == 0x56) {
+        final v = parseVideo(data);
+        if (v != null) feed(v.display).pushVideo(v);
+        return;
+      }
       final f = parseFrame(data);
       if (f != null) feed(f.display).push(f);
       return;
@@ -272,12 +417,22 @@ class HostConnection extends ChangeNotifier {
         AppLog.info('link', 'host: $hostName, version ${msg['version'] ?? '?'}');
       case 'displays':
         displays = [for (final d in (msg['displays'] as List? ?? const [])) DisplayInfo.fromJson((d as Map).cast<String, dynamic>())];
+        for (final d in displays) {
+          _feeds[d.id]?.setBrightness(d.brightness);
+        }
       case 'status':
         status = HostStatus.fromJson(msg);
         gaugeValues.setRefs({if (status.vfe != null) 'vfe': status.vfe!, if (status.vno != null) 'vno': status.vno!});
       case 'error':
         lastError = msg['message'] as String?;
         AppLog.warn('link', 'host says: $lastError');
+      case 'control':
+        canPress = msg['enabled'] == true && msg['allowed'] == true;
+        AppLog.info('link', 'cockpit controls: ${canPress ? 'can press' : msg['reason'] == 'off' ? 'off on the host' : 'this device is not allowed on the host'}');
+      case 'pressRefused':
+        pressRefused = msg['message'] as String?;
+        pressRefusedUntil = DateTime.now().add(const Duration(seconds: 4));
+        Timer(const Duration(seconds: 4), notifyListeners);
       case 'paused':
         paused = msg['paused'] == true;
         AppLog.info('link', paused ? 'paused from the host' : 'resumed from the host');

@@ -15,9 +15,11 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'bezel.dart';
 import 'protocol.dart';
 
 enum SplitLayout { auto, row, column }
@@ -109,6 +111,9 @@ class Settings {
     this.autoStart = false,
     this.launchAtLogin = false,
     this.hideCursor = false,
+    this.knobHoldSeconds = 5,
+    this.knobDragAnywhere = true,
+    this.knobTapDeselects = true,
     this.autoUpdate = true,
     this.betaUpdates = false,
     this.profile = '',
@@ -130,6 +135,14 @@ class Settings {
   /// Hide the mouse pointer over the displays.
   bool hideCursor;
 
+  /// Knobs (see KnobOptions in bezel.dart): how long a tapped knob stays selected (0: until a tap
+  /// elsewhere), whether a drag anywhere turns it, whether tapping a selected single knob deselects it.
+  int knobHoldSeconds;
+  bool knobDragAnywhere;
+  bool knobTapDeselects;
+
+  KnobOptions get knobs => KnobOptions(holdSeconds: knobHoldSeconds, dragAnywhere: knobDragAnywhere, tapDeselects: knobTapDeselects);
+
   /// Install a new version when the app starts (Windows, installed copies; see updater.dart).
   bool autoUpdate;
 
@@ -140,6 +153,10 @@ class Settings {
   String profile;
   String clientName;
   List<OutputConfig> outputs;
+
+  /// A random id this device keeps (all its windows and profiles): the host allows pressing cockpit
+  /// controls per device, by this id. Not a secret; it only tells devices apart.
+  String deviceId = '';
 
   // ---- this run ----
 
@@ -195,12 +212,23 @@ class Settings {
       autoStart: p.getBool(k('autoStart')) ?? false,
       launchAtLogin: p.getBool(k('launchAtLogin')) ?? false,
       hideCursor: p.getBool(k('hideCursor')) ?? false,
+      knobHoldSeconds: KnobOptions.holdChoices.contains(p.getInt(k('knobHoldSeconds'))) ? p.getInt(k('knobHoldSeconds'))! : 5,
+      knobDragAnywhere: p.getBool(k('knobDragAnywhere')) ?? true,
+      knobTapDeselects: p.getBool(k('knobTapDeselects')) ?? true,
       autoUpdate: p.getBool(k('autoUpdate')) ?? true,
       betaUpdates: p.getBool(k('betaUpdates')) ?? false,
       profile: profile,
       clientName: p.getString(k('clientName')) ?? _defaultName(),
       outputs: outputs,
     );
+
+    var id = p.getString('deviceId');
+    if (id == null || !RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id)) {
+      final r = Random.secure();
+      id = base64Url.encode([for (var i = 0; i < 16; i++) r.nextInt(256)]).replaceAll('=', '');
+      await p.setString('deviceId', id);
+    }
+    s.deviceId = id;
 
     // Extra window started by window 1.
     if (args.contains('--child')) {
@@ -266,6 +294,9 @@ class Settings {
     await p.setBool(k('autoStart'), autoStart);
     await p.setBool(k('launchAtLogin'), launchAtLogin);
     await p.setBool(k('hideCursor'), hideCursor);
+    await p.setInt(k('knobHoldSeconds'), knobHoldSeconds);
+    await p.setBool(k('knobDragAnywhere'), knobDragAnywhere);
+    await p.setBool(k('knobTapDeselects'), knobTapDeselects);
     await p.setBool(k('autoUpdate'), autoUpdate);
     await p.setBool(k('betaUpdates'), betaUpdates);
     await p.setString(k('clientName'), clientName);

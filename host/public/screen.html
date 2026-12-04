@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CockpitCast screen</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; user-select: none; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; user-select: none; touch-action: none; }
   #stage { position: absolute; }
   #stage canvas { position: absolute; display: block; }
   #msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-         color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin; }
+         color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
+         pointer-events: none; /* lies over the layout (empty then): clicks go to its buttons */ }
   #msg small { color: #616b75; font-weight: 400; font-size: 0.55em; }
 </style>
 </head>
@@ -24,7 +25,10 @@
 // Draws with the same gauges as the editor (gauges.js), with live sim data at up to 60 Hz. Glass parts of
 // a layout come as pictures from the host, like in the editor. Whole glass screens never come here: the
 // viewer draws those straight from the GPU.
-// Right-click asks the viewer for its menu (Turn local screens off / Open CockpitCast).
+// Buttons press cockpit controls (when control is on in Settings; this page is on the sim PC, so it needs
+// no per-device permission). The viewer's menu (Turn local screens off / Open CockpitCast): right-click with
+// the mouse, or double tap anything that is not a key or knob. A single tap never opens it, so a key missed
+// by a millimetre does not open it.
 
 const screenId = new URLSearchParams(location.search).get('screen') || '1';
 const $ = (id) => document.getElementById(id);
@@ -32,7 +36,11 @@ let ws = null, connected = false;
 let screens = [], layouts = [];
 let varIndex = {}, latest = null, latestAt = 0, refs = {};
 let shown = '';            // JSON of what is drawn now
-let items = [];            // [{ canvas, g }]
+let control = { enabled: false, allowed: false };
+let brightness = {};       // display id -> 0-1: how bright the cockpit shows it (glass parts are dimmed by it)
+let items = [];            // [{ canvas, g, stop }]
+let shownLayout = '';      // JSON of the layout drawn: knob rings and the selection survive other re-renders
+let knobStates = new Map(); // item key -> a knob's state (ring, angles, selected)
 const frames = {};         // display id -> { bmp, at }
 const decoding = new Set();
 const subs = new Set();
@@ -60,19 +68,41 @@ function render() {
   if (key === shown) return;
   shown = key;
   const stage = $('stage');
+  for (const it of items) it.stop?.(); // a finger on a knob: its pending push is dropped
   stage.innerHTML = '';
   items = [];
+  // Only a change to this layout deselects (like the app); a resize or another layout saved does not.
+  const layoutKey = JSON.stringify(layout ?? null);
+  if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); clearKnob(); }
   if (!connected) return message(s?.name || `Screen ${screenId}`, 'Waiting for CockpitCast');
   if (!layout) return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight');
   message('');
   // Fit the layout into the window, keeping its shape (black bars), centred.
   const k = Math.min(innerWidth / layout.width, innerHeight / layout.height);
   Object.assign(stage.style, { width: layout.width * k + 'px', height: layout.height * k + 'px', left: (innerWidth - layout.width * k) / 2 + 'px', top: (innerHeight - layout.height * k) / 2 + 'px' });
+  const seen = new Map();
   for (const g of layout.gauges) {
+    const n = (seen.get(g.id) ?? 0) + 1;
+    seen.set(g.id, n);
+    const itemKey = n === 1 ? g.id : `${g.id}#${n}`;
     const cv = document.createElement('canvas');
     Object.assign(cv.style, { left: g.x * k + 'px', top: g.y * k + 'px', width: g.w * k + 'px', height: g.h * k + 'px' });
     stage.appendChild(cv);
-    items.push({ canvas: cv, g });
+    const item = { canvas: cv, g, pressedUntil: 0, knob: null };
+    if (g.type === 'knob') {
+      item.knob = knobStates.get(itemKey) ?? { ring: 'outer', outer: 0, inner: 0, pushed: false };
+      knobStates.set(itemKey, item.knob);
+    }
+    if (g.type === 'button' || g.type === 'knob') cv.dataset.press = '1';
+    if (g.type === 'button') {
+      cv.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        item.pressedUntil = performance.now() + 150;
+        send({ type: 'press', event: g.options?.event });
+      });
+    } else if (g.type === 'knob') item.stop = knobInput(cv, g.options || {}, item.knob);
+    else cv.style.pointerEvents = 'none'; // labels, panels, gauges: clicks go through to keys under them
+    items.push(item);
   }
   // Glass parts: frames for their displays, nothing else.
   const want = new Set(layout.gauges.filter((g) => g.type === 'glass' && g.options?.display).map((g) => g.options.display));
@@ -80,6 +110,105 @@ function render() {
   for (const id of want) if (!subs.has(id)) { send({ type: 'subscribe', display: id, maxFps: 30 }); subs.add(id); }
 }
 
+// A knob: drag up (or right) turns right and down (or left) turns left, one click per KNOB_STEP pixels (a
+// drag follows the direction it first moved in, so diagonals do not cancel out); a long press pushes; the mouse wheel turns. A tap selects it (its ring turns green): then a drag anywhere
+// that is not a key turns it, so a knob at the screen's edge has room. Tapping it again switches a dual
+// knob's ring (a single knob: deselects); it is deselected 5 s after it was last used (turned or touched). Settings › Knobs
+// changes these (knobOpts, from the host with the screens list). Same as the app (client/lib/bezel.dart).
+const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8;
+let knobOpts = { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
+// A drag that turns a knob (see bezel.dart's _TurnDrag): move(x, y) gives the clicks to send now, positive
+// right. It follows the direction it first moved in, up/down or left/right.
+function turnDrag(x0, y0) {
+  let vertical = null, steps = 0;
+  return {
+    x: x0, y: y0, at: performance.now(),
+    get moved() { return vertical !== null; },
+    move(x, y) {
+      const dy = y0 - y, dx = x - x0;
+      if (vertical === null) {
+        if (Math.max(Math.abs(dy), Math.abs(dx)) < SLOP) return 0;
+        vertical = Math.abs(dy) >= Math.abs(dx);
+      }
+      const now = Math.trunc((vertical ? dy : dx) / KNOB_STEP), n = now - steps;
+      steps = now;
+      return n;
+    },
+  };
+}
+const repeat = (n, f) => { for (let i = 0; i < Math.abs(n); i++) f(Math.sign(n)); };
+let selKnob = null; // { st, turn, timer }
+let knobTouches = 0; // fingers on knobs now: while one turns a knob, a drag elsewhere turns nothing
+function keepKnob() {
+  if (!selKnob) return;
+  clearTimeout(selKnob.timer);
+  if (knobOpts.holdSeconds > 0) selKnob.timer = setTimeout(clearKnob, knobOpts.holdSeconds * 1000);
+}
+function selectKnob(st, turn) {
+  if (selKnob?.st !== st) { clearKnob(); selKnob = { st, turn }; st.selected = true; }
+  keepKnob();
+}
+function clearKnob() {
+  if (!selKnob) return;
+  clearTimeout(selKnob.timer);
+  selKnob.st.selected = false;
+  selKnob = null;
+}
+function knobInput(cv, o, st) {
+  const turn = (dir) => {
+    const r = st.ring === 'inner' && o.inner ? o.inner : o.outer;
+    const ev = dir > 0 ? r?.inc : r?.dec;
+    if (!ev) return;
+    send({ type: 'press', event: ev });
+    st[st.ring === 'inner' && o.inner ? 'inner' : 'outer'] += dir * (Math.PI / 12);
+  };
+  let down = null;
+  // Only the first finger counts: a second one would move the starting point and send stray turns.
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || down) return;
+    cv.setPointerCapture(e.pointerId);
+    down = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId, pushed: false });
+    knobTouches++;
+    down.timer = setTimeout(() => {
+      if (!down || down.moved || !o.push) return;
+      down.pushed = true;
+      send({ type: 'press', event: o.push });
+      st.pushed = true;
+      setTimeout(() => (st.pushed = false), 200);
+    }, LONG_PRESS_MS);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!down || e.pointerId !== down.id || down.pushed) return;
+    const was = down.moved, n = down.move(e.clientX, e.clientY);
+    if (!down.moved) return;
+    if (!was) { selectKnob(st, turn); clearTimeout(down.timer); } // turning it on the knob selects it too
+    keepKnob();
+    repeat(n, turn);
+  });
+  const up = (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    clearTimeout(down.timer);
+    if (!down.moved && !down.pushed) {
+      if (!st.selected) selectKnob(st, turn);
+      else if (o.inner) { st.ring = st.ring === 'inner' ? 'outer' : 'inner'; keepKnob(); }
+      else if (knobOpts.tapDeselects) clearKnob();
+      else keepKnob();
+    }
+    down = null;
+    knobTouches--;
+  };
+  cv.addEventListener('pointerup', up);
+  // Cancelled by the system (palm rejection, a gesture): not a tap.
+  const stop = () => {
+    if (!down) return;
+    clearTimeout(down.timer);
+    down = null;
+    knobTouches--;
+  };
+  cv.addEventListener('pointercancel', (e) => { if (down && e.pointerId === down.id) stop(); });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  return stop; // the layout is drawn again: a finger on this knob ends here (no push later)
+}
 function drawGlass(ctx, w, h, o) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
@@ -98,18 +227,28 @@ function drawGlass(ctx, w, h, o) {
   ctx.clip();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(f.bmp, sx, sy, sw, sh, dx, dy, dw, dh);
+  const b = brightness[o.display] ?? 1;
+  if (b < 1) {
+    ctx.fillStyle = `rgba(0,0,0,${1 - b})`;
+    ctx.fillRect(dx, dy, dw, dh);
+  }
   ctx.restore();
 }
 
 function draw() {
   requestAnimationFrame(draw);
   const dpr = devicePixelRatio || 1;
-  for (const { canvas, g } of items) {
+  const now = performance.now();
+  for (const { canvas, g, pressedUntil, knob } of items) {
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (g.type === 'glass') drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {});
+    else if (g.type === 'button') CockpitGauges.drawButton(ctx, canvas.clientWidth, canvas.clientHeight, g.options, { pressed: now < pressedUntil, dim: !(control.enabled && control.allowed) });
+    else if (g.type === 'knob') CockpitGauges.drawKnob(ctx, canvas.clientWidth, canvas.clientHeight, g.options, knob);
+    else if (g.type === 'panel') CockpitGauges.drawPanel(ctx, canvas.clientWidth, canvas.clientHeight, g.options);
+    else if (g.type === 'label') CockpitGauges.drawLabel(ctx, canvas.clientWidth, canvas.clientHeight, g.options, canvas.clientWidth / g.w);
     else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
   }
 }
@@ -146,19 +285,73 @@ function connect() {
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
-    if (m.type === 'screens') { screens = m.screens || []; render(); }
+    if (m.type === 'screens') {
+      screens = m.screens || [];
+      if (m.localKnobs) { knobOpts = m.localKnobs; keepKnob(); }
+      render();
+    }
     else if (m.type === 'layouts') { layouts = m.layouts || []; render(); }
+    else if (m.type === 'control') control = m;
+    else if (m.type === 'displays') brightness = Object.fromEntries((m.displays || []).map((d) => [d.id, d.brightness ?? 1]));
     else if (m.type === 'dataVars') varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i]));
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
   };
 }
 
-// The viewer's menu instead of the browser's.
+// The viewer's menu instead of the browser's: right-click with the mouse. Not the touch screen's own
+// long press (it comes as a contextmenu too): that is a knob push or a key held, maybe just missed.
+const TAP_MS = 350, BETWEEN_MS = 400, TAP_SLOP = 20, NEAR = 60;
+const openMenu = () => window.chrome?.webview?.postMessage('menu');
+let lastPointer = 'mouse';
+addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }, true);
 addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  window.chrome?.webview?.postMessage('menu');
+  if (lastPointer === 'mouse') openMenu();
 });
+// Double tap (or double click) anything that is not a key or knob: the menu. Keys pressed twice fast are
+// just pressed twice.
+let tap = null, lastTap = null;
+addEventListener('pointerdown', (e) => {
+  if (e.target.dataset?.press || tap || (e.pointerType === 'mouse' && e.button !== 0)) { tap = null; lastTap = null; return; }
+  tap = { x: e.clientX, y: e.clientY, at: performance.now(), id: e.pointerId };
+});
+addEventListener('pointermove', (e) => {
+  if (tap && e.pointerId === tap.id && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP) { tap = null; lastTap = null; }
+});
+addEventListener('pointerup', (e) => {
+  if (!tap || e.pointerId !== tap.id) return;
+  const t = tap;
+  tap = null;
+  if (performance.now() - t.at > TAP_MS) { lastTap = null; return; }
+  if (lastTap && t.at - lastTap.end <= BETWEEN_MS && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) <= NEAR) { lastTap = null; openMenu(); }
+  else lastTap = { x: t.x, y: t.y, end: performance.now() };
+});
+addEventListener('pointercancel', () => { tap = null; lastTap = null; });
+// While a knob is selected: a drag that starts anywhere but on a key or knob turns it.
+let knobDrag = null;
+addEventListener('pointerdown', (e) => {
+  if (!selKnob || knobDrag || knobTouches > 0 || e.target.dataset?.press || e.button !== 0) return;
+  knobDrag = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId });
+  keepKnob();
+});
+addEventListener('pointermove', (e) => {
+  const k = knobDrag;
+  if (!k || e.pointerId !== k.id || !selKnob || !knobOpts.dragAnywhere || knobTouches > 0) return;
+  const was = k.moved, n = k.move(e.clientX, e.clientY);
+  if (!k.moved) return;
+  if (!was && tap?.id === e.pointerId) { tap = null; lastTap = null; } // a turn, not a tap for the menu
+  repeat(n, (d) => { selKnob?.turn(d); keepKnob(); });
+});
+const endKnobDrag = (e) => { if (knobDrag?.id === e.pointerId) knobDrag = null; };
+// Kept until a tap elsewhere: a short tap on an empty part of the screen deselects.
+addEventListener('pointerup', (e) => {
+  const k = knobDrag;
+  if (k && e.pointerId === k.id && !k.moved && knobOpts.holdSeconds === 0 && performance.now() - k.at < TAP_MS
+    && Math.hypot(e.clientX - k.x, e.clientY - k.y) < TAP_SLOP) clearKnob();
+  endKnobDrag(e);
+});
+addEventListener('pointercancel', endKnobDrag);
 addEventListener('resize', render);
 render();
 connect();

@@ -1,19 +1,25 @@
 // Draws a gauge layout: the whole layout is scaled to fit the screen (keeping its shape) and every
 // gauge is repainted on each screen refresh with smoothed values. Glass items show a captured display
-// (or part of one) from the host, next to the steam gauges.
+// (or part of one) from the host, next to the steam gauges. Button items press a cockpit control.
 
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bezel.dart';
 import 'display_view.dart';
 import 'gauges/gauge_base.dart';
 import 'gauges/gauge_values.dart';
 import 'gauges/instruments.dart';
 import 'host_connection.dart';
+import 'overlay_gesture.dart';
 import 'protocol.dart';
 
 class LayoutView extends StatefulWidget {
-  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor});
+  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false, this.knobs = const KnobOptions()});
   final GaugeLayout layout;
   final GaugeValues values;
 
@@ -21,6 +27,15 @@ class LayoutView extends StatefulWidget {
   final DisplayFeed Function(String id)? feedFor;
   /// Display names from the host, for glass items whose display is not in the cockpit.
   final String? Function(String id)? nameFor;
+
+  /// Button items: send this cockpit event (null: buttons do nothing).
+  final void Function(String event)? onPress;
+
+  /// How knobs behave on this device (selection time, drag anywhere, tap to deselect).
+  final KnobOptions knobs;
+
+  /// Would a press reach the cockpit? Buttons are dimmed when not (they still send, so the host can say why).
+  final bool canPress;
 
   @override
   State<LayoutView> createState() => _LayoutViewState();
@@ -30,6 +45,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
   final Map<String, GaugePainter> _painters = {};
+  late final _knobs = KnobSelection(widget.knobs); // the knob drags anywhere on the layout turn
 
   @override
   void initState() {
@@ -40,13 +56,22 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(LayoutView old) {
     super.didUpdateWidget(old);
-    if (old.layout != widget.layout) _painters.clear(); // options may have changed
+    // The host sends all layouts again when any one is saved: only a change to this one counts.
+    if (!_sameLayout(old.layout, widget.layout)) {
+      _painters.clear(); // options may have changed
+      _knobs.clear(null, false); // knobs may have moved or gone (like local screens); they are rebuilt now
+    }
+    if (old.knobs != widget.knobs) {
+      _knobs.options = widget.knobs;
+      _knobs.keepAlive(); // a new time for the selected knob, from now (as local screens do)
+    }
   }
 
   @override
   void dispose() {
     _ticker.dispose();
     _frame.dispose();
+    _knobs.dispose();
     super.dispose();
   }
 
@@ -61,17 +86,38 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     return LayoutBuilder(builder: (context, c) {
       final scale = (c.maxWidth / l.width) < (c.maxHeight / l.height) ? c.maxWidth / l.width : c.maxHeight / l.height;
       final ox = (c.maxWidth - l.width * scale) / 2, oy = (c.maxHeight - l.height * scale) / 2;
-      return Stack(children: [
-        for (final g in l.gauges)
+      return KnobDragArea(selection: _knobs, child: Stack(children: [
+        for (final (g, key) in _keyed(l.gauges))
           Positioned(
+            key: key, // an item keeps its state (a knob's ring, its selection) when others are added or removed
             left: ox + g.x * scale,
             top: oy + g.y * scale,
             width: g.w * scale,
             height: g.h * scale,
-            child: RepaintBoundary(child: g.type == 'glass' ? _glass(g) : CustomPaint(painter: _painterFor(g))),
+            child: RepaintBoundary(
+                child: switch (g.type) {
+              'glass' => _glass(g),
+              'button' => ButtonItem(options: g.options, onPress: widget.onPress, dim: !widget.canPress),
+              'knob' => KnobItem(options: g.options, onPress: widget.onPress, selection: _knobs),
+              // Drawn only: touches go through to keys under them (labels overlap some keys).
+              'panel' => IgnorePointer(child: CustomPaint(painter: PanelPainter(g.options))),
+              'label' => IgnorePointer(child: CustomPaint(painter: LabelPainter(g.options, scale))),
+              _ => IgnorePointer(child: CustomPaint(painter: _painterFor(g))),
+            }),
           ),
-      ]);
+      ]));
     });
+  }
+
+  static bool _sameLayout(GaugeLayout a, GaugeLayout b) => identical(a, b) || jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+
+  /// Each item with a key from its id (ids are not checked to be unique: a repeated one gets "#2", "#3").
+  static List<(LayoutGauge, Key)> _keyed(List<LayoutGauge> gauges) {
+    final seen = <String, int>{};
+    return [
+      for (final g in gauges)
+        (g, ValueKey(switch (seen[g.id] = (seen[g.id] ?? 0) + 1) { 1 => g.id, final n => '${g.id}#$n' })),
+    ];
   }
 
   Widget _glass(LayoutGauge g) {
@@ -79,6 +125,51 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     final feed = widget.feedFor?.call(id);
     if (feed == null || id.isEmpty) return const ColoredBox(color: Colors.black);
     return GlassItemView(feed: feed, crop: glassCrop(g.options), fit: glassFit(g.options), name: widget.nameFor?.call(id));
+  }
+}
+
+/// A layout button: presses its cockpit event on touch (at once, not on release, like a real key) and
+/// shows pushed in briefly. Drawn as a bezel key (bezel.dart), like the editor's.
+class ButtonItem extends StatefulWidget {
+  const ButtonItem({super.key, required this.options, this.onPress, this.dim = false});
+  final Map<String, dynamic> options;
+  final void Function(String event)? onPress;
+  final bool dim;
+
+  @override
+  State<ButtonItem> createState() => _ButtonItemState();
+}
+
+class _ButtonItemState extends State<ButtonItem> {
+  bool _pressed = false;
+  Timer? _release;
+
+  @override
+  void dispose() {
+    _release?.cancel();
+    super.dispose();
+  }
+
+  void _down(PointerDownEvent e) {
+    ControlTouches.take(e); // pressing it twice fast is not the screen's double tap
+    if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return; // right-click: the overlay, not the key
+    final event = '${widget.options['event'] ?? ''}';
+    if (event.isNotEmpty) widget.onPress?.call(event);
+    _release?.cancel();
+    setState(() => _pressed = true);
+    _release = Timer(const Duration(milliseconds: 150), () => mounted ? setState(() => _pressed = false) : null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _down,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        child: CustomPaint(painter: KeyPainter(widget.options, pressed: _pressed, dim: widget.dim), size: Size.infinite),
+      ),
+    );
   }
 }
 

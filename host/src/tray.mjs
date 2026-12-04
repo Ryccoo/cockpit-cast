@@ -108,7 +108,9 @@ export class Tray extends EventEmitter {
   }
 
   spawn() {
-    const child = spawn(this.exe, [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    // Not windowsHide: Windows would then hide the first window the tray shows (the CockpitCast window),
+    // and clicking the icon only brought the hidden window forward. The tray has no console to hide.
+    const child = spawn(this.exe, [], { stdio: ['pipe', 'pipe', 'ignore'] });
     this.child = child;
     this.lastStatus = '';
     child.stdin.on('error', () => {});

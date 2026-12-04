@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
 
 // Flutter's Impeller renderer runs on Vulkan 1.1 where a device has it, and on OpenGL ES otherwise.
 // That OpenGL ES path crashes old GPUs: on an Adreno 330 tablet a shader needs
@@ -11,6 +12,20 @@ import io.flutter.embedding.android.FlutterActivity
 // on the first frame. Devices without Vulkan 1.1 therefore get Flutter's older Skia renderer (OpenGL
 // ES 2/3); devices with Vulkan 1.1 keep Impeller. A flag passed here wins over the manifest.
 class MainActivity : FlutterActivity() {
+    private var video: VideoDecoders? = null
+
+    // Video from the host, decoded by the device's hardware decoder (VideoDecoders.kt).
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        video = VideoDecoders(flutterEngine.renderer, flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        video?.releaseAll()
+        video = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun getFlutterEngineFlags(): List<String> {
         val flags = super.getFlutterEngineFlags()
         if (hasVulkan11()) return flags

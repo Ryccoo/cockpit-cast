@@ -18,6 +18,8 @@
 //   {"type":"windows","windows":[{"id":"1","monitor":1,"area":"left","display":"pfd","fit":"contain","label":"PFD","note":null,"onTop":true}]}
 //     area: "full", "left", "right", "top", "bottom", or {"x":0,"y":0,"w":0.5,"h":1} (fractions of the monitor)
 //     display: the glass display to draw, or null (the window stays black)
+//     brightness: 0-1, how bright the cockpit shows that display (its backlight setting); the picture is
+//                 multiplied by it (default 1)
 //     page: a URL to show instead (a layout: http://127.0.0.1:<port>/screen?screen=<id>), or null
 //     fit: "contain" (default; letterbox), "fill" (stretch), "cover" (crop to fill)
 //     label, note: shown dimly in the middle while there is no picture (the screen's name; why it is empty)
@@ -162,13 +164,13 @@ ID3D11SamplerState* g_sampler = nullptr;
 const char* kShader = R"(
 Texture2D tex : register(t0);
 SamplerState smp : register(s0);
-cbuffer C : register(b0) { float4 uv; };   // xy: offset, zw: scale (for "cover")
+cbuffer C : register(b0) { float4 uv; float4 tint; };   // uv xy: offset, zw: scale (for "cover"); tint x: brightness
 struct V { float4 pos : SV_Position; float2 uv : TEXCOORD; };
 V vs(uint id : SV_VertexID) {
   V o; float2 p = float2((id << 1) & 2, id & 2);
   o.pos = float4(p * float2(2, -2) + float2(-1, 1), 0, 1); o.uv = uv.xy + p * uv.zw; return o;
 }
-float4 ps(V i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }
+float4 ps(V i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb * tint.x, 1); }
 )";
 ID3D11Buffer* g_cb = nullptr;
 ID2D1Factory* g_d2d = nullptr;
@@ -227,7 +229,7 @@ bool CreateDevice(const LUID* want) {
     sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
     g_dev->CreateSamplerState(&sd, &g_sampler);
     D3D11_BUFFER_DESC bd{};
-    bd.ByteWidth = 16;
+    bd.ByteWidth = 32;
     bd.Usage = D3D11_USAGE_DYNAMIC;
     bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
@@ -304,6 +306,7 @@ struct Screen {
     bool onTop = true;        // always on top (else a normal window); see the top of this file
     int monitor = 0;
     double ax = 0, ay = 0, aw = 1, ah = 1;  // area, fractions of the monitor
+    double brightness = 1;                  // how bright the cockpit shows the display (0-1)
     HWND hwnd = nullptr;
     IDXGISwapChain1* chain = nullptr;
     ID3D11RenderTargetView* rtv = nullptr;
@@ -589,7 +592,7 @@ bool Draw(Screen& s, ID3D11ShaderResourceView* srv, UINT tw, UINT th) {
         g_ctx->RSSetViewports(1, &vp);
         D3D11_MAPPED_SUBRESOURCE m;
         if (SUCCEEDED(g_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float c[4] = {ux, uy, us, vs};
+            float c[8] = {ux, uy, us, vs, float(s.brightness), 0, 0, 0};
             memcpy(m.pData, c, sizeof c);
             g_ctx->Unmap(g_cb, 0);
         }
@@ -598,6 +601,7 @@ bool Draw(Screen& s, ID3D11ShaderResourceView* srv, UINT tw, UINT th) {
         g_ctx->VSSetShader(g_vs, nullptr, 0);
         g_ctx->VSSetConstantBuffers(0, 1, &g_cb);
         g_ctx->PSSetShader(g_ps, nullptr, 0);
+        g_ctx->PSSetConstantBuffers(0, 1, &g_cb); // brightness (tint)
         g_ctx->PSSetShaderResources(0, 1, &srv);
         g_ctx->PSSetSamplers(0, 1, &g_sampler);
         g_ctx->Draw(3, 0);
@@ -790,6 +794,9 @@ void ApplyWindows(const JValue& list) {
         }
         s->onTop = onTop;
         s->display = w["display"].asString();
+        double bright = std::clamp(w["brightness"].asDouble(1), 0.0, 1.0);
+        if (bright != s->brightness) s->dirty = true;  // redraw even if the picture did not change
+        s->brightness = bright;
         s->fit = w["fit"].asString();
         s->label = w["label"].asString();
         s->note = w["note"].asString();

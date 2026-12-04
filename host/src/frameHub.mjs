@@ -39,7 +39,7 @@ export class FrameHub extends EventEmitter {
   }
 
   blank(id, name) {
-    return { id, name: name ?? id.toUpperCase(), width: 0, height: 0, live: false, fps: 0, times: [], seq: -1, frame: null, lastAt: 0, unchanged: 0 };
+    return { id, name: name ?? id.toUpperCase(), width: 0, height: 0, live: false, fps: 0, brightness: 1, times: [], seq: -1, frame: null, lastAt: 0, unchanged: 0 };
   }
 
   // Called for every frame from the capture link.
@@ -56,13 +56,30 @@ export class FrameHub extends EventEmitter {
     d.arrivedPerf = performance.now(); // precise in-process clock, for send-delay stats
     d.frame = encodeClientFrame(id, width, height, seq, now, jpeg);
     d.jpegBytes = jpeg.length;
-    d.times.push(now);
+    if (!(now - (d.videoAt ?? 0) < 1000)) d.times.push(now); // while video runs, its frames set the rate
     while (d.times.length && now - d.times[0] > 2000) d.times.shift();
     d.fps = d.times.length > 1 ? ((d.times.length - 1) * 1000) / (now - d.times[0]) : 0;
     const becameLive = !d.live;
     d.live = true;
     if (isNew || sizeChanged || becameLive) this.emit('displays');
     this.emit('frame', d);
+  }
+
+  // A video frame of a display (video.mjs): live, with its size and rate, like a JPEG frame.
+  putVideo(id, width, height) {
+    const now = Date.now();
+    const d = this.displays.get(id);
+    if (!d) return;
+    const changed = !d.live || d.width !== width || d.height !== height;
+    d.width = width;
+    d.height = height;
+    d.lastAt = now;
+    d.videoAt = now;
+    d.times.push(now);
+    while (d.times.length && now - d.times[0] > 2000) d.times.shift();
+    d.fps = d.times.length > 1 ? ((d.times.length - 1) * 1000) / (now - d.times[0]) : 0;
+    d.live = true;
+    if (changed) this.emit('displays');
   }
 
   // The capture source re-checked a display and the picture had not changed: still live, nothing to send.
@@ -105,7 +122,22 @@ export class FrameHub extends EventEmitter {
       height: d.height,
       live: d.live,
       fps: Math.round(d.fps * 10) / 10,
+      brightness: d.brightness,
     }));
+  }
+
+  /// How bright each display shows in the cockpit now, 0-1 (displays left out: 1, full). Screens dim
+  /// the picture by it.
+  setBrightness(levels) {
+    let changed = false;
+    for (const [id, d] of this.displays) {
+      const b = Math.round((levels[id] ?? 1) * 100) / 100;
+      if (b !== d.brightness) {
+        d.brightness = b;
+        changed = true;
+      }
+    }
+    if (changed) this.emit('displays');
   }
 
   close() {

@@ -2,7 +2,7 @@
 #   host   node --test (host/test): the hook's Community folder rules, which screen shows what, the
 #          updater, and a real host started isolated (no sim) on a free port
 #   client flutter analyze and flutter test (client/test)
-# The C++ parts (capture.dll, injector, viewer, tray) and anything inside the sim are tested by hand.
+# The C++ parts (capture.dll, injector, screens, encoder, tray) and anything inside the sim are tested by hand.
 name: Tests
 
 on:

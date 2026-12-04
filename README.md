@@ -69,7 +69,10 @@ former monitor page (now the window's Status and Help).
    - starts the injection;
    - reads flight data over SimConnect;
    - decides per screen whether to show glass or steam;
-   - serves frames, gauge data and layouts to the clients over WebSocket;
+   - serves frames, gauge data and layouts to the clients over WebSocket. Devices that can play video
+     (the Android app) get H.264 instead of JPEG frames: `cockpitcast-encoder.exe` (`encoder/`, C++)
+     encodes the display on the graphics card's own video encoder, from the same GPU textures the local
+     screens use. Without a working hardware encoder they get JPEG frames;
    - advertises itself on the network with mDNS.
 
    Its window (a web page, shown by the tray in a window of its own) has the status, screens, layouts,
@@ -170,6 +173,12 @@ cmake --build injector/build --config Release
 
 cmake -S tray -B tray/build -G "Visual Studio 17 2022" -A x64
 cmake --build tray/build --config Release
+
+cmake -S screens -B screens/build -G "Visual Studio 17 2022" -A x64
+cmake --build screens/build --config Release
+
+cmake -S encoder -B encoder/build -G "Visual Studio 17 2022" -A x64
+cmake --build encoder/build --config Release
 
 cd host
 npm install
@@ -434,6 +443,8 @@ keys. For example:
 |---|---|
 | `capture/` | capture.dll (C++), plus `panel-sim.exe`, a D3D12 stand-in for the sim, for testing |
 | `injector/` | `cockpitcast-injector.exe` (C++), plus a fake sim and a test DLL |
+| `screens/` | `cockpitcast-screens.exe` (C++): the local screens on the sim PC, fed straight from the GPU |
+| `encoder/` | `cockpitcast-encoder.exe` (C++): H.264 video of a display on the graphics card, for devices that play video |
 | `tray/` | `cockpitcast-tray.exe` (C++): the tray icon. `npm start` starts it; installed copies start the host from it (launcher, no console window) |
 | `site/` | The landing page (cockpitcast.ludvigh.dev), published by `.github/workflows/pages.yml` |
 | `.github/workflows/` | `tests.yml` (tests on every push and pull request), `release.yml` (runs the tests, then builds installers and clients on a version tag), `pages.yml` (website), `cla.yml` (CLA bot) |

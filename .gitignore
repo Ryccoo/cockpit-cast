@@ -8,6 +8,7 @@ client/.dart_tool/
 capture/build/
 tray/build/
 screens/build/
+encoder/build/
 
 # Private notes for this PC (not published)
 CLAUDE.md

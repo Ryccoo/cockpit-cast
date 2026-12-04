@@ -6,19 +6,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { PROTOCOL_VERSION } from './protocol.mjs';
+import { PROTOCOL_VERSION, encodeClientVideo } from './protocol.mjs';
 import { SIMVARS, SIMVAR_KEYS } from './simvars.mjs';
+import { DEVICE_ID } from './control.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('clients');
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const MAX_BUFFERED = 1024 * 1024;
+// Video: a device with more than this unsent skips frames until the next keyframe (it falls behind
+// otherwise: every video frame builds on the one before, so none can be left out alone).
+const VIDEO_MAX_BUFFERED = 256 * 1024;
 // The CockpitCast window (editor.html + shell.js); /editor and the former monitor page lead to it too.
 // /screen: one screen's layout, full window, for the local screen viewer (localScreens.mjs).
 const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
-  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
+  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
     // Paused apps (by device and window): they get nothing, so nothing is captured for them. Kept on disk.
     this.pausedFile = dataDir ? path.join(dataDir, 'paused-apps.json') : null;
     this.paused = new Set();
@@ -45,6 +49,8 @@ export class ClientServer {
     this.onSetUpdateBeta = onSetUpdateBeta;
     this.onCheckUpdate = onCheckUpdate;
     this.onSetLocalScreens = onSetLocalScreens;
+    this.control = control;
+    this.video = video;
     this.layouts = layouts;
     this.catalog = catalog;
     this.screens = screens;
@@ -79,14 +85,27 @@ export class ClientServer {
     this.wss.on('connection', (ws, req) => this.onClient(ws, req));
     this.upgrades.set('/ws', this.wss);
     this.http.on('upgrade', (req, socket, head) => {
-      const wss = this.upgrades.get(new URL(req.url, 'http://x').pathname);
+      const where = new URL(req.url, 'http://x').pathname;
+      const wss = this.upgrades.get(where);
       if (!wss) return socket.destroy();
+      // A web page from another site must not drive CockpitCast through the visitor's browser. The hook's
+      // pages are the sim's own (their origin is the sim's UI, not ours); /hook takes localhost only.
+      if (where !== '/hook' && !sameOrigin(req)) {
+        log.warn(`refused a connection from a page on ${req.headers.origin}`);
+        return socket.destroy();
+      }
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     });
     this.hub.on('frame', (d) => {
       for (const c of this.clients) if (c.subs.has(d.id)) this.trySend(c, d.id);
     });
     this.hub.on('displays', () => this.broadcast({ type: 'displays', displays: this.hub.list() }));
+    this.video?.on('frame', (id, f) => this.sendVideo(id, f));
+    this.video?.on('state', (id, state) => this.videoState(id, state));
+    this.control?.on('change', () => {
+      for (const c of this.clients) this.sendControl(c);
+      this.sendApps();
+    });
     this.catalog?.on('change', () => {
       const msg = { type: 'catalog', ...this.catalog.build() };
       for (const c of this.clients) if (c.catalog) this.send(c, msg);
@@ -105,6 +124,7 @@ export class ClientServer {
     const api = this.api.get(`${req.method} ${url.pathname}`);
     if (api) {
       if (!isLoopback(req.socket.remoteAddress)) return void res.writeHead(403).end('local only');
+      if (!sameOrigin(req)) return void res.writeHead(403).end('not from another site');
       Promise.resolve()
         .then(() => api(req))
         .then((out) => {
@@ -162,6 +182,8 @@ export class ClientServer {
 
   onClient(ws, req) {
     const c = { id: this.nextId++, ws, name: null, addr: String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''), subs: new Map(), sent: 0, skipped: 0, delaySum: 0, delayMax: 0, kind: 'app', paused: false, since: Date.now(), fps: 0, lastCount: 0 };
+    // Pages and apps on the sim PC itself may press cockpit controls without being allowed one by one.
+    c.local = isLoopback(c.addr);
     this.clients.add(c);
     log.info(`client #${c.id} connected from ${c.addr}`);
     this.send(c, { type: 'welcome', protocol: PROTOCOL_VERSION, host: os.hostname(), version: this.version });
@@ -212,12 +234,15 @@ export class ClientServer {
         c.shows = str(msg.shows, 80);
         c.appVersion = str(msg.version, 16);
         c.platform = str(msg.platform, 16);
+        // A random id the app keeps (display apps): the device's permission to press cockpit controls.
+        c.deviceId = typeof msg.deviceId === 'string' && DEVICE_ID.test(msg.deviceId) ? msg.deviceId : null;
         // 'local': a local screen's layout page (public/screen.html), part of CockpitCast itself: not listed
         // as a display app, not counted as an open window.
         c.kind = c.name === 'Layout editor' ? 'editor' : c.name === 'Debug monitor' ? 'monitor' : msg.role === 'settings' ? 'settings' : msg.role === 'local' ? 'local' : 'app';
         c.key = c.device ? `${c.device}|${c.window ?? ''}` : `${c.addr}|${c.name ?? ''}`;
         log.info(`client #${c.id} is "${c.name}"${c.window ? ` ${c.window}` : ''}${c.shows ? ` (${c.shows})` : ''} (protocol ${msg.protocol}${c.appVersion ? `, app ${c.appVersion}` : ''})`);
         if (c.kind === 'app' && this.paused.has(c.key)) this.setPaused(c, true, false);
+        this.sendControl(c);
         this.appsChanged();
         break;
       }
@@ -237,6 +262,15 @@ export class ClientServer {
         if (!t) return this.send(c, { type: 'error', message: 'that app is no longer connected' });
         if (msg.action === 'pause' || msg.action === 'resume') this.setPaused(t, msg.action === 'pause', true);
         else if (msg.action === 'identify') this.send(t, { type: 'identify', seconds: 8 });
+        else if (msg.action === 'allowControl' || msg.action === 'stopControl') {
+          // Only on the sim PC: a device must not allow itself.
+          if (!c.local) return this.send(c, { type: 'error', message: 'devices can be allowed to press cockpit controls only on the sim PC' });
+          try {
+            this.control?.setAllowed(t.deviceId, t.device ?? t.name, msg.action === 'allowControl');
+          } catch (e) {
+            this.send(c, { type: 'error', message: e.message });
+          }
+        }
         this.sendApps();
         break;
       }
@@ -247,10 +281,23 @@ export class ClientServer {
         const maxFps = clamp(Number(msg.maxFps) || 30, 0.2, 60);
         const prev = c.subs.get(id);
         if (prev) clearTimeout(prev.timer);
-        c.subs.set(id, { maxFps, lastSentAt: 0, lastSeq: -1, timer: null });
-        log.info(`client #${c.id} subscribed to ${id} @ ${maxFps} fps`);
+        // video: 'h264' from devices that can play it. They get JPEG frames until the video starts, and
+        // again whenever it stops.
+        // Only for displays the sim has: each display watched as video starts an encoder.
+        const video = msg.video === 'h264' && !!this.video?.canVideo() && !!this.hub.get(id);
+        c.subs.set(id, { maxFps, lastSentAt: 0, lastSeq: -1, timer: null, video, videoOn: false, synced: false });
+        log.info(`client #${c.id} subscribed to ${id} @ ${maxFps} fps${video ? ' (video)' : ''}`);
         this.wantedChanged();
+        if (video) this.video.requestKey(id);
         this.trySend(c, id);
+        break;
+      }
+      case 'keyframe': { // the device's video decoder lost frames: send from the next keyframe on
+        const s = c.subs.get(String(msg.display ?? ''));
+        if (s?.video) {
+          s.synced = false;
+          this.video?.requestKey(String(msg.display));
+        }
         break;
       }
       case 'unsubscribe': {
@@ -306,8 +353,9 @@ export class ClientServer {
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'updates can be installed only from the sim PC' });
         else if (this.onInstallUpdate) this.onInstallUpdate().catch((e) => this.send(c, { type: 'error', message: `update failed: ${e.message}` }));
         break;
-      case 'setLocalScreens': // the editor's Screens tab: on/off ("on") and the mode ("onTop")
-        this.onSetLocalScreens?.(msg);
+      case 'setLocalScreens': // the editor's Screens tab: on/off ("on") and the mode ("onTop"); Settings: knobs. Sim PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'screens on the sim PC can be changed only on the sim PC' });
+        else this.onSetLocalScreens?.(msg);
         break;
       case 'checkUpdate': // Settings' "Check for updates"; pages on this PC only
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'updates can be checked only on the sim PC' });
@@ -316,6 +364,16 @@ export class ClientServer {
       case 'setUpdateBeta': // the monitor's "beta versions" switch; pages on this PC only
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'beta versions can be switched only on the sim PC' });
         else this.onSetUpdateBeta?.(!!msg.on);
+        break;
+      case 'press': { // a button on a CockpitCast screen: { event: 'AS1000_PFD_SOFTKEYS_3' }
+        const why = this.control ? this.control.press(c, msg.event) : 'pressing cockpit controls is not available';
+        // Quietly dropped when pressed too fast (a knob turned quickly): the next press gets through.
+        if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: String(msg.event ?? '').slice(0, 80), message: why });
+        break;
+      }
+      case 'setControl': // Settings' "Press cockpit controls from CockpitCast screens"; pages on this PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'pressing cockpit controls can be switched on only on the sim PC' });
+        else this.control?.setEnabled(!!msg.on);
         break;
       case 'setScreens':
         try {
@@ -380,6 +438,8 @@ export class ClientServer {
       fps: Math.round(c.fps * 10) / 10,
       connectedSec: Math.round((Date.now() - c.since) / 1000),
       canPause: c.kind === 'app',
+      // Pressing cockpit controls: true/false for this device, null for an app too old to send its id.
+      control: c.kind !== 'app' ? null : c.deviceId ? this.control?.devices[c.deviceId]?.allowed === true : null,
     }));
   }
 
@@ -438,7 +498,7 @@ export class ClientServer {
     if (c.paused) return;
     const s = c.subs.get(id);
     const d = this.hub.get(id);
-    if (!s || !d?.frame || d.seq === s.lastSeq || s.timer) return;
+    if (!s || s.videoOn || !d?.frame || d.seq === s.lastSeq || s.timer) return;
     // 0.8 tolerance: frames from the sim arrive unevenly; only hold back frames that are clearly
     // early, otherwise a source running below the cap gets extra delay for nothing.
     const wait = s.lastSentAt + (0.8 * 1000) / s.maxFps - Date.now();
@@ -465,6 +525,65 @@ export class ClientServer {
     const delay = performance.now() - d.arrivedPerf; // time the frame waited in the host
     c.delaySum += delay;
     if (delay > c.delayMax) c.delayMax = delay;
+  }
+
+  /// One video frame of a display, to every device that watches it as video. A device starts at a
+  /// keyframe, and after falling behind waits for the next one (asked for at once).
+  sendVideo(id, f) {
+    let msg = null;
+    let changed = false;
+    for (const c of this.clients) {
+      const s = c.subs.get(id);
+      if (!s?.video || c.ws.readyState !== 1) continue;
+      if (c.paused) {
+        s.synced = false; // misses frames: starts again at a keyframe when it resumes
+        continue;
+      }
+      if (!s.synced) {
+        if (!f.key) {
+          this.video.requestKey(id);
+          continue;
+        }
+        s.synced = true;
+      }
+      if (c.ws.bufferedAmount > VIDEO_MAX_BUFFERED) {
+        s.synced = false;
+        c.skipped++;
+        this.video.requestKey(id);
+        continue;
+      }
+      msg ??= encodeClientVideo(id, f.width, f.height, f.number, Date.now(), f.key, f.data);
+      c.ws.send(msg, { binary: true });
+      c.sent++;
+      if (!s.videoOn) {
+        s.videoOn = true;
+        changed = true;
+        log.info(`client #${c.id} gets ${id} as video`);
+      }
+    }
+    this.hub.putVideo(id, f.width, f.height);
+    if (changed) this.wantedChanged(); // JPEG frames no longer needed for it
+  }
+
+  /// The encoder of a display started again (new stream: wait for its keyframe), or stopped (JPEG frames
+  /// until it is back), or cannot work on this PC (JPEG frames from now on).
+  videoState(id, state) {
+    let changed = false;
+    for (const c of this.clients) {
+      const s = c.subs.get(id);
+      if (!s?.video) continue;
+      s.synced = false;
+      if (state === 'starting' || state === 'running') continue;
+      if (state === 'failed') s.video = false;
+      if (s.videoOn) {
+        s.videoOn = false;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.wantedChanged();
+      for (const c of this.clients) if (c.subs.has(id)) this.trySend(c, id);
+    }
   }
 
   // Gauge data: is any client subscribed? Drives the SimConnect data request.
@@ -500,12 +619,25 @@ export class ClientServer {
   // Which displays anyone is watching, with the highest fps asked for. Drives capture on demand.
   wanted() {
     const m = new Map();
-    for (const c of this.clients) if (!c.paused) for (const [id, s] of c.subs) m.set(id, Math.max(m.get(id) ?? 0, s.maxFps));
+    for (const c of this.clients) if (!c.paused) for (const [id, s] of c.subs) if (!s.videoOn) m.set(id, Math.max(m.get(id) ?? 0, s.maxFps));
+    return m;
+  }
+
+  // Which displays devices watch as video, with the highest fps asked for.
+  videoWanted() {
+    const m = new Map();
+    for (const c of this.clients) if (!c.paused) for (const [id, s] of c.subs) if (s.video) m.set(id, Math.max(m.get(id) ?? 0, s.maxFps));
     return m;
   }
 
   wantedChanged() {
     this.onWanted(this.wanted());
+    this.video?.setWanted(this.videoWanted());
+  }
+
+  /// Whether this connection's presses would go through (apps grey their buttons out when not).
+  sendControl(c) {
+    if (this.control && c.name) this.send(c, { type: 'control', ...this.control.stateFor(c) });
   }
 
   send(c, obj) {
@@ -538,7 +670,7 @@ export class ClientServer {
         window: c.window ?? null,
         paused: c.paused,
         address: c.addr,
-        subscriptions: [...c.subs.entries()].map(([id, s]) => ({ display: id, maxFps: s.maxFps })),
+        subscriptions: [...c.subs.entries()].map(([id, s]) => ({ display: id, maxFps: s.maxFps, video: s.video ? (s.videoOn ? 'on' : 'waiting') : false })),
         gaugeData: c.data ? { maxHz: c.data.maxHz } : null,
         framesSent: c.sent,
         framesSkipped: c.skipped,
@@ -555,6 +687,33 @@ export class ClientServer {
     this.wss?.close();
     this.http?.close();
   }
+}
+
+/// No Origin (apps, tools) or one naming this host (our own pages). Browsers always send Origin for
+/// WebSocket and cross-site requests, so a page from elsewhere is refused. The name the page used must
+/// also be one of this PC's own: a site that points its own name at this PC (DNS rebinding) sends a
+/// matching Origin and Host, but not one of these names.
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const o = new URL(origin);
+    return o.host === req.headers.host && ownName(o.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/// localhost, this PC's name (also as NAME.local) or one of its addresses.
+export function ownName(hostname) {
+  const h = String(hostname).toLowerCase().replace(/^\[|\]$/g, '');
+  const pc = os.hostname().toLowerCase();
+  if (h === 'localhost' || h.endsWith('.localhost') || h === pc || h === `${pc}.local`) return true;
+  if (h === '127.0.0.1' || h === '::1') return true;
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list ?? []) if (a.address.toLowerCase() === h) return true;
+  }
+  return false;
 }
 
 function isLoopback(addr = '') {

@@ -2,7 +2,7 @@
 // one borderless window per screen on any part of any monitor (full, a half), so no display app is needed
 // on the sim PC. Glass displays reach it as shared GPU textures straight from capture.dll (zero copy; see
 // capture/src/localshare.h); this module tells capture.dll which displays are wanted locally.
-// Steam-gauge layouts are not drawn by the viewer yet: such a screen stays black on this PC.
+// Steam-gauge layouts are shown as the host's /screen page in a browser view (WebView2).
 //
 // The viewer is started with the host (Windows, when built or installed) and reports the monitors; the
 // editor's Screens tab offers them. It is restarted if it exits, and ends when the host ends.
@@ -10,7 +10,8 @@
 // On/off for all local screens at once (tray menu "Show local screens", the editor's Screens tab), so the
 // screens' monitors and areas stay set: off closes the windows and stops the local copies in capture.dll.
 // Remembered in <dataDir>/local-screens.json, with the mode: always on top (default; covers the taskbar,
-// not in Alt+Tab) or normal windows (in Alt+Tab and on the taskbar).
+// not in Alt+Tab) or normal windows (in Alt+Tab and on the taskbar), and how knobs behave on them
+// (KNOB_DEFAULTS; Settings › Knobs; the app has the same settings per device).
 
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -21,9 +22,23 @@ import { makeLog } from './log.mjs';
 
 const log = makeLog('local');
 
+// Knobs on local screens (screen.html): how long a tapped knob stays selected (0: until a tap elsewhere),
+// whether a drag anywhere turns it, whether tapping a selected single knob deselects it.
+export const KNOB_DEFAULTS = Object.freeze({ holdSeconds: 5, dragAnywhere: true, tapDeselects: true });
+const HOLD_CHOICES = [3, 5, 10, 30, 0];
+/// Valid values from k; the rest from base.
+export function knobOptions(k, base = KNOB_DEFAULTS) {
+  return {
+    holdSeconds: HOLD_CHOICES.includes(k?.holdSeconds) ? k.holdSeconds : base.holdSeconds,
+    dragAnywhere: typeof k?.dragAnywhere === 'boolean' ? k.dragAnywhere : base.dragAnywhere,
+    tapDeselects: typeof k?.tapDeselects === 'boolean' ? k.tapDeselects : base.tapDeselects,
+  };
+}
+
 export class LocalScreens extends EventEmitter {
-  constructor({ cfg, screens, captureConfig }) {
+  constructor({ cfg, screens, captureConfig, brightness = () => 1 }) {
     super();
+    this.brightness = brightness; // display id -> 0-1, how bright the cockpit shows it
     this.cfg = cfg;
     this.screens = screens;
     this.captureConfig = captureConfig;
@@ -35,10 +50,12 @@ export class LocalScreens extends EventEmitter {
     this.file = path.join(cfg.dataDir, 'local-screens.json');
     this.enabled = true;
     this.onTop = true;
+    this.knobs = { ...KNOB_DEFAULTS };
     try {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       this.enabled = saved.enabled !== false;
       this.onTop = saved.onTop !== false;
+      this.knobs = knobOptions(saved.knobs);
     } catch {}
     this.lastState = '';
     screens.on('change', () => this.update());
@@ -65,10 +82,20 @@ export class LocalScreens extends EventEmitter {
     this.update();
   }
 
+  setKnobs(k) {
+    const before = JSON.stringify(this.knobs);
+    this.knobs = knobOptions(k, this.knobs);
+    if (JSON.stringify(this.knobs) === before) return;
+    log.info(`local screens: knobs stay selected ${this.knobs.holdSeconds ? `${this.knobs.holdSeconds} s` : 'until a tap elsewhere'}, drag anywhere ${this.knobs.dragAnywhere ? 'on' : 'off'}, tap to deselect ${this.knobs.tapDeselects ? 'on' : 'off'}`);
+    this.save();
+    this.lastState = ''; // tell the pages (the screens list carries it)
+    this.update();
+  }
+
   save() {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ enabled: this.enabled, onTop: this.onTop }, null, 2) + '\n');
+      fs.writeFileSync(this.file, JSON.stringify({ enabled: this.enabled, onTop: this.onTop, knobs: this.knobs }, null, 2) + '\n');
     } catch (e) {
       log.warn(`cannot save ${this.file}: ${e.message}`);
     }
@@ -128,6 +155,7 @@ export class LocalScreens extends EventEmitter {
         // A glass display: drawn by the viewer straight from the GPU. A layout: the viewer shows the host's
         // /screen page for this screen (steam gauges with live data; public/screen.html) in a browser view.
         display: s.show?.kind === 'display' ? s.show.id : null,
+        brightness: s.show?.kind === 'display' ? this.brightness(s.show.id) : 1,
         page: s.show?.kind === 'layout' ? `http://127.0.0.1:${this.cfg.port}/screen?screen=${encodeURIComponent(s.id)}` : null,
         label: s.name,
         onTop: this.onTop,

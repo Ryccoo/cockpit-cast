@@ -41,7 +41,7 @@
   body:not([data-tab=layouts]) main { display: none; }
   /* Status, Help, Settings */
   .page { display: none; flex: 1; min-height: 0; min-width: 0; flex-direction: column; }
-  body[data-tab=status] #statusPage, body[data-tab=help] #helpPage, body[data-tab=settings] #settingsPage { display: flex; }
+  body[data-tab=status] #statusPage, body[data-tab=devices] #devicesPage, body[data-tab=help] #helpPage, body[data-tab=settings] #settingsPage { display: flex; }
   .page > .body { overflow: auto; padding: 14px 16px 24px; min-width: 0; }
   .hero { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 12px; }
   .hero.ok { background: linear-gradient(120deg, #18261d 0%, var(--panel) 65%); border-color: #2c4a36; }
@@ -163,6 +163,7 @@
   .g .cap span { background: #000000b0; padding: 1px 6px; border-radius: 3px; }
   .g.sel { outline: 2px solid var(--sel); outline-offset: -2px; z-index: 2; }
   .g.sel .cap span { background: var(--sel); color: #111; }
+  .g.quiet:not(.sel) .cap { display: none; }
   .g .handle { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; background: var(--sel); border-radius: 3px; cursor: nwse-resize; display: none; }
   .g.sel .handle { display: block; }
   .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -217,6 +218,7 @@
   <div class="brand">CockpitCast</div>
   <button class="nav" data-tab="status">Status</button>
   <button class="nav" data-tab="screens">Screens</button>
+  <button class="nav" data-tab="devices">Devices</button>
   <button class="nav" data-tab="layouts">Layouts</button>
   <button class="nav" data-tab="addon">Sim add-on <span id="navAddonDot" class="navdot"></span></button>
   <button class="nav" data-tab="help">Help</button>
@@ -389,11 +391,15 @@
     <p>For a bug report, this puts them into <code>CockpitCast-logs.zip</code> on your desktop, with Windows' records of crashes from the last 3 hours, to attach to a message or a GitHub issue. They contain this PC's name, user name, folder paths and aircraft names, nothing else personal. Paste it into Windows PowerShell:</p>
     <div class="cmd"><pre id="cmdLogs"></pre><button data-copy="cmdLogs">Copy</button></div>
   </details>
-  <h2 style="margin-top:24px">Diagnostics</h2>
-  <details open>
-    <summary>Display apps</summary>
-    <div id="diagApps"></div>
-  </details>
+  <p class="hint" style="margin-top:18px">Connected tablets and display PCs, and which may press cockpit controls: <a href="#devices" data-go="devices">Devices</a>.</p>
+</div></div></section>
+
+<section id="devicesPage" class="page"><div class="body"><div class="doc">
+  <h2>Cockpit controls</h2>
+  <label class="chk"><input type="checkbox" id="devControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(the same switch as in Settings). Off: buttons do nothing and nothing is sent to the sim.</span></label>
+  <div class="hint">Each device below also needs <b>Allow control</b>. Screens on this PC and the editor's Test button need no permission.</div>
+  <h2 style="margin-top:22px">Connected devices</h2>
+  <div id="diagApps"></div>
 </div></div></section>
 
 <section id="settingsPage" class="page"><div class="body"><div class="doc" style="max-width:780px">
@@ -407,6 +413,15 @@
   </div>
   <div class="hint">CockpitCast checks by itself a minute after it starts and every 12 hours. Installing restarts it; display PCs with the installed display app update too.</div>
   <label class="chk"><input type="checkbox" id="setBeta"> Beta versions <span class="hint">test versions published before a release, for testers. Off: normal releases only. A beta updates to its release by itself.</span></label>
+  <h2 style="margin-top:22px">Cockpit controls</h2>
+  <label class="chk"><input type="checkbox" id="setControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(layout buttons, e.g. the G1000 bezels). Off: buttons do nothing and nothing is sent to the sim.</span></label>
+  <div class="hint">Display apps on other devices also need to be allowed one by one: <a href="#devices" data-go="devices">Devices</a> › Allow control. Screens on this PC and the editor's Test button need no permission.</div>
+  <h2 style="margin-top:22px">Knobs on screens on this PC</h2>
+  <div class="hint">Tap a knob to select it (its ring turns green), then turn it by dragging up or down. Display apps on other devices have the same settings in their own Settings.</div>
+  <div class="row"><label for="setKnobHold">Keep a tapped knob selected</label>
+    <select id="setKnobHold"><option value="3">3 seconds after the last turn</option><option value="5">5 seconds after the last turn</option><option value="10">10 seconds after the last turn</option><option value="30">30 seconds after the last turn</option><option value="0">until I tap somewhere else</option></select></div>
+  <label class="chk"><input type="checkbox" id="setKnobAnywhere"> Drag anywhere to turn the selected knob <span class="hint">anywhere but on a key or another knob, so a knob at the edge has room. Off: drag on the knob itself.</span></label>
+  <label class="chk"><input type="checkbox" id="setKnobDeselect"> Tap a selected knob again to deselect it <span class="hint">single knobs; on a dual knob a tap switches between its rings.</span></label>
   <h2 style="margin-top:22px">Windows</h2>
   <label class="chk"><input type="checkbox" id="setStartup"> Start CockpitCast when I sign in to Windows <span class="hint">(tray icon only; open the window from it)</span></label>
   <div id="setStartupMsg" class="hint warn"></div>
@@ -427,7 +442,7 @@
   <span id="sbSim" class="sbi">Sim <b>…</b></span>
   <span id="sbHook" class="sbi" data-go="addon">Hook <b>…</b></span>
   <span id="sbCap" class="sbi">Capture <b>…</b></span>
-  <span id="sbApps" class="sbi" data-go="help">Display apps <b>…</b></span>
+  <span id="sbApps" class="sbi" data-go="devices">Display apps <b>…</b></span>
   <span id="sbAdmin" class="sbi bad" data-go="help" style="display:none"><b>running as administrator</b></span>
 </footer>
 
@@ -448,11 +463,15 @@
       <div class="cards" id="insSteam"></div>
       <h2>Engine and system dials</h2>
       <div class="cards" id="insDials"></div>
+      <h2>Buttons, knobs and bezel</h2>
+      <div class="hint">A button or knob presses a cockpit control, like a click in the cockpit (when <a href="#settings" data-go="settings">Settings</a> allows it). The G1000 PFD and MFD bezel layouts are ready-made sets.</div>
+      <div class="cards" id="insButtons"></div>
     </div>
   </div>
 </div>
 
 <script src="/gauges.js"></script>
+<script src="/events.js"></script>
 <script>
 'use strict';
 // ---- gauge catalogue ----
@@ -582,9 +601,15 @@ function drawAll(list) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (g.type === 'glass') drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {});
+    else if (g.type === 'button') CockpitGauges.drawButton(ctx, canvas.clientWidth, canvas.clientHeight, g.options, { pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0) });
+    else if (g.type === 'knob') CockpitGauges.drawKnob(ctx, canvas.clientWidth, canvas.clientHeight, g.options, knobState[g.id] || {});
+    else if (g.type === 'panel') CockpitGauges.drawPanel(ctx, canvas.clientWidth, canvas.clientHeight, g.options);
+    else if (g.type === 'label') CockpitGauges.drawLabel(ctx, canvas.clientWidth, canvas.clientHeight, g.options, canvas.clientWidth / g.w);
     else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
   }
 }
+const pressedUntil = {}; // event -> time: the Test button lights its button briefly
+const knobState = {};    // knob id -> { outer, inner } angles: the Test buttons turn the drawn knob
 
 // ---- glass displays: frames from the host, drawn into layout items ----
 const frames = {};           // display id -> { bmp, at }
@@ -705,6 +730,10 @@ function captionOf(g) {
   if (g.type === 'dial') return [o.label, o.var ? `(${o.var})` : ''].filter(Boolean).join(' ') || 'Dial';
   if (g.type === 'cdi') return `VOR / ILS ${o.nav || 1}`;
   if (g.type === 'clock') return o.zone === 'zulu' ? 'Clock (UTC)' : 'Clock';
+  if (g.type === 'button') return `Button ${o.label || o.event || ''}`;
+  if (g.type === 'knob') return `Knob ${o.label || ''}`;
+  if (g.type === 'panel') return o.style === 'recess' ? 'Screen recess' : 'Bezel plate';
+  if (g.type === 'label') return `Label ${o.text || ''}`;
   return TYPES[g.type] || g.type;
 }
 
@@ -730,11 +759,12 @@ function connect() {
     if (m.type === 'layouts') onLayouts(m.layouts);
     else if (m.type === 'screens') {
       screens = m.screens;
-      if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; }
+      if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; localKnobs = m.localKnobs || null; }
       if (!screensDirty) { screensDraft = null; aircraftDraft = null; }
       renderScreens();
       renderLayouts();
       if (previewShown()) renderPreview();
+      if (document.body.dataset.tab === 'settings' && typeof renderShell === 'function') renderShell(); // knob settings
     }
     else if (m.type === 'displays') {
       displayIds = m.displays.map((d) => d.id);
@@ -754,6 +784,7 @@ function connect() {
     else if (m.type === 'dataVars') { varInfo = m.info || m.vars.map((k) => ({ key: k, name: k, unit: '' })); varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i])); renderProps(); }
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
+    else if (m.type === 'pressRefused') showErr(m.message);
     else if (m.type === 'error') showErr(m.message);
     else if (m.type === 'layoutSaved') showErr('');
   };
@@ -853,6 +884,7 @@ let perAircraft = {}, aircraftDraft = null, knownAircraft = [], loadedAircraft =
 let localMonitors = [];      // monitors of this PC, for "On this PC" (the host's local screen viewer)
 let localState = 'none';     // all local screens: 'none' (none set up), 'on' or 'off'
 let localOnTop = true;       // their mode: always on top, or normal windows
+let localKnobs = null;       // how knobs behave on them (Settings › Knobs)
 let extraCols = [];          // aircraft columns added on this page that have no choices yet
 let apps = null;             // connected display apps (host 'apps' message, while this tab is shown)
 const acName = (a) => aircraftNames[a] || a;
@@ -1012,6 +1044,10 @@ function renderScreensToolbar() {
   lb.textContent = localState === 'on' ? 'Local screens: on' : 'Local screens: off';
   lb.className = localState === 'on' ? 'primary' : '';
   $('localMode').style.display = localState === 'none' ? 'none' : '';
+  // Changed on the sim PC only (the host refuses other computers).
+  const remote = typeof isLocalPage !== 'undefined' && !isLocalPage;
+  lb.disabled = $('localMode').disabled = remote;
+  lb.title = remote ? 'Only on the sim PC' : '';
   $('localMode').value = localOnTop ? 'top' : 'normal';
   $('btnScreens').disabled = !screensDirty;
   $('btnScreensRevert').disabled = !screensDirty;
@@ -1147,7 +1183,7 @@ $('btnHookReinstall').onclick = async () => {
 };
 
 // ---- tabs ----
-const TABS = ['status', 'screens', 'layouts', 'addon', 'help', 'settings'];
+const TABS = ['status', 'screens', 'devices', 'layouts', 'addon', 'help', 'settings'];
 function setTab(tab) {
   if (!TABS.includes(tab)) tab = 'status';
   document.body.dataset.tab = tab;
@@ -1196,7 +1232,8 @@ function renderAll() { renderToolbar(); renderLayouts(); renderStage(); renderPr
 function buildLayout(container, layout, scale, editable, list) {
   for (const g of layout.gauges) {
     const el = document.createElement('div');
-    el.className = 'g' + (editable && g.id === selId ? ' sel' : '');
+    // Buttons, knobs and bezel parts show what they are themselves: their name only when selected.
+    el.className = 'g' + (editable && g.id === selId ? ' sel' : '') + (['button', 'knob', 'panel', 'label'].includes(g.type) ? ' quiet' : '');
     Object.assign(el.style, { left: g.x * scale + 'px', top: g.y * scale + 'px', width: g.w * scale + 'px', height: g.h * scale + 'px' });
     el.innerHTML = `<div class="cap"><span>${esc(captionOf(g))}</span></div><canvas></canvas>${editable ? '<div class="handle"></div>' : ''}`;
     if (editable) el.onpointerdown = (e) => startDrag(e, g, e.target.classList.contains('handle') ? 'resize' : 'move');
@@ -1238,8 +1275,8 @@ function startDrag(e, g, mode) {
       g.x = clamp(snap(start.gx + dx), 0, draft.width - g.w);
       g.y = clamp(snap(start.gy + dy), 0, draft.height - g.h);
     } else {
-      let w = Math.max(40, snap(start.gw + dx)), h = Math.max(40, snap(start.gh + dy));
-      const round = $('square').checked && g.type !== 'glass';
+      let w = Math.max(16, snap(start.gw + dx)), h = Math.max(16, snap(start.gh + dy));
+      const round = $('square').checked && !['glass', 'button', 'panel', 'label'].includes(g.type);
       if (round) w = h = Math.max(w, h);
       g.w = Math.min(w, draft.width - g.x);
       g.h = Math.min(h, draft.height - g.y);
@@ -1357,8 +1394,8 @@ function renderInsert() {
     container.appendChild(el);
     insertList.push({ canvas: el.querySelector('canvas'), g });
   };
-  const glassBox = $('insGlass'), steamBox = $('insSteam'), dialBox = $('insDials');
-  glassBox.innerHTML = steamBox.innerHTML = dialBox.innerHTML = '';
+  const glassBox = $('insGlass'), steamBox = $('insSteam'), dialBox = $('insDials'), buttonBox = $('insButtons');
+  glassBox.innerHTML = steamBox.innerHTML = dialBox.innerHTML = buttonBox.innerHTML = '';
   renderGlassCatalog(glassBox, card, hit, filter);
   for (const [t, n] of Object.entries(TYPES)) {
     if (t === 'dial') continue;
@@ -1369,6 +1406,13 @@ function renderInsert() {
   if (hit('Blank dial')) card(dialBox, 'Blank dial', 'set it up yourself', { type: 'dial', options: { var: 'rpm', label: 'DIAL', min: 0, max: 100, majorStep: 20, minorStep: 5 } });
   if (!steamBox.children.length) steamBox.innerHTML = '<div class="hint">None match.</div>';
   if (!dialBox.children.length) dialBox.innerHTML = '<div class="hint">None match.</div>';
+  if (hit('Button', 'cockpit control', 'softkey', 'key')) card(buttonBox, 'Button', 'pick its cockpit event', { type: 'button', options: { label: 'SOFT 1', event: 'AS1000_PFD_SOFTKEYS_1' } });
+  if (hit('Knob', 'dual knob', 'cockpit control')) card(buttonBox, 'Dual knob', 'tap: ring, drag: turn', { type: 'knob', options: { label: 'FMS', outer: { inc: 'AS1000_PFD_FMS_Lower_INC', dec: 'AS1000_PFD_FMS_Lower_DEC' }, inner: { inc: 'AS1000_PFD_FMS_Upper_INC', dec: 'AS1000_PFD_FMS_Upper_DEC' }, push: 'AS1000_PFD_FMS_Upper_PUSH' } });
+  if (hit('Knob', 'single knob', 'cockpit control')) card(buttonBox, 'Single knob', 'drag: turn', { type: 'knob', options: { label: 'RANGE', outer: { inc: 'AS1000_PFD_RANGE_INC', dec: 'AS1000_PFD_RANGE_DEC' } } });
+  if (hit('Bezel plate', 'panel', 'background')) card(buttonBox, 'Bezel plate', 'background, drawn first', { type: 'panel', options: { style: 'bezel' } });
+  if (hit('Screen recess', 'panel', 'background')) card(buttonBox, 'Screen recess', 'put a display on it', { type: 'panel', options: { style: 'recess' } });
+  if (hit('Label', 'text')) card(buttonBox, 'Label', 'text on the bezel', { type: 'label', options: { text: 'NAV', size: 22, align: 'center' } });
+  if (!buttonBox.children.length) buttonBox.innerHTML = '<div class="hint">None match.</div>';
   drawAll(insertList);
 }
 
@@ -1429,6 +1473,10 @@ function addGauge(type, options) {
   if (!draft) return;
   // Glass items take the shape of their picture (or of the picked part); round gauges are square.
   let w = type === 'dial' ? 200 : 300, h = w;
+  if (type === 'button') { w = 96; h = 42; }
+  if (type === 'knob') w = h = options?.inner ? 130 : 100;
+  if (type === 'label') { w = 140; h = 32; }
+  if (type === 'panel') { w = options?.style === 'recess' ? 400 : draft.width; h = options?.style === 'recess' ? 300 : draft.height; }
   if (type === 'glass') {
     const [pw, ph] = pictureSize(options?.display);
     w = 400;
@@ -1441,8 +1489,10 @@ function addGauge(type, options) {
       if (!draft.gauges.some((g) => x < g.x + g.w && x + w > g.x && y < g.y + g.h && y + h > g.y)) { px = x; py = y; found = true; break; }
   let n = 1;
   while (draft.gauges.some((g) => g.id === `${type}${n}`)) n++;
-  const g = { id: `${type}${n}`, type, x: px, y: py, w, h, options: options ?? (type === 'dial' ? clone(PRESETS['Fuel left']) : type === 'cdi' ? { nav: 1 } : {}) };
-  draft.gauges.push(g);
+  const g = { id: `${type}${n}`, type, x: type === 'panel' && options?.style !== 'recess' ? 0 : px, y: type === 'panel' && options?.style !== 'recess' ? 0 : py, w, h, options: options ?? (type === 'dial' ? clone(PRESETS['Fuel left']) : type === 'cdi' ? { nav: 1 } : {}) };
+  // Items are drawn in list order: a bezel plate or recess goes under everything else.
+  if (type === 'panel') draft.gauges.unshift(g);
+  else draft.gauges.push(g);
   selId = g.id;
   markDirty();
   renderStage();
@@ -1461,10 +1511,15 @@ function renderProps() {
     h += `<h2>Gauge</h2><div class="hint">Click a gauge to edit it, drag to move, drag the corner to resize. Arrow keys nudge, Delete removes, Ctrl+S saves.</div>`;
   } else {
     const o = g.options || (g.options = {});
-    h += `<h2>${g.type === 'glass' ? 'Glass display' : `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
+    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Bezel part', label: 'Label' };
+    h += `<h2>${heads[g.type] || `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
       <label class="f">Position <span class="row" style="flex-wrap:nowrap"><input data-g="x" type="number" value="${g.x}"><input data-g="y" type="number" value="${g.y}"></span></label>
       <label class="f">Size <span class="row" style="flex-wrap:nowrap"><input data-g="w" type="number" value="${g.w}"><input data-g="h" type="number" value="${g.h}"></span></label>`;
     if (g.type === 'glass') h += glassProps(o);
+    else if (g.type === 'button') h += buttonProps(o);
+    else if (g.type === 'knob') h += knobProps(o);
+    else if (g.type === 'panel') h += `<label class="f">Look <select data-o="style"><option value="bezel" ${o.style !== 'recess' ? 'selected' : ''}>Bezel plate</option><option value="recess" ${o.style === 'recess' ? 'selected' : ''}>Screen recess</option></select></label><div class="hint">Drawn under the other items (it is first in the list). Put a glass display on a recess, a little inside it.</div>`;
+    else if (g.type === 'label') h += `${textField('text', 'Text', o.text)}${numField('size', 'Text size', o.size, '22')}<label class="f">Align <select data-o="align">${['left', 'center', 'right'].map((a) => `<option ${(o.align || 'center') === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
     else if (g.type === 'dial') h += dialProps(o);
     else if (g.type === 'asi') h += `<div class="hint">Arcs come from the sim: white Vs0–Vfe, green Vs1–Vno, yellow Vno–Vne, red line at Vne. Vfe/Vno come from the host's aircraft profiles (estimated if the aircraft is unknown). Fill these in only to override.</div>
         ${numField('max', 'Scale max', o.max, 'auto')}
@@ -1499,6 +1554,31 @@ function renderProps() {
     };
   }
   if (g.type === 'glass') wireGlassProps(g);
+  for (const b of p.querySelectorAll('[data-test]')) b.onclick = () => {
+    showErr('');
+    const [ring, dir] = b.dataset.test.split(':');
+    const ev = ring === 'push' ? g.options.push : g.options[ring]?.[dir];
+    if (!ev) return;
+    send({ type: 'press', event: ev });
+    if (ring !== 'push') { const st = (knobState[g.id] ||= {}); st[ring] = (st[ring] || 0) + (dir === 'inc' ? 1 : -1) * (Math.PI / 12); st.ring = ring; }
+  };
+  for (const el of p.querySelectorAll('[data-ko]')) el.onchange = () => {
+    const [ring, dir] = el.dataset.ko.split(':');
+    const v = el.value.trim();
+    if (ring === 'push') { if (v) g.options.push = v; else delete g.options.push; }
+    else {
+      const r = (g.options[ring] ||= {});
+      if (v) r[dir] = v; else delete r[dir];
+      if (ring === 'inner' && !r.inc && !r.dec) delete g.options.inner;
+    }
+    markDirty(); renderStage(); renderProps();
+  };
+  const test = $('bTest');
+  if (test) test.onclick = () => {
+    showErr('');
+    send({ type: 'press', event: g.options.event });
+    pressedUntil[g.options.event] = performance.now() + 200;
+  };
   const preset = $('preset');
   if (preset) preset.onchange = () => { if (preset.value) { g.options = clone(PRESETS[preset.value]); markDirty(); renderStage(); renderProps(); } };
   for (const el of p.querySelectorAll('[data-arc]')) {
@@ -1518,6 +1598,32 @@ function renderProps() {
     c.id = `${g.type}${n}`; c.x = Math.min(g.x + 50, draft.width - g.w); c.y = Math.min(g.y + 50, draft.height - g.h);
     draft.gauges.push(c); selId = c.id; markDirty(); renderStage(); renderProps();
   };
+}
+// A button: its label, the cockpit event it presses (pick from the list or type any name) and a Test button
+// that presses it in the sim now.
+function buttonProps(o) {
+  // Datalists show no groups: each name carries its instrument as the option's label.
+  const groups = Object.entries(window.COCKPIT_EVENTS || {}).map(([n, list]) => list.map((e) => `<option value="${esc(e)}" label="${esc(n)}"></option>`).join('')).join('');
+  return `${textField('label', 'Label', o.label)}
+    <label class="f">Cockpit event <input data-o="event" list="eventList" value="${esc(o.event ?? '')}" spellcheck="false" placeholder="e.g. AS1000_PFD_SOFTKEYS_1"></label>
+    <datalist id="eventList">${groups}</datalist>
+    <label class="chk"><input type="checkbox" data-o="round" ${o.round ? 'checked' : ''}> Round</label>
+    <div class="row" style="margin-top:8px"><button id="bTest" type="button">Test: press it in the sim</button></div>
+    <div class="hint">The event is what a click on that control in the cockpit sends (an H-event, e.g. <code>AS1000_PFD_SOFTKEYS_3</code>). Pressing needs <a href="#settings" data-go="settings">Settings</a> › Cockpit controls switched on, and a flight loaded.</div>`;
+}
+// A knob: the events of each ring (outer = the big ring; inner optional = a dual knob) and of a push.
+// On a screen: a tap selects it (a second tap switches a dual knob's ring), a drag up/down or left/right turns it
+// (while selected, a drag anywhere but on a key or another knob), a long press pushes.
+function knobProps(o) {
+  const groups = Object.entries(window.COCKPIT_EVENTS || {}).map(([n, list]) => list.map((e) => `<option value="${esc(e)}" label="${esc(n)}"></option>`).join('')).join('');
+  const field = (key, label, v) => `<label class="f">${esc(label)} <input data-ko="${key}" list="eventList" value="${esc(v ?? '')}" spellcheck="false"></label>`;
+  return `${textField('label', 'Name', o.label)}
+    ${field('outer:dec', 'Outer ring, turn left', o.outer?.dec)}${field('outer:inc', 'Outer ring, turn right', o.outer?.inc)}
+    ${field('inner:dec', 'Inner ring, turn left (empty: single knob)', o.inner?.dec)}${field('inner:inc', 'Inner ring, turn right', o.inner?.inc)}
+    ${field('push:', 'Push (long press)', o.push)}
+    <datalist id="eventList">${groups}</datalist>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-test="outer:dec">Test outer &minus;</button><button type="button" data-test="outer:inc">Test outer +</button>${o.inner ? '<button type="button" data-test="inner:dec">Test inner &minus;</button><button type="button" data-test="inner:inc">Test inner +</button>' : ''}${o.push ? '<button type="button" data-test="push:">Test push</button>' : ''}</div>
+    <div class="hint">Cockpit events: what turning that ring in the cockpit sends. Display keys are H-events (e.g. <code>AS1000_PFD_FMS_Upper_INC</code>); sim key events start with <code>K:</code>, optionally with a value (<code>K:AP_ALT_VAR_INC:1000</code>). On a screen: a tap selects the knob (its ring turns green; tap again to switch rings), then a drag up or down (or left and right) turns it, also anywhere but on a key or another knob; a long press pushes.</div>`;
 }
 function numField(k, label, v, placeholder) {
   return `<label class="f">${esc(label)} <input data-o="${k}" data-num="1" type="number" step="any" value="${v ?? ''}" placeholder="${esc(placeholder ?? '')}"></label>`;

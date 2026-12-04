@@ -1,9 +1,10 @@
 // SimConnect monitor: is the sim running, is a flight loaded, is it paused, which aircraft.
 // Drives DLL injection (via liveSince) and supplies gauge data: while setDataWanted(true), the
 // variables in simvars.mjs are read every visual frame and emitted as 'data' (array in SIMVARS order).
+// The autopilot's vertical mode is always followed (apMode()): the NOSE UP / NOSE DN keys depend on it.
 
 import { EventEmitter } from 'node:events';
-import { open, Protocol, SimConnectConstants, SimConnectDataType, SimConnectPeriod } from 'node-simconnect';
+import { open, Protocol, SimConnectConstants, SimConnectDataType, SimConnectPeriod, DataRequestFlag } from 'node-simconnect';
 import { SIMVARS } from './simvars.mjs';
 import { aircraftProfile } from './aircraft.mjs';
 import { makeLog } from './log.mjs';
@@ -20,6 +21,10 @@ const DEF_GAUGES = 20;
 const REQ_GAUGES = 20;
 const DEF_TITLE = 21;
 const REQ_TITLE = 21;
+const DEF_AP = 22;
+const REQ_AP = 22;
+// Autopilot vertical modes, in this order (bools). The G1000's autopilot keeps these up to date.
+const AP_VARS = [['vs', 'AUTOPILOT VERTICAL HOLD'], ['flc', 'AUTOPILOT FLIGHT LEVEL CHANGE'], ['pitch', 'AUTOPILOT PITCH HOLD']];
 
 export class SimMonitor extends EventEmitter {
   constructor() {
@@ -34,6 +39,12 @@ export class SimMonitor extends EventEmitter {
     this.dataRequested = false;
     this.defSendIds = new Map(); // SimConnect send id -> simvar, to name bad variables in exceptions
     this.dataCount = 0;
+    this.ap = null; // { vs, flc, pitch } while connected
+  }
+
+  /// The autopilot's active vertical mode: { vs, flc, pitch } (booleans), or null when not known.
+  apMode() {
+    return this.state.connected ? this.ap : null;
   }
 
   start() {
@@ -64,6 +75,12 @@ export class SimMonitor extends EventEmitter {
           if (title && title !== this.state.title) this.set({ title });
           return;
         }
+        if (d.requestID === REQ_AP) {
+          const ap = {};
+          for (const [key] of AP_VARS) ap[key] = d.data.readFloat64() !== 0;
+          this.ap = ap;
+          return;
+        }
         if (d.requestID !== REQ_GAUGES) return;
         const values = new Array(SIMVARS.length);
         for (let i = 0; i < SIMVARS.length; i++) values[i] = d.data.readFloat64();
@@ -82,6 +99,10 @@ export class SimMonitor extends EventEmitter {
 
       this.defSendIds.clear();
       handle.addToDataDefinition(DEF_TITLE, 'TITLE', null, SimConnectDataType.STRING256);
+      for (const [, name] of AP_VARS) handle.addToDataDefinition(DEF_AP, name, 'bool', SimConnectDataType.FLOAT64);
+      // Every frame, but sent only when a mode changes: a press right after a mode change sees the new mode.
+      this.ap = null;
+      handle.requestDataOnSimObject(REQ_AP, DEF_AP, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.VISUAL_FRAME, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
       for (const v of SIMVARS) {
         const id = handle.addToDataDefinition(DEF_GAUGES, v.name, v.unit, SimConnectDataType.FLOAT64);
         this.defSendIds.set(id, v);
@@ -161,6 +182,7 @@ export class SimMonitor extends EventEmitter {
     log.info(`disconnected (${why})`);
     this.handle = null;
     this.dataRequested = false;
+    this.ap = null;
     this.set({ connected: false, inFlight: false, paused: false, liveSince: null });
     setTimeout(() => this.connect(), RETRY_MS);
   }

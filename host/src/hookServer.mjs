@@ -27,7 +27,7 @@ export class HookServer extends EventEmitter {
   onPage(ws, req) {
     const addr = req.socket.remoteAddress;
     if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(addr)) return ws.close(1008, 'local only');
-    const page = { ws, displays: new Map(), name: null, version: null };
+    const page = { ws, displays: new Map(), name: null, version: null, brightness: {} };
     this.pages.add(page);
     this.sendTable(page);
     ws.on('message', (data, isBinary) => {
@@ -44,9 +44,11 @@ export class HookServer extends EventEmitter {
         this.emit('status');
       } else if (msg.type === 'layout') this.onLayout(page, msg);
       else if (msg.type === 'instruments') this.onInstruments(msg);
+      else if (msg.type === 'brightness') this.onBrightness(page, msg);
     });
     ws.on('close', () => {
       this.pages.delete(page);
+      if (Object.keys(page.brightness).length) this.emit('brightness', this.brightness());
       if (page.displays.size) log.info(`page closed: ${[...page.displays.keys()].join(', ')}`);
       this.emit('status');
     });
@@ -102,6 +104,50 @@ export class HookServer extends EventEmitter {
     });
     const texture = msg.texture ? { w: int(msg.texture.w), h: int(msg.texture.h) } : null;
     this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list });
+  }
+
+  // The cockpit's brightness variable per display (raw sim values; see config/displays.json).
+  onBrightness(page, msg) {
+    const ids = new Set(this.registry.ids());
+    const next = {};
+    for (const [id, v] of Object.entries(msg.displays ?? {})) if (ids.has(id) && Number.isFinite(v)) next[id] = v;
+    if (JSON.stringify(next) === JSON.stringify(page.brightness)) return;
+    page.brightness = next;
+    this.emit('brightness', this.brightness());
+  }
+
+  /// Brightness variables reported by the connected pages: display id -> raw value.
+  brightness() {
+    const out = {};
+    for (const p of this.pages) Object.assign(out, p.brightness);
+    return out;
+  }
+
+  /// Press a cockpit control: every connected page hands the H-event to its instruments (control.mjs
+  /// checks the name and who pressed). Returns how many pages it went to.
+  sendHEvent(name) {
+    const msg = JSON.stringify({ type: 'hEvent', name });
+    let n = 0;
+    for (const p of this.pages) {
+      try {
+        p.ws.send(msg);
+        n++;
+      } catch {}
+    }
+    return n;
+  }
+
+  /// Fire a sim key event (K:<name>, with a value): once, from one page (every page would fire it again).
+  /// Returns 1 when a page took it, else 0.
+  sendKEvent(name, value) {
+    const msg = JSON.stringify({ type: 'kEvent', name, value });
+    for (const p of this.pages) {
+      try {
+        p.ws.send(msg);
+        return 1;
+      } catch {}
+    }
+    return 0;
   }
 
   /// Displays held by connected pages right now (the cockpit that is loaded).

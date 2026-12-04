@@ -78,6 +78,9 @@ Rules for a capture source (capture.dll):
 - The host advertises itself with mDNS/DNS-SD: service type `_cockpitcast._tcp`, TXT `protocol=1`, `name=<host name>`.
 - Default port 8800.
 - Endpoint: `ws://<host>:8800/ws`.
+- A connection whose `Origin` header names another site is refused (browsers send it; apps send none), so a
+  web page elsewhere cannot drive CockpitCast through a visitor's browser. The local HTTP API refuses such
+  requests too (403).
 
 ### Text messages (JSON)
 
@@ -86,18 +89,22 @@ Client to host:
 ```json
 { "type": "hello", "client": "Cockpit Pi left", "protocol": 1,
   "device": "Cockpit Pi left", "window": "Window 1", "role": "display", "shows": "screen 1: Six-pack",
-  "version": "0.2.1", "platform": "linux" }   // all but client and protocol: optional (the monitor's app list)
+  "version": "0.2.1", "platform": "linux",
+  "deviceId": "q3J9xY0b2LmN4pQ7rS1tUw" }   // all but client and protocol: optional (the monitor's app list)
+                                          // deviceId: random, kept by the device (8-64 of A-Z a-z 0-9 _ -); its permission to press cockpit controls
 { "type": "shows", "shows": "screen 1: PFD" }   // what this window shows changed
 { "type": "subscribe", "display": "pfd", "maxFps": 30 }
 { "type": "unsubscribe", "display": "pfd" }
 { "type": "installUpdate" }   // update banner in the editor or monitor; accepted from the sim PC only
+{ "type": "press", "event": "AS1000_PFD_SOFTKEYS_3" }   // a layout button: press this cockpit control
+{ "type": "setControl", "on": true }   // Settings' "Cockpit controls"; accepted from the sim PC only
 ```
 
 Host to client:
 
 ```json
 { "type": "welcome", "protocol": 1, "host": "SIM-PC", "version": "0.1.0" }
-{ "type": "displays", "displays": [ { "id": "pfd", "name": "PFD", "width": 1024, "height": 768, "live": true, "fps": 24.8 } ] }
+{ "type": "displays", "displays": [ { "id": "pfd", "name": "PFD", "width": 1024, "height": 768, "live": true, "fps": 24.8, "brightness": 0.64 } ] }
 { "type": "status",
   "sim": { "connected": true, "inFlight": true, "paused": false, "aircraft": "...", "liveForSec": 42 },
   "capture": { "connected": true, "source": "capture.dll", "pid": 42164, "injector": "connected" },
@@ -106,11 +113,28 @@ Host to client:
               "state": "available", "error": null, "canInstall": true } }
 { "type": "update" }   // the host is installing a new version: clients that can, update themselves too
 { "type": "error", "message": "unknown display 'xyz'" }
+{ "type": "control", "enabled": true, "allowed": false, "reason": "device" }   // after hello and on change
+{ "type": "pressRefused", "event": "AS1000_PFD_SOFTKEYS_3", "message": "This device may not press cockpit controls. ..." }
 ```
 
 - `displays` lists every display in `config/displays.json` from the start (width 0 and not live until frames arrive), plus any other id a capture source sends. It is sent on connect and whenever the set, sizes or `live` flags change. A display is live when a frame or UNCHANGED arrived in the last 2 s.
+- `brightness` (0-1): how bright the cockpit shows that display now. The sim dims a 3D screen by a light
+  level (its backlight setting, e.g. the G1000's DSPL menu or its automatic mode) rather than the picture we
+  capture, so screens multiply the picture by this value. 1 when the cockpit has no known brightness
+  variable for it (`config/displays.json`: `brightness.var` and its value at `full`; the host converts the
+  level to the cockpit's setting, `sqrt(level / full)`, and keeps screens readable: `0.4 + 0.6 * setting`).
 - `status` is sent on connect and whenever it changes. `capture.injector` is the host's injection state: `waiting-sim`, `waiting-simconnect`, `waiting-flight`, `stabilizing`, `injecting`, `loaded`, `connected`, `failed`, `manual`, `no-dll`, `no-injector`, `error`.
 - `status.update` (host/src/updater.mjs): `state` is `idle`, `available`, `downloading`, `installing` or `error`; `canInstall` is false for copies not installed with the Setup program. The pages show a banner from it; client apps ignore it and act on `update` (client/lib/updater.dart).
+- **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button.
+  A `press` goes to the cockpit (hook link, `hEvent`) only if Settings' switch is on (`status.control.enabled`,
+  off by default) and the connection is on the sim PC or its `deviceId` was allowed there (`appAction`
+  `allowControl`). `event` is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`) or a sim key event
+  `K:<NAME>` with an optional whole-number value (`K:AP_ALT_VAR_INC:1000`), never code or a calculator
+  expression, or one of CockpitCast's own actions: `CC:NOSE_UP` / `CC:NOSE_DN` act like the G1000's NOSE
+  UP / NOSE DN keys, a key event picked by the autopilot's active vertical mode (read over SimConnect): VS
+  `AP_VS_VAR_INC`/`_DEC`, FLC `AP_SPD_VAR_DEC`/`_INC` (nose up = slower), else `AP_PITCH_REF_INC_UP`/`_DN`. At most 30 presses a second per connection; more are dropped silently. Any other refusal is
+  answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
+  would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
 - `maxFps` is 0.2-60 (0.2: one picture every 5 s, for previews); the host never sends a display faster than that to that client. Default 30. Subscriptions also drive capture: a display nobody subscribes to is not captured.
 
 ### Gauge data, layouts and screens (steam gauges; same connection)
@@ -125,6 +149,14 @@ Client to host:
 // A layout item of type "glass" shows a captured display (or part of it) among the gauges:
 // { "id": "glass1", "type": "glass", "x": 0, "y": 0, "w": 400, "h": 120,
 //   "options": { "display": "pfd", "crop": { "x": 0.05, "y": 0, "w": 0.5, "h": 0.2 }, "fit": "contain" } }
+// A layout item of type "button" presses a cockpit control (see Cockpit controls above):
+// { "id": "b1", "type": "button", "x": 0, "y": 0, "w": 120, "h": 60,
+//   "options": { "label": "SOFT 1", "event": "AS1000_PFD_SOFTKEYS_1", "round": false, "icon": "swap" } }   // icon: swap | direct | up (softkey triangle), optional; a line break ("\n") in the label: small line over big (NOSE / UP)
+// "knob": a single or dual concentric knob; screens: a tap selects it (then a drag anywhere but on a key or another knob turns it;
+//   a tap on the selected knob switches a dual knob's ring), drag up/right turns right, down/left left, long press pushes
+// { "type": "knob", "options": { "label": "FMS", "outer": { "inc": "...", "dec": "..." }, "inner": { "inc": "...", "dec": "..." }, "push": "..." } }
+// Bezel looks: "panel" { "style": "bezel" | "frame" | "recess" } (plate, raised frame section, screen opening; drawn in list order, so put it first) and
+// "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }
 // crop is a fraction of the picture (omitted = all of it); fit is contain | cover | fill. Clients subscribe
 // to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).
 { "type": "resetLayouts" }
@@ -132,9 +164,13 @@ Client to host:
 { "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no picture grabs
 { "type": "subscribeApps" }      // the monitor: connected apps, now and every 2 s ("apps" below)
 { "type": "unsubscribeApps" }
-{ "type": "appAction", "id": 3, "action": "pause" }   // or "resume", "identify" (id from "apps")
+{ "type": "appAction", "id": 3, "action": "pause" }   // or "resume", "identify", and from the sim PC only
+                                                       // "allowControl", "stopControl" (id from "apps")
 { "type": "setScreens", "screens": [ { "id": "1", "name": "Screen 1", "glass": "pfd", "steam": "six-pack" } ],
   "aircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } } }   // aircraft: optional, left out = keep
+{ "type": "setLocalScreens", "on": true, "onTop": true,
+  "knobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // screens on the sim PC; every field
+  // optional. knobs: how knobs behave on them (holdSeconds 3, 5, 10, 30, or 0: until a tap elsewhere). Sim PC only
 ```
 
 Host to client:
@@ -147,7 +183,9 @@ Host to client:
                                   { "id": "2", "name": "Screen 2", "mode": "steam", "show": { "kind": "layout", "id": "engine-radios" }, "custom": false } ],
   "aircraft": "asobo_c152", "perAircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } },
   "knownAircraft": ["asobo_c152", "asobo_tbm930"],
-  "aircraftNames": { "asobo_c152": "Cessna 152 Asobo" } }
+  "aircraftNames": { "asobo_c152": "Cessna 152 Asobo" },
+  "localMonitors": [], "localState": "on", "localOnTop": true,
+  "localKnobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // local screens (screen.html)
 { "type": "layoutSaved", "id": "six-pack" }
 { "type": "catalog", "simRunning": true, "aircraft": "asobo_sr22_g3x", "present": ["g3x-pfd-1", "gtn750"],
   "aircraftList": [ { "name": "asobo_sr22_g3x", "lastSeen": "2026-11-25T13:20:30Z", "displays": ["g3x-pfd-1", "gtn750"] },
@@ -156,7 +194,7 @@ Host to client:
                             "thumbAt": 1764076830175, "aircraft": ["asobo_sr22_g3x", "carenado_pa34"] } } }
 ```
 
-- `apps` (only after `subscribeApps`): `{ "type": "apps", "list": [ { "id", "name", "window", "kind" ("app" or "settings"), "shows", "address", "version", "platform", "paused", "displays", "gauges", "fps", "connectedSec", "canPause" } ], "apps": 2, "paused": 1, "pages": 1 }`. A paused app gets no frames and no gauge data, and counts for nothing in what is captured or read from the sim; the host tells it `{ "type": "paused", "paused": true }` (and `false` on resume) and remembers the pause by device and window in `paused-apps.json`. `identify` sends the app `{ "type": "identify", "seconds": 8 }`: it shows its name on screen.
+- `apps` (only after `subscribeApps`): `{ "type": "apps", "list": [ { "id", "name", "window", "kind" ("app" or "settings"), "shows", "address", "version", "platform", "paused", "displays", "gauges", "fps", "connectedSec", "canPause", "control" } ], "apps": 2, "paused": 1, "pages": 1 }`. A paused app gets no frames and no gauge data, and counts for nothing in what is captured or read from the sim; the host tells it `{ "type": "paused", "paused": true }` (and `false` on resume) and remembers the pause by device and window in `paused-apps.json`. `identify` sends the app `{ "type": "identify", "seconds": 8 }`: it shows its name on screen. `control`: whether that device may press cockpit controls (null: not an app, or one too old to send a `deviceId`); kept in `control.json` with Settings' switch.
 - `catalog` (only after `subscribeCatalog`): `aircraft` is the loaded aircraft while the sim runs, else null; `present` the displays in its cockpit; `aircraftList` every aircraft seen with its displays, most recently flown first (from the instrument log and the learned displays). `thumbAt` is when the saved picture was taken (null: none yet); fetch it from `/thumb/<id>.jpg`.
 
 - `dataVars` comes once after `subscribeData`; every `data` message has the values in that order (keys and
@@ -191,6 +229,34 @@ u8       idLen
 
 - Flow control: the host keeps only the latest frame per display. If a client's socket is backed up, older frames are skipped, never queued, so a slow client gets fewer frames rather than growing lag.
 
+### Video (H.264)
+
+A client that can play H.264 adds `"video": "h264"` to `subscribe`. The host then sends that display as
+video, encoded on the sim PC's graphics card by `cockpitcast-encoder.exe` (encoder/, run by
+host/src/video.mjs), instead of JPEG frames: much less data, so less delay on Wi-Fi. Until the video starts,
+and whenever it stops (no hardware encoder on the sim PC, the encoder stopped), the client gets JPEG frames as
+usual; it must handle both.
+
+```
+4 bytes  magic "CLV1"
+u32      number       frame counter of this video stream
+f64      hostTimeMs   host clock (ms since Unix epoch) when the frame was sent
+u16      width
+u16      height
+u8       flags        1 = keyframe (a decoder can start here)
+u8       idLen
+...      id (ASCII)
+...      one H.264 access unit (Annex B; keyframes carry SPS and PPS) to the end
+```
+
+- Each client's video starts at a keyframe; the host asks the encoder for one when a client joins.
+- Every video frame builds on the one before, so none can be skipped alone. When a client's socket is
+  backed up, the host stops sending it frames until the next keyframe (asked for at once).
+- A client whose decoder lost frames sends `{ "type": "keyframe", "display": "pfd" }`: the host sends it
+  nothing until the next keyframe, and asks for one.
+- A client that cannot play the video subscribes again without `video` and gets JPEG frames.
+- Low latency: constant bitrate (4 Mbit/s by default, `videoKbps`), no B-frames, a keyframe every 2 s.
+
 ## 3. Hook link: WebSocket on localhost
 
 - Endpoint: `ws://127.0.0.1:8800/hook`. Connections from other machines are refused.
@@ -200,9 +266,20 @@ u8       idLen
 Host to hook (on connect, and whenever the display registry changes):
 
 ```json
-{ "type": "displays", "table": { "wtg1000-pfd": { "id": "pfd", "px": [[201,13,77],[17,190,233]] },
+{ "type": "displays", "table": { "wtg1000-pfd": { "id": "pfd", "px": [[201,13,77],[17,190,233]], "b": "L:AS1000_PFD_Brightness" },
                                  "wt21-pfd#2": { "id": "wt21-pfd-2", "px": [[53,86,201],[37,201,118]] } } }
 ```
+
+Host to hook (a layout button was pressed and allowed; see Cockpit controls):
+
+```json
+{ "type": "hEvent", "name": "AS1000_PFD_SOFTKEYS_3" }
+{ "type": "kEvent", "name": "AP_ALT_VAR_INC", "value": 1000 }   // to one page only: fired once
+```
+
+The hook hands it to every instrument under `#panel` as `onInteractionEvent([name])`, skipping instruments
+whose `url` says `noEvent`: the same call the sim makes for a click on that control in the cockpit. A
+`kEvent` is fired with `SimVar.SetSimVarValue('K:<name>', 'number', value)`, as instrument code does.
 
 Hook to host:
 
@@ -217,6 +294,8 @@ Hook to host:
     "read": { "x": 0, "y": 0 }, "crop": { "w": 1024, "h": 768 }, "texture": { "w": 1024, "h": 768 } } ] }
 ```
 
+- `brightness`: `{ "type": "brightness", "displays": { "pfd": 0.758 } }`, the raw value of each table display's
+  brightness variable (`b` in the table), sent when it changes (checked every second). Read-only.
 - `instruments` is sent after connecting and when the list changes (rescanned every 10 s). Instruments are elements with a `url` under `/pages/vcockpit/instruments/`, or `BaseInstrument` objects in the first two levels under `<vcockpit-panel>`. `w`/`h` are texture pixels. The host learns all of them (at least 32x16) as displays (`host/src/displayRegistry.mjs`) and logs all of them per aircraft (`host/src/instruments.mjs`).
 - `layout` lists every display on the page that is in the table. It is sent after connecting and whenever it changes; a display missing from it is gone from that page. All values are texture pixels: page CSS pixels times `devicePixelRatio`. `read` is the display's visible top-left corner, where the hook paints the marker; `crop` is the visible size; `texture` is the page size.
 - The host merges the latest layout per display into CONFIG. CONFIG holds only displays in the loaded cockpit or watched by a client, at most 16. When all 16 entries in capture.dll are taken, it reuses an idle entry that is no longer in CONFIG.

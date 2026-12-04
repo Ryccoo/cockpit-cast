@@ -4,6 +4,7 @@
 //   - layouts reported by the Community hook: where each display sits in its texture (read point, crop)
 //   - client subscriptions: which displays anyone is watching, and the fps they want
 //   - local screens (localScreens.mjs): displays shown on this PC, from shared GPU textures instead of JPEGs
+//   - video (video.mjs): displays devices watch as video; the encoder reads the same shared GPU textures
 // Emits 'change' with the new config whenever the result changes.
 
 import { EventEmitter } from 'node:events';
@@ -20,6 +21,7 @@ export class CaptureConfig extends EventEmitter {
     this.layouts = new Map(); // id -> { read:{x,y}, crop:{w,h}, texture:{w,h} }
     this.wanted = new Map(); // id -> maxFps
     this.local = new Map(); // id -> fps, shown by the local screen viewer
+    this.video = new Map(); // id -> fps, encoded as video (shared like local screens)
     this.last = '';
     this.current = this.build();
     this.last = JSON.stringify(this.current);
@@ -37,6 +39,11 @@ export class CaptureConfig extends EventEmitter {
 
   setLocal(local) {
     this.local = local;
+    this.update();
+  }
+
+  setVideo(video) {
+    this.video = video;
     this.update();
   }
 
@@ -61,8 +68,8 @@ export class CaptureConfig extends EventEmitter {
           enabled: fps !== undefined,
           // May be below 1: editor previews ask for one picture every 5 s (0.2).
           maxFps: fps === undefined ? 0 : Math.max(0.1, Math.round(Math.min(fps, cfg.maxCaptureFps) * 10) / 10),
-          local: this.local.has(d.id),
-          localFps: this.local.get(d.id) ?? 0,
+          local: this.local.has(d.id) || this.video.has(d.id),
+          localFps: Math.max(this.local.get(d.id) ?? 0, this.video.get(d.id) ?? 0),
         };
       }),
     };
@@ -72,8 +79,9 @@ export class CaptureConfig extends EventEmitter {
   pick() {
     const present = this.present();
     const all = this.registry.all();
-    const watched = all.filter((d) => this.wanted.has(d.id) || this.local.has(d.id));
-    const others = all.filter((d) => !this.wanted.has(d.id) && !this.local.has(d.id) && present.has(d.id));
+    const used = (d) => this.wanted.has(d.id) || this.local.has(d.id) || this.video.has(d.id);
+    const watched = all.filter(used);
+    const others = all.filter((d) => !used(d) && present.has(d.id));
     return [...watched, ...others].slice(0, MAX);
   }
 

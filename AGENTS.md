@@ -9,8 +9,11 @@ Read this before changing anything in CockpitCast. It applies to every coding ag
 
 - **Glass displays come from the sim's DirectX 12 textures** (capture.dll). No pop-out windows and no
   window or screen capture, not even as a fallback.
-- **Read-only towards the sim.** Nothing is sent back to MSFS: no SimConnect writes, no events, no
-  changed rendering. capture.dll only copies textures.
+- **The sim only changes when a person presses a control on a CockpitCast screen.** Layout buttons send
+  cockpit events (H-event names, never code or calculator expressions) through the Community hook, and
+  only while Settings › Cockpit controls is on (off by default) and, for a device other than the sim PC,
+  once that device is allowed there (`host/src/control.mjs`). Nothing else is sent to MSFS: no SimConnect
+  writes, no changed rendering. capture.dll only copies textures.
 - **All code is our own; dependencies have open licences** compatible with GPL-3.0 (list new ones in
   `installer/THIRD-PARTY-NOTICES.txt`). Do not copy code, files, names or references from other
   products, add-ons or projects into the repository.
