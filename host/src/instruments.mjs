@@ -47,6 +47,7 @@ export class InstrumentLog extends EventEmitter {
       for (const [k, r] of this.live) if (Date.now() - r.at > 5000) this.live.delete(k);
     }
     this.aircraft = a;
+    this.registry.setAircraft?.(a);
     this.copies.clear();
     for (const r of this.live.values()) this.record(r.page, { texture: r.texture, instruments: [r.instrument] });
     this.emit('change');
@@ -90,7 +91,7 @@ export class InstrumentLog extends EventEmitter {
     // Tried on every report: the display may be learned only once its size is known.
     if (!split) return;
     try {
-      this.registry.splitCopies?.(i.key, panels);
+      if (this.aircraft) this.registry.splitCopies?.(i.key, panels, this.aircraft);
     } catch (e) {
       log.warn(`cannot split <${i.key}> by panel: ${e.message}`);
     }

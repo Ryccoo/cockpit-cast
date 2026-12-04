@@ -32,7 +32,7 @@ export class CaptureConfig extends EventEmitter {
     this.video = new Map(); // id -> fps, encoded as video (shared like local screens)
     // Previews taking turns: the batch in capture now, when it started, which of it sent a picture, and
     // when the next round may start (after a full round's pause).
-    this.turn = { ids: [], next: 0, at: 0, seen: new Set(), restUntil: 0 };
+    this.turn = { ids: [], had: new Set(), at: 0, seen: new Set(), restUntil: 0 };
     this.timer = null;
     this.last = '';
     this.current = this.build();
@@ -111,20 +111,24 @@ export class CaptureConfig extends EventEmitter {
     const t = this.turn;
     const ids = previews.map((d) => d.id);
     const current = t.ids.filter((id) => ids.includes(id));
+    t.ids = current; // a preview that went away holds up nobody (frameSeen waits for all of t.ids)
     const done = current.length === 0 || current.every((id) => t.seen.has(id)) || now - t.at >= BATCH_MS;
     if (done && size > 0) {
-      if (t.next >= ids.length) {
+      // Who had a turn this round is kept by id, so previews added or removed meanwhile skip nobody.
+      let waiting = ids.filter((id) => !t.had.has(id));
+      if (!waiting.length) {
         // A full round: rest, keeping the last batch, then start again.
         if (!t.restUntil) t.restUntil = now + REST_MS;
         if (now < t.restUntil) {
           this.schedule(t.restUntil - now);
           return previews.filter((d) => current.includes(d.id));
         }
-        t.next = 0;
+        t.had = new Set();
         t.restUntil = 0;
+        waiting = ids;
       }
-      t.ids = ids.slice(t.next, t.next + size);
-      t.next += size;
+      t.ids = waiting.slice(0, size);
+      for (const id of t.ids) t.had.add(id);
       t.at = now;
       t.seen = new Set();
     }

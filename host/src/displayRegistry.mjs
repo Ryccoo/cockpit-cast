@@ -8,8 +8,9 @@
 // A display is keyed by its instrument: the element tag, plus "#<n>" when the instrument's url carries
 // Index=<n> (cockpits with two of the same, e.g. captain and first-officer PFDs). Some cockpits have two
 // copies without an index (the A330's PFDs, NDs and MCDUs): each copy sits on its own cockpit panel, so
-// once two panels report the same key, splitCopies() gives each panel a display keyed "<key>@<panel>"
-// ("wasm-instrument:fmgs@vcockpit11"), numbered in panel order. The hook gets the table
+// once two panels report the same key, splitCopies() gives each panel its own display (copy 1, 2, ... in
+// panel order), remembered per aircraft; the hook finds it as "<key>@<panel>" ("wasm-instrument:fmgs@
+// vcockpit11"). The hook gets the table
 // (key -> id + marker) from the host at runtime, so new displays need no hook rebuild.
 //
 // Primary displays (PFD, MFD, EICAS and the like; guessed from the name, changeable on the monitor page)
@@ -35,6 +36,7 @@ export class DisplayRegistry extends EventEmitter {
     this.file = path.join(dataDir, 'displays.json');
     this.builtIn = builtIn.map((d) => ({ primary: true, ...d, tags: d.tags.map((t) => t.toLowerCase()), builtIn: true }));
     this.learned = [];
+    this.aircraft = null; // the loaded aircraft (setAircraft): which panel holds which copy
     try {
       if (fs.existsSync(this.file)) {
         const saved = JSON.parse(fs.readFileSync(this.file, 'utf8')).displays;
@@ -58,58 +60,78 @@ export class DisplayRegistry extends EventEmitter {
     return this.all().map((d) => d.id);
   }
 
-  /// The display for an instrument key ("tag", "tag#n", either with "@panel"), trying the exact key, then
-  /// without the panel, then the first copy of it on a panel, then the bare tag.
+  /// The display for an instrument key ("tag" or "tag#n"), trying the exact key, then the bare tag. With
+  /// "@panel": the copy on that panel in the loaded aircraft, else the key without the panel.
   byKey(key) {
-    const plain = key.split('@')[0];
+    const [plain, panel] = key.split('@');
+    if (panel) {
+      const copy = this.copyOn(plain, panel);
+      if (copy) return copy;
+    }
     const tag = plain.split('#')[0];
     const all = this.all();
-    return (
-      all.find((d) => d.tags.includes(key)) ??
-      all.find((d) => d.tags.includes(plain)) ??
-      all.filter((d) => d.tags.some((t) => t.startsWith(`${plain}@`))).sort((a, b) => (a.copy ?? 1) - (b.copy ?? 1))[0] ??
-      all.find((d) => d.tags.includes(tag)) ??
-      null
-    );
+    return all.find((d) => d.tags.includes(plain)) ?? all.find((d) => d.tags.includes(tag)) ?? null;
   }
 
-  /// Two or more cockpit panels report the same instrument key: one display per panel. The learned display
-  /// for the key becomes copy 1 (its id stays, so screens set to it keep it); the panels, in order of their
-  /// number, get copy 1, 2, ... A copy can hold panels of several aircraft (a tag "<key>@<panel>" each), so
-  /// "Fmgs 2" is the second MCDU in every cockpit. Panels are names such as "vcockpit10". Built-in displays
-  /// and instruments that are not displays are left alone. Returns the displays added.
-  splitCopies(key, panels) {
+  /// The aircraft loaded now: panel names ("vcockpit10") only mean something within one aircraft.
+  setAircraft(aircraft) {
+    if (!aircraft || aircraft === this.aircraft) return;
+    this.aircraft = aircraft;
+    if (this.learned.some((d) => d.panels)) this.emit('change'); // the hook's table follows the aircraft
+  }
+
+  /// Copies of an instrument key (split displays), lowest copy number first.
+  copiesOf(plain) {
+    return this.learned.filter((d) => d.copyOf === plain).sort((a, b) => a.copy - b.copy);
+  }
+
+  copyOn(plain, panel, aircraft = this.aircraft) {
+    return aircraft ? (this.copiesOf(plain).find((d) => d.panels?.[aircraft] === panel) ?? null) : null;
+  }
+
+  /// Two or more cockpit panels of one aircraft report the same instrument key: one display per panel.
+  /// The learned display for the key becomes copy 1 (its id and its plain key stay, so screens set to it
+  /// keep it, and cockpits with a single copy still show it); the aircraft's panels, in order of their
+  /// number, get copy 1, 2, ... Which panel holds which copy is kept per aircraft (panel names are numbers
+  /// in that aircraft's panel.cfg), so "Fmgs 2" is the second MCDU in every cockpit that has two.
+  /// Built-in displays and instruments that are not displays are left alone. Returns the displays added.
+  splitCopies(key, panels, aircraft = this.aircraft) {
     const plain = key.split('@')[0];
-    const copies = () =>
-      this.learned.filter((d) => d.copy && d.tags.some((t) => t.startsWith(`${plain}@`))).sort((a, b) => a.copy - b.copy);
-    const base = copies()[0] ?? this.learned.find((d) => d.tags.includes(plain));
+    const base = this.learned.find((d) => d.tags.includes(plain));
     const order = [...new Set(panels)].filter((p) => PANEL.test(p)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-    if (!base || order.length < 2) return [];
-    const tagOf = (panel) => `${plain}@${panel}`;
-    // Copies this cockpit already uses (some of its panels were split before).
-    const used = new Set(copies().filter((d) => order.some((p) => d.tags.includes(tagOf(p)))));
-    const added = [];
+    if (!base || !aircraft || order.length < 2) return [];
+    const free = () => {
+      const used = new Set(this.copiesOf(plain).map((d) => d.copy));
+      let n = 1;
+      while (used.has(n)) n++;
+      return n;
+    };
     let changed = false;
-    for (const panel of order) {
-      const tag = tagOf(panel);
-      if (this.all().some((d) => d.tags.includes(tag))) continue;
+    if (base.copyOf !== plain) {
+      // The first split of this key: the display everyone already has becomes a copy, 1 unless that
+      // number is taken (copy 1 was forgotten and the key learned again).
+      base.copyOf = plain;
+      base.copy = free();
+      base.panels = {};
+      if (base.name === prettyName(plain)) base.name = `${prettyName(plain)} ${base.copy}`;
       changed = true;
-      if (!base.copy) {
-        // The first split of this key: the display everyone already has becomes copy 1.
-        base.copy = 1;
-        base.tags = base.tags.filter((t) => t !== plain);
-        if (base.name === prettyName(plain)) base.name = `${prettyName(plain)} 1`;
-      }
-      let d = [base, ...copies()].find((c) => !used.has(c));
+    }
+    const added = [];
+    for (const panel of order) {
+      if (this.copyOn(plain, panel, aircraft)) continue;
+      // The lowest-numbered copy without a panel in this aircraft, or a new one.
+      let d = this.copiesOf(plain).find((c) => !c.panels?.[aircraft]);
       if (!d) {
         if (this.learned.length >= MAX_DISPLAYS) break;
-        const copy = copies().length + 1;
+        const copy = free();
         d = {
           id: this.freeId(`${plain}-${copy}`),
           name: `${prettyName(plain)} ${copy}`,
-          tags: [],
+          tags: [`${plain}@copy${copy}`], // never reported by a hook: copies are found by panel
+          copyOf: plain,
           copy,
-          marker: pickMarker(tag, this.all().flatMap((x) => x.marker)),
+          panels: {},
+          marker: pickMarker(`${plain}@copy${copy}`, this.all().flatMap((x) => x.marker)),
           learned: true,
           primary: base.primary,
           size: base.size,
@@ -119,9 +141,9 @@ export class DisplayRegistry extends EventEmitter {
         this.learned.push(d);
         added.push(d);
       }
-      d.tags.push(tag);
-      used.add(d);
-      log.info(`display '${d.id}' (${d.name}) is copy ${d.copy} of <${plain}>: ${panel}`);
+      d.panels = { ...d.panels, [aircraft]: panel };
+      changed = true;
+      log.info(`display '${d.id}' (${d.name}) is copy ${d.copy} of <${plain}>: ${panel} in ${aircraft}`);
     }
     if (!changed) return added;
     this.save();
@@ -129,14 +151,15 @@ export class DisplayRegistry extends EventEmitter {
     return added;
   }
 
-  /// For the hook: instrument key -> { id, px: [[r,g,b],[r,g,b]], b?: brightness variable }.
+  /// For the hook: instrument key -> { id, px: [[r,g,b],[r,g,b]], b?: brightness variable }. Copies are
+  /// listed as "<key>@<panel>" for the loaded aircraft only; the plain key leads to the copy that has it.
   hookTable() {
     const table = {};
     for (const d of this.all()) {
       const entry = { id: d.id, px: d.marker, ...(d.brightness?.var ? { b: d.brightness.var } : {}) };
-      for (const t of d.tags) table[t] = entry;
-      // A split key without a panel (an older hook, a cockpit with a single copy) shows copy 1.
-      if (d.copy === 1) for (const t of d.tags) table[t.split('@')[0]] ??= entry;
+      for (const t of d.tags) if (!t.includes('@')) table[t] = entry;
+      const panel = this.aircraft && d.panels?.[this.aircraft];
+      if (d.copyOf && panel) table[`${d.copyOf}@${panel}`] = entry;
     }
     return table;
   }
@@ -170,7 +193,7 @@ export class DisplayRegistry extends EventEmitter {
 
   /// Add an instrument as a display (detected, or by hand from the monitor page).
   add({ key, w, h, url }, aircraft, how = 'added') {
-    if (!/^[a-z0-9_.:-]+(#\d{1,2})?(@[a-z0-9_-]{1,40})?$/.test(key ?? '')) throw new Error(`bad instrument key '${key}'`);
+    if (!/^[a-z0-9_.:-]+(#\d{1,2})?$/.test(key ?? '')) throw new Error(`bad instrument key '${key}'`);
     if (this.byKey(key)?.tags.includes(key)) throw new Error(`'${key}' is already a display`);
     if (this.learned.length >= MAX_DISPLAYS) throw new Error('too many displays; forget some first');
     const d = {
@@ -238,7 +261,14 @@ export function guessPrimary(key, url) {
 
 function validLearned(d) {
   return d && typeof d.id === 'string' && Array.isArray(d.tags) && d.tags.length && Array.isArray(d.marker) && d.marker.length === 2
-    ? Object.assign(d, { learned: true, primary: d.primary ?? guessPrimary(d.tags[0], ''), aircraft: Array.isArray(d.aircraft) ? d.aircraft : [] })
+    ? Object.assign(d, {
+        learned: true,
+        primary: d.primary ?? guessPrimary(d.tags[0], ''),
+        aircraft: Array.isArray(d.aircraft) ? d.aircraft : [],
+        ...(typeof d.copyOf === 'string' && Number.isInteger(d.copy) && d.copy > 0 && d.panels && typeof d.panels === 'object'
+          ? {}
+          : { copyOf: undefined, copy: undefined, panels: undefined }),
+      })
     : false;
 }
 

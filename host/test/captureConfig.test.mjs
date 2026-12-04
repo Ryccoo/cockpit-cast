@@ -56,3 +56,13 @@ test('previews stop: no turns and no timer left', (t) => {
   assert.equal(cc.timer, null);
   assert.deepEqual(cc.turn.ids, []);
 });
+
+test('a preview added or removed mid-round skips nobody', (t) => {
+  const { cc, picked } = setup(t, 20);
+  cc.setWanted(new Map(ids(18).map((id) => [id, 0.2])));
+  assert.deepEqual(picked(), ids(16));
+  // d1 goes away and d19, d20 come: the rest of the round is d17, d18, d19, d20.
+  cc.setWanted(new Map([...ids(18).slice(1), 'd19', 'd20'].map((id) => [id, 0.2])));
+  for (const id of ids(16).slice(1)) cc.frameSeen(id);
+  assert.deepEqual(picked(), ['d17', 'd18', 'd19', 'd20']);
+});
