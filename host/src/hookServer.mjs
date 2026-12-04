@@ -12,6 +12,7 @@ import { makeLog } from './log.mjs';
 
 const log = makeLog('hook');
 const KEY = /^[a-z0-9_.:-]{1,80}(#\d{1,2})?$/;
+const PANEL = /^[a-z0-9_-]{1,40}$/; // the cockpit panel an instrument is on ("vcockpit10")
 
 export class HookServer extends EventEmitter {
   constructor({ registry }) {
@@ -72,7 +73,7 @@ export class HookServer extends EventEmitter {
       if (!ids.has(d?.id)) continue;
       seen.add(d.id);
       const layout = {
-        tag: String(d.tag ?? '').slice(0, 84),
+        tag: String(d.tag ?? '').slice(0, 130),
         read: { x: int(d.read?.x), y: int(d.read?.y) },
         crop: d.crop ? { w: int(d.crop.w), h: int(d.crop.h) } : null,
         texture: d.texture ? { w: int(d.texture.w), h: int(d.texture.h) } : null,
@@ -100,7 +101,8 @@ export class HookServer extends EventEmitter {
       const tag = str(i?.tag, 80);
       const key = str(i?.key, 84) ?? tag;
       if (!tag || !key || !KEY.test(key) || !KEY.test(tag)) return [];
-      return [{ key, tag, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), detail: str(i.detail, 600), w: int(i.w), h: int(i.h) }];
+      const panel = typeof i.panel === 'string' && PANEL.test(i.panel) ? i.panel : null;
+      return [{ key, tag, panel, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), detail: str(i.detail, 900), w: int(i.w), h: int(i.h) }];
     });
     const texture = msg.texture ? { w: int(msg.texture.w), h: int(msg.texture.h) } : null;
     this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list, from });

@@ -13,7 +13,8 @@ function setup(t) {
   const sim = new EventEmitter();
   sim.status = () => ({ aircraft: 'a330' });
   const hook = new EventEmitter();
-  const registry = { consider: () => null, byKey: () => null };
+  const splits = [];
+  const registry = { consider: () => null, byKey: () => null, splitCopies: (key, panels) => splits.push([key, panels]) };
   const ilog = new InstrumentLog({ dataDir, sim, hook, registry });
   const lines = [];
   t.mock.method(console, 'log', (l) => lines.push(l));
@@ -21,12 +22,12 @@ function setup(t) {
     ilog.close?.();
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
-  const report = (from, detail) =>
+  const report = (from, detail, panel = null) =>
     hook.emit('instruments', {
       page: '/Pages/VCockpit/Core/VCockpit.html', texture: { w: 512, h: 512 }, from,
-      instruments: [{ key: 'wasm-instrument:fmgs', tag: 'wasm-instrument', url: 'x?wasm_gauge=fmgs', detail, w: 512, h: 512 }],
+      instruments: [{ key: 'wasm-instrument:fmgs', tag: 'wasm-instrument', panel, url: 'x?wasm_gauge=fmgs', detail, w: 512, h: 512 }],
     });
-  return { ilog, lines, report };
+  return { ilog, lines, report, splits };
 }
 
 const copiesLogged = (lines) => lines.filter((l) => l.includes('pages report <wasm-instrument:fmgs>'));
@@ -53,4 +54,18 @@ test('a reloaded page is not a second copy', (t) => {
   first.ws.readyState = 3; // closed
   report({ ws: { readyState: 1 } }, '{"href":"a"}');
   assert.equal(copiesLogged(lines).length, 0);
+});
+
+test('two copies on different panels are split into one display per panel; without panels they are not', (t) => {
+  const { lines, report, splits } = setup(t);
+  report({ ws: { readyState: 1 } }, '{"panel":"VCockpit10"}', 'vcockpit10');
+  report({ ws: { readyState: 1 } }, '{"panel":"VCockpit11"}', 'vcockpit11');
+  assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit10', 'vcockpit11']]]);
+  assert.match(copiesLogged(lines)[0], /on panels vcockpit10, vcockpit11: one display each/);
+
+  const other = setup(t);
+  other.report({ ws: { readyState: 1 } }, null);
+  other.report({ ws: { readyState: 1 } }, null);
+  assert.deepEqual(other.splits, []);
+  assert.match(copiesLogged(other.lines)[0], /shows only one of them/);
 });

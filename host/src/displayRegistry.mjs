@@ -6,7 +6,10 @@
 //              monitor page. Each gets a unique pair of marker colours.
 //
 // A display is keyed by its instrument: the element tag, plus "#<n>" when the instrument's url carries
-// Index=<n> (cockpits with two of the same, e.g. captain and first-officer PFDs). The hook gets the table
+// Index=<n> (cockpits with two of the same, e.g. captain and first-officer PFDs). Some cockpits have two
+// copies without an index (the A330's PFDs, NDs and MCDUs): each copy sits on its own cockpit panel, so
+// once two panels report the same key, splitCopies() gives each panel a display keyed "<key>@<panel>"
+// ("wasm-instrument:fmgs@vcockpit11"), numbered in panel order. The hook gets the table
 // (key -> id + marker) from the host at runtime, so new displays need no hook rebuild.
 //
 // Primary displays (PFD, MFD, EICAS and the like; guessed from the name, changeable on the monitor page)
@@ -24,6 +27,7 @@ const log = makeLog('displays');
 export const MIN_W = 32; // every real instrument: radios (512x90), hour meters (230x45), ...
 export const MIN_H = 16; // capture.dll ignores textures under 32x16
 const MAX_DISPLAYS = 200;
+const PANEL = /^[a-z0-9_-]{1,40}$/; // a cockpit panel's name, lower case ("vcockpit10")
 
 export class DisplayRegistry extends EventEmitter {
   constructor({ builtIn, dataDir }) {
@@ -54,24 +58,93 @@ export class DisplayRegistry extends EventEmitter {
     return this.all().map((d) => d.id);
   }
 
-  /// The display for an instrument key ("tag" or "tag#n"), trying the exact key, then the bare tag.
+  /// The display for an instrument key ("tag", "tag#n", either with "@panel"), trying the exact key, then
+  /// without the panel, then the first copy of it on a panel, then the bare tag.
   byKey(key) {
-    const tag = key.split('#')[0];
+    const plain = key.split('@')[0];
+    const tag = plain.split('#')[0];
     const all = this.all();
-    return all.find((d) => d.tags.includes(key)) ?? all.find((d) => d.tags.includes(tag)) ?? null;
+    return (
+      all.find((d) => d.tags.includes(key)) ??
+      all.find((d) => d.tags.includes(plain)) ??
+      all.filter((d) => d.tags.some((t) => t.startsWith(`${plain}@`))).sort((a, b) => (a.copy ?? 1) - (b.copy ?? 1))[0] ??
+      all.find((d) => d.tags.includes(tag)) ??
+      null
+    );
+  }
+
+  /// Two or more cockpit panels report the same instrument key: one display per panel. The learned display
+  /// for the key becomes copy 1 (its id stays, so screens set to it keep it); the panels, in order of their
+  /// number, get copy 1, 2, ... A copy can hold panels of several aircraft (a tag "<key>@<panel>" each), so
+  /// "Fmgs 2" is the second MCDU in every cockpit. Panels are names such as "vcockpit10". Built-in displays
+  /// and instruments that are not displays are left alone. Returns the displays added.
+  splitCopies(key, panels) {
+    const plain = key.split('@')[0];
+    const copies = () =>
+      this.learned.filter((d) => d.copy && d.tags.some((t) => t.startsWith(`${plain}@`))).sort((a, b) => a.copy - b.copy);
+    const base = copies()[0] ?? this.learned.find((d) => d.tags.includes(plain));
+    const order = [...new Set(panels)].filter((p) => PANEL.test(p)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    if (!base || order.length < 2) return [];
+    const tagOf = (panel) => `${plain}@${panel}`;
+    // Copies this cockpit already uses (some of its panels were split before).
+    const used = new Set(copies().filter((d) => order.some((p) => d.tags.includes(tagOf(p)))));
+    const added = [];
+    let changed = false;
+    for (const panel of order) {
+      const tag = tagOf(panel);
+      if (this.all().some((d) => d.tags.includes(tag))) continue;
+      changed = true;
+      if (!base.copy) {
+        // The first split of this key: the display everyone already has becomes copy 1.
+        base.copy = 1;
+        base.tags = base.tags.filter((t) => t !== plain);
+        if (base.name === prettyName(plain)) base.name = `${prettyName(plain)} 1`;
+      }
+      let d = [base, ...copies()].find((c) => !used.has(c));
+      if (!d) {
+        if (this.learned.length >= MAX_DISPLAYS) break;
+        const copy = copies().length + 1;
+        d = {
+          id: this.freeId(`${plain}-${copy}`),
+          name: `${prettyName(plain)} ${copy}`,
+          tags: [],
+          copy,
+          marker: pickMarker(tag, this.all().flatMap((x) => x.marker)),
+          learned: true,
+          primary: base.primary,
+          size: base.size,
+          aircraft: [],
+          firstSeen: new Date().toISOString(),
+        };
+        this.learned.push(d);
+        added.push(d);
+      }
+      d.tags.push(tag);
+      used.add(d);
+      log.info(`display '${d.id}' (${d.name}) is copy ${d.copy} of <${plain}>: ${panel}`);
+    }
+    if (!changed) return added;
+    this.save();
+    this.emit('change');
+    return added;
   }
 
   /// For the hook: instrument key -> { id, px: [[r,g,b],[r,g,b]], b?: brightness variable }.
   hookTable() {
     const table = {};
-    for (const d of this.all()) for (const t of d.tags) table[t] = { id: d.id, px: d.marker, ...(d.brightness?.var ? { b: d.brightness.var } : {}) };
+    for (const d of this.all()) {
+      const entry = { id: d.id, px: d.marker, ...(d.brightness?.var ? { b: d.brightness.var } : {}) };
+      for (const t of d.tags) table[t] = entry;
+      // A split key without a panel (an older hook, a cockpit with a single copy) shows copy 1.
+      if (d.copy === 1) for (const t of d.tags) table[t.split('@')[0]] ??= entry;
+    }
     return table;
   }
 
   /// An instrument reported by the hook. Learns it as a display when it is big enough and new.
   /// Returns the display (existing or new), or null.
   consider(instrument, aircraft) {
-    const known = this.byKey(instrument.key);
+    const known = this.byKey(instrument.panel ? `${instrument.key}@${instrument.panel}` : instrument.key);
     if (known) {
       let dirty = false;
       if (known.learned && aircraft && !known.aircraft.includes(aircraft)) {
@@ -97,7 +170,7 @@ export class DisplayRegistry extends EventEmitter {
 
   /// Add an instrument as a display (detected, or by hand from the monitor page).
   add({ key, w, h, url }, aircraft, how = 'added') {
-    if (!/^[a-z0-9_.:-]+(#\d{1,2})?$/.test(key ?? '')) throw new Error(`bad instrument key '${key}'`);
+    if (!/^[a-z0-9_.:-]+(#\d{1,2})?(@[a-z0-9_-]{1,40})?$/.test(key ?? '')) throw new Error(`bad instrument key '${key}'`);
     if (this.byKey(key)?.tags.includes(key)) throw new Error(`'${key}' is already a display`);
     if (this.learned.length >= MAX_DISPLAYS) throw new Error('too many displays; forget some first');
     const d = {
@@ -139,7 +212,7 @@ export class DisplayRegistry extends EventEmitter {
   }
 
   freeId(key) {
-    const base = key.replace('#', '-').replace(/[^a-z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'display';
+    const base = key.replace('#', '-').replace(/@.*/, '').replace(/[^a-z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'display';
     const taken = new Set(this.ids());
     if (!taken.has(base)) return base;
     for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
@@ -177,7 +250,7 @@ const PREFIX = /^(wt|asobo|ini|as\d+[a-z]|wtb\d+[a-z])$/;
 /// "wtg1000-pfd" -> "WTG1000 PFD", "wt21-pfd#2" -> "WT21 PFD 2", "hour-meter-element" -> "Hour Meter",
 /// "wt-737-max-mfd#2" -> "737 MAX MFD 2", "as05b-xpdr-element" -> "XPDR".
 export function prettyName(key) {
-  const [full, n] = key.split('#');
+  const [full, n] = key.split('@')[0].split('#');
   const tag = full.replace(/^wasm-instrument:/, ''); // WASM gauges: the gauge name only ("PFD")
   // "-element" is a common tag suffix that says nothing (kx155a-element -> KX155A).
   let parts = tag.split(/[-_.:]+/).filter((w) => w && w !== 'element');

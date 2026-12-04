@@ -288,7 +288,8 @@ Hook to host:
 { "type": "instruments", "page": "/Pages/VCockpit/Core/VCockpit.html", "texture": { "w": 1024, "h": 768 },
   "instruments": [ { "key": "wtg1000-pfd#1", "tag": "wtg1000-pfd",
                      "url": "/Pages/VCockpit/Instruments/NavSystems/WTG1000/PFD/WTG1000_PFD.html?Index=1",
-                     "templateID": null, "identifier": null, "w": 1024, "h": 768 } ] }
+                     "templateID": null, "identifier": null, "panel": "vcockpit01",
+                     "detail": "{\"href\":\"...\",\"panel\":\"VCockpit01\"}", "w": 1024, "h": 768 } ] }
 { "type": "layout", "displays": [
   { "id": "pfd", "tag": "wtg1000-pfd#1",
     "read": { "x": 0, "y": 0 }, "crop": { "w": 1024, "h": 768 }, "texture": { "w": 1024, "h": 768 } } ] }
@@ -297,6 +298,7 @@ Hook to host:
 - `brightness`: `{ "type": "brightness", "displays": { "pfd": 0.758 } }`, the raw value of each table display's
   brightness variable (`b` in the table), sent when it changes (checked every second). Read-only.
 - `instruments` is sent after connecting and when the list changes (rescanned every 10 s). Instruments are elements with a `url` under `/pages/vcockpit/instruments/`, or `BaseInstrument` objects in the first two levels under `<vcockpit-panel>`. `w`/`h` are texture pixels. The host learns all of them (at least 32x16) as displays (`host/src/displayRegistry.mjs`) and logs all of them per aircraft (`host/src/instruments.mjs`).
+- `panel` is the cockpit panel the page draws (its name in the aircraft's panel.cfg, lower case), `detail` a short JSON text for the host's log. When two pages report the same `key` (the A330's two PFDs, NDs and MCDUs have no index in their url), the host logs both with their `detail` and, when they are on different panels, makes one display per panel, keyed `<key>@<panel>` and numbered in panel order (`splitCopies()` in `host/src/displayRegistry.mjs`). The table then holds `<key>@<panel>` entries, and `<key>` itself for copy 1; the hook tries `<key>@<panel>` first, then `<key>`, then the bare tag, and reports the one it used as `tag` in `layout`.
 - `layout` lists every display on the page that is in the table. It is sent after connecting and whenever it changes; a display missing from it is gone from that page. All values are texture pixels: page CSS pixels times `devicePixelRatio`. `read` is the display's visible top-left corner, where the hook paints the marker; `crop` is the visible size; `texture` is the page size.
 - The host merges the latest layout per display into CONFIG. CONFIG holds only displays in the loaded cockpit or watched by a client, at most 16. When all 16 entries in capture.dll are taken, it reuses an idle entry that is no longer in CONFIG.
 

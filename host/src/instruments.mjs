@@ -21,9 +21,9 @@ export class InstrumentLog extends EventEmitter {
     // Instruments in the cockpit now: key -> { at, page, texture, instrument }. Keyed by instrument,
     // not page: every instrument view in the sim has the same page path.
     this.live = new Map();
-    // Pages reporting each key in this cockpit: key -> Map(page connection -> detail). Two pages with the
-    // same key are two copies of one instrument (e.g. both MCDUs of an A330), which CockpitCast cannot tell
-    // apart yet; logged with their details so we can find what differs.
+    // Pages reporting each key in this cockpit: key -> Map(page connection -> { panel, detail }). Two pages
+    // with the same key are two copies of one instrument (e.g. both MCDUs of an A330): logged with their
+    // details, and split into one display per cockpit panel (DisplayRegistry.splitCopies).
     this.copies = new Map();
     this.byAircraft = {};
     try {
@@ -58,12 +58,12 @@ export class InstrumentLog extends EventEmitter {
     for (const i of instruments) {
       if (!this.live.has(i.key)) this.changedAt = at;
       this.live.set(i.key, { at, page, texture, instrument: i });
-      if (from) this.noteCopy(i, from);
       try {
         this.registry.consider(i, this.aircraft);
       } catch (e) {
         log.warn(`cannot add <${i.key}> as a display: ${e.message}`);
       }
+      if (from) this.noteCopy(i, from);
     }
     this.record(page, { texture, instruments });
     this.emit('change');
@@ -73,12 +73,27 @@ export class InstrumentLog extends EventEmitter {
     const pages = this.copies.get(i.key) ?? new Map();
     this.copies.set(i.key, pages);
     for (const p of pages.keys()) if (p.ws && p.ws.readyState > 1) pages.delete(p); // closed (a reloaded page)
-    if (pages.get(from) === i.detail) return;
     const known = pages.has(from);
-    pages.set(from, i.detail ?? null);
-    if (pages.size < 2 || known) return;
-    const list = [...pages.values()].map((d, n) => `  page ${n + 1}: ${d ?? '(no detail: older hook)'}`).join('\n');
-    log.info(`${this.aircraft ?? 'cockpit'}: ${pages.size} pages report <${i.key}>; CockpitCast shows only one of them:\n${list}`);
+    pages.set(from, { panel: i.panel ?? null, detail: i.detail ?? null });
+    if (pages.size < 2) return;
+    const all = [...pages.values()];
+    const panels = all.map((c) => c.panel).filter(Boolean);
+    const split = new Set(panels).size === all.length;
+    if (!known) {
+      const list = all.map((c, n) => `  page ${n + 1}: ${c.detail ?? '(no detail: older hook)'}`).join('\n');
+      log.info(
+        `${this.aircraft ?? 'cockpit'}: ${pages.size} pages report <${i.key}>` +
+          (split ? `, on panels ${panels.join(', ')}: one display each` : '; CockpitCast shows only one of them') +
+          `:\n${list}`,
+      );
+    }
+    // Tried on every report: the display may be learned only once its size is known.
+    if (!split) return;
+    try {
+      this.registry.splitCopies?.(i.key, panels);
+    } catch (e) {
+      log.warn(`cannot split <${i.key}> by panel: ${e.message}`);
+    }
   }
 
   record(page, { texture, instruments }) {
@@ -99,7 +114,7 @@ export class InstrumentLog extends EventEmitter {
         size: i.w && i.h ? `${i.w}x${i.h}` : (prev?.size ?? null),
         page,
         pageSize: texture ? `${texture.w}x${texture.h}` : null,
-        capturedAs: this.capturedAs(i.key),
+        capturedAs: this.capturedAs(i.panel ? `${i.key}@${i.panel}` : i.key),
         firstSeen: prev?.firstSeen ?? now,
       };
       if (!prev) {
