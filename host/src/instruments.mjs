@@ -11,6 +11,12 @@ import path from 'node:path';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('instruments');
+const SPLIT_WAIT_MS = 5000;
+
+/// Forget pages whose connection closed (a reloaded page, the previous cockpit).
+function dropClosed(pages) {
+  for (const p of pages.keys()) if (p.ws && p.ws.readyState > 1) pages.delete(p);
+}
 
 export class InstrumentLog extends EventEmitter {
   constructor({ dataDir, sim, hook, registry }) {
@@ -21,6 +27,13 @@ export class InstrumentLog extends EventEmitter {
     // Instruments in the cockpit now: key -> { at, page, texture, instrument }. Keyed by instrument,
     // not page: every instrument view in the sim has the same page path.
     this.live = new Map();
+    // Pages reporting each key in this cockpit: key -> Map(page connection -> { panel, detail }). Two pages
+    // with the same key are two copies of one instrument (e.g. both MCDUs of an A330): logged with their
+    // details, and split into one display per cockpit panel (DisplayRegistry.splitCopies).
+    this.copies = new Map();
+    // Splits wait SPLIT_WAIT_MS after the last report of a key, and run only if the aircraft stayed the
+    // same meanwhile: right after a change the sim may still name the previous aircraft. key -> timer.
+    this.splitTimers = new Map();
     this.byAircraft = {};
     try {
       if (fs.existsSync(this.file)) this.byAircraft = JSON.parse(fs.readFileSync(this.file, 'utf8')).aircraft ?? {};
@@ -43,11 +56,19 @@ export class InstrumentLog extends EventEmitter {
       for (const [k, r] of this.live) if (Date.now() - r.at > 5000) this.live.delete(k);
     }
     this.aircraft = a;
+    this.registry.setAircraft?.(a);
+    // Pages that reported before the name was known keep counting (they do not report again unless
+    // something changes); the previous cockpit's pages are closed by now and drop out.
+    for (const [key, pages] of this.copies) {
+      dropClosed(pages);
+      if (pages.size < 2) this.copies.delete(key);
+      else this.scheduleSplit(key);
+    }
     for (const r of this.live.values()) this.record(r.page, { texture: r.texture, instruments: [r.instrument] });
     this.emit('change');
   }
 
-  onReport({ page, texture, instruments }) {
+  onReport({ page, texture, instruments, from = null }) {
     this.syncAircraft();
     const at = Date.now();
     for (const i of instruments) {
@@ -58,9 +79,54 @@ export class InstrumentLog extends EventEmitter {
       } catch (e) {
         log.warn(`cannot add <${i.key}> as a display: ${e.message}`);
       }
+      if (from) this.noteCopy(i, from);
     }
     this.record(page, { texture, instruments });
     this.emit('change');
+  }
+
+  noteCopy(i, from) {
+    const pages = this.copies.get(i.key) ?? new Map();
+    this.copies.set(i.key, pages);
+    dropClosed(pages);
+    const known = pages.has(from);
+    pages.set(from, { panel: i.panel ?? null, detail: i.detail ?? null });
+    if (pages.size < 2) return;
+    const all = [...pages.values()];
+    const panels = all.map((c) => c.panel).filter(Boolean);
+    const split = new Set(panels).size === all.length;
+    if (!known) {
+      const list = all.map((c, n) => `  page ${n + 1}: ${c.detail ?? '(no detail: older hook)'}`).join('\n');
+      log.info(
+        `${this.aircraft ?? 'cockpit'}: ${pages.size} pages report <${i.key}>` +
+          (split ? `, on panels ${panels.join(', ')}: one display each` : '; CockpitCast shows only one of them') +
+          `:\n${list}`,
+      );
+    }
+    // Again on every report: the display may be learned only once its size is known.
+    if (split) this.scheduleSplit(i.key);
+  }
+
+  /// Split a key's copies by panel once the aircraft has stayed the same for SPLIT_WAIT_MS.
+  scheduleSplit(key) {
+    clearTimeout(this.splitTimers.get(key));
+    const aircraft = this.aircraft;
+    const timer = setTimeout(() => {
+      this.splitTimers.delete(key);
+      if (!aircraft || aircraft !== this.aircraft) return; // a change schedules it again
+      const pages = this.copies.get(key);
+      if (!pages) return;
+      dropClosed(pages);
+      const panels = [...pages.values()].map((c) => c.panel).filter(Boolean);
+      if (panels.length < 2 || new Set(panels).size !== pages.size) return;
+      try {
+        this.registry.splitCopies?.(key, panels, aircraft);
+      } catch (e) {
+        log.warn(`cannot split <${key}> by panel: ${e.message}`);
+      }
+    }, SPLIT_WAIT_MS);
+    timer.unref?.();
+    this.splitTimers.set(key, timer);
   }
 
   record(page, { texture, instruments }) {
@@ -77,10 +143,11 @@ export class InstrumentLog extends EventEmitter {
         url: i.url,
         templateID: i.templateID,
         identifier: i.identifier,
+        details: [...new Set([...(prev?.details ?? []), ...(i.detail ? [i.detail] : [])])].slice(-4),
         size: i.w && i.h ? `${i.w}x${i.h}` : (prev?.size ?? null),
         page,
         pageSize: texture ? `${texture.w}x${texture.h}` : null,
-        capturedAs: this.capturedAs(i.key),
+        capturedAs: this.capturedAs(i.panel ? `${i.key}@${i.panel}` : i.key),
         firstSeen: prev?.firstSeen ?? now,
       };
       if (!prev) {
@@ -138,6 +205,8 @@ export class InstrumentLog extends EventEmitter {
   }
 
   close() {
+    for (const t of this.splitTimers.values()) clearTimeout(t);
+    this.splitTimers.clear();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;

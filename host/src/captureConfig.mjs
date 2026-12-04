@@ -6,11 +6,19 @@
 //   - local screens (localScreens.mjs): displays shown on this PC, from shared GPU textures instead of JPEGs
 //   - video (video.mjs): displays devices watch as video; the encoder reads the same shared GPU textures
 // Emits 'change' with the new config whenever the result changes.
+//
+// Previews (asked for below 1 fps: the editor's Insert window, the catalog's saved pictures) that do not
+// all fit next to the displays screens and devices show take turns: a batch of them, as many as there are
+// free slots, until each has sent a picture (frameSeen) or BATCH_MS passed; then the next batch; after the
+// last one a pause of REST_MS, then from the start. The A330 alone has 20 displays.
 
 import { EventEmitter } from 'node:events';
 import { CAPTURE_PROTOCOL_VERSION } from './protocol.mjs';
 
 const MAX = 16;
+const BATCH_MS = 8000; // a batch's longest turn (capture.dll finds a new display's texture in about a second)
+const REST_MS = 10_000; // after every preview had its turn
+const BATCH_FPS = 1; // previews in their turn: a first picture soon after capture finds the texture
 
 export class CaptureConfig extends EventEmitter {
   constructor(cfg, { registry, present }) {
@@ -22,6 +30,10 @@ export class CaptureConfig extends EventEmitter {
     this.wanted = new Map(); // id -> maxFps
     this.local = new Map(); // id -> fps, shown by the local screen viewer
     this.video = new Map(); // id -> fps, encoded as video (shared like local screens)
+    // Previews taking turns: the batch in capture now, when it started, which of it sent a picture, and
+    // when the next round may start (after a full round's pause).
+    this.turn = { ids: [], had: new Set(), at: 0, seen: new Set(), restUntil: 0 };
+    this.timer = null;
     this.last = '';
     this.current = this.build();
     this.last = JSON.stringify(this.current);
@@ -67,7 +79,7 @@ export class CaptureConfig extends EventEmitter {
           texture: l?.texture ?? null,
           enabled: fps !== undefined,
           // May be below 1: editor previews ask for one picture every 5 s (0.2).
-          maxFps: fps === undefined ? 0 : Math.max(0.1, Math.round(Math.min(fps, cfg.maxCaptureFps) * 10) / 10),
+          maxFps: fps === undefined ? 0 : Math.max(0.1, Math.round(Math.min(this.turn.ids.includes(d.id) ? Math.max(fps, BATCH_FPS) : fps, cfg.maxCaptureFps) * 10) / 10),
           local: this.local.has(d.id) || this.video.has(d.id),
           localFps: Math.max(this.local.get(d.id) ?? 0, this.video.get(d.id) ?? 0),
         };
@@ -75,14 +87,74 @@ export class CaptureConfig extends EventEmitter {
     };
   }
 
-  /// Watched displays first, then the rest of the loaded cockpit.
+  /// Watched displays first (previews taking turns when they do not all fit), then the rest of the loaded
+  /// cockpit.
   pick() {
     const present = this.present();
     const all = this.registry.all();
-    const used = (d) => this.wanted.has(d.id) || this.local.has(d.id) || this.video.has(d.id);
-    const watched = all.filter(used);
-    const others = all.filter((d) => !used(d) && present.has(d.id));
-    return [...watched, ...others].slice(0, MAX);
+    const shown = (d) => this.local.has(d.id) || this.video.has(d.id) || (this.wanted.get(d.id) ?? 0) >= 1;
+    const preview = (d) => !shown(d) && this.wanted.has(d.id);
+    const full = all.filter(shown);
+    const previews = all.filter(preview);
+    const free = Math.max(0, MAX - full.length);
+    if (previews.length <= free) {
+      this.turn.ids = [];
+      this.schedule(0);
+      const others = all.filter((d) => !shown(d) && !preview(d) && present.has(d.id));
+      return [...full, ...previews, ...others].slice(0, MAX);
+    }
+    return [...full, ...this.batch(previews, free, Date.now())].slice(0, MAX);
+  }
+
+  /// The previews in capture now, moving on to the next batch when this one is done.
+  batch(previews, size, now) {
+    const t = this.turn;
+    const ids = previews.map((d) => d.id);
+    const current = t.ids.filter((id) => ids.includes(id));
+    t.ids = current; // a preview that went away holds up nobody (frameSeen waits for all of t.ids)
+    // Fewer free slots than when the batch started (a screen opened): the ones cut wait for the next batch.
+    for (const id of t.ids.slice(Math.max(0, size))) t.had.delete(id);
+    t.ids = t.ids.slice(0, Math.max(0, size));
+    const done = current.length === 0 || current.every((id) => t.seen.has(id)) || now - t.at >= BATCH_MS;
+    if (done && size > 0) {
+      // Who had a turn this round is kept by id, so previews added or removed meanwhile skip nobody.
+      let waiting = ids.filter((id) => !t.had.has(id));
+      if (!waiting.length) {
+        // A full round: rest, keeping the last batch, then start again.
+        if (!t.restUntil) t.restUntil = now + REST_MS;
+        if (now < t.restUntil) {
+          this.schedule(t.restUntil - now);
+          return previews.filter((d) => current.includes(d.id));
+        }
+        t.had = new Set();
+        t.restUntil = 0;
+        waiting = ids;
+      }
+      t.restUntil = 0; // a preview that came during the rest starts a batch: the next round rests again
+      t.ids = waiting.slice(0, size);
+      for (const id of t.ids) t.had.add(id);
+      t.at = now;
+      t.seen = new Set();
+    }
+    this.schedule(Math.max(0, t.at + BATCH_MS - now));
+    return previews.filter((d) => t.ids.includes(d.id));
+  }
+
+  /// A picture of a display arrived from capture.dll.
+  frameSeen(id) {
+    if (!this.turn.ids.includes(id) || this.turn.seen.has(id)) return;
+    this.turn.seen.add(id);
+    if (this.turn.ids.every((x) => this.turn.seen.has(x))) this.update();
+  }
+
+  schedule(ms) {
+    clearTimeout(this.timer);
+    this.timer = ms > 0 ? setTimeout(() => this.update(), ms + 10) : null;
+    this.timer?.unref?.();
+  }
+
+  close() {
+    clearTimeout(this.timer);
   }
 
   update() {

@@ -33,8 +33,22 @@
     var m = /[?&]index=(\d{1,2})\b/i.exec(url);
     return m ? tag + '#' + m[1] : tag;
   }
+  // The cockpit panel this page draws ("vcockpit10", from the aircraft's panel.cfg via VCockpit.js), or ''.
+  // Two copies of an instrument with one key (the A330's two MCDUs) sit on different panels: the host then
+  // keys their displays "<key>@<panel>".
+  function panelName() {
+    try {
+      var n = typeof globalPanelData !== 'undefined' && globalPanelData ? String(globalPanelData.sName).toLowerCase() : '';
+      return /^[a-z0-9_-]{1,40}$/.test(n) ? n : '';
+    } catch (e) { return ''; }
+  }
+  // The table entry for an instrument and the key it was found under: this panel's copy, then the key,
+  // then the bare tag.
   function lookup(key) {
-    return DISPLAYS[key] || DISPLAYS[key.split('#')[0]] || null;
+    var panel = panelName();
+    var keys = panel ? [key + '@' + panel, key, key.split('#')[0]] : [key, key.split('#')[0]];
+    for (var i = 0; i < keys.length; i++) if (DISPLAYS[keys[i]]) return { def: DISPLAYS[keys[i]], key: keys[i] };
+    return null;
   }
   function isInstrument(el) {
     try { return typeof BaseInstrument !== 'undefined' && el instanceof BaseInstrument; } catch (e) { return false; }
@@ -69,9 +83,36 @@
     try { if (typeof el.instrumentIdentifier === 'string') identifier = el.instrumentIdentifier; } catch (e) {}
     return {
       key: keyOf(el), tag: el.tagName.toLowerCase(), url: (el.getAttribute('url') || '').slice(0, 300),
-      templateID: templateID, identifier: identifier,
+      templateID: templateID, identifier: identifier, panel: panelName() || null, detail: detailOf(el),
       w: Math.round(r.width * dpr), h: Math.round(r.height * dpr)
     };
+  }
+
+  // For the host's log when two pages report the same key: what tells the copies apart (the page's
+  // address, the instrument's index and attributes, its panel's name, size and place in the panel).
+  function attrs(el) {
+    var out = [];
+    if (!el || !el.attributes) return out;
+    for (var i = 0; i < el.attributes.length && i < 12; i++) {
+      var a = el.attributes[i];
+      if (a.name !== 'url' && a.name !== 'style') out.push(a.name + '=' + String(a.value).slice(0, 60));
+    }
+    return out;
+  }
+  function detailOf(el) {
+    var d = { href: String(location.href).slice(0, 200) };
+    try { if (el.instrumentIndex !== undefined) d.index = String(el.instrumentIndex); } catch (e) {}
+    d.attrs = attrs(el);
+    try {
+      var pd = typeof globalPanelData !== 'undefined' ? globalPanelData : null;
+      if (pd) {
+        d.panel = String(pd.sName);
+        if (pd.vDisplaySize) d.panelSize = pd.vDisplaySize.x + 'x' + pd.vDisplaySize.y;
+        var list = pd.daInstruments || [];
+        for (var n = 0; n < list.length; n++) if (String(list[n].iGUId) === el.getAttribute('guid')) d.place = n + ' of ' + list.length;
+      }
+    } catch (e) {}
+    try { return JSON.stringify(d).slice(0, 900); } catch (e) { return null; }
   }
 
   // Visible part of an element in page (CSS) pixels, clipped to the viewport.
@@ -189,8 +230,8 @@
     instruments = findInstruments();
     items = [];
     for (var i = 0; i < instruments.length; i++) {
-      var key = keyOf(instruments[i]), def = lookup(key);
-      if (def) items.push({ el: instruments[i], def: def, key: key, tag: instruments[i].tagName.toLowerCase() });
+      var found = lookup(keyOf(instruments[i]));
+      if (found) items.push({ el: instruments[i], def: found.def, key: found.key, tag: instruments[i].tagName.toLowerCase() });
     }
     var list = instruments.map(describe);
     var dpr = window.devicePixelRatio || 1;

@@ -193,7 +193,7 @@ export class Screens extends EventEmitter {
 // Order for filling screens: PFD-like first, then MFD-like, then other primary displays; #1 before #2.
 function rank(d) {
   const key = `${d?.id ?? ''} ${d?.tags?.[0] ?? ''}`;
-  const n = Number(/#(\d+)/.exec(key)?.[1] ?? 0);
+  const n = Number(/#(\d+)/.exec(key)?.[1] ?? d?.copy ?? 0);
   const kind = /pfd/.test(key) ? 0 : /mfd|nd\b/.test(key) ? 1 : /eicas|ecam|ead/.test(key) ? 2 : 3;
   return kind * 100 + n;
 }

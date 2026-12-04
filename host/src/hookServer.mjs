@@ -12,6 +12,7 @@ import { makeLog } from './log.mjs';
 
 const log = makeLog('hook');
 const KEY = /^[a-z0-9_.:-]{1,80}(#\d{1,2})?$/;
+const PANEL = /^[a-z0-9_-]{1,40}$/; // the cockpit panel an instrument is on ("vcockpit10")
 
 export class HookServer extends EventEmitter {
   constructor({ registry }) {
@@ -43,7 +44,7 @@ export class HookServer extends EventEmitter {
         page.version = msg.version ? String(msg.version).slice(0, 40) : null;
         this.emit('status');
       } else if (msg.type === 'layout') this.onLayout(page, msg);
-      else if (msg.type === 'instruments') this.onInstruments(msg);
+      else if (msg.type === 'instruments') this.onInstruments(msg, page);
       else if (msg.type === 'brightness') this.onBrightness(page, msg);
     });
     ws.on('close', () => {
@@ -72,7 +73,7 @@ export class HookServer extends EventEmitter {
       if (!ids.has(d?.id)) continue;
       seen.add(d.id);
       const layout = {
-        tag: String(d.tag ?? '').slice(0, 84),
+        tag: String(d.tag ?? '').slice(0, 130),
         read: { x: int(d.read?.x), y: int(d.read?.y) },
         crop: d.crop ? { w: int(d.crop.w), h: int(d.crop.h) } : null,
         texture: d.texture ? { w: int(d.texture.w), h: int(d.texture.h) } : null,
@@ -94,16 +95,17 @@ export class HookServer extends EventEmitter {
     this.emit('status');
   }
 
-  onInstruments(msg) {
+  onInstruments(msg, from = null) {
     const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
     const list = (Array.isArray(msg.instruments) ? msg.instruments : []).slice(0, 64).flatMap((i) => {
       const tag = str(i?.tag, 80);
       const key = str(i?.key, 84) ?? tag;
       if (!tag || !key || !KEY.test(key) || !KEY.test(tag)) return [];
-      return [{ key, tag, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), w: int(i.w), h: int(i.h) }];
+      const panel = typeof i.panel === 'string' && PANEL.test(i.panel) ? i.panel : null;
+      return [{ key, tag, panel, url: str(i.url, 300), templateID: str(i.templateID, 80), identifier: str(i.identifier, 80), detail: str(i.detail, 900)?.replace(/[\x00-\x1f]/g, ' ') ?? null, w: int(i.w), h: int(i.h) }];
     });
     const texture = msg.texture ? { w: int(msg.texture.w), h: int(msg.texture.h) } : null;
-    this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list });
+    this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list, from });
   }
 
   // The cockpit's brightness variable per display (raw sim values; see config/displays.json).
