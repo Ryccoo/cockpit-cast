@@ -18,8 +18,10 @@
 //    for those. A wrong marker (the sim reused the texture's memory, e.g. while it runs in the
 //    background) drops the frame, so the viewer keeps the last good one; 3 in a row: look again.
 //
-// RunFrame runs from Present (or from ExecuteCommandLists if Present never comes), at most once per
-// call and never blocking: if another thread is in it, the call returns at once.
+// RunFrame runs from ExecuteCommandLists on the sim's main queue, at most every 16 ms, and never
+// blocks: if another thread is in it, the call returns at once. There is no Present hook: finding
+// Present needs a swap chain of our own inside the sim, and creating one made the Steam overlay hook
+// itself again and recurse until the sim crashed (stack overflow in gameoverlayrenderer64.dll).
 
 #include "common.h"
 #include "localshare.h"
@@ -54,8 +56,7 @@ int g_queueCount = 0;
 uint64_t g_firstEclMs = 0;
 std::atomic<ID3D12CommandQueue*> g_queue{nullptr};
 ID3D12Device* g_device = nullptr;
-std::atomic<uint64_t> g_lastPresentMs{0};
-std::atomic<uint64_t> g_lastFallbackRunMs{0};
+std::atomic<uint64_t> g_lastRunMs{0};
 
 // ---------------- candidates (filled from ResourceBarrier on game threads) ----------------
 struct SeenInfo {
@@ -1119,10 +1120,11 @@ void OnExecuteCommandLists(ID3D12CommandQueue* q) {
         }
         return;
     }
-    // Fallback when no Present hook fires (e.g. an unusual swap chain): run from here, ~60 Hz max.
+    // Only the main queue: frame generation's queues run on their own timing. ~60 Hz max.
+    if (q != g_queue.load()) return;
     uint64_t now = NowMs();
-    if (now - g_lastPresentMs.load() > 500 && now - g_lastFallbackRunMs.load() >= 16) {
-        g_lastFallbackRunMs = now;
+    if (now - g_lastRunMs.load() >= 16) {
+        g_lastRunMs = now;
         RunFrameTimed();
     }
 }
@@ -1156,11 +1158,6 @@ void OnResourceBarrier(UINT count, const D3D12_RESOURCE_BARRIER* barriers) {
         }
     }
     g_barrierCalls.fetch_add(1, std::memory_order_relaxed);
-}
-
-void OnPresent() {
-    g_lastPresentMs = NowMs();
-    RunFrameTimed();
 }
 
 void StatsTick() {
@@ -1204,11 +1201,11 @@ void StatsTick() {
     }
     char buf[2048];
     snprintf(buf, sizeof buf,
-             "{\"disabled\":%s,\"queue\":%s,\"presentHook\":%s,\"runFrames\":%llu,\"runFrameMsAvg\":%.3f,\"runFrameMsMax\":%.3f,\"barrierCalls\":%llu,\"rtTransitions\":%llu,\"texturesSeen\":%zu,"
+             "{\"disabled\":%s,\"queue\":%s,\"runFrames\":%llu,\"runFrameMsAvg\":%.3f,\"runFrameMsMax\":%.3f,\"barrierCalls\":%llu,\"rtTransitions\":%llu,\"texturesSeen\":%zu,"
              "\"accepted\":%llu,\"tracked\":%zu,\"probes\":%llu,\"copies\":%llu,\"noFreeCmd\":%llu,"
              "\"encoder\":{\"frames\":%llu,\"unchanged\":%llu,\"mismatches\":%llu,\"dropped\":%llu,\"failed\":%llu,\"encodeMsAvg\":%.2f},"
              "\"displays\":{%s}}",
-             g_disabled ? "true" : "false", g_queue.load() ? "true" : "false", NowMs() - g_lastPresentMs.load() < 1000 ? "true" : "false",
+             g_disabled ? "true" : "false", g_queue.load() ? "true" : "false",
              (unsigned long long)runFrames, runAvg, runMax, (unsigned long long)barrierCalls, (unsigned long long)rt, seen, (unsigned long long)accepted, tracked,
              (unsigned long long)probes, (unsigned long long)copies, (unsigned long long)skipped, (unsigned long long)es.frames,
              (unsigned long long)es.unchanged, (unsigned long long)es.mismatches, (unsigned long long)es.dropped, (unsigned long long)es.failed,
