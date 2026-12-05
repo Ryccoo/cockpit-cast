@@ -245,7 +245,8 @@ page:
    cockpit, the steam layouts otherwise.
 3. **Startup.** Turn on *Start when I sign in* and *Open the windows straight away* for a box without a
    keyboard.
-4. Press **Save and start**. Tap or click a display to get back to Settings.
+4. Press **Save and start**. Double-tap or right-click a display (anywhere but on a key or knob) to get
+   back to Settings.
 
 ## Client app
 
@@ -337,8 +338,11 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 
   - **Buttons and knobs:** a button or knob presses a cockpit control, like a click on it in the
     cockpit: pick its events from the list (G1000 NXi keys and knobs, autopilot) or type one, and
-    **Test** presses it in the sim. On a screen, tap a dual knob to switch between its rings, drag up or
-    down to turn it, and hold it to push. **Bezel plate**, **screen recess** and **label** items give a
+    **Test** presses it in the sim. On a screen, tap a knob to select it (its ring turns green); then
+    drag up or down (or left and right) anywhere but on a key to turn it, so a knob at the screen's edge
+    has room. Tap it again to switch a dual knob's rings, and hold it to push. Settings › Knobs (in the
+    display app, and in CockpitCast for screens on the sim PC) sets how long a knob stays selected and
+    whether dragging anywhere turns it. **Bezel plate**, **screen recess** and **label** items give a
     layout the look of a real unit. Two layouts are ready-made: **G1000 PFD bezel (autopilot)**, as in
     the Cessna 172, and the basic **G1000 MFD bezel**. Their NOSE UP / NOSE DN keys work like the real
     ones: they change the vertical speed in VS mode, the speed in FLC mode and the pitch otherwise.
@@ -347,8 +351,9 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   pick the part, for example the ADF frequency from a radio display next to your steam gauges.
 
   **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on
-  the sim PC can then press at once; a display app on another device also needs **Allow control** on
-  the Status page (Display apps), once per device. Until then its buttons are greyed out and say why
+  the sim PC can then press at once; a display app on another device also needs **Allow control** in
+  **Devices**, once per device. Devices lists the connected tablets and display PCs, with Identify and
+  Pause. Until then its buttons are greyed out and say why
   when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
@@ -385,7 +390,8 @@ textures, with no JPEG, no network and no second app on the graphics card's busy
   `/screen` page in a built-in browser view (Microsoft Edge WebView2, part of Windows 11). Glass parts of
   a layout come as pictures, as in the editor; whole glass screens keep the direct GPU path. A screen
   switches between the two by itself (glass aircraft, steam aircraft).
-- **Right-click** a local screen: *Turn local screens off* or *Open CockpitCast*. In the Screens tab,
+- **Right-click** or **double-tap** a local screen (anywhere but on a key or knob): *Turn local screens
+  off* or *Open CockpitCast*. In the Screens tab,
   *Local screens: always on top* (covers the taskbar, not in Alt+Tab) or *normal windows*.
 - The monitors must be on the same graphics card as the sim. Tip: turn off "Show my taskbar on all
   displays" (Windows Settings > Personalization > Taskbar) so the taskbar does not cover a cockpit
@@ -426,7 +432,7 @@ keys. For example:
 
 | Page or API | What |
 |---|---|
-| `http://localhost:8800/` | The CockpitCast window (also from the tray icon): **Status** (sim, hook, capture, display apps, what each screen shows), **Screens**, **Layouts**, **Sim add-on** (the hook: folder, Save, Reinstall, installing it by hand), **Help** (fixes for common problems, logs, diagnostics: display apps with Identify and Pause, the instruments in the cockpit) and **Settings** (version and updates, beta versions, start with Windows). A status bar at the bottom shows the version, CockpitCast, the sim, the hook, capture and display apps in every section. Sections: `/#status`, `/#screens`, `/#layouts`, `/#addon`, `/#help`, `/#settings` |
+| `http://localhost:8800/` | The CockpitCast window (also from the tray icon): **Status** (sim, hook, capture, display apps, what each screen shows), **Screens**, **Devices** (the connected display apps with Identify, Pause and Allow control; the cockpit controls switch), **Layouts**, **Sim add-on** (the hook: folder, Save, Reinstall, installing it by hand), **Help** (fixes for common problems, logs) and **Settings** (version and updates, beta versions, cockpit controls, knobs on screens on this PC, start with Windows). A status bar at the bottom shows the version, CockpitCast, the sim, the hook, capture and display apps in every section. Sections: `/#status`, `/#screens`, `/#devices`, `/#layouts`, `/#addon`, `/#help`, `/#settings` |
 | `http://localhost:8800/api/status` | Full state as JSON (sim PC only) |
 | `POST /api/inject` | Inject capture.dll now (when `autoInject` is off) |
 
