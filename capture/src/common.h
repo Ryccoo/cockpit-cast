@@ -78,7 +78,6 @@ struct ID3D12GraphicsCommandList;
 struct D3D12_RESOURCE_BARRIER;
 void OnExecuteCommandLists(ID3D12CommandQueue* queue);
 void OnResourceBarrier(UINT count, const D3D12_RESOURCE_BARRIER* barriers);
-void OnPresent();
 void StatsTick();  // called about every 2 s from the pipe thread
 
 // The original ExecuteCommandLists, so our own submissions skip our hook.

@@ -1,11 +1,13 @@
 // D3D12/DXGI hooks by function-table (vtable) patching.
 //
-// The addresses come from throwaway objects: a hidden window, a D3D12 device, queue and command list,
-// and a DXGI swap chain. Their implementation classes are the same ones the sim uses, so patching
+// The addresses come from throwaway objects: a D3D12 device, queue and command list. Their implementation classes are the same ones the sim uses, so patching
 // their function tables hooks the sim's objects too:
 //   ID3D12CommandQueue::ExecuteCommandLists  (slot 10): find the sim's main queue
 //   ID3D12GraphicsCommandList::ResourceBarrier (slot 26): spot textures being drawn into
-//   IDXGISwapChain::Present (slot 8), IDXGISwapChain1::Present1 (slot 22): once per frame, run capture
+//
+// No DXGI objects: an extra swap chain created inside the sim (to find Present) made the Steam overlay
+// hook itself a second time; it then called itself until the sim crashed. Capture runs from
+// ExecuteCommandLists instead (capture.cpp).
 //
 // Every hook body runs under a structured-exception guard: if our code ever faults, capture is
 // switched off for good and the hooks only pass calls through. A thread-local depth counter keeps
@@ -14,7 +16,6 @@
 #include "common.h"
 
 #include <d3d12.h>
-#include <dxgi1_4.h>
 
 #include <type_traits>
 
@@ -23,12 +24,8 @@ PFN_ECL g_origExecuteCommandLists = nullptr;
 namespace {
 
 using PFN_RB = void(STDMETHODCALLTYPE*)(ID3D12GraphicsCommandList*, UINT, const D3D12_RESOURCE_BARRIER*);
-using PFN_Present = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
-using PFN_Present1 = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
 
 PFN_RB g_origResourceBarrier = nullptr;
-PFN_Present g_origPresent = nullptr;
-PFN_Present1 g_origPresent1 = nullptr;
 
 thread_local int t_depth = 0;
 
@@ -68,16 +65,6 @@ void STDMETHODCALLTYPE HookResourceBarrier(ID3D12GraphicsCommandList* list, UINT
     g_origResourceBarrier(list, n, b);
 }
 
-HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
-    if (!(flags & DXGI_PRESENT_TEST)) Guarded("Present", [&] { OnPresent(); });
-    return g_origPresent(sc, sync, flags);
-}
-
-HRESULT STDMETHODCALLTYPE HookPresent1(IDXGISwapChain1* sc, UINT sync, UINT flags, const DXGI_PRESENT_PARAMETERS* p) {
-    if (!(flags & DXGI_PRESENT_TEST)) Guarded("Present1", [&] { OnPresent(); });
-    return g_origPresent1(sc, sync, flags, p);
-}
-
 bool Patch(void** vtable, int index, void* hook, void** original, const char* name) {
     if (vtable[index] == hook) return true;  // already ours
     DWORD old = 0;
@@ -107,23 +94,10 @@ void SafeRelease(T*& p) {
 }  // namespace
 
 bool InstallHooks() {
-    WNDCLASSEXW wc{sizeof wc};
-    wc.lpfnWndProc = DefWindowProcW;
-    wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"CockpitCastDummy";
-    RegisterClassExW(&wc);
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr, nullptr, wc.hInstance, nullptr);
-    if (!hwnd) {
-        Log("cannot create the helper window (error %lu)", GetLastError());
-        return false;
-    }
-
     ID3D12Device* device = nullptr;
     ID3D12CommandQueue* queue = nullptr;
     ID3D12CommandAllocator* alloc = nullptr;
     ID3D12GraphicsCommandList* list = nullptr;
-    IDXGIFactory2* factory = nullptr;
-    IDXGISwapChain1* swap = nullptr;
     bool ok = false;
     do {
         HRESULT hr = D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device));
@@ -134,36 +108,16 @@ bool InstallHooks() {
         if (FAILED(hr = device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&alloc)))) { Log("CreateCommandAllocator failed (0x%08lx)", hr); break; }
         if (FAILED(hr = device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, nullptr, IID_PPV_ARGS(&list)))) { Log("CreateCommandList failed (0x%08lx)", hr); break; }
         list->Close();
-        if (FAILED(hr = CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)))) { Log("CreateDXGIFactory2 failed (0x%08lx)", hr); break; }
-        DXGI_SWAP_CHAIN_DESC1 sd{};
-        sd.Width = 64;
-        sd.Height = 64;
-        sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        sd.SampleDesc.Count = 1;
-        sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        sd.BufferCount = 2;
-        sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        if (FAILED(hr = factory->CreateSwapChainForHwnd(queue, hwnd, &sd, nullptr, nullptr, &swap))) { Log("CreateSwapChainForHwnd failed (0x%08lx)", hr); break; }
 
         void** queueVt = *reinterpret_cast<void***>(queue);
         void** listVt = *reinterpret_cast<void***>(list);
-        void** swapVt = *reinterpret_cast<void***>(swap);
         ok = Patch(queueVt, 10, (void*)&HookExecuteCommandLists, (void**)&g_origExecuteCommandLists, "ID3D12CommandQueue::ExecuteCommandLists") &&
              Patch(listVt, 26, (void*)&HookResourceBarrier, (void**)&g_origResourceBarrier, "ID3D12GraphicsCommandList::ResourceBarrier");
-        if (!ok) break;
-        // Present hooks are not essential: without them capture runs from ExecuteCommandLists.
-        if (!Patch(swapVt, 8, (void*)&HookPresent, (void**)&g_origPresent, "IDXGISwapChain::Present") ||
-            !Patch(swapVt, 22, (void*)&HookPresent1, (void**)&g_origPresent1, "IDXGISwapChain1::Present1"))
-            Log("Present hooks not installed; capture will run from ExecuteCommandLists");
     } while (false);
 
-    SafeRelease(swap);
-    SafeRelease(factory);
     SafeRelease(list);
     SafeRelease(alloc);
     SafeRelease(queue);
     SafeRelease(device);
-    DestroyWindow(hwnd);
-    UnregisterClassW(wc.lpszClassName, wc.hInstance);
     return ok;
 }
