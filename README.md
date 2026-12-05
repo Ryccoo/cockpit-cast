@@ -413,10 +413,17 @@ fly more aircraft. Nothing needs rebuilding, and nobody has to collect aircraft 
   Here you can add a smaller instrument by hand, mark a display as primary or not, or forget one.
 - **The editor and the client Settings page** list all known displays, so you can pick any of them for a
   screen or window.
+- **Two of the same instrument.** Some cockpits draw the same instrument twice, on two cockpit panels: the
+  A330 has two MCDUs, PFDs, NDs, EWDs and ATC panels. A few seconds after the cockpit loads, these become
+  one display each, numbered from the captain's side ("Fmgs 1" is the captain's MCDU, "Fmgs 2" the first
+  officer's). A screen already set to the instrument keeps copy 1. Which panel holds which copy is kept
+  per aircraft.
 
 `config/displays.json` holds the built-in displays (the default G1000 PFD and MFD). Each display gets its
 own pair of marker colours, which is how capture.dll tells their textures apart. capture.dll handles up to
-16 displays at a time; the host sends it only those in the loaded cockpit or being watched.
+16 displays at a time; the host sends it only those in the loaded cockpit or being watched. When the
+editor's Insert window wants previews of more than that (the A330 has 20), the previews take turns, up to
+16 at a time, with a rest of 10 seconds after each round; screens and devices always keep theirs.
 
 Only instruments the sim draws as their own HTML/JS gauge texture can be captured. Steam gauges are 3D
 model parts; CockpitCast draws those itself.
