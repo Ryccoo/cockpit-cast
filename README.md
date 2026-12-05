@@ -339,7 +339,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   - **Buttons and knobs:** a button or knob presses a cockpit control, like a click on it in the
     cockpit: pick its events from the list (G1000 NXi keys and knobs, autopilot) or type one, and
     **Test** presses it in the sim. On a screen, tap a knob to select it (its ring turns green); then
-    drag up or down (or left and right) anywhere but on a key to turn it, so a knob at the screen's edge
+    drag up or down (or left and right) anywhere but on a key or another knob to turn it, so a knob at the screen's edge
     has room. Tap it again to switch a dual knob's rings, and hold it to push. Settings › Knobs (in the
     display app, and in CockpitCast for screens on the sim PC) sets how long a knob stays selected and
     whether dragging anywhere turns it. **Bezel plate**, **screen recess** and **label** items give a
