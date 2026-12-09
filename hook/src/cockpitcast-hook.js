@@ -34,18 +34,33 @@
     return m ? tag + '#' + m[1] : tag;
   }
   // The cockpit panel this page draws ("vcockpit10", from the aircraft's panel.cfg via VCockpit.js), or ''.
-  // Two copies of an instrument with one key (the A330's two MCDUs) sit on different panels: the host then
-  // keys their displays "<key>@<panel>".
   function panelName() {
     try {
       var n = typeof globalPanelData !== 'undefined' && globalPanelData ? String(globalPanelData.sName).toLowerCase() : '';
-      return /^[a-z0-9_-]{1,40}$/.test(n) ? n : '';
+      return /^[a-z0-9_-]{1,36}$/.test(n) ? n : '';
     } catch (e) { return ''; }
   }
-  // The table entry for an instrument and the key it was found under: this panel's copy, then the key,
-  // then the bare tag.
-  function lookup(key) {
+  // Where an instrument sits in the cockpit, for telling copies of one instrument apart (the A330's two
+  // MCDUs): its panel ("vcockpit10"), and when the panel holds the same instrument more than once, its
+  // place among them, left to right then top to bottom ("vcockpit05-2"). Both come from the aircraft's
+  // panel.cfg, so they are the same every flight. The host keys such copies' displays "<key>@<place>".
+  function placeOf(el) {
     var panel = panelName();
+    if (!panel) return '';
+    try {
+      var list = globalPanelData.daInstruments || [], guid = el.getAttribute('guid'), me = null, same = [], i;
+      for (i = 0; i < list.length; i++) if (String(list[i].iGUId) === guid) me = list[i];
+      if (!me || !me.vPosAndSize) return panel;
+      for (i = 0; i < list.length; i++) if (list[i].sUrl === me.sUrl && list[i].vPosAndSize) same.push(list[i]);
+      if (same.length < 2) return panel;
+      same.sort(function (a, b) { return (a.vPosAndSize.x - b.vPosAndSize.x) || (a.vPosAndSize.y - b.vPosAndSize.y); });
+      return panel + '-' + (same.indexOf(me) + 1);
+    } catch (e) { return panel; }
+  }
+  // The table entry for an instrument and the key it was found under: the copy at its place, then the
+  // key, then the bare tag.
+  function lookup(key, el) {
+    var panel = placeOf(el);
     var keys = panel ? [key + '@' + panel, key, key.split('#')[0]] : [key, key.split('#')[0]];
     for (var i = 0; i < keys.length; i++) if (DISPLAYS[keys[i]]) return { def: DISPLAYS[keys[i]], key: keys[i] };
     return null;
@@ -83,7 +98,7 @@
     try { if (typeof el.instrumentIdentifier === 'string') identifier = el.instrumentIdentifier; } catch (e) {}
     return {
       key: keyOf(el), tag: el.tagName.toLowerCase(), url: (el.getAttribute('url') || '').slice(0, 300),
-      templateID: templateID, identifier: identifier, panel: panelName() || null, detail: detailOf(el),
+      templateID: templateID, identifier: identifier, panel: placeOf(el) || null, detail: detailOf(el),
       w: Math.round(r.width * dpr), h: Math.round(r.height * dpr)
     };
   }
@@ -109,7 +124,12 @@
         d.panel = String(pd.sName);
         if (pd.vDisplaySize) d.panelSize = pd.vDisplaySize.x + 'x' + pd.vDisplaySize.y;
         var list = pd.daInstruments || [];
-        for (var n = 0; n < list.length; n++) if (String(list[n].iGUId) === el.getAttribute('guid')) d.place = n + ' of ' + list.length;
+        for (var n = 0; n < list.length; n++) {
+          if (String(list[n].iGUId) !== el.getAttribute('guid')) continue;
+          d.place = n + ' of ' + list.length;
+          var v = list[n].vPosAndSize;
+          if (v) d.pos = v.x + ',' + v.y + ' ' + v.z + 'x' + v.w;
+        }
       }
     } catch (e) {}
     try { return JSON.stringify(d).slice(0, 900); } catch (e) { return null; }
@@ -230,7 +250,7 @@
     instruments = findInstruments();
     items = [];
     for (var i = 0; i < instruments.length; i++) {
-      var found = lookup(keyOf(instruments[i]));
+      var found = lookup(keyOf(instruments[i]), instruments[i]);
       if (found) items.push({ el: instruments[i], def: found.def, key: found.key, tag: instruments[i].tagName.toLowerCase() });
     }
     var list = instruments.map(describe);

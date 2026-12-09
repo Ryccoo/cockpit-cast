@@ -13,9 +13,9 @@ import { makeLog } from './log.mjs';
 const log = makeLog('instruments');
 const SPLIT_WAIT_MS = 5000;
 
-/// Forget pages whose connection closed (a reloaded page, the previous cockpit).
+/// Forget copies whose page's connection closed (a reloaded page, the previous cockpit).
 function dropClosed(pages) {
-  for (const p of pages.keys()) if (p.ws && p.ws.readyState > 1) pages.delete(p);
+  for (const [k, c] of pages) if (c.from?.ws && c.from.ws.readyState > 1) pages.delete(k);
 }
 
 export class InstrumentLog extends EventEmitter {
@@ -27,9 +27,10 @@ export class InstrumentLog extends EventEmitter {
     // Instruments in the cockpit now: key -> { at, page, texture, instrument }. Keyed by instrument,
     // not page: every instrument view in the sim has the same page path.
     this.live = new Map();
-    // Pages reporting each key in this cockpit: key -> Map(page connection -> { panel, detail }). Two pages
-    // with the same key are two copies of one instrument (e.g. both MCDUs of an A330): logged with their
-    // details, and split into one display per cockpit panel (DisplayRegistry.splitCopies).
+    // Copies of each key in this cockpit: key -> Map(place -> { from, panel, detail }). The place is the
+    // hook's panel name ("vcockpit10", or "vcockpit05-2" for the second copy on one panel), or the page
+    // connection for hooks that report none. Two or more are copies of one instrument (e.g. both MCDUs of
+    // an A330): logged with their details, and split into one display each (DisplayRegistry.splitCopies).
     this.copies = new Map();
     // Splits wait SPLIT_WAIT_MS after the last report of a key, and run only if the aircraft stayed the
     // same meanwhile: right after a change the sim may still name the previous aircraft. key -> timer.
@@ -89,17 +90,18 @@ export class InstrumentLog extends EventEmitter {
     const pages = this.copies.get(i.key) ?? new Map();
     this.copies.set(i.key, pages);
     dropClosed(pages);
-    const known = pages.has(from);
-    pages.set(from, { panel: i.panel ?? null, detail: i.detail ?? null });
+    const place = i.panel ?? from;
+    const known = pages.has(place);
+    pages.set(place, { from, panel: i.panel ?? null, detail: i.detail ?? null });
     if (pages.size < 2) return;
     const all = [...pages.values()];
     const panels = all.map((c) => c.panel).filter(Boolean);
     const split = new Set(panels).size === all.length;
     if (!known) {
-      const list = all.map((c, n) => `  page ${n + 1}: ${c.detail ?? '(no detail: older hook)'}`).join('\n');
+      const list = all.map((c, n) => `  copy ${n + 1}: ${c.detail ?? '(no detail: older hook)'}`).join('\n');
       log.info(
-        `${this.aircraft ?? 'cockpit'}: ${pages.size} pages report <${i.key}>` +
-          (split ? `, on panels ${panels.join(', ')}: one display each` : '; CockpitCast shows only one of them') +
+        `${this.aircraft ?? 'cockpit'}: ${pages.size} copies of <${i.key}>` +
+          (split ? `, at ${panels.join(', ')}: one display each` : '; CockpitCast shows only one of them') +
           `:\n${list}`,
       );
     }
