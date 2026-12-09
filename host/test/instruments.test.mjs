@@ -29,14 +29,20 @@ function setup(t, aircraft = 'a330') {
       page: '/Pages/VCockpit/Core/VCockpit.html', texture: { w: 512, h: 512 }, from,
       instruments: [{ key: 'wasm-instrument:fmgs', tag: 'wasm-instrument', panel, url: 'x?wasm_gauge=fmgs', detail, w: 512, h: 512 }],
     });
+  // One page with several copies (the same instrument twice on one panel), at the given places.
+  const reportMany = (from, places) =>
+    hook.emit('instruments', {
+      page: '/Pages/VCockpit/Core/VCockpit.html', texture: { w: 1024, h: 512 }, from,
+      instruments: places.map((panel) => ({ key: 'wasm-instrument:fmgs', tag: 'wasm-instrument', panel, url: 'x?wasm_gauge=fmgs', detail: null, w: 512, h: 512 })),
+    });
   const setAircraft = (a) => {
     state.aircraft = a;
     sim.emit('status');
   };
-  return { ilog, lines, report, splits, setAircraft };
+  return { ilog, lines, report, reportMany, splits, setAircraft };
 }
 
-const copiesLogged = (lines) => lines.filter((l) => l.includes('pages report <wasm-instrument:fmgs>'));
+const copiesLogged = (lines) => lines.filter((l) => l.includes('copies of <wasm-instrument:fmgs>'));
 
 test('two pages with the same instrument key are logged once, with both details', (t) => {
   const { ilog, lines, report } = setup(t);
@@ -48,8 +54,8 @@ test('two pages with the same instrument key are logged once, with both details'
   report(fo, '{"href":"a?2"}');
   const logged = copiesLogged(lines);
   assert.equal(logged.length, 1);
-  assert.match(logged[0], /page 1: \{"href":"a\?1"\}/);
-  assert.match(logged[0], /page 2: \{"href":"a\?2"\}/);
+  assert.match(logged[0], /copy 1: \{"href":"a\?1"\}/);
+  assert.match(logged[0], /copy 2: \{"href":"a\?2"\}/);
   assert.deepEqual(ilog.byAircraft.a330.instruments['wasm-instrument:fmgs'].details, ['{"href":"a?1"}', '{"href":"a?2"}']);
 });
 
@@ -71,7 +77,7 @@ test('two copies on different panels are split, 5 s after they were reported', (
   assert.deepEqual(splits, []);
   t.mock.timers.tick(5000);
   assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit10', 'vcockpit11'], 'a330']]);
-  assert.match(copiesLogged(lines)[0], /on panels vcockpit10, vcockpit11: one display each/);
+  assert.match(copiesLogged(lines)[0], /at vcockpit10, vcockpit11: one display each/);
 });
 
 test('two copies without panels (an older hook) are logged, not split', (t) => {
@@ -102,4 +108,25 @@ test('the aircraft changes while a split waits: it is made for the new aircraft,
   setAircraft('a330');
   t.mock.timers.tick(5000);
   assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit10', 'vcockpit11'], 'a330']]);
+});
+
+test('two copies on one panel (one page) are split by their place on it', (t) => {
+  const { lines, reportMany, splits } = setup(t, 'a320');
+  const page = open();
+  reportMany(page, ['vcockpit05-1', 'vcockpit05-2']);
+  reportMany(page, ['vcockpit05-1', 'vcockpit05-2']); // again: nothing new
+  t.mock.timers.tick(5000);
+  assert.deepEqual(splits, [['wasm-instrument:fmgs', ['vcockpit05-1', 'vcockpit05-2'], 'a320']]);
+  assert.equal(copiesLogged(lines).length, 1);
+  assert.match(copiesLogged(lines)[0], /at vcockpit05-1, vcockpit05-2: one display each/);
+});
+
+test('a reloaded page at the same place replaces its copy', (t) => {
+  const { report, splits } = setup(t);
+  const first = open();
+  report(first, null, 'vcockpit10');
+  first.ws.readyState = 3;
+  report(open(), null, 'vcockpit10');
+  t.mock.timers.tick(5000);
+  assert.deepEqual(splits, []);
 });
