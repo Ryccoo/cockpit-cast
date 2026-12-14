@@ -209,23 +209,19 @@ class AttitudeGauge extends GaugePainter {
       ..lineTo(13, -kFaceR + 2)
       ..close(), Paint()..color = kOrange);
     // Fixed miniature aircraft.
-    final shadow = Paint()
-      ..color = const Color(0x66000000)
-      ..strokeWidth = 9
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
     final p = Paint()
       ..color = kOrange
       ..strokeWidth = 8
       ..strokeCap = StrokeCap.round;
-    for (final paint in [shadow, p]) {
-      final o = paint == shadow ? const Offset(3, 4) : Offset.zero;
+    void plane(Paint paint, Offset o) {
       c.drawLine(const Offset(-112, 0) + o, const Offset(-44, 0) + o, paint);
       c.drawLine(const Offset(44, 0) + o, const Offset(112, 0) + o, paint);
       c.drawLine(const Offset(-44, 0) + o, const Offset(-18, 18) + o, paint);
       c.drawLine(const Offset(44, 0) + o, const Offset(18, 18) + o, paint);
       c.drawLine(const Offset(-18, 18) + o, const Offset(18, 18) + o, paint);
     }
+    softShadow(c, 3, (paint) => plane(paint, const Offset(3, 4)), stroke: 9);
+    plane(p, Offset.zero);
     c.drawCircle(Offset.zero, 6, Paint()..color = kOrange);
     // Lower case of the instrument (fixed), as on real gyro horizons.
     final lower = Path()
@@ -336,17 +332,14 @@ class TurnCoordinatorGauge extends GaugePainter {
     final tilt = (values.get('turnRate') / 3 * 20).clamp(-35.0, 35.0);
     c.save();
     c.rotate(tilt * _deg);
-    final shadow = Paint()
-      ..color = const Color(0x66000000)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
-    final white = Paint()..color = kWhite;
-    for (final paint in [shadow, white]) {
-      final o = paint == shadow ? const Offset(4, 5) : Offset.zero;
+    void plane(Paint paint, Offset o) {
       c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: o, width: 268, height: 12), const Radius.circular(6)), paint);
       c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, -18) + o, width: 9, height: 36), const Radius.circular(4)), paint);
       c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, -6) + o, width: 70, height: 8), const Radius.circular(4)), paint);
       c.drawCircle(o, 20, paint);
     }
+    softShadow(c, 3, (paint) => plane(paint, const Offset(4, 5)));
+    plane(Paint()..color = kWhite, Offset.zero);
     c.restore();
     // OFF flag only when we know the power is off (battery master off); bus voltage SimVars are not
     // reliable across aircraft.

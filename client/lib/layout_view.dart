@@ -1,6 +1,8 @@
-// Draws a gauge layout: the whole layout is scaled to fit the screen (keeping its shape) and every
-// gauge is repainted on each screen refresh with smoothed values. Glass items show a captured display
-// (or part of one) from the host, next to the steam gauges. Button items press a cockpit control.
+// Draws a gauge layout: the whole layout is scaled to fit the screen (keeping its shape). A gauge is
+// redrawn only when a value it shows has changed (GaugePainter.stale), at most about 60 times a second;
+// while nothing changes (parked, paused, steady cruise) nothing is redrawn and no frames are asked for.
+// Glass items show a captured display (or part of one) from the host, next to the steam gauges. Button
+// items press a cockpit control.
 
 import 'dart:async';
 import 'dart:convert';
@@ -41,24 +43,72 @@ class LayoutView extends StatefulWidget {
   State<LayoutView> createState() => _LayoutViewState();
 }
 
+/// Tells one gauge to redraw.
+class _Redraw extends ChangeNotifier {
+  void fire() => notifyListeners();
+}
+
 class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateMixin {
+  // Runs only while gauges change: started by new data ([_wake]), stopped once nothing has changed for
+  // a few frames. Each frame it redraws just the gauges that are stale.
   late final Ticker _ticker;
-  final _frame = ValueNotifier<int>(0);
   final Map<String, GaugePainter> _painters = {};
+  final Map<String, _Redraw> _redraws = {};
+  Duration _lastRedraw = Duration.zero;
+  int _quietFrames = 0;
+  // Also looks once in a while without new data: the "no data" flag appears when data stops.
+  Timer? _check;
   late final _knobs = KnobSelection(widget.knobs); // the knob drags anywhere on the layout turn
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((_) => _frame.value++)..start();
+    _ticker = createTicker(_onFrame);
+    widget.values.addListener(_wake);
+    _check = Timer.periodic(const Duration(milliseconds: 500), (_) => _wake());
+  }
+
+  /// New data (or the periodic look): start the frames only if a gauge actually has to change. Asking
+  /// for a frame makes the whole window draw again, so data with the same values (parked, paused) asks
+  /// for none.
+  void _wake() {
+    if (_ticker.isActive || !mounted || !_painters.values.any((p) => p.stale)) return;
+    _quietFrames = 0;
+    _ticker.start();
+  }
+
+  void _onFrame(Duration now) {
+    // About 60 redraws a second at most, also on faster monitors.
+    if (_lastRedraw != Duration.zero && now - _lastRedraw < const Duration(milliseconds: 15)) return;
+    var any = false;
+    for (final e in _painters.entries) {
+      if (e.value.stale) {
+        _redraws[e.key]?.fire();
+        any = true;
+      }
+    }
+    if (any) {
+      _lastRedraw = now;
+      _quietFrames = 0;
+    } else if (++_quietFrames >= 3) {
+      _ticker.stop();
+      _lastRedraw = Duration.zero;
+    }
   }
 
   @override
   void didUpdateWidget(LayoutView old) {
     super.didUpdateWidget(old);
+    if (old.values != widget.values) {
+      old.values.removeListener(_wake);
+      widget.values.addListener(_wake);
+    }
     // The host sends all layouts again when any one is saved: only a change to this one counts.
     if (!_sameLayout(old.layout, widget.layout)) {
-      _painters.clear(); // options may have changed
+      for (final p in _painters.values) {
+        p.dispose();
+      }
+      _painters.clear(); // options may have changed (new painters draw on their first build)
       _knobs.clear(null, false); // knobs may have moved or gone (like local screens); they are rebuilt now
     }
     if (old.knobs != widget.knobs) {
@@ -69,15 +119,23 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    widget.values.removeListener(_wake);
+    _check?.cancel();
     _ticker.dispose();
-    _frame.dispose();
+    for (final r in _redraws.values) {
+      r.dispose();
+    }
+    for (final p in _painters.values) {
+      p.dispose();
+    }
     _knobs.dispose();
     super.dispose();
   }
 
   GaugePainter? _painterFor(LayoutGauge g) {
     final key = '${g.id}|${g.type}';
-    return _painters[key] ??= makeGauge(g.type, widget.values, g.options, _frame) ?? _UnknownGauge(widget.values, g.type, _frame);
+    final redraw = _redraws[key] ??= _Redraw();
+    return _painters[key] ??= makeGauge(g.type, widget.values, g.options, redraw) ?? _UnknownGauge(widget.values, g.type, redraw);
   }
 
   @override

@@ -3,8 +3,13 @@
 // Samples arrive at up to 30-60 Hz, unevenly. Drawing uses a point slightly in the past (one sample
 // interval) and interpolates between the two samples around it, so needles move smoothly instead of
 // stepping. Angles (headings, bearings) interpolate the short way round.
+//
+// Redrawing only what changed: while a gauge paints, the values it reads are recorded ([startReads]),
+// so it can later tell whether any of them moved ([GaugePainter.stale]) and skip redrawing if not.
 
 import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show mapEquals;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +26,23 @@ class GaugeValues extends ChangeNotifier {
   /// Values that are not in the data stream (e.g. Vfe/Vno from the host's aircraft profile).
   Map<String, double> _refs = const {};
 
-  void setRefs(Map<String, double> refs) => _refs = refs;
+  /// Bumps when the variable list or the refs change: every gauge redraws then.
+  int get generation => _generation;
+  int _generation = 0;
+
+  /// Values read since [startReads] (key -> value returned), or null when not recording.
+  Map<String, double>? _reads;
+
+  /// Record every value read from now into [into], until [stopReads] (a gauge's paint).
+  void startReads(Map<String, double> into) => _reads = into;
+  void stopReads() => _reads = null;
+
+  void setRefs(Map<String, double> refs) {
+    if (mapEquals(refs, _refs)) return; // sent with every status; only a change counts
+    _refs = refs;
+    _generation++;
+    notifyListeners();
+  }
 
   /// True if the host sends [key] in its data stream.
   bool knows(String key) => _index.containsKey(key);
@@ -34,6 +55,8 @@ class GaugeValues extends ChangeNotifier {
     _index = {for (var i = 0; i < vars.length; i++) vars[i]: i};
     _prev = null;
     _cur = null;
+    _generation++;
+    notifyListeners();
   }
 
   void push(List<double> values) {
@@ -48,6 +71,13 @@ class GaugeValues extends ChangeNotifier {
   bool get live => _cur != null && _clock.elapsedMilliseconds - _curAt < 2000;
 
   double get(String key, [double fallback = 0]) {
+    final v = peek(key, fallback);
+    _reads?[key] = v;
+    return v;
+  }
+
+  /// [get] without recording the read (for checking whether a drawn value has changed).
+  double peek(String key, [double fallback = 0]) {
     final i = _index[key];
     final cur = _cur;
     if (i == null || cur == null || i >= cur.length) return _refs[key] ?? fallback;
