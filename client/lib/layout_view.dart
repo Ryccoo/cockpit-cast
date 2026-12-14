@@ -1,5 +1,6 @@
 // Draws a gauge layout: the whole layout is scaled to fit the screen (keeping its shape). A gauge is
-// redrawn only when a value it shows has changed (GaugePainter.stale), at most about 60 times a second;
+// redrawn only when a value it shows has changed (GaugePainter.stale), at most 60 times a second (or
+// fewer: LayoutView.redrawsPerSecond);
 // while nothing changes (parked, paused, steady cruise) nothing is redrawn and no frames are asked for.
 // Glass items show a captured display (or part of one) from the host, next to the steam gauges. Button
 // items press a cockpit control.
@@ -13,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'bezel.dart';
 import 'display_view.dart';
+import 'log.dart';
 import 'gauges/gauge_base.dart';
 import 'gauges/gauge_values.dart';
 import 'gauges/instruments.dart';
@@ -21,9 +23,12 @@ import 'overlay_gesture.dart';
 import 'protocol.dart';
 
 class LayoutView extends StatefulWidget {
-  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false, this.knobs = const KnobOptions()});
+  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false, this.knobs = const KnobOptions(), this.redrawsPerSecond = 60});
   final GaugeLayout layout;
   final GaugeValues values;
+
+  /// At most this many redraws a second for moving gauges (the "steam gauge smoothness" setting).
+  final int redrawsPerSecond;
 
   /// Pictures for glass items (null: glass items show their name only).
   final DisplayFeed Function(String id)? feedFor;
@@ -54,10 +59,17 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   late final Ticker _ticker;
   final Map<String, GaugePainter> _painters = {};
   final Map<String, _Redraw> _redraws = {};
-  Duration _lastRedraw = Duration.zero;
+  final _clock = Stopwatch()..start();
+  Duration? _lastRedraw;
   int _quietFrames = 0;
+  // Waits out the time to the next allowed redraw (fewer redraws than the screen has frames).
+  Timer? _resume;
+  bool _resumed = false; // the next frame comes from [_resume]: it may redraw a little early
   // Also looks once in a while without new data: the "no data" flag appears when data stops.
   Timer? _check;
+  // Redraw rounds counted for the log (once a minute).
+  int _rounds = 0;
+  Duration _roundsSince = Duration.zero;
   late final _knobs = KnobSelection(widget.knobs); // the knob drags anywhere on the layout turn
 
   @override
@@ -72,14 +84,33 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   /// for a frame makes the whole window draw again, so data with the same values (parked, paused) asks
   /// for none.
   void _wake() {
-    if (_ticker.isActive || !mounted || !_painters.values.any((p) => p.stale)) return;
+    if (_ticker.isActive || _resume != null || !mounted || !_painters.values.any((p) => p.stale)) return;
     _quietFrames = 0;
     _ticker.start();
   }
 
-  void _onFrame(Duration now) {
-    // About 60 redraws a second at most, also on faster monitors.
-    if (_lastRedraw != Duration.zero && now - _lastRedraw < const Duration(milliseconds: 15)) return;
+  void _onFrame(Duration _) {
+    final now = _clock.elapsed;
+    _countRound(now, false);
+    // At most [LayoutView.redrawsPerSecond] redraws a second (60: also on faster monitors). The 1 ms
+    // slack keeps a 60 Hz screen from skipping every other frame.
+    final gap = Duration(microseconds: 1000000 ~/ widget.redrawsPerSecond.clamp(1, 60) - 1000);
+    final last = _lastRedraw;
+    if (!_resumed && last != null && now - last < gap) {
+      // Too early: stop asking for frames until then (every frame draws the whole window again,
+      // even when no gauge changes in it). Timers fire late (Windows: up to ~15 ms), so wake about a
+      // frame early and take the next frame whenever it comes.
+      _ticker.stop();
+      final early = gap ~/ 3 < const Duration(milliseconds: 12) ? gap ~/ 3 : const Duration(milliseconds: 12);
+      final wait = gap - (now - last) - early;
+      _resume = Timer(wait.isNegative ? Duration.zero : wait, () {
+        _resume = null;
+        _resumed = true;
+        _wake();
+      });
+      return;
+    }
+    _resumed = false;
     var any = false;
     for (final e in _painters.entries) {
       if (e.value.stale) {
@@ -90,10 +121,19 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     if (any) {
       _lastRedraw = now;
       _quietFrames = 0;
+      _countRound(now, true);
     } else if (++_quietFrames >= 3) {
       _ticker.stop();
-      _lastRedraw = Duration.zero;
     }
+  }
+
+  void _countRound(Duration now, bool redraw) {
+    if (redraw) _rounds++;
+    final span = now - _roundsSince;
+    if (span < const Duration(minutes: 1)) return;
+    AppLog.info('gauges', 'redraws: ${(_rounds / span.inMilliseconds * 1000).toStringAsFixed(1)} a second (up to ${widget.redrawsPerSecond})');
+    _rounds = 0;
+    _roundsSince = now;
   }
 
   @override
@@ -121,6 +161,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   void dispose() {
     widget.values.removeListener(_wake);
     _check?.cancel();
+    _resume?.cancel();
     _ticker.dispose();
     for (final r in _redraws.values) {
       r.dispose();

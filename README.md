@@ -323,7 +323,8 @@ cockpitcast --displays pfd,mfd              show these glass displays side by si
 cockpitcast --layout six-pack               show this gauge layout
   --host 192.168.1.50  --port 8800           host address (default: find it on the network)
   --monitor 2  --fullscreen | --windowed     which monitor (number as listed in Settings)
-  --split auto|row|column  --fps 30          layout of several displays, frame rate limit
+  --split auto|row|column  --fps 30          layout of several displays, glass frame rate limit
+  --gauge-fps 60                             steam gauge redraws a second while moving: 60, 30 or 15
   --name "Cockpit left"                      name shown to the host
   --profile left                             keep separate saved settings for this copy
 ```

@@ -10,6 +10,7 @@
 //   --monitor 2           open on this monitor (number as listed in Settings, or its id)
 //   --fullscreen / --windowed
 //   --port 8800  --fps 30  --split auto|row|column  --name "Cockpit left"
+//   --gauge-fps 60        how often steam gauges redraw while they move: 60, 30 or 15 times a second
 //   --profile left        keep this copy's saved settings separate from other copies on the same box
 // Internal (used when the app starts its extra windows): --child --output <n>
 
@@ -108,6 +109,7 @@ class Settings {
     this.host,
     this.port = defaultPort,
     this.maxFps = 30,
+    this.gaugeFps = 60,
     this.autoStart = false,
     this.launchAtLogin = false,
     this.hideCursor = false,
@@ -125,6 +127,11 @@ class Settings {
   String? host;
   int port;
   int maxFps;
+
+  /// How often steam gauges redraw while their values change (see [gaugeFpsChoices]): fewer redraws
+  /// cost less CPU and GPU (weak boxes), needles move less fluidly.
+  int gaugeFps;
+  static const gaugeFpsChoices = [60, 30, 15];
 
   /// Open the windows straight away when the app starts (instead of the Settings page).
   bool autoStart;
@@ -209,6 +216,7 @@ class Settings {
       host: p.getString(k('host')),
       port: p.getInt(k('port')) ?? defaultPort,
       maxFps: p.getInt(k('maxFps')) ?? 30,
+      gaugeFps: gaugeFpsChoices.contains(p.getInt(k('gaugeFps'))) ? p.getInt(k('gaugeFps'))! : 60,
       autoStart: p.getBool(k('autoStart')) ?? false,
       launchAtLogin: p.getBool(k('launchAtLogin')) ?? false,
       hideCursor: p.getBool(k('hideCursor')) ?? false,
@@ -269,6 +277,7 @@ class Settings {
     if (args.contains('--windowed')) o.fullscreen = false;
     o.split = SplitLayout.values.asNameMap()[value('--split')] ?? o.split;
     s.maxFps = (int.tryParse(value('--fps') ?? '') ?? s.maxFps).clamp(1, 60);
+    s.gaugeFps = (int.tryParse(value('--gauge-fps') ?? '') ?? s.gaugeFps).clamp(1, 60);
     s.clientName = value('--name') ?? (profile.isEmpty ? s.clientName : '${s.clientName} ($profile)');
     s.fromCommandLine = scr != null || d != null || l != null || h != null || mon != null;
     if (s.fromCommandLine) s.outputs = [o];
@@ -291,6 +300,7 @@ class Settings {
     }
     await p.setInt(k('port'), port);
     await p.setInt(k('maxFps'), maxFps);
+    await p.setInt(k('gaugeFps'), gaugeFps);
     await p.setBool(k('autoStart'), autoStart);
     await p.setBool(k('launchAtLogin'), launchAtLogin);
     await p.setBool(k('hideCursor'), hideCursor);
