@@ -1,7 +1,9 @@
 // Base for all gauges: each gauge draws in a 400 x 400 space centred on (0,0), scaled to fit its box.
 // Look: square dark backing plate with corner screws, metal bezel ring, matte face (radius kFaceR),
 // glass reflection on top. The static face is recorded once (and again when [faceKey] changes);
-// moving parts are drawn every frame.
+// moving parts are drawn when the gauge is redrawn: only when a value it shows has changed ([stale]).
+// Shadows are drawn without a live blur (a blur costs the GPU an extra pass for every draw), and text
+// layouts are kept between frames.
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -19,9 +21,35 @@ abstract class GaugePainter extends CustomPainter {
   final GaugeValues values;
   final Map<String, dynamic> options;
 
-  ui.Picture? _face;
+  // The static face, drawn once into an image at the screen's pixel size: Flutter's renderer would
+  // otherwise draw all of its parts again on every redraw.
+  ui.Image? _face;
   Size? _faceSize;
   String? _faceKey;
+
+  // What the last paint drew from: the values it read, whether data was live, the variable list.
+  Map<String, double>? _drawn;
+  bool _drawnLive = false;
+  int _drawnGeneration = -1;
+
+  /// True when a value this gauge drew has changed since its last paint (or it was never painted):
+  /// only then does it need drawing again.
+  bool get stale {
+    final drawn = _drawn;
+    if (drawn == null || _drawnLive != values.live || _drawnGeneration != values.generation) return true;
+    for (final e in drawn.entries) {
+      final now = values.peek(e.key);
+      // Changes far below what a needle or a digit shows do not count (noisy sim values).
+      if (now != e.value && (now - e.value).abs() > 1e-4 * math.max(1, e.value.abs())) return true;
+    }
+    return false;
+  }
+
+  /// Frees the face image (the gauge is no longer shown).
+  void dispose() {
+    _face?.dispose();
+    _face = null;
+  }
 
   /// Static parts, in gauge units (called rarely).
   void drawFace(Canvas c);
@@ -37,22 +65,44 @@ abstract class GaugePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final reads = <String, double>{};
+    values.startReads(reads);
+    try {
+      _paint(canvas, size);
+    } finally {
+      values.stopReads();
+    }
+    _drawn = reads;
+    _drawnLive = values.live;
+    _drawnGeneration = values.generation;
+  }
+
+  void _paint(Canvas canvas, Size size) {
     final s = math.min(size.width, size.height) / (2 * kR);
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(s);
     final key = faceKey();
     if (_face == null || _faceSize != size || _faceKey != key) {
+      final views = ui.PlatformDispatcher.instance.views;
+      final dpr = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
       final rec = ui.PictureRecorder();
       final c = Canvas(rec);
+      c.scale(dpr);
+      c.translate(size.width / 2, size.height / 2);
+      c.scale(s);
       _drawCase(c);
       drawFace(c);
+      final pic = rec.endRecording();
       _face?.dispose();
-      _face = rec.endRecording();
+      _face = pic.toImageSync(math.max(1, (size.width * dpr).ceil()), math.max(1, (size.height * dpr).ceil()));
+      pic.dispose();
       _faceSize = size;
       _faceKey = key;
     }
-    canvas.drawPicture(_face!);
+    final face = _face!;
+    canvas.drawImageRect(face, Rect.fromLTWH(0, 0, face.width.toDouble(), face.height.toDouble()), Offset.zero & size,
+        Paint()..filterQuality = FilterQuality.medium);
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(s);
     canvas.save();
     canvas.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: kFaceR)));
     drawDynamic(canvas);
@@ -163,13 +213,50 @@ void drawArc(Canvas c, double r, double a1, double a2, double width, Color color
     ..strokeWidth = width);
 }
 
+// Text laid out once and kept: a readout redraws the same few strings over and over.
+final Map<String, TextPainter> _texts = {};
+
 void drawText(Canvas c, String s, Offset at, double size, {Color color = kWhite, FontWeight weight = FontWeight.w700, double spacing = 0}) {
-  final tp = TextPainter(
-    text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size, fontWeight: weight, height: 1.0, letterSpacing: spacing)),
-    textDirection: TextDirection.ltr,
-    textAlign: TextAlign.center,
-  )..layout();
+  final key = '$s|$size|${color.toARGB32()}|${weight.value}|$spacing';
+  var tp = _texts[key];
+  if (tp == null) {
+    if (_texts.length >= 512) {
+      for (final t in _texts.values) {
+        t.dispose();
+      }
+      _texts.clear();
+    }
+    tp = _texts[key] = TextPainter(
+      text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size, fontWeight: weight, height: 1.0, letterSpacing: spacing)),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout();
+  }
   tp.paint(c, at - Offset(tp.width / 2, tp.height / 2));
+}
+
+/// A soft shadow without a live blur: the shape drawn three times, each wider and fainter, so its edge
+/// fades out over about [spread]. [draw] draws the shape with the paint it is given; [stroke] is the
+/// shape's own line width for shapes drawn as lines (null: a filled shape).
+void softShadow(Canvas c, double spread, void Function(Paint p) draw, {double? stroke, int alpha = 0x66}) {
+  final color = Color.fromARGB((alpha / 3).round(), 0, 0, 0);
+  for (final k in const [0.0, 0.5, 1.0]) {
+    final p = Paint()
+      ..color = color
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (stroke != null) {
+      draw(p
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke + 2 * spread * k);
+    } else if (k == 0) {
+      draw(p);
+    } else {
+      draw(p
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 * spread * k);
+    }
+  }
 }
 
 /// Needle from the centre to radius [len], at angle [a], with a soft shadow and a hub cap.
@@ -184,9 +271,7 @@ void drawNeedle(Canvas c, double a, double len, {double width = 12, double tail 
   c.save();
   c.translate(5, 7);
   c.rotate(a);
-  c.drawPath(p, Paint()
-    ..color = const Color(0x66000000)
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+  softShadow(c, 4, (paint) => c.drawPath(p, paint));
   c.restore();
   c.save();
   c.rotate(a);
