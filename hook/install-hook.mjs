@@ -1,14 +1,17 @@
-// Copies the built hook package into the MSFS 2024 Community folder, or removes it.
+// Copies the built hook package into a sim's Community folder, or removes it.
 //
-//   node hook/install-hook.mjs [--community <folder>] [--force]   install (sim must be closed)
-//   node hook/install-hook.mjs --remove                            uninstall
-//   node hook/install-hook.mjs --detect                            print (JSON) which folder it would use
-//   node hook/install-hook.mjs --community <folder> --save-only    remember the folder, install nothing
+//   node hook/install-hook.mjs [--sim 2024|2020] [--community <folder>] [--force]   install (sim must be closed)
+//   node hook/install-hook.mjs [--sim ...] --remove                            uninstall
+//   node hook/install-hook.mjs [--sim ...] --detect                            print (JSON) which folder it would use
+//   node hook/install-hook.mjs [--sim ...] --community <folder> --save-only    remember the folder, install nothing
 //
-// The Community folder, first match wins: --community, the MSFS_COMMUNITY environment variable, the
-// folder chosen last time (saved in %LOCALAPPDATA%\CockpitCast\hook.json, so repairs after sim updates
-// find it again), the Community folder set in MSFS Addons Linker, the sim's packages folder from
-// UserCfg.opt, the default locations. A folder named with --community or MSFS_COMMUNITY is saved once
+// --sim picks the sim (hook/sims.mjs): MSFS 2024 when not given, or MSFS 2020. Each sim has its own
+// Community folder, remembered separately, and its own build (build-hook.mjs --sim).
+//
+// The Community folder, first match wins: --community, the MSFS_COMMUNITY environment variable (MSFS 2024
+// only), the folder chosen last time (saved in %LOCALAPPDATA%\CockpitCast\hook.json, hook-2020.json for
+// MSFS 2020, so repairs after sim updates find it again), the Community folder set in MSFS Addons Linker
+// (MSFS 2024 only), the sim's packages folder from UserCfg.opt, the default locations. A folder named with --community or MSFS_COMMUNITY is saved once
 // the hook was installed there (or right away with --save-only: the editor's Save button).
 // The saved folder is binding: when it cannot be opened (a disconnected drive, an elevated or blocked
 // process), this stops with exit code 3 and changes nothing. It never falls back to another folder:
@@ -35,15 +38,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isInstalled, packagesFolders, simFromArgs } from './sims.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = 'zzz-cockpitcast-hook';
 // The same hook under the project's former name (up to 0.1.1); removed when installing or removing.
 const LEGACY_PKG = 'zzz-cockpit-link-hook';
 const NOT_FOUND = 3;
-const SAVED = path.join(process.env.LOCALAPPDATA ?? HERE, 'CockpitCast', 'hook.json');
-
 const argv = process.argv.slice(2);
+const SIM = simFromArgs(argv);
+const SAVED = path.join(process.env.LOCALAPPDATA ?? HERE, 'CockpitCast', SIM.savedName);
 const args = new Set(argv);
 const ci = argv.indexOf('--community');
 const given = ci >= 0 ? argv[ci + 1] : null;
@@ -71,8 +75,8 @@ const DENIED =
   'or blocked by security software? Start it normally (not "Run as administrator") and try again.';
 
 // Which versions of the sim are installed (see above).
-const STEAM_ROOT = path.join(process.env.APPDATA ?? '', 'Microsoft Flight Simulator 2024');
-const STORE_ROOT = path.join(process.env.LOCALAPPDATA ?? '', 'Packages', 'Microsoft.Limitless_8wekyb3d8bbwe');
+const STEAM_ROOT = SIM.steamRoot;
+const STORE_ROOT = SIM.storeRoot;
 const storeOnly = probe(STORE_ROOT) !== 'missing' && !fs.existsSync(path.join(STEAM_ROOT, 'UserCfg.opt'));
 const isSteamPath = (p) => !!p && path.resolve(p).toLowerCase().startsWith(STEAM_ROOT.toLowerCase() + path.sep);
 
@@ -89,6 +93,7 @@ function savedCommunity() {
 // existing folder named Community (or Community2024) counts.
 function fromAddonsLinker() {
   const out = [];
+  if (SIM.id !== '2024') return out; // its setting does not say which sim the folder is for
   const base = process.env.ProgramData || 'C:\\ProgramData';
   let dirs = [];
   try {
@@ -117,25 +122,14 @@ function fromAddonsLinker() {
 // the user picks at install time. UserCfg.opt is in a different place for the Steam and MS Store versions.
 // [folder, version] for the MS Store version first, then Steam.
 function fromUserCfg() {
-  const out = [];
-  const cfgs = [
-    [path.join(STORE_ROOT, 'LocalCache', 'UserCfg.opt'), 'MS Store'],
-    [path.join(STEAM_ROOT, 'UserCfg.opt'), 'Steam'],
-  ];
-  for (const [f, version] of cfgs) {
-    try {
-      const m = /^\s*InstalledPackagesPath\s+"([^"]+)"/m.exec(fs.readFileSync(f, 'utf8'));
-      if (m) out.push([path.join(m[1], 'Community'), version]);
-    } catch {}
-  }
-  return out;
+  return packagesFolders(SIM).map(([dir, version]) => [path.join(dir, 'Community'), version]);
 }
 
 // Each candidate with where it came from, in order. Steam-style folders when only the MS Store version is
 // installed are listed as skipped.
 const named = [
   [asCommunity(given), '--community'],
-  [asCommunity(process.env.MSFS_COMMUNITY), 'MSFS_COMMUNITY'],
+  [SIM.id === '2024' ? asCommunity(process.env.MSFS_COMMUNITY) : null, 'MSFS_COMMUNITY'],
 ].filter(([p]) => p);
 const found_ = [
   [savedCommunity(), `saved in ${SAVED}`],
@@ -170,6 +164,8 @@ if (args.has('--detect')) {
   const found = savedPick ?? firstOk();
   const access = found ? probe(found[0]) : null;
   console.log(JSON.stringify({
+    sim: SIM.id,
+    simInstalled: isInstalled(SIM),
     community: found?.[0] ?? null,
     from: found?.[1] ?? null,
     access,
@@ -204,7 +200,7 @@ if (!found && savedPick) {
 if (!found) {
   const denied = candidates.filter(([p]) => probe(p) === 'denied');
   console.error(
-    'MSFS 2024\'s Community folder was not found. Looked in:\n' +
+    `${SIM.label}'s Community folder was not found. Looked in:\n` +
       candidates.map(([p, why]) => `  ${p}  (${why}${probe(p) === 'denied' ? '; exists, but CockpitCast may not open it' : ''})`).join('\n') +
       (denied.length ? `\n${DENIED}` : '') +
       '\nIf you moved your add-ons (for example with Addons Linker), choose the Community folder the sim\n' +
@@ -250,12 +246,12 @@ if (others.length && !args.has('--force')) {
   process.exit(1);
 }
 
-const dist = path.join(HERE, 'dist', PKG);
+const dist = path.join(HERE, 'dist', ...SIM.distParts, PKG);
 if (!fs.existsSync(dist)) {
-  console.error('Package not built yet. Run: node hook/build-hook.mjs');
+  console.error(`Package not built yet. Run: node hook/build-hook.mjs --sim ${SIM.id}`);
   process.exit(1);
 }
 fs.rmSync(target, { recursive: true, force: true });
 fs.cpSync(dist, target, { recursive: true });
 remember();
-console.log(`Installed ${target} (Community folder: ${found[1]})\nRestart MSFS for it to take effect.`);
+console.log(`Installed ${target} (${SIM.label}; Community folder: ${found[1]})\nRestart MSFS for it to take effect.`);

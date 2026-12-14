@@ -317,6 +317,7 @@
 
 <section id="addonPage">
   <div class="toolbar">
+    <select id="hookSim" title="Which sim this page is about: each has its own Community folder and its own hook"><option value="2024">MSFS 2024</option><option value="2020">MSFS 2020</option></select>
     <button id="btnHookReinstall" class="primary">Reinstall hook</button>
     <button id="btnHookRefresh">Refresh</button>
     <span id="hookMsg" class="hint"></span>
@@ -324,6 +325,7 @@
   <div class="body"><div class="addon">
     <div class="hint" style="margin-top:0">CockpitCast puts a small add-on, the <b>hook</b>, into MSFS's Community folder. It tells CockpitCast where each glass display is. It holds a copy of one sim file, so reinstall it after every MSFS update. Reinstalling rebuilds it from your sim's current files.</div>
     <div id="hookStatus"></div>
+    <div id="hook2020" class="hint" hidden>MSFS 2020 works on <b>DirectX 12</b> only: Options › General Options › Graphics › DirectX version › DirectX 12, then restart the sim.</div>
     <h2>Community folder</h2>
     <div class="row"><input id="hookDir" placeholder="e.g. D:\MSFS 2024\Community" spellcheck="false" style="flex:1"><button id="btnHookSave" title="Remember this folder (installs nothing). Reinstall, repairs and updates then use it.">Save</button></div>
     <div class="hint">The folder MSFS loads add-ons from. With <b>MSFS Addons Linker</b>: the Community folder set in its Options (where it puts the links), <b>not</b> your add-ons library: MSFS does not read the library. CockpitCast remembers the folder you install into.</div>
@@ -334,7 +336,7 @@
     <details id="tHook">
       <summary>Install it with a command</summary>
       <ol>
-        <li>Close MSFS (check Task Manager: no <code>FlightSimulator2024.exe</code>).</li>
+        <li>Close MSFS (check Task Manager: no <code>FlightSimulator2024.exe</code>, or <code>FlightSimulator.exe</code> for MSFS 2020).</li>
         <li>Paste your Community folder below (open it in Explorer and copy the path from the address bar).</li>
         <li>Open Windows PowerShell (Start, type <i>PowerShell</i>; a normal window, not "Run as administrator"), paste the command, press Enter. It ends with <code>Installed &hellip;</code> and CockpitCast remembers the folder.</li>
         <li>Start MSFS and load a flight.</li>
@@ -373,7 +375,7 @@
   </details>
   <details>
     <summary>Which Community folder does MSFS use?</summary>
-    <p>The Steam version keeps add-ons in <code>%APPDATA%\Microsoft Flight Simulator 2024\Packages\Community</code>, the MS Store / Xbox app version in <code>%LOCALAPPDATA%\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\Packages\Community</code>, unless the packages folder was moved when the sim was installed. The sim's settings file names the real one: its <code>InstalledPackagesPath</code> line, plus <code>\Community</code>. This shows it for both versions:</p>
+    <p>The Steam version keeps add-ons in <code>%APPDATA%\Microsoft Flight Simulator 2024\Packages\Community</code>, the MS Store / Xbox app version in <code>%LOCALAPPDATA%\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\Packages\Community</code>, unless the packages folder was moved when the sim was installed. For MSFS 2020 the same folders are <code>%APPDATA%\Microsoft Flight Simulator\...</code> and <code>Microsoft.FlightSimulator_8wekyb3d8bbwe</code>. The sim's settings file names the real one: its <code>InstalledPackagesPath</code> line, plus <code>\Community</code>. This shows it for every version found:</p>
     <div class="cmd"><pre id="cmdWhere"></pre><button data-copy="cmdWhere">Copy</button></div>
     <p>With MSFS Addons Linker: the Community folder set in its Options (where it puts the links), not your add-ons library.</p>
   </details>
@@ -1091,12 +1093,19 @@ $('btnScreens').onclick = () => {
 // ---- sim add-on tab: the Community hook (host/src/hookSetup.mjs; local-only API) ----
 // hookResult: the last reinstall's message and output. It stays until the next click (status refreshes
 // every 5 s and must not wipe it). The folder field keeps what was typed until a reinstall succeeds.
-let hookInfo = null, hookDirTouched = false, hookTimer = null, hookReinstalling = false, hookResult = null;
+// hookSim: the sim picked at the top ('2024' or '2020'); only MSFS 2020 on this PC picks 2020 by itself.
+let hookInfo = null, hookDirTouched = false, hookTimer = null, hookReinstalling = false, hookResult = null, hookSimPicked = false;
+const hookSim = () => $('hookSim').value;
 async function loadHookStatus() {
   try {
-    const r = await fetch('/api/hook-setup', { cache: 'no-store' });
+    const r = await fetch(`/api/hook-setup?sim=${hookSim()}`, { cache: 'no-store' });
     if (r.status === 403) return renderHookRemote();
     hookInfo = await r.json();
+    if (!hookSimPicked) {
+      hookSimPicked = true;
+      const has = (id) => (hookInfo.sims || []).some((s) => s.id === id && s.installed);
+      if (hookSim() === '2024' && !has('2024') && has('2020')) return void ($('hookSim').value = '2020', loadHookStatus());
+    }
   } catch (e) {
     hookInfo = { error: `Cannot reach the host: ${e.message}` };
   }
@@ -1106,6 +1115,7 @@ async function loadHookStatus() {
 function renderHookRemote() {
   $('hookStatus').innerHTML = `<div class="hint warn">Open CockpitCast on the sim PC (<code>http://localhost:${esc(location.port || '8800')}/#addon</code>) to check or reinstall the hook.</div>`;
   $('hookDir').disabled = true;
+  $('hookSim').disabled = true;
   $('btnHookReinstall').disabled = true;
   $('btnHookSave').disabled = true;
 }
@@ -1129,6 +1139,7 @@ function renderHook() {
     + row('MSFS', sim)
     + '</div>';
   $('hookDir').disabled = false;
+  $('hook2020').hidden = hookSim() !== '2020';
   if (!hookDirTouched) $('hookDir').value = h.community || '';
   const mark = (t) => (t.skipped ? '\u2013' : t.access === 'ok' ? '\u2713' : t.access === 'denied' ? '\u26d4' : '\u2717');
   const note = (t) => (t.access === 'denied' ? '; exists, but CockpitCast may not open it' : '');
@@ -1137,7 +1148,7 @@ function renderHook() {
   // Message: a running reinstall, else the last result (kept), else why the button is off.
   const msg = hookReinstalling ? null
     : hookResult ? hookResult
-    : h.simRunning ? { text: `MSFS is still running (${'FlightSimulator2024.exe'}). Close it, or end it in Task Manager, to reinstall: it loads Community add-ons only when it starts.`, warn: true }
+    : h.simRunning ? { text: `${h.simLabel || 'MSFS'} is still running (${h.simExe || 'FlightSimulator2024.exe'}). Close it, or end it in Task Manager, to reinstall: it loads Community add-ons only when it starts.`, warn: true }
     : h.busy ? { text: 'Reinstalling\u2026' } : { text: '' };
   if (msg) {
     $('hookMsg').textContent = msg.text;
@@ -1145,10 +1156,11 @@ function renderHook() {
   }
 }
 $('hookDir').oninput = () => { hookDirTouched = true; };
+$('hookSim').onchange = () => { hookSimPicked = true; hookDirTouched = false; hookResult = null; $('hookOut').textContent = ''; loadHookStatus(); };
 $('btnHookSave').onclick = async () => {
   hookResult = null;
   try {
-    const r = await fetch('/api/hook-setup/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ community: $('hookDir').value.trim() }) });
+    const r = await fetch('/api/hook-setup/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ community: $('hookDir').value.trim(), sim: hookSim() }) });
     const j = await r.json().catch(() => ({ error: `The host answered ${r.status}` }));
     if (!j.ok) hookResult = { text: j.error || 'Not saved.', warn: true };
     else if (j.access === 'ok') hookResult = { text: 'Saved. Reinstall puts the hook there; repairs and updates use it too.' };
@@ -1169,7 +1181,7 @@ $('btnHookReinstall').onclick = async () => {
   $('hookOut').textContent = '';
   let ok = false;
   try {
-    const r = await fetch('/api/hook-setup/reinstall', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ community: $('hookDir').value.trim() }) });
+    const r = await fetch('/api/hook-setup/reinstall', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ community: $('hookDir').value.trim(), sim: hookSim() }) });
     const j = await r.json().catch(() => ({ ok: false, error: `The host answered ${r.status}` }));
     ok = !!j.ok;
     $('hookOut').textContent = j.output || '';

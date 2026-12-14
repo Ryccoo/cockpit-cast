@@ -1,6 +1,6 @@
 // The Community folder rules of hook/install-hook.mjs: which folder it uses, that a chosen (saved)
 // folder is binding, that a folder is saved only once the hook is in it, the MS Store and Addons Linker
-// cases. Every test runs a copy of the script next to a fake built hook, with LOCALAPPDATA, APPDATA and
+// cases, and MSFS 2020 (--sim 2020: its own folders, saved folder and build). Every test runs a copy of the script next to a fake built hook, with LOCALAPPDATA, APPDATA and
 // ProgramData pointing into a scratch folder: nothing on this PC is read or changed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../../hook/install-hook.mjs', import.meta.url));
+const SIMS = fileURLToPath(new URL('../../hook/sims.mjs', import.meta.url));
 const PKG = 'zzz-cockpitcast-hook';
 const BI = path.join('html_ui', 'Pages', 'VCockpit', 'Instruments', 'Shared', 'BaseInstrument.js');
 
@@ -20,7 +21,10 @@ function world(t) {
   const hook = path.join(root, 'app', 'hook');
   fs.mkdirSync(path.join(hook, 'dist', PKG, path.dirname(BI)), { recursive: true });
   fs.writeFileSync(path.join(hook, 'dist', PKG, BI), '// fake hook\n');
+  fs.mkdirSync(path.join(hook, 'dist', '2020', PKG, path.dirname(BI)), { recursive: true });
+  fs.writeFileSync(path.join(hook, 'dist', '2020', PKG, BI), '// fake hook, MSFS 2020 build\n');
   fs.copyFileSync(SCRIPT, path.join(hook, 'install-hook.mjs'));
+  fs.copyFileSync(SIMS, path.join(hook, 'sims.mjs'));
   const env = {
     ...process.env,
     LOCALAPPDATA: path.join(root, 'local'),
@@ -34,6 +38,8 @@ function world(t) {
     steamCommunity: path.join(env.APPDATA, 'Microsoft Flight Simulator 2024', 'Packages', 'Community'),
     storeRoot: path.join(env.LOCALAPPDATA, 'Packages', 'Microsoft.Limitless_8wekyb3d8bbwe'),
     savedFile: path.join(env.LOCALAPPDATA, 'CockpitCast', 'hook.json'),
+    saved2020File: path.join(env.LOCALAPPDATA, 'CockpitCast', 'hook-2020.json'),
+    store2020: path.join(env.LOCALAPPDATA, 'Packages', 'Microsoft.FlightSimulator_8wekyb3d8bbwe', 'LocalCache'),
     run: (...args) => {
       const r = spawnSync(process.execPath, [path.join(hook, 'install-hook.mjs'), ...args], { env, encoding: 'utf8' });
       return { code: r.status, out: `${r.stdout}${r.stderr}` };
@@ -171,4 +177,39 @@ test('--remove takes the hook out of the saved folder', (t) => {
   assert.equal(w.run('--community', c).code, 0);
   assert.equal(w.run('--remove').code, 0);
   assert.ok(!fs.existsSync(path.join(c, PKG)));
+});
+
+test('MSFS 2020: its packages folder from its UserCfg.opt, with the 2020 build', (t) => {
+  const w = world(t);
+  const pk = w.dir('E', 'MSFS2020');
+  fs.mkdirSync(path.join(pk, 'Community'));
+  fs.mkdirSync(w.store2020, { recursive: true });
+  fs.writeFileSync(path.join(w.store2020, 'UserCfg.opt'), `InstalledPackagesPath "${pk}"\r\n`);
+  const r = w.run('--sim', '2020');
+  assert.equal(r.code, 0, r.out);
+  assert.match(fs.readFileSync(path.join(pk, 'Community', PKG, BI), 'utf8'), /MSFS 2020 build/);
+  const d = JSON.parse(w.run('--sim', '2020', '--detect').out);
+  assert.equal(d.sim, '2020');
+  assert.equal(d.simInstalled, true);
+  assert.equal(d.community, path.join(pk, 'Community'));
+});
+
+test('MSFS 2020: a chosen folder is saved for 2020 only; 2024 keeps its own', (t) => {
+  const w = world(t);
+  const c2024 = w.dir('D', 'MSFS 2024', 'Community');
+  const c2020 = w.dir('D', 'MSFS 2020', 'Community');
+  assert.equal(w.run('--community', c2024).code, 0);
+  assert.equal(w.run('--sim', '2020', '--community', c2020).code, 0);
+  assert.equal(w.saved(), c2024);
+  assert.equal(JSON.parse(fs.readFileSync(w.saved2020File, 'utf8')).community, c2020);
+  assert.match(fs.readFileSync(path.join(c2020, PKG, BI), 'utf8'), /MSFS 2020 build/);
+  assert.doesNotMatch(fs.readFileSync(path.join(c2024, PKG, BI), 'utf8'), /2020/);
+});
+
+test('an unknown --sim is refused and changes nothing', (t) => {
+  const w = world(t);
+  const c = w.dir('H', 'Community');
+  const r = w.run('--sim', '2004', '--community', c);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(!w.installedIn(c));
 });

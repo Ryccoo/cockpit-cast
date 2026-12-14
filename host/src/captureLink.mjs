@@ -8,6 +8,9 @@ import { PIPE_PATH, MSG, PipeMessageReader, decodePipeFrame, decodePipeUnchanged
 import { makeLog } from './log.mjs';
 
 const log = makeLog('capture');
+// capture.dll works with DirectX 12 only. A source that has seen no DirectX 12 drawing this long after it
+// connected (its stats: no queue, no barrier calls) is in a sim running DirectX 11 (MSFS 2020's default).
+const NO_D3D12_AFTER_MS = 60_000;
 
 export class CaptureLink extends EventEmitter {
   constructor({ hub, captureConfig, heartbeatMs = 1000 }) {
@@ -39,7 +42,7 @@ export class CaptureLink extends EventEmitter {
   }
 
   onConnection(sock) {
-    const s = { sock, hello: null, stats: null, connectedAt: Date.now(), frames: 0, unchanged: 0 };
+    const s = { sock, hello: null, stats: null, connectedAt: Date.now(), frames: 0, unchanged: 0, noD3D12: false };
     this.sources.add(s);
     log.info('capture source connected');
     const reader = new PipeMessageReader(
@@ -89,9 +92,28 @@ export class CaptureLink extends EventEmitter {
         break;
       case MSG.STATS:
         s.stats = parseJson(payload);
+        this.checkDirectX(s);
         break;
       default:
         log.warn(`unknown message type ${type} from source`);
+    }
+  }
+
+  /// Flag (and log once) a source that sees no DirectX 12 drawing: the sim runs DirectX 11.
+  checkDirectX(s) {
+    const st = s.stats;
+    if (!st || s.hello?.source !== 'capture.dll') return;
+    const none = !st.queue && !st.barrierCalls;
+    if (none && !s.noD3D12 && Date.now() - s.connectedAt >= NO_D3D12_AFTER_MS) {
+      s.noD3D12 = true;
+      log.warn(
+        'capture.dll has seen no DirectX 12 drawing in the sim for 60 s: MSFS is probably set to DirectX 11. ' +
+          'Glass displays need DirectX 12 (in MSFS 2020: Options > General Options > Graphics > DirectX version > DirectX 12, then restart the sim).',
+      );
+      this.emit('status');
+    } else if (!none && s.noD3D12) {
+      s.noD3D12 = false;
+      this.emit('status');
     }
   }
 
@@ -113,7 +135,7 @@ export class CaptureLink extends EventEmitter {
 
   status() {
     const s = [...this.sources].at(-1);
-    return { connected: this.sources.size > 0, source: s?.hello?.source ?? null, pid: s?.hello?.pid ?? null };
+    return { connected: this.sources.size > 0, source: s?.hello?.source ?? null, pid: s?.hello?.pid ?? null, noDirectX12: !!s?.noD3D12 };
   }
 
   detail() {

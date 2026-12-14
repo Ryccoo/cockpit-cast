@@ -61,7 +61,7 @@ Type: files; Name: "{userstartup}\Cockpit Link.lnk"
 Type: files; Name: "{app}\bin\*.old"
 
 [Tasks]
-Name: hook; Description: "Install the Community hook into MSFS 2024 (close the sim first)"
+Name: hook; Description: "Install the Community hook into MSFS 2024 and MSFS 2020 (close the sim first)"
 Name: startup; Description: "Start CockpitCast when I sign in to Windows"; Flags: unchecked
 
 [Files]
@@ -83,6 +83,7 @@ Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Flags: nowait run
 
 [UninstallRun]
 Filename: "{app}\node\node.exe"; Parameters: """{app}\hook\install-hook.mjs"" --remove"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "RemoveHook"
+Filename: "{app}\node\node.exe"; Parameters: """{app}\hook\install-hook.mjs"" --sim 2020 --remove"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "RemoveHook2020"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\hook\dist"
@@ -343,11 +344,32 @@ begin
     end;
 end;
 
+// Which sims are on this PC: a sim that has run once has a UserCfg.opt (as in hook\sims.mjs).
+function Has2024: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{localappdata}\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\UserCfg.opt')) or
+            FileExists(ExpandConstant('{userappdata}\Microsoft Flight Simulator 2024\UserCfg.opt'));
+end;
+
+function Has2020: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{localappdata}\Packages\Microsoft.FlightSimulator_8wekyb3d8bbwe\LocalCache\UserCfg.opt')) or
+            FileExists(ExpandConstant('{userappdata}\Microsoft Flight Simulator\UserCfg.opt'));
+end;
+
+// Only MSFS 2020 here: the Community folder page (MSFS 2024's) is skipped, and the hook goes into the
+// folder MSFS 2020's settings name (setup-hook.mjs --sim 2020), or one the user picks.
+function Only2020: Boolean;
+begin
+  Result := Has2020 and not Has2024;
+end;
+
 procedure InitializeWizard;
 begin
   CommunityPage := CreateInputDirPage(wpSelectTasks, 'MSFS Community folder', 'Where should the CockpitCast hook go?',
     'The hook is a small add-on for MSFS 2024. It goes into the folder MSFS loads add-ons from: its Community folder. ' +
-    'Setup filled in the folder it found; check it, or choose another.' + #13#10#13#10 +
+    'Setup filled in the folder it found; check it, or choose another. (MSFS 2020, if installed, gets the hook too, ' +
+    'in the folder its settings name; CockpitCast''s Sim add-on page can change it.)' + #13#10#13#10 +
     'Using MSFS Addons Linker, or keeping add-ons on another drive? Choose the Community folder set in its options ' +
     '(where it puts the links), not your add-ons library: MSFS does not read the library.' + #13#10#13#10 +
     'Browse does not show hidden folders such as AppData: paste the path instead (copy it from Explorer''s address bar).',
@@ -358,7 +380,7 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = CommunityPage.ID) and not WizardIsTaskSelected('hook');
+  Result := (PageID = CommunityPage.ID) and (not WizardIsTaskSelected('hook') or Only2020);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -411,16 +433,24 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
-  Dir: String;
+  Dir, SimArg, SimName: String;
   Log: AnsiString;
 begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('hook') then
   begin
-    WizardForm.StatusLabel.Caption := 'Installing the Community hook into MSFS 2024...';
+    // Without --sim, setup-hook.mjs sets up MSFS 2024 and, if installed, MSFS 2020.
+    SimArg := '';
+    SimName := 'MSFS 2024';
+    if Only2020 then
+    begin
+      SimArg := ' --sim 2020';
+      SimName := 'MSFS 2020';
+    end;
+    WizardForm.StatusLabel.Caption := 'Installing the Community hook into MSFS...';
     // The folder from the Community folder page (remembered by the hook). Silent updates skip the page
-    // and use the remembered folder.
+    // and use the remembered folder; so does a PC with only MSFS 2020 (no page).
     Dir := '';
-    if not WizardSilent then
+    if not WizardSilent and not Only2020 then
       Dir := RemoveBackslashUnlessRoot(Trim(CommunityPage.Values[0]));
     // A trailing backslash would escape the closing quote ("E:" as a drive root).
     if (Dir <> '') and (Dir[Length(Dir)] = '') then
@@ -429,21 +459,21 @@ begin
     if KeptUnchecked and (Dir <> '') then
       RememberCommunity(Dir);
     if Dir <> '' then
-      Code := SetupHook(' --community "' + Dir + '"')
+      Code := SetupHook(SimArg + ' --community "' + Dir + '"')
     else
-      Code := SetupHook('');
+      Code := SetupHook(SimArg);
     // 3: no Community folder found (a silent update, and the folder is gone). Ask for it; the hook
     // remembers the answer. Also during CockpitCast's own updates: someone clicked Install update.
     Dir := '';
     while (Code = 3) and not KeptUnchecked and
-          BrowseForFolder('MSFS 2024''s Community folder was not found. Choose the Community folder the sim ' +
-                          'loads add-ons from (for example E:\MSFS2024\Community). If you use Addons Linker ' +
+          BrowseForFolder(SimName + '''s Community folder was not found. Choose the Community folder the sim ' +
+                          'loads add-ons from (for example E:\MSFS\Community). If you use Addons Linker ' +
                           'or moved your add-ons, pick the folder the sim reads them from.', Dir, False) do
     begin
       // A trailing backslash would escape the closing quote ("E:\" as a drive root).
       if (Dir <> '') and (Dir[Length(Dir)] = '\') then
         Dir := Dir + '.';
-      Code := SetupHook(' --community "' + Dir + '"');
+      Code := SetupHook(SimArg + ' --community "' + Dir + '"');
     end;
     if Code <> 0 then
     begin

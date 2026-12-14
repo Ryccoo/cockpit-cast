@@ -6,10 +6,13 @@
 // Local-only HTTP API (index.mjs): GET /api/hook-setup, POST /api/hook-setup/reinstall { community },
 // POST /api/hook-setup/save { community } (remember the folder, install nothing), POST /api/hook-setup/build
 // and /api/hook-setup/open-built (the monitor's "install it by hand": build the package, show it in Explorer).
+// Each takes the sim (?sim= or { sim }): '2024' (default) or '2020' (hook/sims.mjs); each sim has its own
+// Community folder and its own build.
 
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { SIMS, isInstalled } from '../../hook/sims.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('hook-setup');
@@ -41,11 +44,12 @@ function probe(p) {
 
 // A pasted folder: Windows' "Copy as path" adds quotes; spaces around it are never part of it.
 const clean = (dir) => String(dir ?? '').trim().replace(/^"(.*)"$/, '$1').trim();
+// The sim asked for: '2024' unless '2020' is named.
+export const simOf = (id) => SIMS[String(id ?? '')] ?? SIMS[2024];
 
 export class HookSetup {
   constructor({ cfg, hook, version }) {
     this.dir = path.join(cfg.root, 'hook');
-    this.simExe = cfg.simExe;
     this.hook = hook;
     this.version = version;
     this.busy = false;
@@ -60,17 +64,22 @@ export class HookSetup {
     });
   }
 
-  simRunning() {
+  simRunning(sim) {
     if (process.platform !== 'win32') return Promise.resolve(false);
     return new Promise((resolve) => {
-      execFile('tasklist', ['/FI', `IMAGENAME eq ${this.simExe}`, '/NH'], { windowsHide: true, encoding: 'utf8' }, (err, out) => {
-        resolve(!err && String(out).toLowerCase().includes(this.simExe.toLowerCase()));
+      execFile('tasklist', ['/FI', `IMAGENAME eq ${sim.exe}`, '/NH'], { windowsHide: true, encoding: 'utf8' }, (err, out) => {
+        resolve(!err && String(out).toLowerCase().includes(sim.exe.toLowerCase()));
       });
     });
   }
 
-  async status() {
-    const det = await this.run('install-hook.mjs', ['--detect'], 20_000);
+  builtFolder(sim) {
+    return path.join(this.dir, 'dist', ...sim.distParts, PKG);
+  }
+
+  async status(simId) {
+    const sim = simOf(simId);
+    const det = await this.run('install-hook.mjs', ['--sim', sim.id, '--detect'], 20_000);
     let d;
     try {
       d = JSON.parse(det.out.split(/\r?\n/).pop());
@@ -89,10 +98,15 @@ export class HookSetup {
     const h = this.hook.status();
     return {
       ...d,
+      sim: sim.id,
+      simLabel: sim.label,
+      simExe: sim.exe,
+      // The sims this tab offers, and which are installed on this PC.
+      sims: Object.values(SIMS).map((s) => ({ id: s.id, label: s.label, installed: isInstalled(s) })),
       installedVersion,
       builtAt,
       hostVersion: this.version,
-      simRunning: await this.simRunning(),
+      simRunning: await this.simRunning(sim),
       elevated: await isElevated(),
       inSim: { connected: h.connected, pages: h.pages, versions: h.versions ?? [] },
       busy: this.busy,
@@ -101,34 +115,36 @@ export class HookSetup {
   }
 
   /// Remember this Community folder (the editor's Save), even if it cannot be opened now: the user knows.
-  async save(community) {
+  async save(community, simId) {
+    const sim = simOf(simId);
     const dir = clean(community);
     if (!dir) throw new Error('Enter the Community folder first.');
-    const r = await this.run('install-hook.mjs', ['--community', dir, '--save-only'], 20_000);
+    const r = await this.run('install-hook.mjs', ['--sim', sim.id, '--community', dir, '--save-only'], 20_000);
     if (r.code !== 0) throw new Error(r.out || 'Could not save the folder.');
     let res = {};
     try {
       res = JSON.parse(r.out.split(/\r?\n/).pop());
     } catch {}
-    log.info(`Community folder saved: ${res.saved ?? dir} (${res.access ?? '?'})`);
+    log.info(`${sim.label} Community folder saved: ${res.saved ?? dir} (${res.access ?? '?'})`);
     return { ok: true, saved: res.saved ?? dir, access: res.access ?? null };
   }
 
   /// Build the hook package without installing it (to copy it by hand). Returns where it is.
-  async build() {
+  async build(simId) {
+    const sim = simOf(simId);
     if (this.busy) throw new Error('a reinstall is already running');
     this.busy = true;
     try {
-      const r = await this.run('build-hook.mjs', [], 120_000);
-      return { ok: r.code === 0, output: r.out, folder: path.join(this.dir, 'dist', PKG) };
+      const r = await this.run('build-hook.mjs', ['--sim', sim.id], 120_000);
+      return { ok: r.code === 0, output: r.out, folder: this.builtFolder(sim) };
     } finally {
       this.busy = false;
     }
   }
 
   /// Explorer with the built package selected (Windows).
-  openBuilt() {
-    const folder = path.join(this.dir, 'dist', PKG);
+  openBuilt(simId) {
+    const folder = this.builtFolder(simOf(simId));
     if (!fs.existsSync(folder)) throw new Error('Not built yet: press Build the hook first.');
     if (process.platform === 'win32') spawn('explorer.exe', [`/select,${folder}`], { detached: true, stdio: 'ignore' }).unref();
     return { ok: process.platform === 'win32', folder };
@@ -136,9 +152,10 @@ export class HookSetup {
 
   /// Rebuild the hook from the sim's current files and copy it into community (or the folder found as
   /// in --detect). The sim must be closed: it reads Community add-ons only when it starts.
-  async reinstall(community) {
+  async reinstall(community, simId) {
+    const sim = simOf(simId);
     if (this.busy) throw new Error('a reinstall is already running');
-    if (await this.simRunning()) throw new Error('Close MSFS first: it loads Community add-ons only when it starts.');
+    if (await this.simRunning(sim)) throw new Error(`Close ${sim.label} first: it loads Community add-ons only when it starts.`);
     const dir = clean(community);
     const access = dir ? probe(dir) : 'ok';
     if (access === 'missing') throw new Error(`That folder does not exist: ${dir}`);
@@ -147,8 +164,8 @@ export class HookSetup {
     }
     this.busy = true;
     try {
-      log.info(`reinstalling the hook${dir ? ` into ${dir}` : ''}`);
-      const r = await this.run('setup-hook.mjs', dir ? ['--community', dir] : [], 180_000);
+      log.info(`reinstalling the hook for ${sim.label}${dir ? ` into ${dir}` : ''}`);
+      const r = await this.run('setup-hook.mjs', ['--sim', sim.id, ...(dir ? ['--community', dir] : [])], 180_000);
       this.last = { ok: r.code === 0, output: r.out, at: new Date().toISOString(), community: dir || null };
       log.info(this.last.ok ? 'hook reinstalled' : `hook reinstall failed (exit ${r.code})`);
       return this.last;

@@ -1,26 +1,35 @@
 // Builds the Community package: stock BaseInstrument.js + our hook appended, plus manifest and layout.
 //
-//   node hook/build-hook.mjs [--stock <path to stock BaseInstrument.js>]
+//   node hook/build-hook.mjs [--sim 2024|2020] [--stock <path to stock BaseInstrument.js>]
 //
-// Without --stock it looks for the sim: every Steam library (any drive), then the MS Store / Xbox app
-// install. MSFS_STOCK_BASEINSTRUMENT may also name the file.
+// Each sim gets its own build, from its own BaseInstrument.js (MSFS 2020's is an older version of the
+// file). Without --stock it looks for the sim's file: MSFS 2024 in every Steam library (any drive), then
+// the MS Store / Xbox app install; MSFS 2020 in the packages folder named in its UserCfg.opt
+// (Official\OneStore or Official\Steam). MSFS_STOCK_BASEINSTRUMENT may also name the file.
 //
-// Output: hook/dist/zzz-cockpitcast-hook/  (copy into the Community folder with install-hook.mjs)
+// Output: hook/dist/zzz-cockpitcast-hook/ (MSFS 2024) or hook/dist/2020/zzz-cockpitcast-hook/ (MSFS 2020);
+// install-hook.mjs copies it into the Community folder.
 // Re-run after every sim update: the stock file changes with the sim.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { packagesFolders, simFromArgs } from './sims.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = 'zzz-cockpitcast-hook';
 const REL = 'html_ui/Pages/VCockpit/Instruments/Shared/BaseInstrument.js';
 const IN_PACKAGES = path.join('asobo-vcockpits-instruments', ...REL.split('/'));
+const SIM = simFromArgs(process.argv);
 
-// Where MSFS 2024 keeps its own packages (the stock file is in asobo-vcockpits-instruments).
+// Where the sim keeps its own packages (the stock file is in asobo-vcockpits-instruments).
 function simPackageFolders() {
   const out = [];
+  // MSFS 2020 keeps them next to Community, in the packages folder its UserCfg.opt names.
+  if (SIM.id === '2020') {
+    for (const [dir] of packagesFolders(SIM)) out.push(path.join(dir, 'Official', 'OneStore'), path.join(dir, 'Official', 'Steam'));
+  }
   // Steam: the library folders listed in libraryfolders.vdf (games can be on any drive).
   const steamRoots = new Set(['C:\\Program Files (x86)\\Steam']);
   try {
@@ -34,12 +43,12 @@ function simPackageFolders() {
       const vdf = fs.readFileSync(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8');
       for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) libs.add(m[1].replaceAll('\\\\', '\\'));
     } catch {}
-    for (const lib of libs) out.push(path.join(lib, 'steamapps', 'common', 'MSFS2024', 'Packages'));
+    for (const lib of libs) out.push(path.join(lib, 'steamapps', 'common', SIM.steamDir, 'Packages'));
   }
   // MS Store / Xbox app: installed under <drive>:\XboxGames by default.
   for (const drive of 'CDEFGHIJ') {
-    out.push(path.join(`${drive}:\\`, 'XboxGames', 'Microsoft Flight Simulator 2024', 'Content', 'Packages'));
-    out.push(path.join(`${drive}:\\`, 'XboxGames', 'Microsoft Flight Simulator 2024', 'Content'));
+    out.push(path.join(`${drive}:\\`, 'XboxGames', SIM.xboxDir, 'Content', 'Packages'));
+    out.push(path.join(`${drive}:\\`, 'XboxGames', SIM.xboxDir, 'Content'));
   }
   return out;
 }
@@ -56,7 +65,7 @@ const argi = process.argv.indexOf('--stock');
 const stockPath = argi > 0 ? process.argv[argi + 1] : process.env.MSFS_STOCK_BASEINSTRUMENT || findStock();
 if (!stockPath || !fs.existsSync(stockPath)) {
   console.error(
-    `MSFS 2024's BaseInstrument.js was not found${stockPath ? ` at:\n  ${stockPath}` : ' (looked in the Steam libraries and XboxGames folders)'}.\n` +
+    `${SIM.label}'s BaseInstrument.js was not found${stockPath ? ` at:\n  ${stockPath}` : ` (looked in ${SIM.id === '2020' ? 'the packages folder from its UserCfg.opt, ' : ''}the Steam libraries and XboxGames folders)`}.\n` +
       `Pass its location with --stock <file>. It is in the sim's Packages folder under ${IN_PACKAGES}.`,
   );
   process.exit(1);
@@ -87,7 +96,7 @@ const header =
   `// Built ${new Date().toISOString()} from ${stockPath}\n\n`;
 const out = header + stock.replace(/\s*$/, '\n') + hook;
 
-const dist = path.join(HERE, 'dist', PKG);
+const dist = path.join(HERE, 'dist', ...SIM.distParts, PKG);
 fs.rmSync(dist, { recursive: true, force: true });
 const target = path.join(dist, ...REL.split('/'));
 fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -114,6 +123,6 @@ const filetime = (BigInt(Math.round(stat.mtimeMs)) + 11644473600000n) * 10000n;
 const layout = `{\n  "content": [\n    {\n      "path": "${REL}",\n      "size": ${stat.size},\n      "date": ${filetime}\n    }\n  ]\n}\n`;
 fs.writeFileSync(path.join(dist, 'layout.json'), layout);
 
-console.log(`Built ${dist}`);
+console.log(`Built ${dist} (${SIM.label})`);
 console.log(`  BaseInstrument.js: ${stat.size} bytes (stock ${Buffer.byteLength(stock)} + hook)`);
 console.log(`  displays: ${Object.entries(table).map(([t, d]) => `${t} -> ${d.id}`).join(', ')}; host port ${port}`);
