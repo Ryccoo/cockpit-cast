@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show ProcessInfo;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -348,11 +349,13 @@ class HostConnection extends ChangeNotifier {
   void start() {
     _closed = false;
     _staleTick ??= Timer.periodic(const Duration(milliseconds: 500), (_) => notifyListeners());
-    // Once a minute: how many frames came and were shown, per display.
+    // Once a minute: how many frames came and were shown, per display, and the app's memory (a leak shows
+    // as a number that keeps growing).
     _statsTick ??= Timer.periodic(const Duration(minutes: 1), (_) {
       for (final id in _wanted) {
         AppLog.info('frames', '${feed(id).takeStats()} in the last minute');
       }
+      AppLog.info('app', 'memory: ${ProcessInfo.currentRss >> 20} MB');
     });
     AppLog.info('link', 'connecting to $host:$port');
     _connect();

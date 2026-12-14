@@ -9,7 +9,9 @@
 // (--profile) is added to the name. The previous run's file is kept as <name>.1.log, and a file stops
 // growing at 5 MB. Every line is written and flushed straight away: a crash inside the engine or a
 // graphics driver ends the program without warning, and the lines before it must already be on disk.
-// Settings > Logs opens the folder, or saves the logs (with Windows' crash records) to the desktop.
+// A native crash on Windows also leaves crash-<time>-<pid>.txt and .dmp here (windows/runner/crash_handler.cpp),
+// and the next start logs it. Settings > Logs opens the folder, or saves the logs (with Windows' crash records)
+// to the desktop.
 
 import 'dart:io';
 
@@ -46,7 +48,9 @@ class AppLog {
       final dir = Directory(_folderFor())..createSync(recursive: true);
       final path = '${dir.path}${Platform.pathSeparator}$name.log';
       final f = File(path);
+      String? previousPid;
       if (f.existsSync()) {
+        previousPid = _pidIn(f);
         final old = File('${dir.path}${Platform.pathSeparator}$name.1.log');
         if (old.existsSync()) old.deleteSync();
         f.renameSync(old.path);
@@ -54,6 +58,8 @@ class AppLog {
       _file = File(path).openSync(mode: FileMode.append);
       folder = dir.path;
       file = path;
+      info('log', 'process $pid');
+      if (previousPid != null) _reportCrash(dir, previousPid);
     } catch (_) {
       _file = null; // no log file (read-only or missing folder): the app works without one
     }
@@ -66,6 +72,31 @@ class AppLog {
       error('uncaught', '$e\n$stack');
       return true; // logged; keep running
     };
+  }
+
+  /// The process id the previous run logged at its start (see [init]), or null.
+  static String? _pidIn(File log) {
+    try {
+      final r = log.openSync();
+      final head = String.fromCharCodes(r.readSync(4096));
+      r.closeSync();
+      return RegExp(r'\[log\] process (\d+)').firstMatch(head)?.group(1);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The previous run ended in a native crash (Flutter engine, graphics driver, plugin) that the Windows
+  /// app recorded (windows/runner/crash_handler.cpp): say so here, since that run's log just stops.
+  static void _reportCrash(Directory dir, String previousPid) {
+    try {
+      for (final e in dir.listSync()) {
+        final name = e.uri.pathSegments.last;
+        if (e is File && name.startsWith('crash-') && name.endsWith('-$previousPid.txt')) {
+          error('crash', 'the previous run crashed: ${e.readAsStringSync().trim().replaceAll(RegExp(r'\s*\r?\n\s*'), '; ')}');
+        }
+      }
+    } catch (_) {}
   }
 
   static void info(String tag, String message) => _write('INFO', tag, message);
