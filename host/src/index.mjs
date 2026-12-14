@@ -174,11 +174,19 @@ clients.addApi('POST', '/api/displays', async (req) => {
 clients.addApi('POST', '/api/inject', () => injector.injectNow());
 // The editor's Sim add-on tab: where the Community hook is, and reinstalling it (see hookSetup.mjs).
 const hookSetup = new HookSetup({ cfg, hook, version });
-clients.addApi('GET', '/api/hook-setup', () => hookSetup.status());
-clients.addApi('POST', '/api/hook-setup/reinstall', async (req) => hookSetup.reinstall((await readJson(req)).community));
-clients.addApi('POST', '/api/hook-setup/save', async (req) => hookSetup.save((await readJson(req)).community));
-clients.addApi('POST', '/api/hook-setup/build', () => hookSetup.build());
-clients.addApi('POST', '/api/hook-setup/open-built', () => hookSetup.openBuilt());
+// ?sim= or { sim }: '2024' (default) or '2020'.
+const simParam = (req) => new URL(req.url, 'http://localhost').searchParams.get('sim');
+clients.addApi('GET', '/api/hook-setup', (req) => hookSetup.status(simParam(req)));
+clients.addApi('POST', '/api/hook-setup/reinstall', async (req) => {
+  const b = await readJson(req);
+  return hookSetup.reinstall(b.community, b.sim);
+});
+clients.addApi('POST', '/api/hook-setup/save', async (req) => {
+  const b = await readJson(req);
+  return hookSetup.save(b.community, b.sim);
+});
+clients.addApi('POST', '/api/hook-setup/build', async (req) => hookSetup.build((await readJson(req)).sim));
+clients.addApi('POST', '/api/hook-setup/open-built', async (req) => hookSetup.openBuilt((await readJson(req)).sim));
 // The monitor's Troubleshooting section: open the logs folder in Explorer (on this PC; Windows).
 clients.addApi('POST', '/api/open-logs', () => {
   const dir = path.dirname(cfg.logFile);

@@ -50,6 +50,7 @@ function captureState() {
   const c = shell.status?.capture, s = shell.status?.sim;
   if (!connected || !s?.connected) return ['idle', '\u2014', 'Starts with a flight.'];
   if (!c?.connected) return s.inFlight ? ['warn', 'starting', `Not loaded yet (injector: ${c?.injector ?? '?'}). It loads about 10 s after a flight is live.`] : ['idle', 'waiting', 'Loads when a flight is live.'];
+  if (c.noDirectX12) return ['bad', 'DirectX 11', 'MSFS draws with DirectX 11; glass displays need DirectX 12. In the sim: Options › General Options › Graphics › DirectX version › DirectX 12, then restart it. Steam gauges still work.'];
   const live = liveDisplays();
   return ['ok', live.length ? live.join(', ') : 'ready', live.length ? 'captured for your screens' : 'nothing needed right now: no screen shows a glass display'];
 }
@@ -141,10 +142,13 @@ const tNode = () => (trouble.node ? psq(trouble.node) : '"$env:LOCALAPPDATA\\Pro
 function renderTrouble() {
   const folder = $('tFolder').value.trim().replace(/^"(.*)"$/, '$1').trim() || 'C:\\path\\to\\your\\Community';
   const setupHook = trouble.setupHook ? psq(trouble.setupHook) : '"$env:LOCALAPPDATA\\Programs\\CockpitCast\\hook\\setup-hook.mjs"';
-  $('cmdInstall').textContent = `& ${tNode()} ${setupHook} --community ${psq(folder)}`;
+  // For the sim picked on the Sim add-on tab (MSFS 2020 needs its own build).
+  const sim = document.getElementById('hookSim')?.value === '2020' ? '--sim 2020 ' : '';
+  $('cmdInstall').textContent = `& ${tNode()} ${setupHook} ${sim}--community ${psq(folder)}`;
   $('cmdCheck').textContent = `& ${tNode()} -e "try{console.log('found, folder:', require('fs').statSync(process.argv[1]).isDirectory())}catch(e){console.log(e.code, e.message)}" ${psq(folder)}`;
   $('cmdWhere').textContent =
-    'Select-String -Path "$env:APPDATA\\Microsoft Flight Simulator 2024\\UserCfg.opt", "$env:LOCALAPPDATA\\Packages\\Microsoft.Limitless_8wekyb3d8bbwe\\LocalCache\\UserCfg.opt" -Pattern InstalledPackagesPath -ErrorAction SilentlyContinue';
+    'Select-String -Path "$env:APPDATA\\Microsoft Flight Simulator 2024\\UserCfg.opt", "$env:LOCALAPPDATA\\Packages\\Microsoft.Limitless_8wekyb3d8bbwe\\LocalCache\\UserCfg.opt", ' +
+    '"$env:APPDATA\\Microsoft Flight Simulator\\UserCfg.opt", "$env:LOCALAPPDATA\\Packages\\Microsoft.FlightSimulator_8wekyb3d8bbwe\\LocalCache\\UserCfg.opt" -Pattern InstalledPackagesPath -ErrorAction SilentlyContinue';
   const logs = trouble.logs ? psq(trouble.logs + '\\*') : '"$env:LOCALAPPDATA\\CockpitCast\\logs\\*"';
   $('cmdLogs').textContent = [
     `$out = Join-Path $env:TEMP ('cockpitcast-report-' + (Get-Date -Format yyyyMMdd-HHmmss)); New-Item -ItemType Directory $out | Out-Null`,
@@ -191,7 +195,9 @@ async function localPost(url, msgId, busyText, doneText) {
   const msg = $(msgId);
   msg.textContent = busyText || '';
   try {
-    const r = await fetch(url, { method: 'POST' });
+    // The Sim add-on tab's sim picker (editor.html) says which sim's hook to build.
+    const sim = document.getElementById('hookSim')?.value || '2024';
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sim }) });
     if (r.status === 403) return void (msg.textContent = 'Only on the sim PC itself (this window is open on another computer).');
     const j = await r.json().catch(() => ({}));
     msg.textContent = j.error ? j.error : j.ok === false ? `Failed: ${j.output || 'see the logs'}` : doneText || '';

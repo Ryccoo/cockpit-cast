@@ -53,14 +53,29 @@ export class Injector extends EventEmitter {
     }
   }
 
+  /// The sim's programs (cfg.simExe: MSFS 2024 and MSFS 2020 by default).
+  simExes() {
+    return String(this.cfg.simExe).split(',').map((e) => e.trim()).filter(Boolean);
+  }
+
+  /// The first of the sim's programs that runs: { exe, proc } (proc null when none runs).
+  async findSim() {
+    for (const exe of this.simExes()) {
+      const st = await this.run(['status', '--exe', exe]);
+      const proc = st.processes?.[0] ?? null;
+      if (proc) return { exe, proc };
+    }
+    return { exe: null, proc: null };
+  }
+
   async step() {
     if (!fs.existsSync(this.cfg.injectorPath)) return this.set('no-injector', `not built: ${this.cfg.injectorPath}`);
-    const st = await this.run(['status', '--exe', this.cfg.simExe]);
-    const proc = st.processes?.[0] ?? null;
-    if (proc && proc.pid !== this.proc?.pid) log.info(`${this.cfg.simExe} found, pid ${proc.pid}`);
-    if (!proc && this.proc) log.info(`${this.cfg.simExe} (pid ${this.proc.pid}) has exited`);
+    const { exe, proc } = await this.findSim();
+    if (proc && proc.pid !== this.proc?.pid) log.info(`${exe} found, pid ${proc.pid}`);
+    if (!proc && this.proc) log.info(`${this.procExe} (pid ${this.proc.pid}) has exited`);
     this.proc = proc;
-    if (!proc) return this.set('waiting-sim', `${this.cfg.simExe} not running`);
+    if (proc) this.procExe = exe;
+    if (!proc) return this.set('waiting-sim', `${this.simExes().join(' or ')} not running`);
     if (proc.error) {
       // Normal for a moment while the sim starts up or shuts down; only report it if it persists.
       this.inspectErrors = (this.inspectErrors ?? 0) + 1;
@@ -92,9 +107,8 @@ export class Injector extends EventEmitter {
     if (this.busy) throw new Error('busy, try again in a moment');
     this.busy = true;
     try {
-      const st = await this.run(['status', '--exe', this.cfg.simExe]);
-      const proc = st.processes?.[0];
-      if (!proc) throw new Error(`${this.cfg.simExe} not running`);
+      const { proc } = await this.findSim();
+      if (!proc) throw new Error(`${this.simExes().join(' or ')} not running`);
       if (!fs.existsSync(this.cfg.dllPath)) throw new Error(`capture.dll not built: ${this.cfg.dllPath}`);
       return await this.inject(proc.pid);
     } finally {

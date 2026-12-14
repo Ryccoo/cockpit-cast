@@ -1,7 +1,7 @@
 # CockpitCast
 
 **Put your sim's cockpit displays on real screens.** CockpitCast streams the glass displays of
-Microsoft Flight Simulator 2024 (for example the G1000 PFD and MFD) to small monitors: monitors on the
+Microsoft Flight Simulator 2024 and 2020 (for example the G1000 PFD and MFD) to small monitors: monitors on the
 sim PC itself, or driven by another device on your network (a mini PC, a Raspberry Pi, a tablet). For
 aircraft with classic round dials it draws the steam gauges itself, from live sim data.
 
@@ -19,9 +19,12 @@ aircraft with classic round dials it draws the steam gauges itself, from live si
 - **Read-only unless you press a button.** Layout buttons (for example the ready-made G1000 PFD and MFD
   bezels) press cockpit controls, once you switch that on in Settings. Nothing else is sent to the sim.
 
-> **Status: early, MSFS 2024 only.** Tested with MSFS 2024 (Steam edition, DirectX 12) in the default
-> Cessna 172 G1000 (glass) and Cessna 152 (steam). Other aircraft's displays are learned when
-> you fly them ([Other aircraft](#other-aircraft-and-displays)). MSFS 2020 and DirectX 11 are not supported.
+> **Status: early.** Tested with MSFS 2024 (Steam edition, DirectX 12) in the default
+> Cessna 172 G1000 (glass) and Cessna 152 (steam), and with MSFS 2020 (MS Store edition, DirectX 12) in
+> the Cessna 172 G1000. Other aircraft's displays are learned when you fly them
+> ([Other aircraft](#other-aircraft-and-displays)). Glass displays need **DirectX 12**: DirectX 11 (MSFS
+> 2020's default) is not supported, and CockpitCast says so when the sim runs on it. Steam gauges work
+> with either.
 
 ## Support CockpitCast
 
@@ -84,8 +87,9 @@ former monitor page (now the window's Status and Help).
 ## Requirements
 
 **Sim PC**
-- Windows 10/11 x64, MSFS 2024 running on DirectX 12. Tested with the Steam edition; the MS Store
-  edition should work but has not been tried.
+- Windows 10/11 x64, MSFS 2024 or MSFS 2020 running on DirectX 12 (in MSFS 2020: Options > General
+  Options > Graphics > DirectX version > DirectX 12, then restart the sim). Tested with MSFS 2024's
+  Steam edition and MSFS 2020's MS Store edition.
 - [Node.js](https://nodejs.org) 20 or newer.
 - To build the C++ parts: Visual Studio 2022 (or its Build Tools) with *Desktop development with C++*,
   which includes CMake.
@@ -124,8 +128,10 @@ After every MSFS update, run **Repair Community hook** from the Start menu (sim 
 contains a copy of a sim file that updates change. Uninstalling removes the program and the hook, and
 asks whether to keep your learned displays and layouts.
 
-Setup shows which **Community folder** the hook goes into, already filled in, so you can check or
-change it. It looks for the folder you chose last time, then the one set in **MSFS Addons Linker**,
+Setup puts the hook into every sim on the PC: MSFS 2024 and MSFS 2020 each get their own build, made from
+their own sim files. Setup shows which **Community folder** the hook goes into for MSFS 2024, already
+filled in, so you can check or change it; MSFS 2020's is found from its settings (or chosen in the
+**Sim add-on** section, which has a sim picker at the top). It looks for the folder you chose last time, then the one set in **MSFS Addons Linker**,
 then the sim's own settings and default locations. If you use Addons Linker (add-ons kept in a library
 on another drive, linked into the sim's Community folder), choose the Community folder from its
 options, not the library: MSFS does not read the library. CockpitCast remembers the folder, so repairs
@@ -191,6 +197,10 @@ npm install
 node hook/build-hook.mjs      # stock BaseInstrument.js + our hook -> hook/dist/
 node hook/install-hook.mjs    # copies it into the Community folder
 ```
+
+For MSFS 2020, add `--sim 2020` to both: it builds from MSFS 2020's own BaseInstrument.js (found through
+its `UserCfg.opt`) into `hook/dist/2020/`, and remembers its Community folder separately
+(`hook-2020.json`). `node hook/setup-hook.mjs` does both steps for every sim on the PC.
 
 `build-hook.mjs` looks for the stock file in the default Steam install. For other locations, such as
 the MS Store version or a custom drive, pass it:

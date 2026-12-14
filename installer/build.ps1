@@ -74,7 +74,7 @@ if (-not $SkipHost) {
   Copy-Item "$root\host\package.json", "$root\host\package-lock.json" "$h\host"
   Run 'npm.cmd' @('ci', '--omit=dev', '--no-audit', '--no-fund', '--prefer-offline') "$h\host"
   Copy-Item "$root\config\displays.json" "$h\config"
-  Copy-Item "$root\hook\build-hook.mjs", "$root\hook\install-hook.mjs", "$root\hook\setup-hook.mjs" "$h\hook"
+  Copy-Item "$root\hook\build-hook.mjs", "$root\hook\install-hook.mjs", "$root\hook\setup-hook.mjs", "$root\hook\sims.mjs" "$h\hook"
   Copy-Item "$root\hook\src\*" "$h\hook\src"
   Copy-Item "$root\README.md" $h
   if (Test-Path "$root\LICENSE") { Copy-Item "$root\LICENSE" $h }

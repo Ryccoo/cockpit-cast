@@ -46,7 +46,8 @@ const DEFAULTS = {
   injectDelaySec: 10,
   // Wait for a live flight before injecting. false only for tests with fake-sim.exe (no SimConnect).
   requireFlight: true,
-  simExe: 'FlightSimulator2024.exe',
+  // The sim's program; several separated by commas (the first one running is used): MSFS 2024, MSFS 2020.
+  simExe: 'FlightSimulator2024.exe,FlightSimulator.exe',
   dllPath: built('capture', 'cockpitcast-capture.dll'),
   injectorPath: built('injector', 'cockpitcast-injector.exe'),
   // Tray icon on Windows (click: layout editor). Off when the program is not built or tray is false.

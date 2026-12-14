@@ -1,7 +1,11 @@
 // Builds and installs the Community hook in one go: what the installer runs, and the Start menu's
 // "Repair Community hook" (needed after every sim update, since the hook holds a copy of a sim file).
 //
-//   node hook/setup-hook.mjs [--pause] [--force] [--community <folder>]
+//   node hook/setup-hook.mjs [--sim 2024|2020] [--pause] [--force] [--community <folder>]
+//
+// Without --sim it sets up every sim on this PC (hook/sims.mjs): MSFS 2024 (also when no sim is found, so
+// setup can ask for its folder, and whenever --community is given: that folder is MSFS 2024's), then MSFS
+// 2020 if it is installed. The exit code is the first sim's; a later sim that fails makes it 1, never 3.
 //
 // --pause: run in its own console window (the Start menu entry). It waits for Enter at the end, and if
 // the Community folder is not found it asks for it. --force installs even if another Community package
@@ -14,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { SIMS, isInstalled, simFromArgs } from './sims.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NOT_FOUND = 3;
@@ -40,23 +45,36 @@ async function ask(prompt) {
   const { value, done } = await lines.next();
   return done ? '' : value.trim();
 }
-const installArgs = [];
-if (args.includes('--force')) installArgs.push('--force');
+const keep = args.includes('--force') ? ['--force'] : [];
 const ci = args.indexOf('--community');
-if (ci >= 0 && args[ci + 1]) installArgs.push('--community', args[ci + 1]);
+const community = ci >= 0 && args[ci + 1] ? args[ci + 1] : null;
+const sims = args.includes('--sim')
+  ? [simFromArgs(args)]
+  : [SIMS[2024], SIMS[2020]].filter((sim) => isInstalled(sim) || (sim.id === '2024' && (community || !isInstalled(SIMS[2020]))));
 
-say('CockpitCast: setting up the Community hook for MSFS 2024\n');
-let code = run('build-hook.mjs');
-if (code === 0) code = run('install-hook.mjs', installArgs);
-// Started from the Start menu: ask where the Community folder is, until it works or the user gives up.
-const keep = installArgs.includes('--force') ? ['--force'] : [];
-while (code === NOT_FOUND && lines) {
-  const answer = await ask('\nPaste the full path of the Community folder (Enter to cancel): ');
-  if (!answer) break;
-  text += `> ${answer}\n`;
-  code = run('install-hook.mjs', [...keep, '--community', answer]);
+/// Build and install the hook for one sim; returns install-hook's exit code.
+async function setUp(sim, folder) {
+  say(`CockpitCast: setting up the Community hook for ${sim.label}\n`);
+  const simArgs = ['--sim', sim.id];
+  let c = run('build-hook.mjs', simArgs);
+  if (c === 0) c = run('install-hook.mjs', [...simArgs, ...keep, ...(folder ? ['--community', folder] : [])]);
+  // Started from the Start menu: ask where the Community folder is, until it works or the user gives up.
+  while (c === NOT_FOUND && lines) {
+    const answer = await ask(`\nPaste the full path of ${sim.label}'s Community folder (Enter to skip): `);
+    if (!answer) break;
+    text += `> ${answer}\n`;
+    c = run('install-hook.mjs', [...simArgs, ...keep, '--community', answer]);
+  }
+  say(c === 0 ? `${sim.label}: done.\n` : `${sim.label}: the hook is NOT installed (see above).\n`);
+  return c;
 }
-say(code === 0 ? '\nDone. Restart MSFS if it is running.' : '\nThe hook is NOT installed (see above).');
+let code = 0;
+for (const [n, sim] of sims.entries()) {
+  const c = await setUp(sim, n === 0 ? community : null);
+  if (n === 0) code = c;
+  else if (c !== 0 && code === 0) code = 1;
+}
+say(code === 0 ? 'Done. Restart MSFS if it is running.' : 'Not everything is installed (see above).');
 try {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   fs.writeFileSync(logFile, text);
