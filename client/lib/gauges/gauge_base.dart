@@ -1,9 +1,12 @@
 // Base for all gauges: each gauge draws in a 400 x 400 space centred on (0,0), scaled to fit its box.
 // Look: square dark backing plate with corner screws, metal bezel ring, matte face (radius kFaceR),
-// glass reflection on top. The static face is recorded once (and again when [faceKey] changes);
-// moving parts are drawn when the gauge is redrawn: only when a value it shows has changed ([stale]).
-// Shadows are drawn without a live blur (a blur costs the GPU an extra pass for every draw), and text
-// layouts are kept between frames.
+// glass reflection on top. The static face and the fixed parts over the moving ones (drawTop and the
+// glass) are drawn once into images (again when [faceKey] changes); moving parts are drawn when the
+// gauge is redrawn: only when a value it shows has changed ([stale]). Moving parts that only turn or
+// slide (needles, compass cards, the horizon) are drawn once into images too ([sprite]) and then just
+// placed, so a redraw is a few image draws instead of many shapes and texts. Shadows are drawn without
+// a live blur (a blur costs the GPU an extra pass for every draw), and text layouts are kept between
+// frames. Every part stays inside the face circle, so nothing needs clipping to it.
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -24,8 +27,16 @@ abstract class GaugePainter extends CustomPainter {
   // The static face, drawn once into an image at the screen's pixel size: Flutter's renderer would
   // otherwise draw all of its parts again on every redraw.
   ui.Image? _face;
+  ui.Image? _over; // drawTop and the glass, drawn over the moving parts
   Size? _faceSize;
   String? _faceKey;
+
+  // Device pixels per gauge unit in the current paint, and the moving parts kept as images.
+  double _px = 1;
+  final Map<String, ({ui.Image image, double px, Object? tag})> _sprites = {};
+
+  static final Paint _imagePaint = Paint()..filterQuality = FilterQuality.medium;
+  static final Paint _spritePaint = Paint()..filterQuality = FilterQuality.low;
 
   // What the last paint drew from: the values it read, whether data was live, the variable list.
   Map<String, double>? _drawn;
@@ -45,20 +56,88 @@ abstract class GaugePainter extends CustomPainter {
     return false;
   }
 
-  /// Frees the face image (the gauge is no longer shown).
+  /// Frees the images (the gauge is no longer shown).
   void dispose() {
     _face?.dispose();
     _face = null;
+    _over?.dispose();
+    _over = null;
+    for (final s in _sprites.values) {
+      s.image.dispose();
+    }
+    _sprites.clear();
   }
 
   /// Static parts, in gauge units (called rarely).
   void drawFace(Canvas c);
 
-  /// Moving parts, in gauge units (called every frame).
+  /// Moving parts, in gauge units (called on every redraw).
   void drawDynamic(Canvas c);
 
-  /// Parts drawn over the moving parts (fixed symbols); default none.
+  /// Fixed parts drawn over the moving parts (symbols, lubber lines); default none. Drawn once, like
+  /// the face: must not depend on values other than through [faceKey].
   void drawTop(Canvas c) {}
+
+  /// Device pixels per gauge unit in the current paint.
+  double get pxPerUnit => _px;
+
+  /// Draws a moving part kept as an image: [draw] runs once (again when [tag] or the gauge's size
+  /// changes) at the screen's pixel size; later calls only place the image, turned and moved by the
+  /// canvas's current transform. [bounds] (gauge units) must hold everything [draw] draws. [draw] must
+  /// not read values: whatever it shows from them goes into [tag].
+  void sprite(Canvas c, String key, Rect bounds, void Function(Canvas c) draw, {Object? tag}) {
+    final img = spriteImage(key, bounds, draw, tag: tag);
+    c.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        Rect.fromLTWH(bounds.left, bounds.top, img.width / _px, img.height / _px), _spritePaint);
+  }
+
+  /// The image [sprite] draws, for drawing it another way (e.g. as a shader filling a shape). Its
+  /// top-left pixel is at [bounds].topLeft, [pxPerUnit] pixels per gauge unit.
+  ui.Image spriteImage(String key, Rect bounds, void Function(Canvas c) draw, {Object? tag}) {
+    final px = _px;
+    final old = _sprites[key];
+    if (old != null && old.px == px && old.tag == tag) return old.image;
+    old?.image.dispose();
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    c.scale(px);
+    c.translate(-bounds.left, -bounds.top);
+    draw(c);
+    final pic = rec.endRecording();
+    final img = pic.toImageSync(math.max(1, (bounds.width * px).ceil()), math.max(1, (bounds.height * px).ceil()));
+    pic.dispose();
+    _sprites[key] = (image: img, px: px, tag: tag);
+    return img;
+  }
+
+  /// Needle from the centre to radius [len], at angle [a], with a soft shadow and a hub cap.
+  void drawNeedle(Canvas c, double a, double len, {double width = 12, double tail = 30, Color color = kNeedle, bool hub = true}) {
+    final key = '$len|$width|$tail|${color.toARGB32()}';
+    final bounds = Rect.fromLTRB(-tail - 2, -width / 2 - 2, len + 2, width / 2 + 2);
+    Path shape() => Path()
+      ..moveTo(-tail, -width / 2)
+      ..lineTo(len - 22, -width / 2.4)
+      ..lineTo(len, 0)
+      ..lineTo(len - 22, width / 2.4)
+      ..lineTo(-tail, width / 2)
+      ..close();
+    // The shadow falls down-right of the needle whichever way it points: offset first, then turned.
+    c.save();
+    c.translate(5, 7);
+    c.rotate(a);
+    sprite(c, 'needle-shadow|$key', bounds.inflate(5), (s) => softShadow(s, 4, (paint) => s.drawPath(shape(), paint)));
+    c.restore();
+    c.save();
+    c.rotate(a);
+    sprite(c, 'needle|$key', bounds, (s) => s.drawPath(shape(), Paint()..color = color));
+    c.restore();
+    if (hub) drawHub(c, width);
+  }
+
+  void drawHub(Canvas c, double width) {
+    sprite(c, 'hub|$width', Rect.fromCircle(center: Offset.zero, radius: width * 1.15 + 2), (s) => s.drawCircle(Offset.zero, width * 1.15, Paint()
+      ..shader = ui.Gradient.radial(const Offset(-3, -3), width * 1.2, const [Color(0xFF4A4B4F), Color(0xFF141416)])));
+  }
 
   /// Anything the static face depends on besides size and options (e.g. V-speeds from the sim).
   String faceKey() => '';
@@ -79,38 +158,52 @@ abstract class GaugePainter extends CustomPainter {
 
   void _paint(Canvas canvas, Size size) {
     final s = math.min(size.width, size.height) / (2 * kR);
+    final views = ui.PlatformDispatcher.instance.views;
+    final dpr = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
+    _px = s * dpr;
     final key = faceKey();
     if (_face == null || _faceSize != size || _faceKey != key) {
-      final views = ui.PlatformDispatcher.instance.views;
-      final dpr = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
-      final rec = ui.PictureRecorder();
-      final c = Canvas(rec);
-      c.scale(dpr);
-      c.translate(size.width / 2, size.height / 2);
-      c.scale(s);
-      _drawCase(c);
-      drawFace(c);
-      final pic = rec.endRecording();
+      ui.Image render(void Function(Canvas c) draw) {
+        final rec = ui.PictureRecorder();
+        final c = Canvas(rec);
+        c.scale(dpr);
+        c.translate(size.width / 2, size.height / 2);
+        c.scale(s);
+        draw(c);
+        final pic = rec.endRecording();
+        final img = pic.toImageSync(math.max(1, (size.width * dpr).ceil()), math.max(1, (size.height * dpr).ceil()));
+        pic.dispose();
+        return img;
+      }
+
       _face?.dispose();
-      _face = pic.toImageSync(math.max(1, (size.width * dpr).ceil()), math.max(1, (size.height * dpr).ceil()));
-      pic.dispose();
+      _over?.dispose();
+      _face = render((c) {
+        _drawCase(c);
+        drawFace(c);
+      });
+      _over = render((c) {
+        drawTop(c);
+        _drawGlass(c);
+      });
       _faceSize = size;
       _faceKey = key;
     }
-    final face = _face!;
-    canvas.drawImageRect(face, Rect.fromLTWH(0, 0, face.width.toDouble(), face.height.toDouble()), Offset.zero & size,
-        Paint()..filterQuality = FilterQuality.medium);
+    void image(ui.Image img) => canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Offset.zero & size, _imagePaint);
+    image(_face!);
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(s);
-    canvas.save();
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: kFaceR)));
     drawDynamic(canvas);
-    drawTop(canvas);
     canvas.restore();
-    _drawGlass(canvas);
-    if (!values.live) _offFlag(canvas);
-    canvas.restore();
+    image(_over!);
+    if (!values.live) {
+      canvas.save();
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.scale(s);
+      _offFlag(canvas);
+      canvas.restore();
+    }
   }
 
   void _drawCase(Canvas c) {
@@ -257,32 +350,6 @@ void softShadow(Canvas c, double spread, void Function(Paint p) draw, {double? s
         ..strokeWidth = 2 * spread * k);
     }
   }
-}
-
-/// Needle from the centre to radius [len], at angle [a], with a soft shadow and a hub cap.
-void drawNeedle(Canvas c, double a, double len, {double width = 12, double tail = 30, Color color = kNeedle, bool hub = true}) {
-  final p = Path()
-    ..moveTo(-tail, -width / 2)
-    ..lineTo(len - 22, -width / 2.4)
-    ..lineTo(len, 0)
-    ..lineTo(len - 22, width / 2.4)
-    ..lineTo(-tail, width / 2)
-    ..close();
-  c.save();
-  c.translate(5, 7);
-  c.rotate(a);
-  softShadow(c, 4, (paint) => c.drawPath(p, paint));
-  c.restore();
-  c.save();
-  c.rotate(a);
-  c.drawPath(p, Paint()..color = color);
-  c.restore();
-  if (hub) drawHub(c, width);
-}
-
-void drawHub(Canvas c, double width) {
-  c.drawCircle(Offset.zero, width * 1.15, Paint()
-    ..shader = ui.Gradient.radial(const Offset(-3, -3), width * 1.2, const [Color(0xFF4A4B4F), Color(0xFF141416)]));
 }
 
 String fmtNum(double v, int decimals) => decimals <= 0 ? v.round().toString() : v.toStringAsFixed(decimals);

@@ -2,8 +2,10 @@
 // The gauge library. Each type is a painter working in a 400 x 400 space (see gauge_base.dart).
 // Types (layout "type" field): asi, attitude, altimeter, turn, heading, vsi, dial, cdi, adf, clock.
 // Values come from GaugeValues by the keys in host/src/simvars.mjs.
+// Parts that only turn or slide are drawn once as sprites (GaugePainter.sprite) and then placed.
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -140,8 +142,21 @@ class AttitudeGauge extends GaugePainter {
     final rollRight = -values.get('bank');
     c.save();
     c.rotate(-rollRight * _deg);
+    sprite(c, 'ring', Rect.fromCircle(center: Offset.zero, radius: kFaceR + 2), _ring);
+    // Inner pitch card, moving with pitch: its image fills the inner circle (a shader, so no clip).
+    final img = spriteImage('card', _card, _pitchCard);
+    final k = 1 / pxPerUnit, dy = pitchUp.clamp(-30.0, 30.0) * pxPerDeg;
+    c.drawCircle(Offset.zero, ringR, Paint()
+      ..shader = ImageShader(img, TileMode.clamp, TileMode.clamp,
+          Float64List.fromList([k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1, 0, _card.left, _card.top + dy, 0, 1]), filterQuality: FilterQuality.low));
+    c.restore();
+  }
 
-    // Outer bank ring: sky over ground, turning with the horizon.
+  // The pitch card around the inner circle at any pitch shown (+-30 degrees).
+  static const Rect _card = Rect.fromLTRB(-ringR - 4, -ringR - 30 * pxPerDeg - 4, ringR + 4, ringR + 30 * pxPerDeg + 4);
+
+  // Outer bank ring: sky over ground, turning with the horizon.
+  void _ring(Canvas c) {
     c.drawArc(Rect.fromCircle(center: Offset.zero, radius: kFaceR), math.pi, math.pi, true, Paint()..color = skyDark);
     c.drawArc(Rect.fromCircle(center: Offset.zero, radius: kFaceR), 0, math.pi, true, Paint()..color = groundDark);
     for (final b in const [-60, -30, -20, -10, 10, 20, 30, 60]) {
@@ -166,11 +181,9 @@ class AttitudeGauge extends GaugePainter {
       ..lineTo(-12, -180)
       ..lineTo(12, -180)
       ..close(), Paint()..color = kWhite);
+  }
 
-    // Inner pitch card, moving with pitch.
-    c.save();
-    c.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: ringR)));
-    c.translate(0, pitchUp.clamp(-30.0, 30.0) * pxPerDeg);
+  void _pitchCard(Canvas c) {
     c.drawRect(const Rect.fromLTRB(-400, -600, 400, 0), Paint()
       ..shader = ui.Gradient.linear(const Offset(0, -160), Offset.zero, const [skyDark, sky]));
     c.drawRect(const Rect.fromLTRB(-400, 0, 400, 600), Paint()
@@ -190,18 +203,15 @@ class AttitudeGauge extends GaugePainter {
         drawText(c, '${p.abs()}', Offset(half + 18, y), 15);
       }
     }
-    c.restore();
-    c.restore();
+  }
 
+  @override
+  void drawTop(Canvas c) {
     // Ring edge shadow.
     c.drawCircle(Offset.zero, ringR, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..color = const Color(0x80000000));
-  }
-
-  @override
-  void drawTop(Canvas c) {
     // Fixed bank index at the top.
     c.drawPath(Path()
       ..moveTo(0, -ringR - 6)
@@ -257,23 +267,25 @@ class AltimeterGauge extends GaugePainter {
   @override
   void drawDynamic(Canvas c) {
     final alt = values.get('alt');
-    c.save();
-    c.clipRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(64, -16, 76, 32), const Radius.circular(3)));
-    c.drawRect(const Rect.fromLTWH(64, -16, 76, 32), Paint()..color = const Color(0xFFE9E6DC));
-    drawText(c, values.get('baro', 29.92).toStringAsFixed(2), const Offset(102, 0), 21, color: const Color(0xFF111111));
-    c.restore();
+    final baro = values.get('baro', 29.92).toStringAsFixed(2);
+    sprite(c, 'kollsman', const Rect.fromLTWH(64, -16, 76, 32), tag: baro, (c) {
+      c.clipRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(64, -16, 76, 32), const Radius.circular(3)));
+      c.drawRect(const Rect.fromLTWH(64, -16, 76, 32), Paint()..color = const Color(0xFFE9E6DC));
+      drawText(c, baro, const Offset(102, 0), 21, color: const Color(0xFF111111));
+    });
     // 10,000 ft: thin pointer with a triangle at the rim
-    final a10k = a(alt / 10000);
     c.save();
-    c.rotate(a10k);
-    c.drawLine(Offset.zero, const Offset(170, 0), Paint()
-      ..color = kNeedle
-      ..strokeWidth = 3);
-    c.drawPath(Path()
-      ..moveTo(184, 0)
-      ..lineTo(162, -11)
-      ..lineTo(162, 11)
-      ..close(), Paint()..color = kNeedle);
+    c.rotate(a(alt / 10000));
+    sprite(c, 'pointer10k', const Rect.fromLTRB(-2, -13, 186, 13), (c) {
+      c.drawLine(Offset.zero, const Offset(170, 0), Paint()
+        ..color = kNeedle
+        ..strokeWidth = 3);
+      c.drawPath(Path()
+        ..moveTo(184, 0)
+        ..lineTo(162, -11)
+        ..lineTo(162, 11)
+        ..close(), Paint()..color = kNeedle);
+    });
     c.restore();
     drawNeedle(c, a((alt % 10000) / 1000), 100, width: 20, tail: 16, hub: false); // 1,000 ft
     drawNeedle(c, a((alt % 1000) / 100), 166, width: 11, tail: 30); // 100 ft
@@ -286,6 +298,16 @@ class TurnCoordinatorGauge extends GaugePainter {
 
   static const Offset tubeC = Offset(0, -330);
   static const double tubeR = 430;
+
+  @override
+  void drawTop(Canvas c) {
+    // Reference wires over the tube (and the ball).
+    for (final x in const [-19.0, 19.0]) {
+      c.drawLine(Offset(x, 84), Offset(x, 120), Paint()
+        ..color = const Color(0xFF111111)
+        ..strokeWidth = 3);
+    }
+  }
 
   @override
   void drawFace(Canvas c) {
@@ -320,26 +342,26 @@ class TurnCoordinatorGauge extends GaugePainter {
     if (ball.abs() > 1.5) ball /= 127; // some aircraft report -127..127
     final ballAng = (90 - ball.clamp(-1.0, 1.0) * 12) * _deg;
     final bp = tubeC + polar(tubeR, ballAng);
-    c.drawCircle(bp, 15, Paint()
-      ..shader = ui.Gradient.radial(bp - const Offset(4, 4), 16, const [Color(0xFF555555), Color(0xFF050505)]));
-    // Reference wires over the tube.
-    for (final x in const [-19.0, 19.0]) {
-      c.drawLine(Offset(x, 84), Offset(x, 120), Paint()
-        ..color = const Color(0xFF111111)
-        ..strokeWidth = 3);
-    }
+    c.save();
+    c.translate(bp.dx, bp.dy);
+    sprite(c, 'ball', Rect.fromCircle(center: Offset.zero, radius: 17), (c) => c.drawCircle(Offset.zero, 15, Paint()
+      ..shader = ui.Gradient.radial(const Offset(-4, -4), 16, const [Color(0xFF555555), Color(0xFF050505)])));
+    c.restore();
     // Miniature aircraft (rear view): 3 deg/s (standard rate) tilts it to the 20-degree mark.
     final tilt = (values.get('turnRate') / 3 * 20).clamp(-35.0, 35.0);
     c.save();
     c.rotate(tilt * _deg);
-    void plane(Paint paint, Offset o) {
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: o, width: 268, height: 12), const Radius.circular(6)), paint);
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, -18) + o, width: 9, height: 36), const Radius.circular(4)), paint);
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, -6) + o, width: 70, height: 8), const Radius.circular(4)), paint);
-      c.drawCircle(o, 20, paint);
-    }
-    softShadow(c, 3, (paint) => plane(paint, const Offset(4, 5)));
-    plane(Paint()..color = kWhite, Offset.zero);
+    sprite(c, 'plane', const Rect.fromLTRB(-142, -42, 146, 34), (c) {
+      void plane(Paint paint, Offset o) {
+        c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: o, width: 268, height: 12), const Radius.circular(6)), paint);
+        c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, -18) + o, width: 9, height: 36), const Radius.circular(4)), paint);
+        c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, -6) + o, width: 70, height: 8), const Radius.circular(4)), paint);
+        c.drawCircle(o, 20, paint);
+      }
+
+      softShadow(c, 3, (paint) => plane(paint, const Offset(4, 5)));
+      plane(Paint()..color = kWhite, Offset.zero);
+    });
     c.restore();
     // OFF flag only when we know the power is off (battery master off); bus voltage SimVars are not
     // reliable across aircraft.
@@ -362,20 +384,22 @@ class HeadingGauge extends GaugePainter {
     final hdg = values.get('hdg');
     c.save();
     c.rotate(-hdg * _deg);
-    for (var d = 0; d < 360; d += 5) {
-      final major = d % 10 == 0;
-      drawTick(c, (d - 90) * _deg, major ? 152 : 166, 180, major ? 4.5 : 2.5);
-    }
-    for (var d = 0; d < 360; d += 30) {
-      c.save();
-      c.rotate(d * _deg);
-      drawText(c, _compassLabel(d), const Offset(0, -124), d % 90 == 0 ? 38 : 30);
-      c.restore();
-    }
+    sprite(c, 'card', Rect.fromCircle(center: Offset.zero, radius: 184), (c) {
+      for (var d = 0; d < 360; d += 5) {
+        final major = d % 10 == 0;
+        drawTick(c, (d - 90) * _deg, major ? 152 : 166, 180, major ? 4.5 : 2.5);
+      }
+      for (var d = 0; d < 360; d += 30) {
+        c.save();
+        c.rotate(d * _deg);
+        drawText(c, _compassLabel(d), const Offset(0, -124), d % 90 == 0 ? 38 : 30);
+        c.restore();
+      }
+    });
     // Heading bug on the card edge.
     c.save();
     c.rotate(values.get('hdgBug') * _deg);
-    c.drawPath(Path()
+    sprite(c, 'bug', const Rect.fromLTRB(-20, -186, 20, -164), (c) => c.drawPath(Path()
       ..moveTo(-18, -184)
       ..lineTo(18, -184)
       ..lineTo(18, -166)
@@ -383,7 +407,7 @@ class HeadingGauge extends GaugePainter {
       ..lineTo(0, -174)
       ..lineTo(-8, -166)
       ..lineTo(-18, -166)
-      ..close(), Paint()..color = kOrange);
+      ..close(), Paint()..color = kOrange));
     c.restore();
     c.restore();
   }
@@ -535,28 +559,19 @@ class CdiGauge extends GaugePainter {
     final obs = values.get('nav${n}Obs');
     c.save();
     c.rotate(-obs * _deg);
-    for (var d = 0; d < 360; d += 5) {
-      final major = d % 10 == 0;
-      drawTick(c, (d - 90) * _deg, major ? 158 : 168, 182, major ? 4 : 2.5);
-    }
-    for (var d = 0; d < 360; d += 30) {
-      c.save();
-      c.rotate(d * _deg);
-      drawText(c, _compassLabel(d), const Offset(0, -136), 26);
-      c.restore();
-    }
+    sprite(c, 'card', Rect.fromCircle(center: Offset.zero, radius: 184), (c) {
+      for (var d = 0; d < 360; d += 5) {
+        final major = d % 10 == 0;
+        drawTick(c, (d - 90) * _deg, major ? 158 : 168, 182, major ? 4 : 2.5);
+      }
+      for (var d = 0; d < 360; d += 30) {
+        c.save();
+        c.rotate(d * _deg);
+        drawText(c, _compassLabel(d), const Offset(0, -136), 26);
+        c.restore();
+      }
+    });
     c.restore();
-    // OBS index at the top and reciprocal at the bottom.
-    c.drawPath(Path()
-      ..moveTo(0, -156)
-      ..lineTo(-12, -182)
-      ..lineTo(12, -182)
-      ..close(), Paint()..color = kWhite);
-    c.drawPath(Path()
-      ..moveTo(0, 158)
-      ..lineTo(-9, 180)
-      ..lineTo(9, 180)
-      ..close(), Paint()..color = kWhite);
     drawText(c, 'VOR $n', const Offset(-84, -84), 17, color: kGrey);
 
     final hasNav = values.flag('nav${n}HasNav');
@@ -575,26 +590,44 @@ class CdiGauge extends GaugePainter {
       c.drawLine(Offset(-120, -gs), Offset(120, -gs), needle);
     }
     final toFrom = values.get('nav${n}ToFrom').round(); // 0 off, 1 to, 2 from
-    if (!hasNav || toFrom == 0) {
-      c.save();
-      c.clipRect(const Rect.fromLTWH(44, 40, 66, 32));
-      c.drawRect(const Rect.fromLTWH(44, 40, 66, 32), Paint()..color = kRed);
-      for (var x = 30.0; x < 130; x += 14) {
-        c.drawLine(Offset(x, 40), Offset(x + 20, 72), Paint()
-          ..color = kWhite
-          ..strokeWidth = 5);
+    final flag = !hasNav || toFrom == 0 ? 0 : toFrom;
+    sprite(c, 'flag', const Rect.fromLTRB(40, 36, 114, 100), tag: flag, (c) {
+      if (flag == 0) {
+        c.save();
+        c.clipRect(const Rect.fromLTWH(44, 40, 66, 32));
+        c.drawRect(const Rect.fromLTWH(44, 40, 66, 32), Paint()..color = kRed);
+        for (var x = 30.0; x < 130; x += 14) {
+          c.drawLine(Offset(x, 40), Offset(x + 20, 72), Paint()
+            ..color = kWhite
+            ..strokeWidth = 5);
+        }
+        c.restore();
+        drawText(c, 'NAV', const Offset(77, 88), 16, color: kRed);
+      } else {
+        final up = flag == 1;
+        c.drawPath(Path()
+          ..moveTo(77, up ? 40 : 72)
+          ..lineTo(56, up ? 70 : 42)
+          ..lineTo(98, up ? 70 : 42)
+          ..close(), Paint()..color = kWhite);
+        drawText(c, up ? 'TO' : 'FR', const Offset(77, 88), 16);
       }
-      c.restore();
-      drawText(c, 'NAV', const Offset(77, 88), 16, color: kRed);
-    } else {
-      final up = toFrom == 1;
-      c.drawPath(Path()
-        ..moveTo(77, up ? 40 : 72)
-        ..lineTo(56, up ? 70 : 42)
-        ..lineTo(98, up ? 70 : 42)
-        ..close(), Paint()..color = kWhite);
-      drawText(c, up ? 'TO' : 'FR', const Offset(77, 88), 16);
-    }
+    });
+  }
+
+  @override
+  void drawTop(Canvas c) {
+    // OBS index at the top and reciprocal at the bottom.
+    c.drawPath(Path()
+      ..moveTo(0, -156)
+      ..lineTo(-12, -182)
+      ..lineTo(12, -182)
+      ..close(), Paint()..color = kWhite);
+    c.drawPath(Path()
+      ..moveTo(0, 158)
+      ..lineTo(-9, 180)
+      ..lineTo(9, 180)
+      ..close(), Paint()..color = kWhite);
   }
 }
 
@@ -610,16 +643,18 @@ class AdfGauge extends GaugePainter {
     final card = values.get('adfCard');
     c.save();
     c.rotate(-card * _deg);
-    for (var d = 0; d < 360; d += 5) {
-      final major = d % 10 == 0;
-      drawTick(c, (d - 90) * _deg, major ? 158 : 168, 182, major ? 4 : 2.5);
-    }
-    for (var d = 0; d < 360; d += 30) {
-      c.save();
-      c.rotate(d * _deg);
-      drawText(c, _compassLabel(d), const Offset(0, -134), 28);
-      c.restore();
-    }
+    sprite(c, 'card', Rect.fromCircle(center: Offset.zero, radius: 184), (c) {
+      for (var d = 0; d < 360; d += 5) {
+        final major = d % 10 == 0;
+        drawTick(c, (d - 90) * _deg, major ? 158 : 168, 182, major ? 4 : 2.5);
+      }
+      for (var d = 0; d < 360; d += 30) {
+        c.save();
+        c.rotate(d * _deg);
+        drawText(c, _compassLabel(d), const Offset(0, -134), 28);
+        c.restore();
+      }
+    });
     c.restore();
     drawText(c, 'ADF', const Offset(0, -72), 17, color: kGrey, spacing: 1);
     // Needle: relative bearing to the station; parks at 90 degrees without a signal.
