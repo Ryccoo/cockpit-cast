@@ -28,6 +28,11 @@ esac
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=$(mkdir -p "${2:-$root/dist}" && cd "${2:-$root/dist}" && pwd)
+runner=""
+if [ -n "${FLUTTERPI_RUNNER:-}" ]; then
+  runner=$(cd "$(dirname "$FLUTTERPI_RUNNER")" && pwd)/$(basename "$FLUTTERPI_RUNNER") # before the cd below
+  [ -f "$runner" ] || { echo "FLUTTERPI_RUNNER: no file $FLUTTERPI_RUNNER" >&2; exit 1; }
+fi
 
 have=$(flutter --version --machine 2>/dev/null | sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p')
 [ "$have" = "$FLUTTERPI_FLUTTER" ] || { echo "needs Flutter $FLUTTERPI_FLUTTER on the PATH, found ${have:-none}" >&2; exit 1; }
@@ -46,9 +51,9 @@ PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin" flutterpi_tool build --arch="$to
 bundle=$(find build/flutter-pi -mindepth 1 -maxdepth 1 -type d | head -1)
 [ -x "$bundle/flutter-pi" ] && [ -f "$bundle/app.so" ] || { echo "no flutter-pi bundle in build/flutter-pi" >&2; exit 1; }
 cp "$root/LICENSE" "$root/installer/THIRD-PARTY-NOTICES.txt" "$bundle/"
-if [ -n "${FLUTTERPI_RUNNER:-}" ]; then
-  install -m 755 "$FLUTTERPI_RUNNER" "$bundle/flutter-pi"
-  echo "flutter-pi runner: $FLUTTERPI_RUNNER"
+if [ -n "$runner" ]; then
+  install -m 755 "$runner" "$bundle/flutter-pi"
+  echo "flutter-pi runner: $runner"
 fi
 name=$(basename "$bundle")
 tar -czf "$out/CockpitCast-Client-flutterpi-$arch.tar.gz" -C build/flutter-pi --transform "s,^$name,cockpitcast," "$name"
