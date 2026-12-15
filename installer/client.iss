@@ -6,7 +6,7 @@
 ; is a setting in the app itself.
 
 #ifndef AppVersion
-  #define AppVersion "0.3.2-beta.3"
+  #define AppVersion "0.3.2"
 #endif
 
 [Setup]
