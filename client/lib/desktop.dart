@@ -11,7 +11,12 @@ import 'package:window_manager/window_manager.dart';
 import 'log.dart';
 import 'settings.dart';
 
-bool get isDesktop => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+bool get isDesktop => Platform.isWindows || Platform.isMacOS || (Platform.isLinux && !isEmbeddedLinux);
+
+/// Linux with no desktop session (no X11 or Wayland): the app runs full screen under flutter-pi on a
+/// board such as a Raspberry Pi. There are no windows to manage, so the desktop features are off.
+bool get isEmbeddedLinux =>
+    Platform.isLinux && !Platform.environment.containsKey('DISPLAY') && !Platform.environment.containsKey('WAYLAND_DISPLAY');
 
 /// A monitor as shown in Settings.
 class MonitorInfo {
