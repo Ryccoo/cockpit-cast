@@ -31,6 +31,8 @@ OutputBaseFilename=CockpitCast-Host-{#AppVersion}-Setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; The setup program's own icon: the CockpitCast logo.
+SetupIconFile=..\branding\cockpitcast.ico
 ; No AppMutex: setup and the uninstaller close a running CockpitCast themselves (CloseCockpitCast in
 ; [Code]); AppMutex only told people to close it, which needs the tray icon's menu or Task Manager.
 ; Install into the folder named after the current name, not into an old install's folder.

@@ -1,4 +1,4 @@
-// CockpitCast tray icon (Windows): shows that the host is running.
+// CockpitCast tray icon (Windows): shows that the host is running (the logo, with a status dot).
 //
 //   click            open the layout editor in the default browser
 //   right-click      menu: layout editor, monitor, current status, install an update, quit the host
@@ -21,6 +21,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <commctrl.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <wrl.h>
@@ -84,30 +85,47 @@ std::vector<std::wstring> Lines(const std::wstring& s) {
   return out;
 }
 
-// A small round gauge: dark face, a ring coloured by state, one needle.
+// The CockpitCast logo (the program's icon, tray.rc) with a status dot in the lower right corner:
 //   idle: grey (host only)   sim: blue (sim running)   live: green (glass displays captured)
 HICON MakeIcon(const std::wstring& level) {
   int size = GetSystemMetrics(SM_CXSMICON);
   UINT dpi = GetDpiForWindow(g_wnd);
   if (dpi) size = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
+  // The logo at this exact size from the .ico (its small sizes are drawn for small sizes), drawn into
+  // a 32-bit bitmap that keeps its transparency.
+  HICON logo = nullptr;
+  LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), size, size, &logo);
+  BITMAPINFO bi{};
+  bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bi.bmiHeader.biWidth = size;
+  bi.bmiHeader.biHeight = -size;
+  bi.bmiHeader.biPlanes = 1;
+  bi.bmiHeader.biBitCount = 32;
+  bi.bmiHeader.biCompression = BI_RGB;
+  void* bits = nullptr;
+  HBITMAP dib = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+  HDC dc = CreateCompatibleDC(nullptr);
+  HGDIOBJ prev = SelectObject(dc, dib);
+  if (logo) DrawIconEx(dc, 0, 0, logo, size, size, 0, nullptr, DI_NORMAL);
+  GdiFlush();
+  Gdiplus::Bitmap drawn(size, size, size * 4, PixelFormat32bppPARGB, static_cast<BYTE*>(bits));
   Gdiplus::Bitmap bmp(size, size, PixelFormat32bppARGB);
   Gdiplus::Graphics g(&bmp);
   g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
   g.Clear(Gdiplus::Color(0, 0, 0, 0));
-  Gdiplus::Color ring = level == L"live" ? Gdiplus::Color(255, 46, 204, 113)
-                      : level == L"sim"  ? Gdiplus::Color(255, 52, 152, 219)
-                                         : Gdiplus::Color(255, 150, 156, 164);
-  const float s = (float)size, w = s * 0.14f;
-  Gdiplus::SolidBrush face(Gdiplus::Color(255, 24, 26, 30));
-  g.FillEllipse(&face, w / 2, w / 2, s - w - 0.5f, s - w - 0.5f);
-  Gdiplus::Pen ringPen(ring, w);
-  g.DrawEllipse(&ringPen, w / 2, w / 2, s - w - 0.5f, s - w - 0.5f);
-  Gdiplus::Pen needle(Gdiplus::Color(255, 240, 180, 41), s * 0.12f);
-  needle.SetStartCap(Gdiplus::LineCapRound);
-  needle.SetEndCap(Gdiplus::LineCapRound);
-  g.DrawLine(&needle, s * 0.5f, s * 0.55f, s * 0.74f, s * 0.28f);
-  Gdiplus::SolidBrush hub(Gdiplus::Color(255, 230, 230, 230));
-  g.FillEllipse(&hub, s * 0.42f, s * 0.47f, s * 0.16f, s * 0.16f);
+  g.DrawImage(&drawn, 0, 0, size, size);
+  Gdiplus::Color dot = level == L"live" ? Gdiplus::Color(255, 46, 204, 113)
+                     : level == L"sim"  ? Gdiplus::Color(255, 52, 152, 219)
+                                        : Gdiplus::Color(255, 150, 156, 164);
+  const float s = (float)size, d = s * 0.44f, edge = s * 0.08f;
+  Gdiplus::SolidBrush outline(Gdiplus::Color(255, 14, 15, 18));
+  g.FillEllipse(&outline, s - d, s - d, d, d);
+  Gdiplus::SolidBrush fill(dot);
+  g.FillEllipse(&fill, s - d + edge, s - d + edge, d - 2 * edge, d - 2 * edge);
+  SelectObject(dc, prev);
+  DeleteDC(dc);
+  DeleteObject(dib);
+  if (logo) DestroyIcon(logo);
   HICON icon = nullptr;
   bmp.GetHICON(&icon);
   return icon;
@@ -260,10 +278,12 @@ void CreateApp() {
   }
   g_app = CreateWindowExW(0, L"CockpitCastApp", L"CockpitCast", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 900, nullptr, nullptr, inst, nullptr);
   if (!g_app) return;
-  if (g_icon) {
-    SendMessageW(g_app, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(g_icon));
-    SendMessageW(g_app, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_icon));
-  }
+  // The window shows the plain logo (the tray icon adds the status dot).
+  HICON iconBig = nullptr, iconSmall = nullptr;
+  LoadIconWithScaleDown(inst, MAKEINTRESOURCEW(1), GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), &iconBig);
+  LoadIconWithScaleDown(inst, MAKEINTRESOURCEW(1), GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), &iconSmall);
+  if (iconBig) SendMessageW(g_app, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(iconBig));
+  if (iconSmall) SendMessageW(g_app, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(iconSmall));
   WINDOWPLACEMENT wp{sizeof wp};
   if (LoadAppPlacement(wp)) {
     if (wp.showCmd == SW_SHOWMINIMIZED || wp.showCmd == SW_MINIMIZE) wp.showCmd = SW_SHOWNORMAL;

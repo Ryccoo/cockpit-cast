@@ -1,4 +1,9 @@
-# CockpitCast
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/cockpitcast-wordmark-dark.png">
+    <img src="branding/cockpitcast-wordmark-light.png" alt="CockpitCast" width="380">
+  </picture>
+</h1>
 
 **Put your sim's cockpit displays on real screens.** CockpitCast streams the glass displays of
 Microsoft Flight Simulator 2024 and 2020 (for example the G1000 PFD and MFD) to small monitors: monitors on the

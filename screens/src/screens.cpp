@@ -848,6 +848,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     wc.lpszClassName = kClass;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));  // the CockpitCast logo (icon.rc)
     RegisterClassW(&wc);
     ReadMonitors();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // WebView2 (layouts)
