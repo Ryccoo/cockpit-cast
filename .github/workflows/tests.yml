@@ -54,5 +54,12 @@ jobs:
           v=$(sed -n 's/^FLUTTERPI_FLUTTER=//p' client/tool/build-flutterpi.sh)
           git clone --depth 1 -b "$v" https://github.com/flutter/flutter.git "$HOME/flutter-pi-sdk"
           echo "$HOME/flutter-pi-sdk/bin" >> "$GITHUB_PATH"
+      - name: flutter-pi runner (with the sink sync change)
+        run: docker run --rm -v "$PWD:/w" -w /w debian:bookworm bash client/tool/build-flutterpi-runner.sh armv7 dist-runner
       - name: Build
-        run: bash client/tool/build-flutterpi.sh armv7 dist
+        run: FLUTTERPI_RUNNER=dist-runner/flutter-pi bash client/tool/build-flutterpi.sh armv7 dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flutterpi-armv7-test
+          path: dist/*
+          retention-days: 7

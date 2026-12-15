@@ -50,8 +50,14 @@ class FlutterPiVideoDecoder extends VideoDecoder {
               // so pictures fall further behind their timestamps, and after a few minutes the sink drops
               // nearly all of them as late (about 1 a second shown on a Pi 2 after 15 minutes).
               // typefind gives the stream its exact format (a caps filter leaves it unfixed and fails).
-              // ts-offset: shown 50 ms after arrival, so the decoder's own time does not count as late.
-              'tcpclientsrc host=127.0.0.1 port={port} do-timestamp=true ! typefind ! h264parse ! v4l2h264dec ! appsink name=sink ts-offset=50000000')
+              // sync=false: each picture is shown as soon as it is decoded. With sync on, the sink drops
+              // pictures more than 20 ms late, and the Pi 2's decoder alone takes about 45 ms; measured
+              // on a Pi 2: 29.9 pictures a second and none dropped, against 27.3 and hitches of up to
+              // 345 ms. Needs flutter-pi with https://github.com/ardera/flutter-pi/pull/547 (the
+              // download has it, client/tool/build-flutterpi-runner.sh); an older flutter-pi syncs
+              // anyway, and then ts-offset (shown 50 ms after arrival) keeps the decoder's time from
+              // counting as late.
+              'tcpclientsrc host=127.0.0.1 port={port} do-timestamp=true ! typefind ! h264parse ! v4l2h264dec ! appsink name=sink sync=false ts-offset=50000000')
           .replaceAll('{port}', '$port');
 
   static Future<VideoDecoder?> create() async {

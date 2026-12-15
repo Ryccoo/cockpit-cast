@@ -25,5 +25,7 @@ void main() {
     // Pictures carry their arrival time: made-up timestamps drift from the host's real frame rate, and
     // after a few minutes the sink drops nearly every picture as late.
     expect(p, contains('tcpclientsrc host=127.0.0.1 port=41234 do-timestamp=true'));
+    // Shown as soon as decoded (flutter-pi with the sink sync change), with a fallback slack.
+    expect(p, contains('appsink name=sink sync=false ts-offset=50000000'));
   });
 }
