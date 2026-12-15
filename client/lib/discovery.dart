@@ -47,5 +47,34 @@ Future<List<FoundHost>> discoverHosts({Duration timeout = const Duration(seconds
   } finally {
     client.stop();
   }
-  return found.toList()..sort((a, b) => a.name.compareTo(b.name));
+  final own = [
+    for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4))
+      for (final a in i.addresses)
+        if (!a.isLoopback && !a.isLinkLocal) a.address,
+  ];
+  return preferLocal(found.toList(), own);
+}
+
+/// Hosts by name; for each host, the address that looks most like one of this device's own first (the
+/// same network, rather than e.g. a virtual adapter's address on the host PC that this device cannot
+/// reach). Hosts up to 0.3.2 list every address of the PC, and the app connects to the first.
+List<FoundHost> preferLocal(List<FoundHost> hosts, List<String> ownAddresses) {
+  int closeness(String address) {
+    final a = address.split('.');
+    var best = 0;
+    for (final own in ownAddresses) {
+      final o = own.split('.');
+      var n = 0;
+      while (n < a.length && n < o.length && a[n] == o[n]) {
+        n++;
+      }
+      if (n > best) best = n;
+    }
+    return best;
+  }
+
+  return [...hosts]..sort((a, b) {
+      final byName = a.name.compareTo(b.name);
+      return byName != 0 ? byName : closeness(b.address).compareTo(closeness(a.address));
+    });
 }
