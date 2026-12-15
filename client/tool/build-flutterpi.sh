@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Builds the display app for flutter-pi (Raspberry Pi and similar boards running Linux with no desktop)
+# and packs it as <out>/CockpitCast-Client-flutterpi-<arch>.tar.gz, a folder "cockpitcast" with the app,
+# the flutter-pi runner and the Flutter engine. Run it on Linux (x64; WSL works) with Flutter
+# $FLUTTERPI_FLUTTER on the PATH:
+#
+#   client/tool/build-flutterpi.sh armv7    # 32-bit OS: Pi 2, Pi 3/4 with a 32-bit OS
+#   client/tool/build-flutterpi.sh arm64    # 64-bit OS: Pi 3/4/5
+#
+# Why a different Flutter: the build tool flutter-pi needs (flutterpi_tool, from the flutter-pi project)
+# supports Flutter up to 3.47 so far; the rest of the project is built with 3.50. Flutter 3.47 comes with
+# Dart 3.13, so the build copy asks for Dart ^3.13.0 (the app needs nothing newer). When flutterpi_tool
+# supports the project's Flutter, use that and drop the second version (release.yml, tests.yml).
+set -euo pipefail
+
+FLUTTERPI_FLUTTER=3.47.9
+FLUTTERPI_TOOL=0.13.0
+
+arch=${1:-}
+case "$arch" in
+  armv7) tool_arch=arm ;;
+  arm64) tool_arch=arm64 ;;
+  *) echo "usage: $0 armv7|arm64 [out-dir]" >&2; exit 2 ;;
+esac
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+out=$(mkdir -p "${2:-$root/dist}" && cd "${2:-$root/dist}" && pwd)
+
+have=$(flutter --version --machine 2>/dev/null | sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p')
+[ "$have" = "$FLUTTERPI_FLUTTER" ] || { echo "needs Flutter $FLUTTERPI_FLUTTER on the PATH, found ${have:-none}" >&2; exit 1; }
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+(cd "$root/client" && tar --exclude=./build --exclude=./.dart_tool --exclude=./android --exclude=./ios --exclude=./macos --exclude=./windows -cf - .) | (cd "$work" && tar -xf -)
+cd "$work"
+sed -i 's/^  sdk: \^3\.14\.0/  sdk: ^3.13.0/' pubspec.yaml
+grep -q "^  sdk: ^3.13.0" pubspec.yaml || { echo "could not lower the Dart SDK version in pubspec.yaml" >&2; exit 1; }
+
+flutter pub global activate flutterpi_tool "$FLUTTERPI_TOOL" >/dev/null
+flutter pub get >/dev/null
+PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin" flutterpi_tool build --arch="$tool_arch" --cpu=generic --release
+
+bundle=$(find build/flutter-pi -mindepth 1 -maxdepth 1 -type d | head -1)
+[ -x "$bundle/flutter-pi" ] && [ -f "$bundle/app.so" ] || { echo "no flutter-pi bundle in build/flutter-pi" >&2; exit 1; }
+cp "$root/LICENSE" "$root/installer/THIRD-PARTY-NOTICES.txt" "$bundle/"
+name=$(basename "$bundle")
+tar -czf "$out/CockpitCast-Client-flutterpi-$arch.tar.gz" -C build/flutter-pi --transform "s,^$name,cockpitcast," "$name"
+echo "built $out/CockpitCast-Client-flutterpi-$arch.tar.gz"
