@@ -45,8 +45,13 @@ class FlutterPiVideoDecoder extends VideoDecoder {
   /// ("{port}" stands for the socket's port).
   static String pipeline(int port) =>
       (Platform.environment['COCKPITCAST_VIDEO_PIPELINE'] ??
-              // typefind gives the stream its exact format; a caps filter here leaves it unfixed and fails.
-              'tcpclientsrc host=127.0.0.1 port={port} ! typefind ! h264parse ! v4l2h264dec ! appsink name=sink')
+              // do-timestamp: each picture is stamped with its arrival time. Without it the parser makes up
+              // timestamps at exactly the stream's frame rate; the host sends slightly fewer (29.9 a second),
+              // so pictures fall further behind their timestamps, and after a few minutes the sink drops
+              // nearly all of them as late (about 1 a second shown on a Pi 2 after 15 minutes).
+              // typefind gives the stream its exact format (a caps filter leaves it unfixed and fails).
+              // ts-offset: shown 50 ms after arrival, so the decoder's own time does not count as late.
+              'tcpclientsrc host=127.0.0.1 port={port} do-timestamp=true ! typefind ! h264parse ! v4l2h264dec ! appsink name=sink ts-offset=50000000')
           .replaceAll('{port}', '$port');
 
   static Future<VideoDecoder?> create() async {
