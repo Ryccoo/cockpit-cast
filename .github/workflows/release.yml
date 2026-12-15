@@ -135,6 +135,8 @@ jobs:
       - name: flutter-pi runner (with the sink sync change)
         run: docker run --rm -v "$PWD:/w" -w /w debian:bookworm bash client/tool/build-flutterpi-runner.sh ${{ matrix.arch }} dist-runner
       - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # flutterpi_tool looks the engine up on GitHub; unsigned requests hit the rate limit
         run: FLUTTERPI_RUNNER=dist-runner/flutter-pi bash client/tool/build-flutterpi.sh ${{ matrix.arch }} dist
       - uses: actions/upload-artifact@v7
         with:
