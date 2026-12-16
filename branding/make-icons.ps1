@@ -3,7 +3,8 @@
 # the display app on every platform. Run it after changing the SVGs, then commit the results:
 #   powershell -ExecutionPolicy Bypass -File branding\make-icons.ps1
 # Needs Microsoft Edge (it draws the SVGs, headless) and Windows (System.Drawing cuts them out).
-# The wordmark uses the Inter font (SIL Open Font Licence), loaded from Google Fonts while rendering.
+# The wordmark uses the Inter font (SIL Open Font Licence), loaded from Google Fonts while rendering:
+# it needs internet access, and stops with an error if the font did not load.
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -38,6 +39,9 @@ function Add-Wordmark($name, $text, $cast) {
 $icoSizes = 16, 20, 24, 32, 40, 48, 64, 256
 foreach ($s in $icoSizes) { Add-Mark "ico-$s" $s }
 foreach ($s in 32, 64, 128, 180, 256, 512, 1024) { Add-Mark "png-$s" $s }
+# Apple touch icon (website on an iPhone home screen): opaque, iOS rounds the corners and fills
+# transparency with black.
+Add-Mark 'touch-180' 180 -Opaque
 # Android launcher icons.
 $android = @{ mdpi = 48; hdpi = 72; xhdpi = 96; xxhdpi = 144; xxxhdpi = 192 }
 foreach ($k in $android.Keys) { Add-Mark "android-$k" $android[$k] }
@@ -50,6 +54,9 @@ $mac = Get-ChildItem "$root\client\macos\Runner\Assets.xcassets\AppIcon.appicons
 foreach ($f in $mac) { if ($f.Name -match 'app_icon_(\d+)') { Add-Mark "mac-$($f.BaseName)" ([int]$Matches[1]) } }
 Add-Wordmark 'wordmark-dark' '#f1f1f1' '#33c27a'
 Add-Wordmark 'wordmark-light' '#1b1c1f' '#1f9d5c'
+# Font check: a box that turns red only once the Inter font has loaded (checked after the screenshot).
+$fontCheck = "<div id='fc' style='width:8px;height:8px'></div><script>document.fonts.ready.then(()=>{if([...document.fonts].some(f=>f.family.replace(/[`"']/g,'')=='Inter'&&f.status=='loaded'))document.getElementById('fc').style.background='#ff0000'})</script>"
+$items.Add([pscustomobject]@{ Name = 'font-check'; W = 8; H = 8; Html = $fontCheck })
 
 # One sheet, boxes placed left to right in rows, then one screenshot.
 $x = 0; $y = 0; $rowH = 0; $sheetW = 2400; $parts = @()
@@ -70,6 +77,10 @@ Start-Process -FilePath $edge -Wait -WindowStyle Hidden -ArgumentList @(
   "file:///$($tmp -replace '\\','/')/sheet.html")
 if (-not (Test-Path $shot)) { throw 'Edge did not save the screenshot' }
 $sheet = [Drawing.Bitmap]::new($shot)
+$fc = $items | Where-Object Name -eq 'font-check'
+if ($sheet.GetPixel($fc.X + 4, $fc.Y + 4).R -lt 200) {
+  throw 'The Inter font did not load (no internet access, or Google Fonts blocked): the wordmark would be drawn in another font. Nothing was written.'
+}
 
 function Save-Png($it, $path) {
   New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
@@ -116,7 +127,7 @@ Save-Png (Item 'wordmark-light') "$b\cockpitcast-wordmark-light.png"
 # Website (site/) and the host's pages (host/public/).
 Copy-Item "$b\cockpitcast-small.svg" "$root\site\favicon.svg"
 Copy-Item "$b\cockpitcast.svg" "$root\site\logo.svg"
-Save-Png (Item 'png-180') "$root\site\apple-touch-icon.png"
+Save-Png (Item 'touch-180') "$root\site\apple-touch-icon.png"
 Copy-Item "$b\cockpitcast-small.svg" "$root\host\public\favicon.svg"
 Copy-Item "$b\cockpitcast.svg" "$root\host\public\logo.svg"
 # Display app: Android, iOS, macOS, Linux (window icon).

@@ -16,7 +16,9 @@ waves' green (`#1f9d5c` on light backgrounds).
 
 `make-icons.ps1` renders the SVGs into every icon file the project uses: the files above, the website's
 (`site/`), the host's pages (`host/public/`), and the display app's for Windows, Linux, Android, iOS
-and macOS. After changing an SVG, run it and commit what it wrote:
+and macOS. It needs Microsoft Edge and internet access (the wordmark's Inter font comes from Google
+Fonts; without it the script stops before writing anything). After changing an SVG, run it and commit
+what it wrote:
 
 ```
 powershell -ExecutionPolicy Bypass -File branding\make-icons.ps1
