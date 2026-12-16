@@ -2,7 +2,9 @@
 #   host   node --test (host/test): the hook's Community folder rules, which screen shows what, the
 #          updater, and a real host started isolated (no sim) on a free port
 #   client flutter analyze and flutter test (client/test)
-#   flutterpi  the display app still builds for flutter-pi (32-bit), with flutter-pi's own Flutter version
+#   flutterpi  the display app still builds for flutter-pi (32-bit), with flutter-pi's own Flutter version;
+#          kept 7 days as test-flutterpi-armv7 for trying on a board. Not run before a release: the
+#          release builds flutter-pi itself, and a failed flutter-pi build must not hold up the others.
 # The C++ parts (capture.dll, injector, screens, encoder, tray) and anything inside the sim are tested by hand.
 name: Tests
 
@@ -11,6 +13,11 @@ on:
     branches: ['**']
   pull_request:
   workflow_call:
+    inputs:
+      release:
+        description: Called by release.yml (skips the flutter-pi build, which the release does itself)
+        type: boolean
+        default: false
 
 env:
   FLUTTER_VERSION: 3.50.1
@@ -46,7 +53,10 @@ jobs:
         run: flutter test
 
   flutterpi:
+    if: ${{ !inputs.release }}
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - name: Flutter for flutter-pi
@@ -55,13 +65,13 @@ jobs:
           git clone --depth 1 -b "$v" https://github.com/flutter/flutter.git "$HOME/flutter-pi-sdk"
           echo "$HOME/flutter-pi-sdk/bin" >> "$GITHUB_PATH"
       - name: flutter-pi runner (with the sink sync change)
-        run: docker run --rm -v "$PWD:/w" -w /w debian:bookworm bash client/tool/build-flutterpi-runner.sh armv7 dist-runner
+        run: docker run --rm -v "$PWD:/w" -w /w -e HOST_UID=$(id -u) debian:bookworm bash client/tool/build-flutterpi-runner.sh armv7 dist-runner
       - name: Build
         env:
           GITHUB_TOKEN: ${{ github.token }} # flutterpi_tool looks the engine up on GitHub; unsigned requests hit the rate limit
         run: FLUTTERPI_RUNNER=dist-runner/flutter-pi bash client/tool/build-flutterpi.sh armv7 dist
       - uses: actions/upload-artifact@v7
         with:
-          name: flutterpi-armv7-test
+          name: test-flutterpi-armv7
           path: dist/*
           retention-days: 7

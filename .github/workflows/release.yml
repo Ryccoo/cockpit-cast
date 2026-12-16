@@ -29,6 +29,8 @@ jobs:
   # The tests (tests.yml) first: nothing is built or published if they fail.
   tests:
     uses: ./.github/workflows/tests.yml
+    with:
+      release: true
 
   version:
     needs: tests
@@ -120,6 +122,8 @@ jobs:
   # flutter-pi's build tool supports Flutter up to 3.47 so far (client/tool/build-flutterpi.sh).
   flutterpi:
     needs: version
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -133,7 +137,7 @@ jobs:
           git clone --depth 1 -b "$v" https://github.com/flutter/flutter.git "$HOME/flutter-pi-sdk"
           echo "$HOME/flutter-pi-sdk/bin" >> "$GITHUB_PATH"
       - name: flutter-pi runner (with the sink sync change)
-        run: docker run --rm -v "$PWD:/w" -w /w debian:bookworm bash client/tool/build-flutterpi-runner.sh ${{ matrix.arch }} dist-runner
+        run: docker run --rm -v "$PWD:/w" -w /w -e HOST_UID=$(id -u) debian:bookworm bash client/tool/build-flutterpi-runner.sh ${{ matrix.arch }} dist-runner
       - name: Build
         env:
           GITHUB_TOKEN: ${{ github.token }} # flutterpi_tool looks the engine up on GitHub; unsigned requests hit the rate limit
@@ -200,7 +204,7 @@ jobs:
     needs: [version, windows, linux, flutterpi]
     # The Windows build is required; a failed Linux or flutter-pi build only leaves its file out.
     # Android is built above as a test artifact only and is not attached here (planned for the Play
-    # Store), so only the Windows and Linux artifacts are downloaded.
+    # Store), so only the Windows, Linux and flutter-pi artifacts are downloaded (by name).
     # Only for a version tag: a manual run (Run workflow) just builds, as a test, and publishes nothing.
     if: ${{ !cancelled() && needs.windows.result == 'success' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
@@ -218,9 +222,13 @@ jobs:
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
-          pattern: flutterpi-*
+          name: flutterpi-armv7
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: flutterpi-arm64
+          path: dist
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
