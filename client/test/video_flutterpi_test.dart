@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cockpitcast/desktop.dart';
+import 'package:cockpitcast/host_connection.dart' show videoRetryDelay;
 import 'package:cockpitcast/video.dart';
 import 'package:cockpitcast/video_flutterpi.dart';
 import 'package:flutter/services.dart';
@@ -16,7 +17,9 @@ const _id = 7;
 class _FakePlayer {
   final calls = <String>[];
   int? port;
+  bool failOnPlay = false;
   StreamController<Object?>? _events;
+  MockStreamHandlerEventSink? _sink;
 
   void install() {
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -27,11 +30,17 @@ class _FakePlayer {
         port = int.parse(RegExp(r'port=(\d+)').firstMatch(pipeline)!.group(1)!);
         return _id;
       }
+      if (call.method == 'play' && failOnPlay) {
+        // The pipeline fails as it starts: the error event arrives before the answer to 'play'.
+        _sink!.error(code: 'pipeline', message: 'could not open the decoder');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       return null;
     });
     m.setMockStreamHandler(
       const EventChannel('flutter.io/videoPlayer/videoEvents$_id'),
       MockStreamHandler.inline(onListen: (args, sink) {
+        _sink = sink;
         _events = StreamController<Object?>();
         _events!.stream.listen(sink.success);
       }),
@@ -57,6 +66,7 @@ void main() {
     player = _FakePlayer()..install();
     FlutterPiVideoDecoder.connectTimeout = const Duration(seconds: 10);
     FlutterPiVideoDecoder.startTimeout = const Duration(seconds: 10);
+    FlutterPiVideoDecoder.stallTimeout = const Duration(seconds: 3);
   });
 
   tearDown(() async {
@@ -196,5 +206,39 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(errors, ['the player closed the stream']);
     expect(d, isA<VideoDecoder>());
+  });
+
+  test('a player that stops taking frames once it plays is a failure', () async {
+    FlutterPiVideoDecoder.stallTimeout = const Duration(milliseconds: 300);
+    final d = await create();
+    final errors = <String>[];
+    d.onError = errors.add;
+    final s = await player.connect();
+    open.add(s);
+    player.initialized();
+    await _settle();
+    // The player reads nothing from now on: the socket buffers fill and the hand-over stalls.
+    for (var i = 0; i < 40 && errors.isEmpty; i++) {
+      d.decode(_frame(1, 1 << 20), key: true, width: 1024, height: 768);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(errors, ['the player stopped taking frames']);
+    expect(player.calls, contains('dispose'));
+  });
+
+  test('a player that fails as it starts gives no decoder', () async {
+    player.failOnPlay = true;
+    final d = await FlutterPiVideoDecoder.create();
+    expect(d, isNull);
+    expect(player.calls.where((c) => c == 'dispose'), hasLength(1));
+  });
+
+  test('video is tried again after a failure, waiting longer each time', () {
+    expect(videoRetryDelay(1), const Duration(minutes: 1));
+    expect(videoRetryDelay(2), const Duration(minutes: 2));
+    expect(videoRetryDelay(5), const Duration(minutes: 16));
+    expect(videoRetryDelay(6), const Duration(minutes: 30));
+    expect(videoRetryDelay(20), const Duration(minutes: 30));
   });
 }

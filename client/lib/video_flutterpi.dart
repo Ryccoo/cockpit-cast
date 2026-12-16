@@ -29,21 +29,32 @@ class FlutterPiVideoDecoder extends VideoDecoder {
   @visibleForTesting
   static Duration startTimeout = const Duration(seconds: 10);
 
-  /// Frames that may wait for the player: while it connects (it starts at a keyframe anyway), and once
-  /// it plays (about a quarter of a second at 30 a second, as on Android). More than that and the board
-  /// decodes slower than the host sends: the waiting frames are dropped and the decoder waits for the
-  /// next keyframe, which the host is asked for. Without this the delay and the memory would grow.
+  /// How long the player may take no frames at all once it shows pictures. A pipeline that stops (a
+  /// decoder error flutter-pi does not pass on) stops reading the socket; without this the picture
+  /// would freeze, and the decoder would keep asking the host for keyframes, which every device on that
+  /// display gets too.
+  @visibleForTesting
+  static Duration stallTimeout = const Duration(seconds: 3);
+
+  /// Frames that may wait here for the player: while it connects (it starts at a keyframe anyway), and
+  /// once it plays (as on Android). More than that and the board decodes slower than the host sends: the
+  /// waiting frames are dropped and the decoder waits for the next keyframe, which the host is asked for.
+  /// Without this the delay and the memory would grow without limit. Frames already handed over also
+  /// wait in the kernel's socket buffers (the send buffer here, and the player's receive buffer, which
+  /// Linux grows as needed), so a board that falls behind can be up to about a second behind before
+  /// frames are dropped here.
   @visibleForTesting
   static const maxWaitingConnect = 60, maxWaiting = 8;
 
-  /// The socket's send buffer: small, so a player that falls behind holds up [_pump] (and frames are
-  /// dropped here) instead of piling up in the kernel.
-  static const _sendBuffer = 64 * 1024;
+  /// The socket's send buffer: small (Linux doubles it), so a player that falls behind holds up [_pump]
+  /// sooner and frames are dropped here instead of piling up in the kernel.
+  static const _sendBuffer = 32 * 1024;
 
   final ServerSocket _server;
   Socket? _socket;
   final List<Uint8List> _waiting = [];
   bool _pumping = false;
+  DateTime? _flushSince; // when the frame being handed over was written, until the player takes it
   bool _needKey = false;
   StreamSubscription<dynamic>? _events;
   Timer? _report;
@@ -75,6 +86,7 @@ class FlutterPiVideoDecoder extends VideoDecoder {
 
   static Future<VideoDecoder?> create() async {
     ServerSocket? server;
+    FlutterPiVideoDecoder? d;
     try {
       server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       if (!_initialized) {
@@ -84,14 +96,21 @@ class FlutterPiVideoDecoder extends VideoDecoder {
       // Arguments: asset, package, uri, format hint, http headers, pipeline.
       final id = await _channel.invokeMethod<int>('create', [null, null, null, null, null, pipeline(server.port)]);
       if (id == null) throw 'no texture';
-      final d = FlutterPiVideoDecoder._(id, server);
+      d = FlutterPiVideoDecoder._(id, server);
       d._start();
       await _channel.invokeMethod('play', id);
+      // The player can fail while it starts (its error arrives before the answer to 'play'); the decoder
+      // has then released itself, and the caller must not get it.
+      if (d._released) throw 'the player failed as it started';
       AppLog.info('video', 'flutter-pi player $id: pipeline ${pipeline(server.port)}');
       return d;
     } catch (e) {
       AppLog.warn('video', 'no video decoder: $e');
-      await server?.close();
+      if (d != null) {
+        d.release();
+      } else {
+        await server?.close();
+      }
       return null;
     }
   }
@@ -134,6 +153,11 @@ class FlutterPiVideoDecoder extends VideoDecoder {
     // Frames are counted once the player shows pictures, so the JPEG picture stays until then.
     // flutter-pi does not report pictures drawn, so this counts frames the player has taken.
     _report = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      final since = _flushSince;
+      if (_playing && since != null && DateTime.now().difference(since) > stallTimeout) {
+        _fail('the player stopped taking frames');
+        return;
+      }
       if (!_playing || _count == 0) return;
       final n = _count;
       _count = 0;
@@ -174,7 +198,9 @@ class FlutterPiVideoDecoder extends VideoDecoder {
       while (_waiting.isNotEmpty && !_released) {
         s.add(_waiting.removeAt(0));
         if (_playing) _count++;
+        _flushSince = DateTime.now();
         await s.flush();
+        _flushSince = null;
       }
     } catch (e) {
       _fail('write: $e');
