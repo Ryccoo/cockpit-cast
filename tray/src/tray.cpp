@@ -21,7 +21,6 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
-#include <commctrl.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <wrl.h>
@@ -85,16 +84,16 @@ std::vector<std::wstring> Lines(const std::wstring& s) {
   return out;
 }
 
-// The CockpitCast logo (the program's icon, tray.rc) with a status dot in the lower right corner:
+// The CockpitCast logo (the program's icon, icon.rc) with a status dot in the lower right corner:
 //   idle: grey (host only)   sim: blue (sim running)   live: green (glass displays captured)
 HICON MakeIcon(const std::wstring& level) {
   int size = GetSystemMetrics(SM_CXSMICON);
   UINT dpi = GetDpiForWindow(g_wnd);
   if (dpi) size = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
   // The logo at this exact size from the .ico (its small sizes are drawn for small sizes), drawn into
-  // a 32-bit bitmap that keeps its transparency.
-  HICON logo = nullptr;
-  LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), size, size, &logo);
+  // a 32-bit bitmap that keeps its transparency. LoadImageW, not LoadIconWithScaleDown: that one is
+  // only in Common Controls 6, which this program doesn't ask for, so Windows refused to start it.
+  HICON logo = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
   BITMAPINFO bi{};
   bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
   bi.bmiHeader.biWidth = size;
@@ -278,10 +277,10 @@ void CreateApp() {
   }
   g_app = CreateWindowExW(0, L"CockpitCastApp", L"CockpitCast", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 900, nullptr, nullptr, inst, nullptr);
   if (!g_app) return;
-  // The window shows the plain logo (the tray icon adds the status dot).
-  HICON iconBig = nullptr, iconSmall = nullptr;
-  LoadIconWithScaleDown(inst, MAKEINTRESOURCEW(1), GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), &iconBig);
-  LoadIconWithScaleDown(inst, MAKEINTRESOURCEW(1), GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), &iconSmall);
+  // The window shows the plain logo (the tray icon adds the status dot). LR_SHARED: Windows keeps one
+  // copy per size, so reopening the window doesn't load (and leak) new icons each time.
+  HICON iconBig = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED));
+  HICON iconSmall = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
   if (iconBig) SendMessageW(g_app, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(iconBig));
   if (iconSmall) SendMessageW(g_app, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(iconSmall));
   WINDOWPLACEMENT wp{sizeof wp};

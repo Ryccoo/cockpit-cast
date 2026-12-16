@@ -13,7 +13,7 @@ add_compile_definitions(UNICODE _UNICODE)
 # CockpitCast logo: branding/cockpitcast.ico.
 file(WRITE ${CMAKE_BINARY_DIR}/icon.rc "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/../branding/cockpitcast.ico\"\n")
 add_executable(cockpitcast-tray WIN32 src/tray.cpp ${CMAKE_BINARY_DIR}/icon.rc)
-target_link_libraries(cockpitcast-tray PRIVATE gdiplus shell32 user32 ole32 advapi32 version comctl32)
+target_link_libraries(cockpitcast-tray PRIVATE gdiplus shell32 user32 ole32 advapi32 version)
 
 # The app window (editor and monitor) uses Microsoft's WebView2: its SDK (BSD licence) is fetched at
 # configure time from NuGet at a fixed version and checksum; the static loader means no extra DLL.
