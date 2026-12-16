@@ -13,10 +13,13 @@ import 'settings.dart';
 
 bool get isDesktop => Platform.isWindows || Platform.isMacOS || (Platform.isLinux && !isEmbeddedLinux);
 
-/// Linux with no desktop session (no X11 or Wayland): the app runs full screen under flutter-pi on a
-/// board such as a Raspberry Pi. There are no windows to manage, so the desktop features are off.
-bool get isEmbeddedLinux =>
-    Platform.isLinux && !Platform.environment.containsKey('DISPLAY') && !Platform.environment.containsKey('WAYLAND_DISPLAY');
+/// Running under flutter-pi (full screen on a board such as a Raspberry Pi, no desktop session): there
+/// are no windows to manage, so the desktop features are off. Told by the program that runs the app,
+/// not by a missing DISPLAY, which a service file or an SSH session may well set.
+bool get isEmbeddedLinux => Platform.isLinux && isFlutterPiExecutable(Platform.resolvedExecutable);
+
+/// Whether [executable] (the path of the running program) is flutter-pi.
+bool isFlutterPiExecutable(String executable) => executable.split('/').last == 'flutter-pi';
 
 /// A monitor as shown in Settings.
 class MonitorInfo {

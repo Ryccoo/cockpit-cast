@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'log.dart';
@@ -23,15 +24,27 @@ class FlutterPiVideoDecoder extends VideoDecoder {
   /// How long the player has to connect to the socket, and to show its first picture, before this
   /// decoder gives up (JPEG frames then). flutter-pi logs pipeline errors but does not always pass them
   /// on, so a pipeline that fails is noticed this way.
-  static const connectTimeout = Duration(seconds: 10);
-  static const startTimeout = Duration(seconds: 10);
+  @visibleForTesting
+  static Duration connectTimeout = const Duration(seconds: 10);
+  @visibleForTesting
+  static Duration startTimeout = const Duration(seconds: 10);
 
-  /// Frames kept while the player connects; older ones are dropped (it starts at a keyframe anyway).
-  static const _maxPending = 60;
+  /// Frames that may wait for the player: while it connects (it starts at a keyframe anyway), and once
+  /// it plays (about a quarter of a second at 30 a second, as on Android). More than that and the board
+  /// decodes slower than the host sends: the waiting frames are dropped and the decoder waits for the
+  /// next keyframe, which the host is asked for. Without this the delay and the memory would grow.
+  @visibleForTesting
+  static const maxWaitingConnect = 60, maxWaiting = 8;
+
+  /// The socket's send buffer: small, so a player that falls behind holds up [_pump] (and frames are
+  /// dropped here) instead of piling up in the kernel.
+  static const _sendBuffer = 64 * 1024;
 
   final ServerSocket _server;
   Socket? _socket;
-  final List<Uint8List> _pending = [];
+  final List<Uint8List> _waiting = [];
+  bool _pumping = false;
+  bool _needKey = false;
   StreamSubscription<dynamic>? _events;
   Timer? _report;
   Timer? _connectTimer;
@@ -86,7 +99,7 @@ class FlutterPiVideoDecoder extends VideoDecoder {
   void _start() {
     _events = EventChannel('flutter.io/videoPlayer/videoEvents$textureId').receiveBroadcastStream().listen(
       (e) {
-        if (e is Map && e['event'] == 'initialized') {
+        if (e is Map && e['event'] == 'initialized' && !_released) {
           _playing = true;
           _startTimer?.cancel();
           AppLog.info('video', 'player $textureId: ${e['width']}x${e['height']}');
@@ -105,28 +118,27 @@ class FlutterPiVideoDecoder extends VideoDecoder {
         return;
       }
       s.setOption(SocketOption.tcpNoDelay, true);
-      _socket = s;
-      s.done.then((_) => _fail('the player closed the stream'), onError: (Object e) => _fail('stream: $e'));
-      for (final f in _pending) {
-        _write(f);
+      if (Platform.isLinux) {
+        try {
+          s.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelSocket, 7 /* SO_SNDBUF */, _sendBuffer));
+        } catch (e) {
+          AppLog.warn('video', 'player $textureId: send buffer not set ($e)');
+        }
       }
-      _pending.clear();
+      _socket = s;
+      // The player sends nothing back; the end of what it sends is the player closing the stream.
+      s.listen((_) {}, onDone: () => _fail('the player closed the stream'), onError: (Object e) => _fail('stream: $e'));
+      s.done.catchError((Object e) => _fail('stream: $e'));
+      _pump();
     }).catchError((Object e) => _fail('socket: $e'));
+    // Frames are counted once the player shows pictures, so the JPEG picture stays until then.
+    // flutter-pi does not report pictures drawn, so this counts frames the player has taken.
     _report = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (_count == 0) return;
+      if (!_playing || _count == 0) return;
       final n = _count;
       _count = 0;
       onFrames?.call(n, _width, _height);
     });
-  }
-
-  void _write(Uint8List data) {
-    try {
-      _socket!.add(data);
-      _count++;
-    } catch (e) {
-      _fail('write: $e');
-    }
   }
 
   @override
@@ -134,13 +146,41 @@ class FlutterPiVideoDecoder extends VideoDecoder {
     if (_released) return;
     _width = width;
     _height = height;
-    if (_socket == null) {
-      if (key) _pending.clear();
-      _pending.add(data);
-      if (_pending.length > _maxPending) _pending.removeAt(0);
+    if (key) {
+      // A keyframe makes the frames before it unnecessary.
+      _waiting.clear();
+      _needKey = false;
+    } else if (_needKey) {
       return;
     }
-    _write(data);
+    final limit = _socket == null ? maxWaitingConnect : maxWaiting;
+    if (_waiting.length >= limit) {
+      _waiting.clear();
+      _needKey = true;
+      AppLog.info('video', 'player $textureId: falling behind, $limit frames dropped; waiting for a keyframe');
+      onNeedKey?.call();
+      return;
+    }
+    _waiting.add(data);
+    _pump();
+  }
+
+  /// Hands the waiting frames to the player, one at a time, each after the one before has been taken.
+  Future<void> _pump() async {
+    final s = _socket;
+    if (_pumping || s == null) return;
+    _pumping = true;
+    try {
+      while (_waiting.isNotEmpty && !_released) {
+        s.add(_waiting.removeAt(0));
+        if (_playing) _count++;
+        await s.flush();
+      }
+    } catch (e) {
+      _fail('write: $e');
+    } finally {
+      _pumping = false;
+    }
   }
 
   void _fail(String message) {
@@ -159,7 +199,7 @@ class FlutterPiVideoDecoder extends VideoDecoder {
     _events?.cancel();
     _socket?.destroy();
     _server.close();
-    _pending.clear();
+    _waiting.clear();
     _channel.invokeMethod('dispose', textureId).catchError((_) {});
   }
 }
