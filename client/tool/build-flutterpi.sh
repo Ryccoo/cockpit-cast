@@ -53,6 +53,7 @@ bundle=$(find build/flutter-pi -mindepth 1 -maxdepth 1 -type d | head -1)
 cp "$root/LICENSE" "$root/installer/THIRD-PARTY-NOTICES.txt" "$bundle/"
 if [ -n "$runner" ]; then
   install -m 755 "$runner" "$bundle/flutter-pi"
+  cp "$(dirname "$runner")/LICENSE-flutter-pi" "$bundle/" # written next to it by build-flutterpi-runner.sh
   echo "flutter-pi runner: $runner"
 fi
 name=$(basename "$bundle")

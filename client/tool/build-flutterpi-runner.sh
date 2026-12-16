@@ -3,16 +3,19 @@
 # cross-compiled the way flutter-pi's own release build does it. Run it as root in a Debian bookworm
 # container (bookworm's libraries are the oldest the Pi OS versions we support have):
 #
-#   docker run --rm -v "$PWD:/w" -w /w debian:bookworm bash client/tool/build-flutterpi-runner.sh armv7 dist-runner
+#   docker run --rm -v "$PWD:/w" -w /w -e HOST_UID=$(id -u) debian:bookworm bash client/tool/build-flutterpi-runner.sh armv7 dist-runner
 #
-# Writes <out>/flutter-pi. client/tool/build-flutterpi.sh puts it into the download when
-# FLUTTERPI_RUNNER points at it.
+# Writes <out>/flutter-pi and its licence, <out>/LICENSE-flutter-pi. client/tool/build-flutterpi.sh puts
+# both into the download when FLUTTERPI_RUNNER points at the program. HOST_UID: the output is handed to
+# that user (the container runs as root; without it the files in your checkout belong to root).
 #
 # Why not the runner that comes with flutterpi_tool: the video player there always syncs its sink, so a
 # live stream drops frames whenever the decoder is slower than 20 ms (about 45 ms on a Pi 2), and
 # CockpitCast's pipeline needs `appsink sync=false`. The change is offered upstream
 # (https://github.com/ardera/flutter-pi/pull/547); until it is in a flutter-pi release, this builds the
-# commit below from a fork that has it. Once it is upstream, build upstream's commit instead.
+# commit below from a fork that has it (the fork keeps the tag cockpitcast-sync-2fdaa01 on it, so the
+# commit stays reachable after the pull request's branch is gone). Once the change is upstream, set
+# FLUTTERPI_REPO to https://github.com/ardera/flutter-pi.git and FLUTTERPI_COMMIT to a commit there.
 set -euo pipefail
 
 FLUTTERPI_REPO=https://github.com/Ryccoo/flutter-pi.git
@@ -39,7 +42,6 @@ src=$(mktemp -d)
 git -C "$src" init -q
 git -C "$src" fetch -q --depth 1 "$FLUTTERPI_REPO" "$FLUTTERPI_COMMIT"
 git -C "$src" checkout -q FETCH_HEAD
-git -C "$src" submodule update -q --init --depth 1 third_party/Unity 2>/dev/null || true
 
 PKG_CONFIG_PATH="/usr/lib/$target/pkgconfig:/usr/share/pkgconfig" PKG_CONFIG_LIBDIR="/usr/lib/$target" PKG_CONFIG_SYSROOT_DIR='' \
 cmake -S "$src" -B "$src/build" -GNinja \
@@ -50,9 +52,11 @@ cmake -S "$src" -B "$src/build" -GNinja \
   -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
   -DBUILD_GSTREAMER_VIDEO_PLAYER_PLUGIN=ON -DBUILD_GSTREAMER_AUDIO_PLAYER_PLUGIN=OFF \
   -DENABLE_OPENGL=ON -DENABLE_VULKAN=OFF -DBUILD_SENTRY_PLUGIN=OFF -DENABLE_TESTS=OFF \
-  -DCMAKE_INSTALL_PREFIX="$src/dist" >/dev/null
-cmake --build "$src/build" --target install >/dev/null
+  -DCMAKE_INSTALL_PREFIX="$src/dist" >/dev/null # the build below shows any errors
+cmake --build "$src/build" --target install
 
 cp "$src/dist/bin/flutter-pi" "$out/flutter-pi"
 chmod 755 "$out/flutter-pi"
+cp "$src/LICENSE" "$out/LICENSE-flutter-pi"
+if [ -n "${HOST_UID:-}" ]; then chown -R "$HOST_UID" "$out"; fi
 echo "built $out/flutter-pi ($FLUTTERPI_COMMIT, $target)"

@@ -98,6 +98,9 @@ former monitor page (now the window's Status and Help).
 - **Windows 10/11 PC.** Recommended for a two-monitor box: an old office mini PC with two video outputs
   works well.
 - **Linux PC or Raspberry Pi 4/5** (64-bit OS, desktop session).
+- **Raspberry Pi without a desktop** (Raspberry Pi OS Lite, runs under flutter-pi, with hardware H.264
+  video): `CockpitCast-Client-flutterpi-armv7.tar.gz` (32-bit OS) or `-arm64` (64-bit OS). So far tested
+  on a Raspberry Pi 2 only; the Pi 5 has no H.264 decoder (issue #27).
 - **macOS.**
 
 Android and iOS apps are planned for later (app stores).
