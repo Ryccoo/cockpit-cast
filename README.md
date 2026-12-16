@@ -100,7 +100,7 @@ former monitor page (now the window's Status and Help).
 - **Linux PC or Raspberry Pi 4/5** (64-bit OS, desktop session).
 - **Raspberry Pi without a desktop** (Raspberry Pi OS Lite, runs under flutter-pi, with hardware H.264
   video): `CockpitCast-Client-flutterpi-armv7.tar.gz` (32-bit OS) or `-arm64` (64-bit OS). So far tested
-  on a Raspberry Pi 2 only; the Pi 5 has no H.264 decoder (issue #27). Setting it up is manual for now:
+  on a Raspberry Pi 2 only; the Pi 5 has no H.264 decoder (issue #27). One pasted command sets it up:
   see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi).
 - **macOS.**
 
@@ -291,22 +291,34 @@ Redistributable (x64)* from Microsoft.
 ### Raspberry Pi without a desktop (flutter-pi)
 
 The `CockpitCast-Client-flutterpi-*.tar.gz` downloads run on Raspberry Pi OS Lite (no desktop) and play
-the displays as H.264 video on the Pi's hardware decoder. A setup script is still to come; for now, by
-hand (tested on a Pi 2 with Raspberry Pi OS Lite 32-bit, trixie):
+the displays as H.264 video on the Pi's hardware decoder (Pi 2, 3 and 4; the Pi 5 has none, so it gets
+pictures, issue #27). Tested on a Pi 2 with Raspberry Pi OS Lite 32-bit (trixie).
 
-1. Install the libraries it needs:
+1. Put Raspberry Pi OS Lite on the card with Raspberry Pi Imager (set a user and turn on SSH there).
+2. On the Pi (over SSH or with a keyboard), as that user, paste:
    ```
-   sudo apt install libegl1 libgles2 libgbm1 libdrm2 libinput10 libxkbcommon0 libudev1 \
-     gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+   curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3
    ```
-2. Unpack the download in your home folder: `tar -xzf CockpitCast-Client-flutterpi-armv7.tar.gz` (it
-   makes a `cockpitcast` folder).
-3. Your user must be in the `video`, `render` and `input` groups (the Pi OS first user is).
-4. Try it from the console (not over a desktop session):
-   `COCKPITCAST_ARGS="--screen pi1" ~/cockpitcast/flutter-pi --release ~/cockpitcast`
-5. To start it at power-on, use a systemd service; there is an example in
-   [docs/development.md](docs/development.md#display-app-on-flutter-pi). The app's options go in
-   `COCKPITCAST_ARGS` (split at spaces, so names without spaces).
+   `3` is the screen's number in the host's Screens tab. `wget -qO- <same address> | bash -s -- --screen 3`
+   works too.
+
+It installs the libraries, downloads the build for the Pi's OS (32 or 64-bit) and checks its checksum,
+unpacks it to `~/cockpitcast`, and sets up a service that starts it at power-on (turning off the text
+login on the screen, so it doesn't draw over the display). More options:
+
+| Option | |
+|---|---|
+| `--host <address>` | the sim PC's address, if the Pi doesn't find it by itself |
+| `--name <name>` | the name the host lists this Pi under (no spaces) |
+| `--version <x.y.z>` | that release instead of the latest |
+| `--from <file>` | install a downloaded `.tar.gz` instead (no internet needed for the app itself) |
+| `--keep-console` | leave the text login on the screen on |
+| `--uninstall` | remove the app, its service and `~/cockpitcast` |
+
+Run it again to update or to change options. The log: `journalctl -u cockpitcast -f` and
+`~/.local/share/cockpitcast/logs`. To read the script first: download it from the same address
+([installer/install-pi.sh](installer/install-pi.sh) in the source). Setting it up by hand instead:
+[docs/development.md](docs/development.md#display-app-on-flutter-pi).
 
 ### Linux (PC or Raspberry Pi)
 
