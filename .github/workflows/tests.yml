@@ -54,6 +54,7 @@ jobs:
 
   flutterpi:
     if: ${{ !inputs.release }}
+    timeout-minutes: 45 # a hung apt, docker or download step must not hold the runner for hours
     runs-on: ubuntu-24.04
     permissions:
       contents: read

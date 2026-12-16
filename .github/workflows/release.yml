@@ -122,6 +122,7 @@ jobs:
   # flutter-pi's build tool supports Flutter up to 3.47 so far (client/tool/build-flutterpi.sh).
   flutterpi:
     needs: version
+    timeout-minutes: 45 # the release waits for it; a hung step must not hold the release for hours
     permissions:
       contents: read
     strategy:

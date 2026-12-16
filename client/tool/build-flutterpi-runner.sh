@@ -18,6 +18,13 @@
 # FLUTTERPI_REPO to https://github.com/ardera/flutter-pi.git and FLUTTERPI_COMMIT to a commit there.
 set -euo pipefail
 
+# It installs packages and adds a foreign architecture: only where that is meant to happen.
+if [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ] && [ "${ALLOW_HOST_INSTALL:-}" != 1 ]; then
+  echo "This script installs cross-compilers and build packages system-wide. Run it in a container" >&2
+  echo "(see the top of the script), or set ALLOW_HOST_INSTALL=1 to run it on this system anyway." >&2
+  exit 1
+fi
+
 FLUTTERPI_REPO=https://github.com/Ryccoo/flutter-pi.git
 FLUTTERPI_COMMIT=2fdaa01120d5779ea090a975fcd3e9d32676702e # upstream edda7f9 + the sink sync change
 

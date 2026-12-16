@@ -21,9 +21,12 @@ Client for boards without a desktop (CockpitCast-Client-flutterpi-*.tar.gz, Rasp
   flutter-pi (the program that runs the app, flutter-pi in the download)
                                          MIT licence, Copyright (c) 2019 Hannes Winkler,
                                          https://github.com/ardera/flutter-pi
-                                         Built from https://github.com/Ryccoo/flutter-pi (tag
+                                         The release downloads have it built from
+                                         https://github.com/Ryccoo/flutter-pi (tag
                                          cockpitcast-sync-2fdaa01): upstream plus one change to its video
-                                         player, offered upstream as ardera/flutter-pi#547.
+                                         player, offered upstream as ardera/flutter-pi#547. A build made
+                                         without client/tool/build-flutterpi-runner.sh has flutter-pi's
+                                         own release instead (same licence).
                                          Its licence text, also in LICENSE-flutter-pi in the download:
 
     MIT License

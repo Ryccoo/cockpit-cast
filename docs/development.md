@@ -47,6 +47,31 @@ starts the app and passes no command line:
 | `COCKPITCAST_ARGS="--screen 3 --name Cockpit"` | The app's options when it gets no command line. Split at spaces only (no quotes), so a name cannot contain spaces |
 | `COCKPITCAST_VIDEO_PIPELINE=<gst pipeline>` | Replaces the GStreamer pipeline for H.264 video under flutter-pi (`{port}` stands for the local socket's port; the sink must be `appsink name=sink`). For trying other decoders |
 
+### Display app on flutter-pi
+
+A systemd service that starts the app at power-on (`/etc/systemd/system/cockpitcast.service`; change the
+user and paths to yours, then `sudo systemctl enable --now cockpitcast`, and
+`sudo systemctl disable getty@tty1` so the login prompt doesn't share the screen):
+
+```
+[Unit]
+Description=CockpitCast display app (flutter-pi)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+SupplementaryGroups=video render input
+WorkingDirectory=/home/pi/cockpitcast
+Environment="COCKPITCAST_ARGS=--screen pi1"
+ExecStart=/home/pi/cockpitcast/flutter-pi --release /home/pi/cockpitcast
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
 The flutter-pi version is built with `client/tool/build-flutterpi.sh armv7|arm64` (Linux or WSL, with
 flutter-pi's Flutter version, see the script); `client/tool/build-flutterpi-runner.sh` builds the flutter-pi
 program with the video change it needs (see the comments in both scripts).

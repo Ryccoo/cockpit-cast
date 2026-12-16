@@ -51,9 +51,10 @@ PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin" flutterpi_tool build --arch="$to
 bundle=$(find build/flutter-pi -mindepth 1 -maxdepth 1 -type d | head -1)
 [ -x "$bundle/flutter-pi" ] && [ -f "$bundle/app.so" ] || { echo "no flutter-pi bundle in build/flutter-pi" >&2; exit 1; }
 cp "$root/LICENSE" "$root/installer/THIRD-PARTY-NOTICES.txt" "$bundle/"
+# flutter-pi's licence goes with its program, whichever build of it the download has.
+cp "$root/client/tool/flutter-pi-LICENSE" "$bundle/LICENSE-flutter-pi"
 if [ -n "$runner" ]; then
   install -m 755 "$runner" "$bundle/flutter-pi"
-  cp "$(dirname "$runner")/LICENSE-flutter-pi" "$bundle/" # written next to it by build-flutterpi-runner.sh
   echo "flutter-pi runner: $runner"
 fi
 name=$(basename "$bundle")
