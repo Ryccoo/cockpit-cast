@@ -466,7 +466,7 @@ keys. For example:
 
 | Problem | Try |
 |---|---|
-| Client does not find the host | Firewall: allow Node.js on private networks. Both devices on the same subnet? Type the address in Settings instead |
+| Client does not find the host | Firewall: allow Node.js on private networks. Both devices on the same subnet? The host announces itself on each network adapter separately, so virtual adapters on the PC (WSL, Hyper-V, Docker, VPN) don't hide it. Still not found: type the address in Settings |
 | Displays stay "waiting" in a glass cockpit | Is the hook installed (`/api/status`: `hook.connected`)? Rebuilt after the last sim update? **Help > Diagnostics**: is the display listed, and marked primary? |
 | No frames after the flight loads | `capture.log` and `/api/status` (`injector`, `sources[].stats`). The injector tries once per sim session; restart the sim to retry |
 | The hook isn't installed or detected (moved add-ons, Addons Linker, MS Store version) | **Sim add-on** (`/#addon`): choose the Community folder and press Save, then Reinstall. At its bottom: a ready-made command, or copying the built hook in yourself |

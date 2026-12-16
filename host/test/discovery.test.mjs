@@ -74,10 +74,35 @@ test('only adapters with a real IPv4 address are announced on', () => {
   assert.deepEqual(lanAddresses({}), []);
 });
 
+test('VPN tunnels (all-zero MAC) are not announced on', () => {
+  const withVpn = { ...pc, 'OpenVPN TAP': [nic('10.8.0.6', { mac: '00:00:00:00:00:00' })] };
+  assert.deepEqual(lanAddresses(withVpn).map((a) => a.address), ['192.168.1.54', '172.20.176.1']);
+});
+
+test('scans again quickly while no adapter has an address, then at the normal pace', async () => {
+  FakeBonjour.mode = 'ok';
+  let now = {};
+  let scans = 0;
+  const interfaces = () => {
+    scans++;
+    return now;
+  };
+  const a = advertise(18801, { interfaces, Bonjour: FakeBonjour, rescanMs: 1e9, noNetworkRescanMs: 20 });
+  await wait(70);
+  assert.ok(scans >= 3, `scans while no network: ${scans}`);
+  now = { Ethernet: [nic('192.168.1.54')] };
+  await wait(40);
+  assert.deepEqual(a.addresses(), ['192.168.1.54']);
+  const after = scans;
+  await wait(60);
+  assert.equal(scans, after, 'back to the normal pace once an adapter has an address');
+  await a.close();
+});
+
 test('one announcement per adapter, sent on that adapter', async () => {
   FakeBonjour.made = [];
   FakeBonjour.mode = 'ok';
-  const a = advertise(8800, { interfaces: () => pc, Bonjour: FakeBonjour, rescanMs: 1e9 });
+  const a = advertise(18801, { interfaces: () => pc, Bonjour: FakeBonjour, rescanMs: 1e9 });
   await settle();
   assert.deepEqual(a.addresses().sort(), ['172.20.176.1', '192.168.1.54']);
   assert.deepEqual(FakeBonjour.made.map((b) => b.opts.interface).sort(), ['172.20.176.1', '192.168.1.54']);
@@ -98,7 +123,7 @@ test('adapters that appear or go away are picked up on the next scan', async () 
   FakeBonjour.made = [];
   FakeBonjour.mode = 'ok';
   let now = { Ethernet: [nic('192.168.1.54')] };
-  const a = advertise(8800, { interfaces: () => now, Bonjour: FakeBonjour, rescanMs: 1e9 });
+  const a = advertise(18801, { interfaces: () => now, Bonjour: FakeBonjour, rescanMs: 1e9 });
   assert.deepEqual(a.addresses(), ['192.168.1.54']);
 
   now = {}; // cable unplugged
@@ -114,11 +139,11 @@ test('adapters that appear or go away are picked up on the next scan', async () 
 });
 
 test('an announcement names only its own adapter address (the library would list all of them)', () => {
-  const s = onlyAddress(new Service({ name: 'CockpitCast on test', type: 'cockpitcast', port: 8800, host: 'test.local' }), '192.168.1.54');
+  const s = onlyAddress(new Service({ name: 'CockpitCast on test', type: 'cockpitcast', port: 18801, host: 'test.local' }), '192.168.1.54');
   const rs = s.records();
   assert.deepEqual(rs.filter((r) => r.type === 'A').map((r) => r.data), ['192.168.1.54']);
   assert.equal(rs.filter((r) => r.type === 'AAAA').length, 0);
-  assert.ok(rs.some((r) => r.type === 'SRV' && r.data.port === 8800));
+  assert.ok(rs.some((r) => r.type === 'SRV' && r.data.port === 18801));
   assert.ok(rs.some((r) => r.type === 'PTR'));
 });
 
@@ -126,7 +151,7 @@ test('an announcement names only its own adapter address (the library would list
 async function failsThenRecovers(mode, readyMs = 1e9) {
   FakeBonjour.made = [];
   FakeBonjour.mode = mode;
-  const a = advertise(8800, { interfaces: () => ({ Ethernet: [nic('192.168.1.54')] }), Bonjour: FakeBonjour, rescanMs: 1e9, readyMs });
+  const a = advertise(18801, { interfaces: () => ({ Ethernet: [nic('192.168.1.54')] }), Bonjour: FakeBonjour, rescanMs: 1e9, readyMs });
   await settle();
   if (readyMs < 1e9) await wait(readyMs + 10);
   assert.deepEqual(a.addresses(), [], 'dropped');
@@ -157,7 +182,7 @@ test('an announcement that never goes out is dropped and tried again', async () 
 test('a socket error (port 5353 taken) is logged and retried, not a crash', async () => {
   FakeBonjour.made = [];
   FakeBonjour.mode = 'ok';
-  const a = advertise(8800, { interfaces: () => ({ Ethernet: [nic('192.168.1.54')] }), Bonjour: FakeBonjour, rescanMs: 1e9 });
+  const a = advertise(18801, { interfaces: () => ({ Ethernet: [nic('192.168.1.54')] }), Bonjour: FakeBonjour, rescanMs: 1e9 });
   await settle();
   // An EventEmitter 'error' with no listener would throw, ending the host.
   FakeBonjour.made[0].server.mdns.emit('error', Object.assign(new Error('bind EADDRINUSE 0.0.0.0:5353'), { code: 'EADDRINUSE' }));

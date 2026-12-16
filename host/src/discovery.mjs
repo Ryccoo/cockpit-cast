@@ -5,7 +5,10 @@
 // multicast, and lists all of the PC's addresses: on a PC that also has a virtual adapter (WSL,
 // Hyper-V, Docker, a VPN), the answers can go into the virtual network, where no device sees them,
 // and devices that do get an answer may pick the virtual address. The adapters are checked again
-// every RESCAN_MS, so a new address (cable plugged in, DHCP, VPN) is announced and a gone one dropped.
+// every RESCAN_MS (every NO_NETWORK_RESCAN_MS while none has an address, e.g. the host started before
+// the network at boot), so a new address (cable plugged in, DHCP) is announced and a gone one dropped.
+// Adapters with an all-zero MAC address (VPN tunnels) are left out, as the mDNS library itself does:
+// the host is not announced into a VPN.
 //
 // An adapter is only announced on once its socket has joined the mDNS group and is set to send from
 // that adapter: otherwise the announcement would still go out of the adapter Windows picks. An adapter
@@ -19,16 +22,18 @@ import { makeLog } from './log.mjs';
 
 const LEGACY_MDNS_TYPE = 'cockpit-link';
 const RESCAN_MS = 30_000;
+const NO_NETWORK_RESCAN_MS = 5_000;
 const READY_MS = 10_000;
 
 const log = makeLog('discovery');
 
 /// The IPv4 addresses to announce on: one per adapter that has a real address (not loopback, not
-/// 169.254.x.x, which Windows gives adapters with no network).
+/// 169.254.x.x, which Windows gives adapters with no network), and not a VPN tunnel (all-zero MAC).
 export function lanAddresses(interfaces = os.networkInterfaces()) {
   const out = [];
   for (const [name, addrs] of Object.entries(interfaces)) {
     for (const a of addrs || []) {
+      if (a.mac === '00:00:00:00:00:00') continue; // a VPN tunnel
       if ((a.family === 'IPv4' || a.family === 4) && !a.internal && !a.address.startsWith('169.254.')) {
         out.push({ name, address: a.address });
         break; // one membership per adapter
@@ -46,11 +51,12 @@ export function onlyAddress(service, address) {
 }
 
 /// Starts announcing. [deps] replaces the network for tests: interfaces() as os.networkInterfaces,
-/// Bonjour (the mDNS library), rescanMs, readyMs, name.
+/// Bonjour (the mDNS library), rescanMs, noNetworkRescanMs, readyMs, name.
 export function advertise(port, deps = {}) {
   const interfaces = deps.interfaces ?? (() => os.networkInterfaces());
   const BonjourImpl = deps.Bonjour ?? Bonjour;
   const rescanMs = deps.rescanMs ?? RESCAN_MS;
+  const noNetworkRescanMs = deps.noNetworkRescanMs ?? NO_NETWORK_RESCAN_MS;
   const readyMs = deps.readyMs ?? READY_MS;
   const name = deps.name ?? `CockpitCast on ${os.hostname()}`;
   const txt = { protocol: String(PROTOCOL_VERSION), name: os.hostname() };
@@ -112,7 +118,14 @@ export function advertise(port, deps = {}) {
     // Port 5353 cannot be opened (another program holds it): without a listener this would end the host.
     mdns.on('error', (err) => {
       if (!current()) return;
-      problem(address, adapter, `socket error: ${err.message}`);
+      const held = err.code === 'EADDRINUSE' || err.code === 'EACCES';
+      problem(
+        address,
+        adapter,
+        held
+          ? `another program holds UDP port 5353 (mDNS) for itself (${err.message}); close it, or type the host's address in the display app's Settings`
+          : `socket error: ${err.message}`,
+      );
       stop(address);
     });
     mdns.once('networkInterface', () => {
@@ -182,15 +195,24 @@ export function advertise(port, deps = {}) {
   };
   let noNetwork = false; // logged once, until an adapter has an address again
 
-  scan();
-  const timer = setInterval(scan, rescanMs);
-  timer.unref?.();
+  // Next scan sooner while no adapter has an address, so a host started before the network is found
+  // within seconds once it is up.
+  let timer = null;
+  let closed = false;
+  const scanAndSchedule = () => {
+    scan();
+    if (closed) return;
+    timer = setTimeout(scanAndSchedule, noNetwork ? noNetworkRescanMs : rescanMs);
+    timer.unref?.();
+  };
+  scanAndSchedule();
   return {
     /// The addresses announced on now, or being set up (tests).
     addresses: () => [...active.keys()],
     rescan: scan,
     close: async () => {
-      clearInterval(timer);
+      closed = true;
+      clearTimeout(timer);
       await Promise.all([...active.keys()].map(stop));
     },
   };
