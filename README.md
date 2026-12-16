@@ -233,11 +233,11 @@ npm start
 On first start, allow Node.js through the Windows firewall on **private** networks, or other devices will
 not reach it. Open `http://localhost:8800/` for the CockpitCast window.
 
-While the host runs, its icon (a small round gauge) sits in the system tray:
+While the host runs, its icon (the CockpitCast logo with a status dot) sits in the system tray:
 
 - **Click** it to open the CockpitCast window; **right-click** for the current state, *Show local screens*
   and *Quit*. Starting CockpitCast from the Start menu opens the window too (at sign-in: tray icon only).
-- **Ring colour:** grey = host running, blue = sim running, green = glass displays being captured.
+- **Status dot:** grey = host running, blue = sim running, green = glass displays being captured.
   Hover for details.
 - Windows 11 puts new tray icons under the **^** arrow at first. To keep it visible, drag it onto the
   taskbar, or turn it on in *Settings > Personalization > Taskbar > Other system tray icons*.

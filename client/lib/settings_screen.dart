@@ -199,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Row(children: [
           Image.asset('assets/logo.png', width: 32, height: 32, filterQuality: FilterQuality.medium),
           const SizedBox(width: 12),
-          const Text('CockpitCast settings'),
+          const Flexible(child: Text('CockpitCast settings', overflow: TextOverflow.ellipsis)),
         ]),
       ),
       body: Center(
