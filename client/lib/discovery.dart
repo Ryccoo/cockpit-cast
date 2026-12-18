@@ -47,5 +47,44 @@ Future<List<FoundHost>> discoverHosts({Duration timeout = const Duration(seconds
   } finally {
     client.stop();
   }
-  return found.toList()..sort((a, b) => a.name.compareTo(b.name));
+  final own = [
+    for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4))
+      for (final a in i.addresses)
+        if (!a.isLoopback && !a.isLinkLocal) a.address,
+  ];
+  return preferLocal(found.toList(), own);
+}
+
+/// Hosts by name; for each host, the address that looks most like one of this device's own first (the
+/// same network, rather than e.g. a virtual adapter's address on the host PC that this device cannot
+/// reach). Hosts up to 0.3.2 list every address of the PC, and the app connects to the first.
+///
+/// "Looks most like" is a guess: the number of leading parts (octets) the addresses share, because the
+/// app cannot see its networks' masks. Ties keep the order they came in.
+List<FoundHost> preferLocal(List<FoundHost> hosts, List<String> ownAddresses) {
+  int closeness(String address) {
+    final a = address.split('.');
+    var best = 0;
+    for (final own in ownAddresses) {
+      final o = own.split('.');
+      var n = 0;
+      while (n < a.length && n < o.length && a[n] == o[n]) {
+        n++;
+      }
+      if (n > best) best = n;
+    }
+    return best;
+  }
+
+  // Sorted with the original position as the last tiebreak: Dart's sort is not stable.
+  final indexed = [for (var i = 0; i < hosts.length; i++) (i, hosts[i])];
+  indexed.sort((x, y) {
+    final (i, a) = x;
+    final (j, b) = y;
+    final byName = a.name.compareTo(b.name);
+    if (byName != 0) return byName;
+    final byNetwork = closeness(b.address).compareTo(closeness(a.address));
+    return byNetwork != 0 ? byNetwork : i.compareTo(j);
+  });
+  return [for (final (_, h) in indexed) h];
 }

@@ -76,6 +76,9 @@ Rules for a capture source (capture.dll):
 ## 2. Client link: WebSocket (version 1)
 
 - The host advertises itself with mDNS/DNS-SD: service type `_cockpitcast._tcp`, TXT `protocol=1`, `name=<host name>`.
+  One announcement per network adapter with an IPv4 address (not VPN tunnels), sent out of that adapter
+  and naming only that adapter's address, so devices are never handed an address of another network
+  (WSL, Hyper-V, Docker). Adapters are checked again every 30 s (every 5 s while none has an address).
 - Default port 8800.
 - Endpoint: `ws://<host>:8800/ws`.
 - A connection whose `Origin` header names another site is refused (browsers send it; apps send none), so a
