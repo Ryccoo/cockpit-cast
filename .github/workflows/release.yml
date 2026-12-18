@@ -2,7 +2,9 @@
 #   CockpitCast-Host-Setup.exe            sim PC (Windows)
 #   CockpitCast-Client-Setup.exe          display PCs (Windows), and CockpitCast-Client-windows.zip
 #   CockpitCast-Client-linux-x64.tar.gz   Linux PCs
-#   CockpitCast-Client-linux-arm64.tar.gz Raspberry Pi 4/5 (64-bit OS)
+#   CockpitCast-Client-linux-arm64.tar.gz Raspberry Pi 4/5 (64-bit OS, desktop)
+#   CockpitCast-Client-flutterpi-armv7.tar.gz  Raspberry Pi and similar boards without a desktop (flutter-pi), 32-bit OS
+#   CockpitCast-Client-flutterpi-arm64.tar.gz  the same, 64-bit OS
 #   SHA256SUMS.txt                        checksums (the updater checks downloads against them)
 # It also builds the Android app (APK and Play Store bundle) as a test artifact of the run, not
 # attached to the release (see the android job).
@@ -27,6 +29,8 @@ jobs:
   # The tests (tests.yml) first: nothing is built or published if they fail.
   tests:
     uses: ./.github/workflows/tests.yml
+    with:
+      release: true
 
   version:
     needs: tests
@@ -114,6 +118,36 @@ jobs:
           name: linux-${{ matrix.arch }}
           path: dist/*
 
+  # The display app for flutter-pi (boards without a desktop). Built with its own Flutter version:
+  # flutter-pi's build tool supports Flutter up to 3.47 so far (client/tool/build-flutterpi.sh).
+  flutterpi:
+    needs: version
+    timeout-minutes: 45 # the release waits for it; a hung step must not hold the release for hours
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [armv7, arm64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Flutter for flutter-pi
+        run: |
+          v=$(sed -n 's/^FLUTTERPI_FLUTTER=//p' client/tool/build-flutterpi.sh)
+          git clone --depth 1 -b "$v" https://github.com/flutter/flutter.git "$HOME/flutter-pi-sdk"
+          echo "$HOME/flutter-pi-sdk/bin" >> "$GITHUB_PATH"
+      - name: flutter-pi runner (with the sink sync change)
+        run: docker run --rm -v "$PWD:/w" -w /w -e HOST_UID=$(id -u) debian:bookworm bash client/tool/build-flutterpi-runner.sh ${{ matrix.arch }} dist-runner
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # flutterpi_tool looks the engine up on GitHub; unsigned requests hit the rate limit
+        run: FLUTTERPI_RUNNER=dist-runner/flutter-pi bash client/tool/build-flutterpi.sh ${{ matrix.arch }} dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flutterpi-${{ matrix.arch }}
+          path: dist/*
+
   # Android test build for our own devices, NOT attached to the release: the Android app is planned for
   # the Play Store. Signed with the upload key from the secrets ANDROID_KEYSTORE_BASE64 and
   # ANDROID_KEYSTORE_PASSWORD (alias "upload"). Artifacts of a public repo can be downloaded by any
@@ -168,10 +202,10 @@ jobs:
           retention-days: 30
 
   release:
-    needs: [version, windows, linux]
-    # The Windows build is required; a failed Linux build only leaves its file out.
+    needs: [version, windows, linux, flutterpi]
+    # The Windows build is required; a failed Linux or flutter-pi build only leaves its file out.
     # Android is built above as a test artifact only and is not attached here (planned for the Play
-    # Store), so only the Windows and Linux artifacts are downloaded.
+    # Store), so only the Windows, Linux and flutter-pi artifacts are downloaded (by name).
     # Only for a version tag: a manual run (Run workflow) just builds, as a test, and publishes nothing.
     if: ${{ !cancelled() && needs.windows.result == 'success' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
@@ -186,6 +220,16 @@ jobs:
           pattern: linux-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: flutterpi-armv7
+          path: dist
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: flutterpi-arm64
+          path: dist
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt

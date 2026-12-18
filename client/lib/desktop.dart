@@ -11,7 +11,15 @@ import 'package:window_manager/window_manager.dart';
 import 'log.dart';
 import 'settings.dart';
 
-bool get isDesktop => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+bool get isDesktop => Platform.isWindows || Platform.isMacOS || (Platform.isLinux && !isEmbeddedLinux);
+
+/// Running under flutter-pi (full screen on a board such as a Raspberry Pi, no desktop session): there
+/// are no windows to manage, so the desktop features are off. Told by the program that runs the app,
+/// not by a missing DISPLAY, which a service file or an SSH session may well set.
+bool get isEmbeddedLinux => Platform.isLinux && isFlutterPiExecutable(Platform.resolvedExecutable);
+
+/// Whether [executable] (the path of the running program) is flutter-pi.
+bool isFlutterPiExecutable(String executable) => executable.split('/').last == 'flutter-pi';
 
 /// A monitor as shown in Settings.
 class MonitorInfo {

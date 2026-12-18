@@ -17,6 +17,40 @@ Client (display PCs)
   Microsoft Visual C++ runtime           msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll:
                                          redistributable files under the Microsoft Visual Studio licence
 
+Client for boards without a desktop (CockpitCast-Client-flutterpi-*.tar.gz, Raspberry Pi)
+  flutter-pi (the program that runs the app, flutter-pi in the download)
+                                         MIT licence, Copyright (c) 2019 Hannes Winkler,
+                                         https://github.com/ardera/flutter-pi
+                                         The release downloads have it built from
+                                         https://github.com/Ryccoo/flutter-pi (tag
+                                         cockpitcast-sync-2fdaa01): upstream plus one change to its video
+                                         player, offered upstream as ardera/flutter-pi#547. A build made
+                                         without client/tool/build-flutterpi-runner.sh has flutter-pi's
+                                         own release instead (same licence).
+                                         Its licence text, also in LICENSE-flutter-pi in the download:
+
+    MIT License
+
+    Copyright (c) 2019 Hannes Winkler
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
 Microsoft Flight Simulator is a trademark of Microsoft Corporation. CockpitCast is not affiliated with
 or endorsed by Microsoft or Asobo Studio. CockpitCast ships no files of the sim: the Community hook is
 built on your PC from your own installation.

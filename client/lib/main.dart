@@ -18,8 +18,9 @@ import 'settings.dart';
 import 'settings_screen.dart';
 import 'updater.dart';
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> commandLine) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final args = appArgs(commandLine, Platform.environment);
   await moveLegacySettings(); // settings saved under the project's former name (up to 0.1.1)
   final settings = await Settings.load(args);
   AppLog.init(['client', if (settings.profile.isNotEmpty) settings.profile, if (settings.isChild) 'window${settings.outputIndex + 1}'].join('-'));
@@ -39,6 +40,15 @@ Future<void> main(List<String> args) async {
     moveLegacyLaunchAtLogin(settings);
   }
   runApp(CockpitCastApp(settings: settings));
+}
+
+/// The app's options: its command line, or else COCKPITCAST_ARGS (space-separated). flutter-pi hands its
+/// own command line to the Flutter engine, not to the app, so a board running it sets that variable
+/// instead (e.g. COCKPITCAST_ARGS="--screen 1").
+List<String> appArgs(List<String> commandLine, Map<String, String> env) {
+  if (commandLine.isNotEmpty) return commandLine;
+  final fromEnv = (env['COCKPITCAST_ARGS'] ?? '').trim();
+  return fromEnv.isEmpty ? const [] : fromEnv.split(RegExp(r'\s+'));
 }
 
 /// Logs what the system does to the app: sleep and wake, focus, window size and scale changes (a moved

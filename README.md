@@ -103,6 +103,10 @@ former monitor page (now the window's Status and Help).
 - **Windows 10/11 PC.** Recommended for a two-monitor box: an old office mini PC with two video outputs
   works well.
 - **Linux PC or Raspberry Pi 4/5** (64-bit OS, desktop session).
+- **Raspberry Pi without a desktop** (Raspberry Pi OS Lite, runs under flutter-pi, with hardware H.264
+  video): `CockpitCast-Client-flutterpi-armv7.tar.gz` (32-bit OS) or `-arm64` (64-bit OS). So far tested
+  on a Raspberry Pi 2 only; the Pi 5 has no H.264 decoder (issue #27). Setting it up is manual for now:
+  see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi).
 - **macOS.**
 
 Android and iOS apps are planned for later (app stores).
@@ -288,6 +292,26 @@ run `cockpitcast.exe`: the .exe needs the DLLs and the `data` folder next to it.
 The display PC needs the Microsoft Visual C++ runtime, which most Windows PCs already have. If the app
 complains about a missing `MSVCP140.dll` or `VCRUNTIME140.dll`, install the *Microsoft Visual C++
 Redistributable (x64)* from Microsoft.
+
+### Raspberry Pi without a desktop (flutter-pi)
+
+The `CockpitCast-Client-flutterpi-*.tar.gz` downloads run on Raspberry Pi OS Lite (no desktop) and play
+the displays as H.264 video on the Pi's hardware decoder. A setup script is still to come; for now, by
+hand (tested on a Pi 2 with Raspberry Pi OS Lite 32-bit, trixie):
+
+1. Install the libraries it needs:
+   ```
+   sudo apt install libegl1 libgles2 libgbm1 libdrm2 libinput10 libxkbcommon0 libudev1 \
+     gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+   ```
+2. Unpack the download in your home folder: `tar -xzf CockpitCast-Client-flutterpi-armv7.tar.gz` (it
+   makes a `cockpitcast` folder).
+3. Your user must be in the `video`, `render` and `input` groups (the Pi OS first user is).
+4. Try it from the console (not over a desktop session):
+   `COCKPITCAST_ARGS="--screen pi1" ~/cockpitcast/flutter-pi --release ~/cockpitcast`
+5. To start it at power-on, use a systemd service; there is an example in
+   [docs/development.md](docs/development.md#display-app-on-flutter-pi). The app's options go in
+   `COCKPITCAST_ARGS` (split at spaces, so names without spaces).
 
 ### Linux (PC or Raspberry Pi)
 

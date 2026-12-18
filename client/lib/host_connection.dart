@@ -260,8 +260,13 @@ class HostConnection extends ChangeNotifier {
   int dataHz = 60;
 
   final Map<String, DisplayFeed> _feeds = {};
-  /// Displays whose video this device could not play: JPEG frames for them from now on.
-  final Set<String> _noVideo = {};
+  /// Displays whose video this device could not play: JPEG frames for them until the time here, then
+  /// video is tried again (a failure can be passing: the host restarting, the link dropping as the
+  /// player starts). The wait doubles with each failure ([videoRetryDelay]); a new connection to the
+  /// host tries video again straight away.
+  final Map<String, DateTime> _noVideo = {};
+  final Map<String, int> _videoFails = {};
+  final Map<String, Timer> _videoRetry = {};
   final Set<String> _wanted = {};
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
@@ -278,15 +283,28 @@ class HostConnection extends ChangeNotifier {
   DisplayFeed feed(String id) => _feeds.putIfAbsent(id, () {
         final f = DisplayFeed(id)
           ..onNeedKey = ((id) => _send(keyframeMessage(id)))
-          ..onVideoFailed = ((id) {
-            _noVideo.add(id);
-            if (_wanted.contains(id)) _send(subscribeMessage(id, maxFps));
-          });
+          ..onVideoFailed = _videoFailed;
         for (final d in displays) {
           if (d.id == id) f.brightness = d.brightness;
         }
         return f;
       });
+
+  void _videoFailed(String id) {
+    final fails = (_videoFails[id] ?? 0) + 1;
+    _videoFails[id] = fails;
+    final wait = videoRetryDelay(fails);
+    _noVideo[id] = DateTime.now().add(wait);
+    AppLog.info('video', '$id: JPEG frames; video is tried again in ${wait.inMinutes} min');
+    if (_wanted.contains(id)) _send(subscribeMessage(id, maxFps));
+    _videoRetry[id]?.cancel();
+    _videoRetry[id] = Timer(wait, () {
+      _videoRetry.remove(id);
+      if (_closed || !_wanted.contains(id) || !_videoFor(id)) return;
+      AppLog.info('video', '$id: trying video again');
+      _send(subscribeMessage(id, maxFps, video: true));
+    });
+  }
 
   /// What this window shows, for the host's list of apps (sent when it changes).
   void setShows(String shows) {
@@ -312,7 +330,10 @@ class HostConnection extends ChangeNotifier {
       ..addAll(next);
   }
 
-  bool _videoFor(String id) => videoSupported && !_noVideo.contains(id);
+  bool _videoFor(String id) {
+    final until = _noVideo[id];
+    return videoSupported && (until == null || !DateTime.now().isBefore(until));
+  }
 
   /// Turn the gauge data stream on or off.
   void wantData(bool on) {
@@ -385,6 +406,8 @@ class HostConnection extends ChangeNotifier {
     _retryDelayMs = 500;
     notifyListeners();
     _sub = ch.stream.listen(_onMessage, onDone: () => _onDown('Connection closed'), onError: (e) => _onDown('Connection lost'));
+    // A new connection tries video again on displays it failed on (the failure may have been the link).
+    _noVideo.clear();
     _send(helloMessage(clientName, {...info, 'shows': _shows}));
     for (final id in _wanted) {
       _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
@@ -492,6 +515,10 @@ class HostConnection extends ChangeNotifier {
     if (!_closed) AppLog.info('link', 'closed the connection to $host:$port');
     _closed = true;
     _retry?.cancel();
+    for (final t in _videoRetry.values) {
+      t.cancel();
+    }
+    _videoRetry.clear();
     _staleTick?.cancel();
     _staleTick = null;
     _statsTick?.cancel();
@@ -511,4 +538,11 @@ class HostConnection extends ChangeNotifier {
     gaugeValues.dispose();
     super.dispose();
   }
+}
+
+/// How long a display stays on JPEG frames after its video failed for the [fails]th time: 1 minute,
+/// doubling each time, at most 30 minutes.
+Duration videoRetryDelay(int fails) {
+  final minutes = 1 << (fails - 1).clamp(0, 5);
+  return Duration(minutes: minutes > 30 ? 30 : minutes);
 }
