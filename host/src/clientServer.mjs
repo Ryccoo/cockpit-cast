@@ -154,12 +154,13 @@ export class ClientServer {
       });
       return;
     }
-    // Static scripts for the pages (e.g. /gauges.js).
-    const asset = /^\/([a-z0-9-]+\.js)$/.exec(url.pathname);
+    // Static scripts and pictures for the pages (e.g. /gauges.js, /logo.svg).
+    const asset = /^\/([a-z0-9-]+\.(js|svg))$/.exec(url.pathname);
     if (asset) {
       fs.readFile(path.join(PUBLIC_DIR, asset[1]), (err, data) => {
         if (err) return void res.writeHead(404).end('not found');
-        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+        const type = asset[2] === 'svg' ? 'image/svg+xml' : 'text/javascript; charset=utf-8';
+        res.writeHead(200, { 'content-type': type, 'cache-control': asset[2] === 'svg' ? 'max-age=3600' : 'no-store' });
         res.end(data);
       });
       return;

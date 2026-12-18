@@ -92,7 +92,14 @@ test('the CockpitCast window and its old addresses', async () => {
   const js = await fetch(`${base}/shell.js`);
   assert.equal(js.status, 200);
   assert.match(js.headers.get('content-type'), /javascript/);
-  assert.equal((await fetch(`${base}/gauges.js`)).status, 200);
+  const gauges = await fetch(`${base}/gauges.js`);
+  assert.equal(gauges.status, 200);
+  assert.match(gauges.headers.get('content-type'), /javascript/);
+  for (const p of ['/logo.svg', '/favicon.svg']) {
+    const r = await fetch(base + p);
+    assert.equal(r.status, 200, p);
+    assert.match(r.headers.get('content-type'), /^image\/svg\+xml/, p);
+  }
   assert.equal((await fetch(`${base}/nothing-here`)).status, 404);
 });
 

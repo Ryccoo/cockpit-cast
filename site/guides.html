@@ -6,11 +6,12 @@
 <title>Guides: CockpitCast</title>
 <meta name="description" content="How to set up CockpitCast: what to install, screens on the sim PC's own monitors, display devices, gauge layouts, per-aircraft screens and sim updates.">
 <meta property="og:title" content="CockpitCast guides">
-<meta property="og:description" content="Set up MSFS 2024 cockpit displays on real screens, step by step.">
+<meta property="og:description" content="Set up MSFS 2024 and 2020 cockpit displays on real screens, step by step.">
 <meta property="og:image" content="https://cockpitcast.ludvigh.dev/images/window-status.png">
 <meta property="og:url" content="https://cockpitcast.ludvigh.dev/guides.html">
 <meta name="theme-color" content="#0d1117">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23181a1e' stroke='%232ecc71' stroke-width='4'/%3E%3Cpath d='M16 17.5 23.5 9' stroke='%23f0b429' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17.5' r='2.6' fill='%23e6e6e6'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   :root { --bg: #0d1117; --panel: #161b22; --panel2: #1c2230; --line: #2a3140; --text: #e6edf3; --muted: #9aa4b2; --accent: #2ecc71; --amber: #f0b429; --cyan: #4cc9f0; }
   * { box-sizing: border-box; }
@@ -24,7 +25,7 @@
   nav .links { margin-left: auto; display: flex; gap: 18px; }
   nav .links a { color: var(--muted); text-decoration: none; font-size: 15px; }
   nav .links a:hover, nav .links a.on { color: var(--text); }
-  .gauge { width: 26px; height: 26px; }
+  .logo { width: 30px; height: 30px; }
   .layout { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 40px; }
   aside.toc { position: sticky; top: 76px; align-self: start; padding: 32px 0; font-size: 14px; }
   aside.toc b { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
@@ -68,7 +69,7 @@
 <nav>
   <div class="wrap">
     <a class="brand" href="./">
-      <svg class="gauge" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#181a1e" stroke="#2ecc71" stroke-width="4"/><path d="M16 17.5 23.5 9" stroke="#f0b429" stroke-width="3.5" stroke-linecap="round"/><circle cx="16" cy="17.5" r="2.6" fill="#e6e6e6"/></svg>
+      <img class="logo" src="logo.svg" alt="" width="30" height="30">
       CockpitCast
     </a>
     <div class="links">
@@ -118,12 +119,13 @@
     <section id="first">
       <h2>Install and first flight</h2>
       <ol>
-        <li><b>Close MSFS.</b> Setup installs a small add-on (the <i>hook</i>) into the sim's Community folder, and the sim reads add-ons only when it starts.</li>
+        <li><b>Close MSFS.</b> Setup installs a small add-on (the <i>hook</i>) into the sim's Community folder, and the sim reads add-ons only when it starts. With MSFS 2024 and MSFS 2020 on one PC, it goes into both.</li>
         <li>Run <code>CockpitCast-Host-Setup.exe</code> on the sim PC. No admin rights needed: start it normally, not "as administrator".</li>
-        <li>On the <span class="ui">MSFS Community folder</span> page, check the folder. Setup fills in the one it found. With <b>MSFS Addons Linker</b>, choose the Community folder from its options (where it puts the links), not your add-ons library.</li>
+        <li>On the <span class="ui">MSFS Community folder</span> page, check MSFS 2024's folder. Setup fills in the one it found. With <b>MSFS Addons Linker</b>, choose the Community folder from its options (where it puts the links), not your add-ons library. With only MSFS 2020 installed there is no such page: setup finds 2020's folder from the sim's own settings.</li>
         <li>Finish with <span class="ui">Start CockpitCast now</span> ticked. The CockpitCast window opens, and an icon appears in the tray (under the <kbd>^</kbd> arrow at first: drag it onto the taskbar to keep it visible).</li>
         <li>Start MSFS and load a flight. About 10 seconds after the flight is live, CockpitCast starts capturing.</li>
       </ol>
+      <div class="tip warn"><b>MSFS 2020: switch it to DirectX 12.</b> Glass displays are captured from DirectX 12 only, and DirectX 11 is MSFS 2020's default: in the sim, <span class="ui">Options</span> > <span class="ui">General Options</span> > <span class="ui">Graphics</span> > <span class="ui">DirectX version</span> > <i>DirectX 12</i>, then restart it. On DirectX 11 the status bar says so; steam gauges work with either.</div>
       <div class="tip"><b>Antivirus warning?</b> CockpitCast is not code-signed yet, and its capture module loads into the sim, which antivirus programs watch closely. A check like AVG's CyberCapture is not a finding: let it finish.</div>
     </section>
 
@@ -135,7 +137,7 @@
         <li><b>Status</b>: what is going on, and anything that needs fixing.</li>
         <li><b>Screens</b>: what each screen shows, where, and per aircraft.</li>
         <li><b>Layouts</b>: design steam gauge layouts.</li>
-        <li><b>Sim add-on</b>: the hook in the Community folder; reinstall it after sim updates.</li>
+        <li><b>Sim add-on</b>: the hook in the Community folder; reinstall it after sim updates. With both sims installed, pick MSFS 2024 or MSFS 2020 at the top.</li>
         <li><b>Devices</b>: the connected display apps (Identify, Pause, Allow control) and the cockpit controls switch.</li>
         <li><b>Help</b>: fixes for common problems, logs.</li>
         <li><b>Settings</b>: updates, beta versions, cockpit controls, knobs on screens on this PC, start with Windows.</li>
@@ -194,6 +196,7 @@
         </li>
         <li>Press <span class="ui">Save and start</span>. Double-tap or right-click a display (anywhere but on a key or knob) to get back to Settings.</li>
       </ol>
+      <p><b>A small or slow box</b> (a Raspberry Pi, an old mini PC)? <span class="ui">Steam gauge smoothness</span> in the display app's Settings (under <span class="ui">Other</span>) sets how often moving gauges redraw: <i>Smooth</i> (60 a second), <i>Balanced</i> (30) or <i>Low power</i> (15).</p>
       <p>The first time, allow CockpitCast through the Windows firewall on <b>private</b> networks on the sim PC. <span class="ui">Devices</span> in the CockpitCast window lists the connected display apps; <span class="ui">Identify</span> shows an app's name on its screen.</p>
     </section>
 
@@ -241,9 +244,9 @@
 
     <section id="updates">
       <h2>Sim updates and the add-on</h2>
-      <p>The hook holds a copy of one sim file, so <b>after every MSFS update, reinstall it</b>: close MSFS, open <span class="ui">Sim add-on</span>, press <span class="ui">Reinstall hook</span>. CockpitCast warns in the status bar when the hook is outdated or not detected.</p>
+      <p>The hook holds a copy of one sim file, so <b>after every MSFS update, reinstall it</b>: close MSFS, open <span class="ui">Sim add-on</span>, pick the sim (MSFS 2024 or MSFS 2020) and press <span class="ui">Reinstall hook</span>. Each sim has its own hook, built from its own files. CockpitCast warns in the status bar when the hook is outdated or not detected.</p>
       <ul>
-        <li><b>Community folder elsewhere</b> (another drive, MS Store version, Addons Linker): enter it in <span class="ui">Sim add-on</span> and press <span class="ui">Save</span>. CockpitCast then always uses that folder and never switches to another one by itself.</li>
+        <li><b>Community folder elsewhere</b> (another drive, MS Store version, Addons Linker): enter it in <span class="ui">Sim add-on</span> and press <span class="ui">Save</span>. CockpitCast then always uses that folder for that sim and never switches to another one by itself.</li>
         <li><b>Reinstall does not work?</b> At the bottom of <span class="ui">Sim add-on</span>: a ready-made command, or <i>Build the hook</i> and copy it into the Community folder yourself.</li>
       </ul>
     </section>
@@ -256,6 +259,8 @@
     <section id="help">
       <h2>Problems</h2>
       <p><span class="ui">Help</span> in the CockpitCast window has fixes for the common ones: glass displays not appearing, which Community folder MSFS uses, antivirus warnings, a screen covering what you need.</p>
+      <p><b>No glass displays in MSFS 2020?</b> The sim is probably on DirectX 11; the status bar then shows <i>DirectX 11</i>. Switch it to DirectX 12 (see <a href="#first">Install and first flight</a>).</p>
+      <p><b>The display app closes by itself?</b> On Windows it saves a crash report (<code>crash-….txt</code> and <code>crash-….dmp</code>) in <code>%LOCALAPPDATA%\CockpitCast\logs</code> on that device. Attach the newest pair to your report.</p>
       <p>For anything else, open an <a href="https://github.com/Ryccoo/cockpit-cast/issues">issue on GitHub</a> and attach the logs: <span class="ui">Help</span> > <span class="ui">Logs</span> has a command that zips them, with Windows' crash records, onto your desktop.</p>
     </section>
   </main>

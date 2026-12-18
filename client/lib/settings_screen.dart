@@ -195,7 +195,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('CockpitCast settings')),
+      appBar: AppBar(
+        title: Row(children: [
+          Image.asset('assets/logo.png', width: 32, height: 32, filterQuality: FilterQuality.medium),
+          const SizedBox(width: 12),
+          const Flexible(child: Text('CockpitCast settings', overflow: TextOverflow.ellipsis)),
+        ]),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),

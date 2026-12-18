@@ -1,15 +1,18 @@
 cmake_minimum_required(VERSION 3.20)
-project(cockpitcast_tray CXX)
+project(cockpitcast_tray CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Static runtime: no Visual C++ redistributable needed on the sim PC.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_compile_options(/W4 /utf-8)
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/utf-8>")
 add_compile_definitions(UNICODE _UNICODE)
 
 # Tray icon for the host (started by the host on Windows). WIN32: no console window.
-add_executable(cockpitcast-tray WIN32 src/tray.cpp)
+# Its program icon (Explorer, Start menu, the window, and the tray icon under its status dot) is the
+# CockpitCast logo: branding/cockpitcast.ico.
+file(WRITE ${CMAKE_BINARY_DIR}/icon.rc "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/../branding/cockpitcast.ico\"\n")
+add_executable(cockpitcast-tray WIN32 src/tray.cpp ${CMAKE_BINARY_DIR}/icon.rc)
 target_link_libraries(cockpitcast-tray PRIVATE gdiplus shell32 user32 ole32 advapi32 version)
 
 # The app window (editor and monitor) uses Microsoft's WebView2: its SDK (BSD licence) is fetched at

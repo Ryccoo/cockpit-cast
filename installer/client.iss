@@ -29,6 +29,8 @@ OutputBaseFilename=CockpitCast-Client-{#AppVersion}-Setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; The setup program's own icon: the CockpitCast logo.
+SetupIconFile=..\branding\cockpitcast.ico
 CloseApplications=yes
 UninstallDisplayIcon={app}\cockpitcast.exe
 #ifexist "..\LICENSE"

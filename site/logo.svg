@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- CockpitCast mark: an attitude indicator (the cockpit) sending its picture (the waves). -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2e35"/><stop offset="1" stop-color="#111216"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d5aa8"/><stop offset="1" stop-color="#3b8de2"/></linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8c5629"/><stop offset="1" stop-color="#5a3416"/></linearGradient>
+    <clipPath id="ball"><circle cx="114" cy="144" r="72"/></clipPath>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#tile)"/>
+  <g clip-path="url(#ball)">
+    <g transform="rotate(-15 114 144)">
+      <rect x="26" y="56" width="176" height="94" fill="url(#sky)"/>
+      <rect x="26" y="150" width="176" height="92" fill="url(#ground)"/>
+      <path d="M36 150h156" stroke="#ffffff" stroke-width="5"/>
+      <path d="M96 126h36M103 108h22M96 174h36" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" opacity=".85"/>
+    </g>
+  </g>
+  <circle cx="114" cy="144" r="72" fill="none" stroke="#ece9e1" stroke-width="13"/>
+  <path d="M76 152h21l10 12h14l10-12h21" fill="none" stroke="#f4a01e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="114" cy="152" r="5.5" fill="#f4a01e"/>
+  <circle cx="192" cy="64" r="10" fill="#33c27a"/>
+  <g fill="none" stroke="#33c27a" stroke-width="12" stroke-linecap="round">
+    <path d="M192 37a27 27 0 0 1 27 27"/>
+    <path d="M192 13a51 51 0 0 1 51 51"/>
+  </g>
+</svg>
