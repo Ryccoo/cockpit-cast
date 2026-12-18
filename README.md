@@ -312,10 +312,13 @@ login on the screen, so it doesn't draw over the display). More options:
 | `--name <name>` | the name the host lists this Pi under (no spaces) |
 | `--version <x.y.z>` | that release instead of the latest |
 | `--from <file>` | install a downloaded `.tar.gz` instead (no internet needed for the app itself) |
-| `--keep-console` | leave the text login on the screen on |
+| `--keep-console` | leave the text login on the screen on (`--hide-console` turns it off again) |
 | `--uninstall` | remove the app, its service and `~/cockpitcast` |
 
-Run it again to update or to change options. The log: `journalctl -u cockpitcast -f` and
+Run it again to update; it keeps the options of the last run, so give only the ones to change
+(`--host ""` drops one). Typed on the Pi's own keyboard, it sets everything up and asks you to restart
+the Pi, since turning off the text login would end that session. It stops with a message if a desktop is
+running, a download doesn't match its checksum or the app doesn't keep running. The log: `journalctl -u cockpitcast -f` and
 `~/.local/share/cockpitcast/logs`. To read the script first: download it from the same address
 ([installer/install-pi.sh](installer/install-pi.sh) in the source). Setting it up by hand instead:
 [docs/development.md](docs/development.md#display-app-on-flutter-pi).
