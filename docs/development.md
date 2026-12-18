@@ -49,6 +49,16 @@ starts the app and passes no command line:
 
 ### Display app on flutter-pi
 
+`installer/install-pi.sh` (attached to every release, see the README) does all of this. By hand:
+
+1. The libraries: `sudo apt install libegl1 libgles2 libgbm1 libdrm2 libinput10 libxkbcommon0 libudev1
+   gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav`
+2. Unpack the download in the home folder: `tar -xzf CockpitCast-Client-flutterpi-armv7.tar.gz` (it makes
+   `cockpitcast`).
+3. The user needs the `video`, `render` and `input` groups (Pi OS's first user has them).
+4. Try it from the console (not a desktop session):
+   `COCKPITCAST_ARGS="--screen 3" ~/cockpitcast/flutter-pi --release ~/cockpitcast`
+
 A systemd service that starts the app at power-on (`/etc/systemd/system/cockpitcast.service`; change the
 user and paths to yours, then `sudo systemctl enable --now cockpitcast`, and
 `sudo systemctl disable getty@tty1` so the login prompt doesn't share the screen):
@@ -63,7 +73,7 @@ Wants=network-online.target
 User=pi
 SupplementaryGroups=video render input
 WorkingDirectory=/home/pi/cockpitcast
-Environment="COCKPITCAST_ARGS=--screen pi1"
+Environment="COCKPITCAST_ARGS=--screen 3"
 ExecStart=/home/pi/cockpitcast/flutter-pi --release /home/pi/cockpitcast
 Restart=always
 RestartSec=3

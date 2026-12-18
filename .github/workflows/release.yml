@@ -5,6 +5,7 @@
 #   CockpitCast-Client-linux-arm64.tar.gz Raspberry Pi 4/5 (64-bit OS, desktop)
 #   CockpitCast-Client-flutterpi-armv7.tar.gz  Raspberry Pi and similar boards without a desktop (flutter-pi), 32-bit OS
 #   CockpitCast-Client-flutterpi-arm64.tar.gz  the same, 64-bit OS
+#   install-pi.sh                         sets the flutter-pi version up on a Pi (curl ... | bash)
 #   SHA256SUMS.txt                        checksums (the updater checks downloads against them)
 # It also builds the Android app (APK and Play Store bundle) as a test artifact of the run, not
 # attached to the release (see the android job).
@@ -230,6 +231,14 @@ jobs:
         with:
           name: flutterpi-arm64
           path: dist
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: installer/install-pi.sh
+          sparse-checkout-cone-mode: false
+          path: src
+      - name: Pi setup script
+        # Attached so `curl -fsSL .../releases/latest/download/install-pi.sh | bash` always gets the latest.
+        run: cp src/installer/install-pi.sh dist/
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt

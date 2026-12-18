@@ -2,6 +2,7 @@
 #   host   node --test (host/test): the hook's Community folder rules, which screen shows what, the
 #          updater, and a real host started isolated (no sim) on a free port
 #   client flutter analyze and flutter test (client/test)
+#   pi-setup  installer/install-pi.sh: shellcheck, and installer/test-install-pi.sh (no Pi, no root needed)
 #   flutterpi  the display app still builds for flutter-pi (32-bit), with flutter-pi's own Flutter version;
 #          kept 7 days as test-flutterpi-armv7 for trying on a board. Not run before a release: the
 #          release builds flutter-pi itself, and a failed flutter-pi build must not hold up the others.
@@ -51,6 +52,15 @@ jobs:
       - name: Test
         working-directory: client
         run: flutter test
+
+  pi-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shellcheck
+        run: shellcheck -S warning installer/install-pi.sh
+      - name: Test
+        run: bash installer/test-install-pi.sh
 
   flutterpi:
     if: ${{ !inputs.release }}
