@@ -109,7 +109,7 @@
         <thead><tr><th>Your screens are on...</th><th>Install</th></tr></thead>
         <tbody>
           <tr><td><b>Monitors connected to the sim PC</b></td><td>Only the <b>host</b> on the sim PC. Nothing else: screens are drawn straight from the graphics card. See <a href="#local">Screens on the sim PC</a>.</td></tr>
-          <tr><td><b>Another PC, a Raspberry Pi or a tablet</b></td><td>The <b>host</b> on the sim PC, and the <b>display app</b> on each of those devices. See <a href="#devices">Display devices</a>.</td></tr>
+          <tr><td><b>Another PC or a Raspberry Pi</b></td><td>The <b>host</b> on the sim PC, and the <b>display app</b> on each of those devices. See <a href="#devices">Display devices</a>.</td></tr>
           <tr><td><b>Both</b></td><td>Both. Each screen goes either to a monitor on the sim PC or to a device.</td></tr>
         </tbody>
       </table>
@@ -146,7 +146,7 @@
 
     <section id="screens">
       <h2>Screens</h2>
-      <p class="sub">A screen is one place in your cockpit that shows something: a monitor, half a monitor, a tablet.</p>
+      <p class="sub">A screen is one place in your cockpit that shows something: a monitor, or half a monitor.</p>
       <figure><img src="images/window-screens.png" alt="The Screens section: two screens, the All aircraft column and a column for the loaded aircraft" width="1400" height="560" loading="lazy"><figcaption>Each row is a screen. <b>All aircraft</b> is the normal rule; an aircraft's column overrides it for that aircraft.</figcaption></figure>
       <ol>
         <li>Open <span class="ui">Screens</span>. You start with Screen 1 and Screen 2. <span class="ui">Add screen</span> adds more; name them as you like ("Left", "Engine panel").</li>
@@ -184,7 +184,7 @@
 
     <section id="devices">
       <h2>Display devices</h2>
-      <p class="sub">A mini PC, a Raspberry Pi or a tablet next to your cockpit monitors, on the same network as the sim PC.</p>
+      <p class="sub">A mini PC or a Raspberry Pi next to your cockpit monitors, on the same network as the sim PC.</p>
       <ol>
         <li>Install the display app: <code>CockpitCast-Client-Setup.exe</code> on Windows, or the Linux and Raspberry Pi downloads.</li>
         <li>Start it. On its <span class="ui">Settings</span> page:
@@ -196,6 +196,7 @@
         </li>
         <li>Press <span class="ui">Save and start</span>. Double-tap or right-click a display (anywhere but on a key or knob) to get back to Settings.</li>
       </ol>
+      <div class="tip"><b>Raspberry Pi without a desktop</b> (Raspberry Pi OS Lite; tested on a Pi 2): no app settings needed. On the Pi, paste <code style="word-break:break-all">curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3</code>, with your screen's number instead of 3. It installs everything, starts the app at every power-on and plays the displays as hardware video. Paste it again to update. <a href="https://github.com/Ryccoo/cockpit-cast#raspberry-pi-without-a-desktop-flutter-pi">All options</a>.</div>
       <p><b>A small or slow box</b> (a Raspberry Pi, an old mini PC)? <span class="ui">Steam gauge smoothness</span> in the display app's Settings (under <span class="ui">Other</span>) sets how often moving gauges redraw: <i>Smooth</i> (60 a second), <i>Balanced</i> (30) or <i>Low power</i> (15).</p>
       <p>The first time, allow CockpitCast through the Windows firewall on <b>private</b> networks on the sim PC. <span class="ui">Devices</span> in the CockpitCast window lists the connected display apps; <span class="ui">Identify</span> shows an app's name on its screen.</p>
     </section>

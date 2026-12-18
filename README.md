@@ -7,7 +7,7 @@
 
 **Put your sim's cockpit displays on real screens.** CockpitCast streams the glass displays of
 Microsoft Flight Simulator 2024 and 2020 (for example the G1000 PFD and MFD) to small monitors: monitors on the
-sim PC itself, or driven by another device on your network (a mini PC, a Raspberry Pi, a tablet). For
+sim PC itself, or driven by another device on your network (a mini PC, a Raspberry Pi). For
 aircraft with classic round dials it draws the steam gauges itself, from live sim data.
 
 **Guides** (setting up screens, local screens, layouts, per-aircraft screens):
@@ -79,7 +79,7 @@ former monitor page (now the window's Status and Help).
    - reads flight data over SimConnect;
    - decides per screen whether to show glass or steam;
    - serves frames, gauge data and layouts to the clients over WebSocket. Devices that can play video
-     (the Android app) get H.264 instead of JPEG frames: `cockpitcast-encoder.exe` (`encoder/`, C++)
+     (Raspberry Pis under flutter-pi, the Android app) get H.264 instead of JPEG frames: `cockpitcast-encoder.exe` (`encoder/`, C++)
      encodes the display on the graphics card's own video encoder, from the same GPU textures the local
      screens use. Without a working hardware encoder they get JPEG frames;
    - advertises itself on the network with mDNS.
@@ -120,17 +120,17 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
 | Your screens are on... | Install |
 |---|---|
 | **Monitors connected to the sim PC** | Only the **host** on the sim PC. Set each screen's *On this PC* in the CockpitCast window's **Screens** section ([Local screens](#local-screens-displays-on-the-sim-pc-itself)). |
-| **Another PC, a Raspberry Pi or a tablet** | The **host** on the sim PC, and the **display app** (client) on each of those devices. |
+| **Another PC or a Raspberry Pi** | The **host** on the sim PC, and the **display app** (client) on each of those devices. |
 | Both | Both: each screen goes to the sim PC's monitors or to a device. |
 
 
-- **Sim PC:** `CockpitCast-Host-<version>-Setup.exe`. It installs the host for your Windows user (no admin
+- **Sim PC:** `CockpitCast-Host-Setup.exe`. It installs the host for your Windows user (no admin
   rights needed), with its own copy of Node.js, so there is nothing else to install. Close MSFS first:
   setup also builds and installs the Community hook from your sim's own files. Then start
   **CockpitCast** from the Start menu. It runs as a tray icon, with no console window. Ticking
   "Start when I sign in" during setup starts it with Windows.
-- **Display PCs:** `CockpitCast-Client-<version>-Setup.exe`, or the portable
-  `CockpitCast-Client-<version>-windows.zip` (unzip anywhere and run `cockpitcast.exe`). Both include
+- **Display PCs:** `CockpitCast-Client-Setup.exe`, or the portable
+  `CockpitCast-Client-windows.zip` (unzip anywhere and run `cockpitcast.exe`). Both include
   the Visual C++ runtime. For Linux and macOS, see [Client app](#client-app).
 
 After every MSFS update, run **Repair Community hook** from the Start menu (sim closed): the hook
@@ -163,7 +163,9 @@ Installed copies update themselves; there is no need to download a new installer
 - **Display PCs** (Windows client installed with the Setup program) update with the sim PC: the same
   click tells them to update too. They also update when the app starts (*Settings > Updates >
   Update automatically*, on by default), and *Update now* is there for a manual update. Linux, macOS
-  and the portable zip show that a new version exists, with a download link.
+  and the portable zip show that a new version exists, with a download link. A Raspberry Pi set up
+  with the [one-command setup](#raspberry-pi-without-a-desktop-flutter-pi) updates when you paste the
+  command again.
 - The only thing sent is a request for the latest release from GitHub's API. To turn the host's check
   off, set `"updates": false` in `host/config.json` (or `COCKPITCAST_UPDATES=0`). Copies built from
   source show that a new release exists but do not install it.
@@ -407,7 +409,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 
   **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on
   the sim PC can then press at once; a display app on another device also needs **Allow control** in
-  **Devices**, once per device. Devices lists the connected tablets and display PCs, with Identify and
+  **Devices**, once per device. Devices lists the connected display apps, with Identify and
   Pause. Until then its buttons are greyed out and say why
   when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
