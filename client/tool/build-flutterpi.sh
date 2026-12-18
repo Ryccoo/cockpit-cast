@@ -46,7 +46,11 @@ grep -q "^  sdk: ^3.13.0" pubspec.yaml || { echo "could not lower the Dart SDK v
 
 flutter pub global activate flutterpi_tool "$FLUTTERPI_TOOL" >/dev/null
 flutter pub get >/dev/null
-PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin" flutterpi_tool build --arch="$tool_arch" --cpu=generic --release
+# flutterpi_tool looks flutter-pi and the Flutter engine up with GitHub's API. It signs those requests with
+# GITHUB_TOKEN only when an artifacts repo is named; otherwise they go unsigned, and on shared CI machines
+# that hourly allowance is often used up (the build then fails). So name its default repo: same downloads.
+PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin" flutterpi_tool --github-artifacts-repo=ardera/flutter-ci \
+  build --arch="$tool_arch" --cpu=generic --release
 
 bundle=$(find build/flutter-pi -mindepth 1 -maxdepth 1 -type d | head -1)
 [ -x "$bundle/flutter-pi" ] && [ -f "$bundle/app.so" ] || { echo "no flutter-pi bundle in build/flutter-pi" >&2; exit 1; }
