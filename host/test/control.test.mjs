@@ -121,3 +121,22 @@ test('NOSE UP / NOSE DN follow the autopilot vertical mode, like the G1000 keys'
   ]);
   assert.equal(control.press(local(), 'CC:SOMETHING'), 'not a cockpit event name');
 });
+
+test('allow all devices: off by default; new devices may press, a device stopped one by one may not', (t) => {
+  const { control, dir, hook } = setup(t);
+  control.setEnabled(true);
+  assert.equal(control.allowAll, false);
+  assert.equal(control.allowed(remote()), false);
+  control.setAllowAll(true);
+  assert.equal(control.allowed(remote()), true);
+  assert.equal(control.allowed(remote('phone-0123456789')), true);
+  control.setAllowed('phone-0123456789', 'Phone', false);
+  assert.equal(control.allowed(remote('phone-0123456789')), false);
+  assert.equal(control.allowed(remote(null)), false); // an app too old to send its id
+  assert.deepEqual(control.status(), { enabled: true, allowAll: true });
+  const again = new Control({ dataDir: dir, hook });
+  assert.equal(again.allowed(remote()), true);
+  assert.equal(again.allowed(remote('phone-0123456789')), false);
+  again.setAllowAll(false);
+  assert.equal(again.allowed(remote()), false);
+});

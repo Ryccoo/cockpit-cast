@@ -393,6 +393,10 @@ export class ClientServer {
         if (!c.local) this.send(c, { type: 'error', message: 'pressing cockpit controls can be switched on only on the sim PC' });
         else this.control?.setEnabled(!!msg.on);
         break;
+      case 'setControlAllowAll': // Settings' "Allow all devices"; pages on this PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'devices can be allowed to press cockpit controls only on the sim PC' });
+        else this.control?.setAllowAll(!!msg.on);
+        break;
       case 'setScreens':
         try {
           this.screens?.setAssignments(msg.screens, msg.aircraft);
@@ -457,7 +461,7 @@ export class ClientServer {
       connectedSec: Math.round((Date.now() - c.since) / 1000),
       canPause: c.kind === 'app',
       // Pressing cockpit controls: true/false for this device, null for an app too old to send its id.
-      control: c.kind !== 'app' ? null : c.deviceId ? this.control?.devices[c.deviceId]?.allowed === true : null,
+      control: c.kind !== 'app' ? null : c.deviceId ? this.control?.deviceAllowed(c.deviceId) ?? false : null,
     }));
   }
 
