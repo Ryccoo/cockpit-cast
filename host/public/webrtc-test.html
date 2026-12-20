@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CockpitCast: WebRTC test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #e6edf3; font: 14px system-ui, sans-serif; }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #stats { position: fixed; left: 8px; top: 8px; background: #000b; padding: 8px 10px; border-radius: 6px; white-space: pre; font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<!-- Test page for WebRTC video (host/src/webrtc.mjs): /webrtc-test?display=pfd&fps=30. One glass display as
+     video, with the browser's own numbers: frames, the decoder, how long frames wait in the browser and how
+     long decoding takes, and the network round trip. -->
+<video id="v" autoplay muted playsinline></video>
+<div id="stats">connecting…</div>
+<script>
+const q = new URLSearchParams(location.search);
+const display = q.get('display') || 'pfd';
+const fps = Number(q.get('fps')) || 30;
+const video = document.getElementById('v');
+const stats = document.getElementById('stats');
+let pc = null;
+
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+// Done gathering this side's addresses (at most 2 s): the answer carries them.
+function gathered(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, 2000);
+    pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && (clearTimeout(t), resolve()));
+  });
+}
+
+async function start() {
+  pc?.close();
+  pc = new RTCPeerConnection();
+  pc.ontrack = (e) => {
+    // Show each frame as soon as it can: no extra waiting in the browser (Chrome, Safari).
+    try { e.receiver.jitterBufferTarget = 0; } catch {}
+    try { e.receiver.playoutDelayHint = 0; } catch {}
+    video.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed') setTimeout(start, 2000);
+  };
+  const { id, sdp } = await post('/webrtc/offer', { display, maxFps: fps });
+  await pc.setRemoteDescription({ type: 'offer', sdp });
+  await pc.setLocalDescription(await pc.createAnswer());
+  await gathered(pc);
+  await post('/webrtc/answer', { id, sdp: pc.localDescription.sdp });
+}
+
+let last = null, reports = 0;
+setInterval(async () => {
+  if (!pc) return;
+  const r = await pc.getStats();
+  let inb = null, pair = null, codec = null;
+  r.forEach((s) => {
+    if (s.type === 'inbound-rtp' && s.kind === 'video') inb = s;
+    if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s;
+  });
+  if (inb?.codecId) codec = r.get(inb.codecId);
+  const lines = [`${display} · ${pc.connectionState}`];
+  if (inb) {
+    const d = last ? (a, b) => (inb[a] - (last[a] ?? 0)) / Math.max(1e-9, inb[b] - (last[b] ?? 0)) : null;
+    const dt = last ? (inb.timestamp - last.timestamp) / 1000 : 0;
+    lines.push(`${inb.frameWidth ?? '?'}x${inb.frameHeight ?? '?'}  ${codec?.mimeType ?? ''} ${codec?.sdpFmtpLine?.match(/profile-level-id=\w+/)?.[0] ?? ''}`);
+    lines.push(`decoder: ${inb.decoderImplementation ?? '?'}${inb.powerEfficientDecoder ? ' (hardware)' : ''}`);
+    if (last) {
+      lines.push(`frames: ${((inb.framesDecoded - last.framesDecoded) / dt).toFixed(1)}/s decoded, dropped ${inb.framesDropped ?? 0}, lost packets ${inb.packetsLost ?? 0}`);
+      lines.push(`waiting in browser: ${(1000 * d('jitterBufferDelay', 'jitterBufferEmittedCount')).toFixed(0)} ms`);
+      lines.push(`decoding: ${(1000 * d('totalDecodeTime', 'framesDecoded')).toFixed(1)} ms per frame`);
+    }
+    lines.push(`keyframe requests: ${inb.pliCount ?? 0}`);
+    last = inb;
+  }
+  if (pair) lines.push(`network round trip: ${((pair.currentRoundTripTime ?? 0) * 1000).toFixed(1)} ms`);
+  stats.textContent = lines.join('\n');
+  // Also into the host's log (test page only): the numbers can be read without looking at the device.
+  if (++reports % 5 === 0) fetch('/webrtc/stats', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: navigator.userAgent, lines }) }).catch(() => {});
+}, 1000);
+
+start().catch((e) => (stats.textContent = `could not start: ${e.message}`));
+</script>
+</body>
+</html>
