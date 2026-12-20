@@ -138,9 +138,10 @@ contains a copy of a sim file that updates change. Uninstalling removes the prog
 asks whether to keep your learned displays and layouts.
 
 Setup puts the hook into every sim on the PC: MSFS 2024 and MSFS 2020 each get their own build, made from
-their own sim files. Setup shows which **Community folder** the hook goes into for MSFS 2024, already
-filled in, so you can check or change it; MSFS 2020's is found from its settings (or chosen in the
-**Sim add-on** section, which has a sim picker at the top). It looks for the folder you chose last time, then the one set in **MSFS Addons Linker**,
+their own sim files. Setup shows the **Community folder** the hook goes into for each sim on the PC
+(with both installed, one for MSFS 2024 and one for MSFS 2020), already filled in, so you can check or
+change them; later, the **Sim add-on** section (with a sim picker at the top) can change them too. For each
+sim it looks for the folder you chose last time, then the one set in **MSFS Addons Linker** (MSFS 2024),
 then the sim's own settings and default locations. If you use Addons Linker (add-ons kept in a library
 on another drive, linked into the sim's Community folder), choose the Community folder from its
 options, not the library: MSFS does not read the library. CockpitCast remembers the folder, so repairs

@@ -1,7 +1,7 @@
 // Builds and installs the Community hook in one go: what the installer runs, and the Start menu's
 // "Repair Community hook" (needed after every sim update, since the hook holds a copy of a sim file).
 //
-//   node hook/setup-hook.mjs [--sim 2024|2020] [--pause] [--force] [--community <folder>]
+//   node hook/setup-hook.mjs [--sim 2024|2020] [--pause] [--force] [--community <folder>] [--community-2020 <folder>]
 //
 // Without --sim it sets up every sim on this PC (hook/sims.mjs): MSFS 2024 (also when no sim is found, so
 // setup can ask for its folder, and whenever --community is given: that folder is MSFS 2024's), then MSFS
@@ -9,7 +9,8 @@
 //
 // --pause: run in its own console window (the Start menu entry). It waits for Enter at the end, and if
 // the Community folder is not found it asks for it. --force installs even if another Community package
-// replaces the same sim file. --community names the Community folder (install-hook.mjs remembers it).
+// replaces the same sim file. --community names the Community folder (install-hook.mjs remembers it): the
+// first sim's. --community-2020 names MSFS 2020's when both are set up (setup's page has a folder for each).
 // The output also goes to %LOCALAPPDATA%\CockpitCast\logs\hook-setup.log.
 // Exit code: 0 the hook is installed, 3 no Community folder found, 1 any other failure.
 
@@ -48,6 +49,8 @@ async function ask(prompt) {
 const keep = args.includes('--force') ? ['--force'] : [];
 const ci = args.indexOf('--community');
 const community = ci >= 0 && args[ci + 1] ? args[ci + 1] : null;
+const c20 = args.indexOf('--community-2020');
+const community2020 = c20 >= 0 && args[c20 + 1] ? args[c20 + 1] : null;
 const sims = args.includes('--sim')
   ? [simFromArgs(args)]
   : [SIMS[2024], SIMS[2020]].filter((sim) => isInstalled(sim) || (sim.id === '2024' && (community || !isInstalled(SIMS[2020]))));
@@ -70,7 +73,7 @@ async function setUp(sim, folder) {
 }
 let code = 0;
 for (const [n, sim] of sims.entries()) {
-  const c = await setUp(sim, n === 0 ? community : null);
+  const c = await setUp(sim, sim.id === '2020' && community2020 ? community2020 : n === 0 ? community : null);
   if (n === 0) code = c;
   else if (c !== 0 && code === 0) code = 1;
 }

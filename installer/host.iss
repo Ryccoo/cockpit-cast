@@ -183,14 +183,38 @@ begin
 end;
 
 // ---- Community folder page: where the hook goes ----
-// Shown whenever the hook task is ticked (not in silent updates, which use the remembered folder), filled
+// One folder per sim on this PC (MSFS 2024, MSFS 2020, or both; MSFS 2024 when none is found yet). Shown
+// whenever the hook task is ticked (not in silent updates, which use the remembered folders), each filled
 // in with the folder found in the same order as hook\install-hook.mjs: the folder chosen last time, the
-// Community folder set in MSFS Addons Linker, the sim's packages folder (UserCfg.opt, Steam or MS Store),
-// the default locations. Addons Linker keeps add-ons in its own library and links the enabled ones into
-// the sim's real Community folder: the hook goes there, never into the library.
+// Community folder set in MSFS Addons Linker (MSFS 2024), the sim's packages folder (UserCfg.opt, Steam or
+// MS Store), the default locations. Addons Linker keeps add-ons in its own library and links the enabled
+// ones into the sim's real Community folder: the hook goes there, never into the library.
 var
   CommunityPage: TInputDirWizardPage;
-  KeptUnchecked: Boolean; // the Community folder was kept although setup could not check it
+  Idx2024, Idx2020: Integer;            // the page's field for each sim, -1 when it has none
+  Kept2024, Kept2020: Boolean;          // the folder was kept although setup could not check it
+
+// Each sim's own places (as in hook\sims.mjs): its MS Store package folder and its Steam settings folder.
+function StoreRoot(Is2020: Boolean): String;
+begin
+  if Is2020 then
+    Result := ExpandConstant('{localappdata}\Packages\Microsoft.FlightSimulator_8wekyb3d8bbwe')
+  else
+    Result := ExpandConstant('{localappdata}\Packages\Microsoft.Limitless_8wekyb3d8bbwe');
+end;
+
+function SteamRoot(Is2020: Boolean): String;
+begin
+  if Is2020 then
+    Result := ExpandConstant('{userappdata}\Microsoft Flight Simulator')
+  else
+    Result := ExpandConstant('{userappdata}\Microsoft Flight Simulator 2024');
+end;
+
+function SimName(Is2020: Boolean): String;
+begin
+  if Is2020 then Result := 'MSFS 2020' else Result := 'MSFS 2024';
+end;
 
 // A folder the normal user can open. Setup may run elevated ("as administrator"), and an elevated
 // process can be refused a Store app's folder that the user (and Explorer) opens fine, so a folder
@@ -206,28 +230,29 @@ begin
                                  SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
-// Only the MS Store version is installed: its package folder exists and the Steam version's UserCfg.opt
-// does not. Steam-style folders (also a remembered one) are then leftovers (as in hook\install-hook.mjs).
-function StoreOnly: Boolean;
+// Only the sim's MS Store version is installed: its package folder exists and the Steam version's
+// UserCfg.opt does not. Steam-style folders (also a remembered one) are then leftovers (as in
+// hook\install-hook.mjs).
+function StoreOnly(Is2020: Boolean): Boolean;
 begin
-  Result := FolderOk(ExpandConstant('{localappdata}\Packages\Microsoft.Limitless_8wekyb3d8bbwe')) and
-            not FileExists(ExpandConstant('{userappdata}\Microsoft Flight Simulator 2024\UserCfg.opt'));
+  Result := FolderOk(StoreRoot(Is2020)) and not FileExists(SteamRoot(Is2020) + '\UserCfg.opt');
 end;
 
-function IsSteamPath(const P: String): Boolean;
+function IsSteamPath(const P: String; Is2020: Boolean): Boolean;
 begin
-  Result := Pos(Lowercase(ExpandConstant('{userappdata}\Microsoft Flight Simulator 2024\')), Lowercase(P)) = 1;
+  Result := Pos(Lowercase(AddBackslash(SteamRoot(Is2020))), Lowercase(P)) = 1;
 end;
 
-// %LOCALAPPDATA%\CockpitCast\hook.json: { "community": "C:\\...\\Community" }
-function SavedCommunity: String;
+// %LOCALAPPDATA%\CockpitCast\hook.json (MSFS 2024) or hook-2020.json: { "community": "C:\\...\\Community" }
+function SavedCommunity(Is2020: Boolean): String;
 var
   S: AnsiString;
-  T: String;
+  T, F: String;
   I: Integer;
 begin
   Result := '';
-  if not LoadStringFromFile(ExpandConstant('{localappdata}\CockpitCast\hook.json'), S) then
+  if Is2020 then F := 'hook-2020.json' else F := 'hook.json';
+  if not LoadStringFromFile(ExpandConstant('{localappdata}\CockpitCast\') + F, S) then
     Exit;
   T := String(S);
   I := Pos('"community"', T);
@@ -318,28 +343,28 @@ begin
   end;
 end;
 
-function DetectCommunity: String;
+function DetectCommunity(Is2020: Boolean): String;
 var
   C: array[0..5] of String;
   I: Integer;
   Store: Boolean;
 begin
-  C[0] := SavedCommunity;
-  C[1] := AddonsLinkerCommunity;
-  C[2] := UserCfgCommunity(ExpandConstant('{localappdata}\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\UserCfg.opt'));
-  C[3] := UserCfgCommunity(ExpandConstant('{userappdata}\Microsoft Flight Simulator 2024\UserCfg.opt'));
-  C[4] := ExpandConstant('{localappdata}\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\Packages\Community');
-  C[5] := ExpandConstant('{userappdata}\Microsoft Flight Simulator 2024\Packages\Community');
-  Store := StoreOnly;
+  C[0] := SavedCommunity(Is2020);
+  if Is2020 then C[1] := '' else C[1] := AddonsLinkerCommunity; // its settings name MSFS 2024's folder
+  C[2] := UserCfgCommunity(StoreRoot(Is2020) + '\LocalCache\UserCfg.opt');
+  C[3] := UserCfgCommunity(SteamRoot(Is2020) + '\UserCfg.opt');
+  C[4] := StoreRoot(Is2020) + '\LocalCache\Packages\Community';
+  C[5] := SteamRoot(Is2020) + '\Packages\Community';
+  Store := StoreOnly(Is2020);
   // The saved folder is the user's choice: offered even when setup cannot check it (NextButtonClick asks).
-  if (C[0] <> '') and not (Store and IsSteamPath(C[0])) then
+  if (C[0] <> '') and not (Store and IsSteamPath(C[0], Is2020)) then
   begin
     Result := C[0];
     Exit;
   end;
   Result := '';
   for I := 0 to 5 do
-    if (C[I] <> '') and not (Store and IsSteamPath(C[I])) and FolderOk(C[I]) then
+    if (C[I] <> '') and not (Store and IsSteamPath(C[I], Is2020)) and FolderOk(C[I]) then
     begin
       Result := C[I];
       Exit;
@@ -347,77 +372,108 @@ begin
 end;
 
 // Which sims are on this PC: a sim that has run once has a UserCfg.opt (as in hook\sims.mjs).
-function Has2024: Boolean;
+function HasSim(Is2020: Boolean): Boolean;
 begin
-  Result := FileExists(ExpandConstant('{localappdata}\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\UserCfg.opt')) or
-            FileExists(ExpandConstant('{userappdata}\Microsoft Flight Simulator 2024\UserCfg.opt'));
+  Result := FileExists(StoreRoot(Is2020) + '\LocalCache\UserCfg.opt') or FileExists(SteamRoot(Is2020) + '\UserCfg.opt');
 end;
 
-function Has2020: Boolean;
+// MSFS 2024 gets a field when it is installed, and also when no sim is found yet (its folder can be typed in).
+function Wants2024: Boolean;
 begin
-  Result := FileExists(ExpandConstant('{localappdata}\Packages\Microsoft.FlightSimulator_8wekyb3d8bbwe\LocalCache\UserCfg.opt')) or
-            FileExists(ExpandConstant('{userappdata}\Microsoft Flight Simulator\UserCfg.opt'));
-end;
-
-// Only MSFS 2020 here: the Community folder page (MSFS 2024's) is skipped, and the hook goes into the
-// folder MSFS 2020's settings name (setup-hook.mjs --sim 2020), or one the user picks.
-function Only2020: Boolean;
-begin
-  Result := Has2020 and not Has2024;
+  Result := HasSim(False) or not HasSim(True);
 end;
 
 procedure InitializeWizard;
+var
+  Sims: String;
 begin
+  Idx2024 := -1;
+  Idx2020 := -1;
+  if Wants2024 and HasSim(True) then
+    Sims := 'MSFS 2024 and MSFS 2020 each load add-ons from their own Community folder, and the hook goes into both.'
+  else if Wants2024 then
+    Sims := 'MSFS 2024 loads add-ons from its Community folder, and the hook goes there.'
+  else
+    Sims := 'MSFS 2020 loads add-ons from its Community folder, and the hook goes there.';
   CommunityPage := CreateInputDirPage(wpSelectTasks, 'MSFS Community folder', 'Where should the CockpitCast hook go?',
-    'The hook is a small add-on for MSFS 2024. It goes into the folder MSFS loads add-ons from: its Community folder. ' +
-    'Setup filled in the folder it found; check it, or choose another. (MSFS 2020, if installed, gets the hook too, ' +
-    'in the folder its settings name; CockpitCast''s Sim add-on page can change it.)' + #13#10#13#10 +
+    'The hook is a small add-on for the sim. ' + Sims + ' Setup filled in what it found; check it, or choose another folder.' + #13#10#13#10 +
     'Using MSFS Addons Linker, or keeping add-ons on another drive? Choose the Community folder set in its options ' +
     '(where it puts the links), not your add-ons library: MSFS does not read the library.' + #13#10#13#10 +
     'Browse does not show hidden folders such as AppData: paste the path instead (copy it from Explorer''s address bar).',
     False, '');
-  CommunityPage.Add('Community folder:');
-  CommunityPage.Values[0] := DetectCommunity;
+  if Wants2024 then
+  begin
+    Idx2024 := CommunityPage.Add('MSFS 2024 Community folder:');
+    CommunityPage.Values[Idx2024] := DetectCommunity(False);
+  end;
+  if HasSim(True) then
+  begin
+    Idx2020 := CommunityPage.Add('MSFS 2020 Community folder:');
+    CommunityPage.Values[Idx2020] := DetectCommunity(True);
+  end;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = CommunityPage.ID) and (not WizardIsTaskSelected('hook') or Only2020);
+  Result := (PageID = CommunityPage.ID) and not WizardIsTaskSelected('hook');
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+// Cleans up field Idx (quotes from "Copy as path", spaces) and checks it; False to stay on the page.
+function CheckField(Idx: Integer; Is2020: Boolean; var Kept: Boolean): Boolean;
 var
   V: String;
 begin
   Result := True;
-  if CurPageID <> CommunityPage.ID then
+  Kept := False;
+  if Idx < 0 then
     Exit;
-  // Windows' "Copy as path" adds quotes; spaces around the path are never part of it.
-  V := CommunityPage.Values[0];
+  V := CommunityPage.Values[Idx];
   StringChangeEx(V, '"', '', True);
   V := RemoveBackslashUnlessRoot(Trim(V));
-  CommunityPage.Values[0] := V;
-  KeptUnchecked := False;
-  if not FolderOk(V) then
-  begin
-    // Keep it anyway: the user may know better (setup can be refused a folder Explorer opens).
-    if MsgBox('Setup cannot find or open this folder:' + #13#10 + V + #13#10#13#10 +
-              'Use it anyway? Setup remembers it, but may not be able to install the hook there; ' +
-              'you can then copy the hook in yourself (CockpitCast''s monitor > Troubleshooting).' + #13#10#13#10 +
-              'No: go back and choose another folder (copy the path from Explorer''s address bar).',
-              mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-      KeptUnchecked := True
-    else
-      Result := False;
-  end;
+  CommunityPage.Values[Idx] := V;
+  if FolderOk(V) then
+    Exit;
+  // Keep it anyway: the user may know better (setup can be refused a folder Explorer opens).
+  if MsgBox('Setup cannot find or open ' + SimName(Is2020) + '''s Community folder:' + #13#10 + V + #13#10#13#10 +
+            'Use it anyway? Setup remembers it, but may not be able to install the hook there; ' +
+            'you can then copy the hook in yourself (CockpitCast''s Sim add-on section).' + #13#10#13#10 +
+            'No: go back and choose another folder (copy the path from Explorer''s address bar).',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Kept := True
+  else
+    Result := False;
 end;
 
-// Remember Dir as the Community folder without installing (install-hook --save-only), as the original user.
-procedure RememberCommunity(const Dir: String);
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID <> CommunityPage.ID then
+    Exit;
+  Result := CheckField(Idx2024, False, Kept2024) and CheckField(Idx2020, True, Kept2020);
+end;
+
+// A page field as a command-line value, '' when there is none (or in a silent update, which uses the
+// remembered folders). A trailing backslash would escape the closing quote ("E:\" as a drive root), so
+// it gets a dot.
+function FieldDir(Idx: Integer): String;
+begin
+  Result := '';
+  if (Idx < 0) or WizardSilent then
+    Exit;
+  Result := RemoveBackslashUnlessRoot(Trim(CommunityPage.Values[Idx]));
+  if (Result <> '') and (Result[Length(Result)] = '\') then
+    Result := Result + '.';
+end;
+
+// Remember Dir as the sim's Community folder without installing (install-hook --save-only), as the
+// original user.
+procedure RememberCommunity(const Dir: String; Is2020: Boolean);
 var
   Code: Integer;
+  Sim: String;
 begin
-  ExecAsOriginalUser(ExpandConstant('{app}\node\node.exe'), '"' + ExpandConstant('{app}\hook\install-hook.mjs') + '" --community "' + Dir + '" --save-only',
+  if Is2020 then Sim := ' --sim 2020' else Sim := ' --sim 2024';
+  ExecAsOriginalUser(ExpandConstant('{app}\node\node.exe'), '"' + ExpandConstant('{app}\hook\install-hook.mjs') + '"' + Sim + ' --community "' + Dir + '" --save-only',
                      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
@@ -435,54 +491,61 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
-  Dir, SimArg, SimName: String;
+  Dir, Dir2020, Args, FirstSim, FirstArg: String;
   Log: AnsiString;
 begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('hook') then
   begin
-    // Without --sim, setup-hook.mjs sets up MSFS 2024 and, if installed, MSFS 2020.
-    SimArg := '';
-    SimName := 'MSFS 2024';
-    if Only2020 then
+    // setup-hook.mjs sets up every sim on this PC, MSFS 2024 first, each into the folder from its own
+    // field on the page (the hook remembers them for repairs after sim updates).
+    Dir := FieldDir(Idx2024);
+    Dir2020 := FieldDir(Idx2020);
+    // A folder kept although setup could not check it: remember it first (a failed install saves nothing).
+    if Kept2024 and (Dir <> '') then
+      RememberCommunity(Dir, False);
+    if Kept2020 and (Dir2020 <> '') then
+      RememberCommunity(Dir2020, True);
+    Args := '';
+    if Dir <> '' then
+      Args := ' --community "' + Dir + '"';
+    if Dir2020 <> '' then
+      Args := Args + ' --community-2020 "' + Dir2020 + '"';
+    if Wants2024 then
     begin
-      SimArg := ' --sim 2020';
-      SimName := 'MSFS 2020';
+      FirstSim := 'MSFS 2024';
+      FirstArg := ' --sim 2024';
+    end
+    else
+    begin
+      // Only MSFS 2020 here: set up just that one.
+      FirstSim := 'MSFS 2020';
+      FirstArg := ' --sim 2020';
+      Args := FirstArg;
+      if Dir2020 <> '' then
+        Args := Args + ' --community "' + Dir2020 + '"';
     end;
     WizardForm.StatusLabel.Caption := 'Installing the Community hook into MSFS...';
-    // The folder from the Community folder page (remembered by the hook). Silent updates skip the page
-    // and use the remembered folder; so does a PC with only MSFS 2020 (no page).
+    Code := SetupHook(Args);
+    // 3: the first sim's Community folder was not found (a silent update, and the folder is gone). Ask
+    // for it; the hook remembers the answer. Also during CockpitCast's own updates: someone clicked
+    // Install update.
     Dir := '';
-    if not WizardSilent and not Only2020 then
-      Dir := RemoveBackslashUnlessRoot(Trim(CommunityPage.Values[0]));
-    // A trailing backslash would escape the closing quote ("E:" as a drive root).
-    if (Dir <> '') and (Dir[Length(Dir)] = '') then
-      Dir := Dir + '.';
-    // A folder kept although setup could not check it: remember it first (a failed install saves nothing).
-    if KeptUnchecked and (Dir <> '') then
-      RememberCommunity(Dir);
-    if Dir <> '' then
-      Code := SetupHook(SimArg + ' --community "' + Dir + '"')
-    else
-      Code := SetupHook(SimArg);
-    // 3: no Community folder found (a silent update, and the folder is gone). Ask for it; the hook
-    // remembers the answer. Also during CockpitCast's own updates: someone clicked Install update.
-    Dir := '';
-    while (Code = 3) and not KeptUnchecked and
-          BrowseForFolder(SimName + '''s Community folder was not found. Choose the Community folder the sim ' +
+    while (Code = 3) and not (Kept2024 or Kept2020) and
+          BrowseForFolder(FirstSim + '''s Community folder was not found. Choose the Community folder the sim ' +
                           'loads add-ons from (for example E:\MSFS\Community). If you use Addons Linker ' +
                           'or moved your add-ons, pick the folder the sim reads them from.', Dir, False) do
     begin
       // A trailing backslash would escape the closing quote ("E:\" as a drive root).
       if (Dir <> '') and (Dir[Length(Dir)] = '\') then
         Dir := Dir + '.';
-      Code := SetupHook(SimArg + ' --community "' + Dir + '"');
+      Code := SetupHook(FirstArg + ' --community "' + Dir + '"');
     end;
     if Code <> 0 then
     begin
       LoadStringFromFile(ExpandConstant('{localappdata}\CockpitCast\logs\hook-setup.log'), Log);
       MsgBox('The Community hook could not be installed:' + #13#10#13#10 + String(Log) + #13#10 +
-             'CockpitCast is installed and remembers your Community folder. Fix the problem above, then run ' +
-             '"Repair Community hook" from the Start menu, or copy the hook in yourself (CockpitCast''s monitor > Troubleshooting).',
+             'CockpitCast is installed and remembers your Community folders. Fix the problem above, then run ' +
+             '"Repair Community hook" from the Start menu, or copy the hook in yourself (CockpitCast''s Sim add-on section).',
              mbError, MB_OK);
     end;
   end;
