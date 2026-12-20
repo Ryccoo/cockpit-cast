@@ -430,9 +430,19 @@ begin
   V := CommunityPage.Values[Idx];
   StringChangeEx(V, '"', '', True);
   V := RemoveBackslashUnlessRoot(Trim(V));
+  // Emptied: setup's own choice (the saved or detected folder), shown so the user sees what is used.
+  if V = '' then
+    V := DetectCommunity(Is2020);
   CommunityPage.Values[Idx] := V;
   if FolderOk(V) then
     Exit;
+  if V = '' then
+  begin
+    MsgBox('Setup cannot find ' + SimName(Is2020) + '''s Community folder. Choose it with Browse ' +
+           '(copy the path from Explorer''s address bar).', mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
   // Keep it anyway: the user may know better (setup can be refused a folder Explorer opens).
   if MsgBox('Setup cannot find or open ' + SimName(Is2020) + '''s Community folder:' + #13#10 + V + #13#10#13#10 +
             'Use it anyway? Setup remembers it, but may not be able to install the hook there; ' +
@@ -530,7 +540,8 @@ begin
     // for it; the hook remembers the answer. Also during CockpitCast's own updates: someone clicked
     // Install update.
     Dir := '';
-    while (Code = 3) and not (Kept2024 or Kept2020) and
+    // Only the first sim can answer 3, so only its own kept folder (already tried) stops the question.
+    while (Code = 3) and not ((Wants2024 and Kept2024) or (not Wants2024 and Kept2020)) and
           BrowseForFolder(FirstSim + '''s Community folder was not found. Choose the Community folder the sim ' +
                           'loads add-ons from (for example E:\MSFS\Community). If you use Addons Linker ' +
                           'or moved your add-ons, pick the folder the sim reads them from.', Dir, False) do

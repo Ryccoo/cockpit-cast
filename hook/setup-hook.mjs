@@ -4,8 +4,8 @@
 //   node hook/setup-hook.mjs [--sim 2024|2020] [--pause] [--force] [--community <folder>] [--community-2020 <folder>]
 //
 // Without --sim it sets up every sim on this PC (hook/sims.mjs): MSFS 2024 (also when no sim is found, so
-// setup can ask for its folder, and whenever --community is given: that folder is MSFS 2024's), then MSFS
-// 2020 if it is installed. The exit code is the first sim's; a later sim that fails makes it 1, never 3.
+// setup can ask for its folder), then MSFS 2020 if it is installed. --community is the first sim's folder:
+// MSFS 2020's when only MSFS 2020 is installed. The exit code is the first sim's; a later sim that fails makes it 1, never 3.
 //
 // --pause: run in its own console window (the Start menu entry). It waits for Enter at the end, and if
 // the Community folder is not found it asks for it. --force installs even if another Community package
@@ -24,6 +24,10 @@ import { SIMS, isInstalled, simFromArgs } from './sims.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NOT_FOUND = 3;
 const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log('node hook/setup-hook.mjs [--sim 2024|2020] [--pause] [--force] [--community <folder>] [--community-2020 <folder>]');
+  process.exit(0);
+}
 const interactive = args.includes('--pause');
 const logFile = path.join(process.env.LOCALAPPDATA ?? HERE, 'CockpitCast', 'logs', 'hook-setup.log');
 let text = '';
@@ -53,7 +57,7 @@ const c20 = args.indexOf('--community-2020');
 const community2020 = c20 >= 0 && args[c20 + 1] ? args[c20 + 1] : null;
 const sims = args.includes('--sim')
   ? [simFromArgs(args)]
-  : [SIMS[2024], SIMS[2020]].filter((sim) => isInstalled(sim) || (sim.id === '2024' && (community || !isInstalled(SIMS[2020]))));
+  : [SIMS[2024], SIMS[2020]].filter((sim) => isInstalled(sim) || (sim.id === '2024' && !isInstalled(SIMS[2020])));
 
 /// Build and install the hook for one sim; returns install-hook's exit code.
 async function setUp(sim, folder) {
