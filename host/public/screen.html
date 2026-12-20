@@ -166,6 +166,8 @@ function render() {
 // encoder) as JPEG frames over the WebSocket.
 function wantGlass(want) {
   glassWanted = want;
+  // A display no longer shown: its waiting retry stops, and it starts again from the short wait.
+  for (const id of [...retryAt.keys()]) if (!want.has(id)) { clearTimeout(retryAt.get(id)); retryAt.delete(id); retryDelay.delete(id); }
   const asVideo = (id) => !inViewer && !jpegOnly.has(id);
   for (const id of [...rtc.keys()]) if (!asVideo(id) || !want.has(id)) stopRtc(id);
   for (const id of want) if (asVideo(id) && !rtc.has(id) && !retryAt.has(id)) startRtc(id);
@@ -205,13 +207,25 @@ async function startRtc(id) {
     }, wait));
   };
   // Connected but no picture (the encoder stopped after the offer): ask again; the host then says
-  // whether the display can still come as video.
-  let lastTime = -1, still = 0;
-  v.watch = setInterval(() => {
+  // whether the display can still come as video. Counted by decoded frames (the same in all browsers;
+  // a video's currentTime can move on with no frames). A video the browser did not start (paused,
+  // waiting for a touch) is not frozen.
+  let lastFrames = -1, still = 0, busy = false;
+  v.watch = setInterval(async () => {
     if (rtc.get(id) !== v) return clearInterval(v.watch);
     const vid = items.find((it) => it.video?.display === id)?.video.vid;
-    if (!vid || document.hidden) return;
-    if (vid.currentTime !== lastTime) { lastTime = vid.currentTime; still = 0; if (vid.currentTime > 0) retryDelay.delete(id); return; }
+    if (!vid || document.hidden || (vid.paused && vid.srcObject)) { still = 0; return; }
+    if (busy) return;
+    busy = true;
+    let frames = -1;
+    try {
+      if (v.pc) (await v.pc.getStats()).forEach((r) => {
+        if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') frames = r.framesDecoded ?? -1;
+      });
+    } catch {}
+    busy = false;
+    if (rtc.get(id) !== v) return;
+    if (frames > lastFrames) { lastFrames = frames; still = 0; if (frames > 0) retryDelay.delete(id); return; }
     if (++still >= 4) again(); // 8 s without a new frame
   }, 2000);
   try {
@@ -265,7 +279,8 @@ function glassVideo(stage, cv, g, key) {
     stage.append(old.box); // the same <video> (taking it out of the page paused it)
     old.it.canvas = cv;
     old.it.g = g;
-    old.vid.play().catch(() => {});
+    const s = rtc.get(old.display)?.stream;
+    if (s) attachStream(old.it, s); else old.vid.play().catch(() => {});
     return old;
   }
   const box = document.createElement('div');
@@ -578,6 +593,11 @@ function connect() {
     connected = true;
     subs.clear();
     shown = '';
+    // The host may have restarted: a display that could not come as video may now, and waits start short.
+    jpegOnly.clear();
+    for (const t of retryAt.values()) clearTimeout(t);
+    retryAt.clear();
+    retryDelay.clear();
     if (inViewer) send({ type: 'hello', client: `Local screen ${screenId}`, role: 'local', protocol: 1 });
     // A web browser on a device: listed in Devices like a display app, with its own permission to press
     // cockpit controls (deviceId, kept in the browser).
