@@ -19,7 +19,7 @@ const MAX_BUFFERED = 1024 * 1024;
 const VIDEO_MAX_BUFFERED = 256 * 1024;
 // The CockpitCast window (editor.html + shell.js); /editor and the former monitor page lead to it too.
 // /screen: one screen's layout, full window, for the local screen viewer (localScreens.mjs).
-const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html', '/webrtc-test': 'webrtc-test.html' }; // skip frames for a client with more than this unsent
+const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html', '/webrtc-test': 'webrtc-test.html', '/view': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
   constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, webrtc = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
