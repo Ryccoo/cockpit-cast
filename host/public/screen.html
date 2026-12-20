@@ -72,6 +72,8 @@ let screenId = new URLSearchParams(location.search).get('screen') || (inViewer ?
 if (!inViewer && screenId) store.set('screen', screenId);
 let paused = false;        // paused in Devices on the sim PC (web browser)
 let menuOpen = false;
+let screensKnown = false;   // the host has sent the screen list (until then nothing is decided)
+let autoPicker = false;    // the screen list is open because this browser has no (valid) screen yet
 let ws = null, connected = false;
 let screens = [], layouts = [];
 let varIndex = {}, latest = null, latestAt = 0, refs = {};
@@ -110,7 +112,7 @@ function render() {
   }
   const hidden = !inViewer && (document.hidden || paused);
   const names = inViewer ? null : screens.map((x) => [x.id, x.name]); // the screen list (browser)
-  const key = JSON.stringify([connected, screenId, s?.name, s?.show, layout, innerWidth, innerHeight, hidden, rtcUnavailable, names]);
+  const key = JSON.stringify([connected, screenId, s?.name, s?.show, layout, innerWidth, innerHeight, hidden, rtcUnavailable, names, screensKnown]);
   if (key === shown) return;
   shown = key;
   const stage = $('stage');
@@ -121,7 +123,9 @@ function render() {
   const layoutKey = JSON.stringify(layout ?? null);
   if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); clearKnob(); }
   if (!connected) { wantGlass(new Set()); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), 'Waiting for CockpitCast'); }
-  if (!inViewer && (!screenId || !s)) { wantGlass(new Set()); message(''); return showPicker(); }
+  if (!inViewer && !screensKnown) { wantGlass(new Set()); return message('CockpitCast', 'Connecting'); }
+  if (!inViewer && (!screenId || !s)) { wantGlass(new Set()); message(''); autoPicker = true; return showPicker(); }
+  if (autoPicker) { autoPicker = false; closePanel(); } // the screen is known now (a list opened from the menu stays)
   if (hidden) { wantGlass(new Set()); return message(s.name || `Screen ${screenId}`, paused ? 'Paused in CockpitCast on the sim PC' : ''); }
   if (!layout) { wantGlass(new Set()); return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'); }
   message('');
@@ -328,6 +332,7 @@ function showPicker() {
 
 function chooseScreen(id) {
   screenId = id;
+  autoPicker = false;
   store.set('screen', id);
   history.replaceState(null, '', `${location.pathname}?screen=${encodeURIComponent(id)}`);
   closePanel();
@@ -540,12 +545,13 @@ function connect() {
     send({ type: 'subscribeData', maxHz: 60 });
     render();
   };
-  ws.onclose = () => { connected = false; latest = null; shown = ''; render(); setTimeout(connect, 1000); };
+  ws.onclose = () => { connected = false; screensKnown = false; latest = null; shown = ''; render(); setTimeout(connect, 1000); };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
     if (m.type === 'screens') {
       screens = m.screens || [];
+      screensKnown = true;
       if (m.localKnobs) { knobOpts = m.localKnobs; keepKnob(); }
       render();
     }
