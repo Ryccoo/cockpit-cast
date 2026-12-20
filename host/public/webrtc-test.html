@@ -50,7 +50,7 @@ async function start() {
     video.srcObject = e.streams[0] ?? new MediaStream([e.track]);
   };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'failed') setTimeout(start, 2000);
+    if (pc.connectionState === 'failed') setTimeout(() => start().catch((e) => console.warn(e)), 2000);
   };
   const { id, sdp } = await post('/webrtc/offer', { display, maxFps: fps });
   await pc.setRemoteDescription({ type: 'offer', sdp });

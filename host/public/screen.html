@@ -112,7 +112,7 @@ function render() {
   }
   const hidden = !inViewer && (document.hidden || paused);
   const names = inViewer ? null : screens.map((x) => [x.id, x.name]); // the screen list (browser)
-  const key = JSON.stringify([connected, screenId, s?.name, s?.show, layout, innerWidth, innerHeight, hidden, rtcUnavailable, names, screensKnown]);
+  const key = JSON.stringify([connected, screenId, s?.name, s?.show, layout, innerWidth, innerHeight, hidden, [...jpegOnly], names, screensKnown]);
   if (key === shown) return;
   shown = key;
   const stage = $('stage');
@@ -154,27 +154,33 @@ function render() {
       });
     } else if (g.type === 'knob') item.stop = knobInput(cv, g.options || {}, item.knob);
     else cv.style.pointerEvents = 'none'; // labels, panels, gauges: clicks go through to keys under them
-    if (g.type === 'glass' && !inViewer && !rtcUnavailable && g.options?.display) item.video = glassVideo(stage, cv, g);
+    if (g.type === 'glass' && !inViewer && !jpegOnly.has(g.options?.display) && g.options?.display) item.video = glassVideo(stage, cv, g, itemKey);
     items.push(item);
   }
   wantGlass(new Set(layout.gauges.filter((g) => g.type === 'glass' && g.options?.display).map((g) => g.options.display)));
   for (const it of items) if (it.video) placeVideo(it);
+  for (const k of [...videoCache.keys()]) if (!items.some((it) => it.video === videoCache.get(k))) videoCache.delete(k);
 }
 
 // The displays glass parts need: as WebRTC video in a browser, else (and when this PC has no hardware
 // encoder) as JPEG frames over the WebSocket.
 function wantGlass(want) {
-  const asVideo = !inViewer && !rtcUnavailable;
-  for (const id of [...rtc.keys()]) if (!asVideo || !want.has(id)) stopRtc(id);
-  if (asVideo) for (const id of want) if (!rtc.has(id)) startRtc(id);
-  const jpeg = asVideo ? new Set() : want;
+  glassWanted = want;
+  const asVideo = (id) => !inViewer && !jpegOnly.has(id);
+  for (const id of [...rtc.keys()]) if (!asVideo(id) || !want.has(id)) stopRtc(id);
+  for (const id of want) if (asVideo(id) && !rtc.has(id) && !retryAt.has(id)) startRtc(id);
+  const jpeg = new Set([...want].filter((id) => !asVideo(id)));
   for (const id of subs) if (!jpeg.has(id)) { send({ type: 'unsubscribe', display: id }); subs.delete(id); }
   for (const id of jpeg) if (!subs.has(id)) { send({ type: 'subscribe', display: id, maxFps: 30 }); subs.add(id); }
 }
 
 // ---- Web browser: glass displays as WebRTC video ----
-const rtc = new Map();      // display id -> { pc, stream }
-let rtcUnavailable = false; // the host has no hardware encoder: JPEG frames instead
+const rtc = new Map();       // display id -> { pc, stream }
+const jpegOnly = new Set();  // displays the host cannot send as video (no hardware encoder, or it failed)
+const retryAt = new Map();   // display id -> its retry timer (waits longer after each failure)
+const retryDelay = new Map(); // display id -> the next wait, ms
+const videoCache = new Map(); // layout item -> its <video> parts, kept between drawings (no black flash)
+let glassWanted = new Set();
 
 async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -189,9 +195,25 @@ async function startRtc(id) {
   const again = () => {
     if (rtc.get(id) !== v) return;
     stopRtc(id);
-    // Again in 2 s (the host restarting, Wi-Fi gone for a moment): drawn anew, which asks for it again.
-    setTimeout(() => { shown = ''; render(); }, 2000);
+    // Again later (the host restarting, Wi-Fi gone for a moment, too many viewers): 2 s, then longer
+    // each time, up to 30 s. Only this video is asked for again; the page is not drawn anew.
+    const wait = retryDelay.get(id) ?? 2000;
+    retryDelay.set(id, Math.min(wait * 2, 30000));
+    retryAt.set(id, setTimeout(() => {
+      retryAt.delete(id);
+      if (glassWanted.has(id) && !rtc.has(id) && !jpegOnly.has(id)) startRtc(id);
+    }, wait));
   };
+  // Connected but no picture (the encoder stopped after the offer): ask again; the host then says
+  // whether the display can still come as video.
+  let lastTime = -1, still = 0;
+  v.watch = setInterval(() => {
+    if (rtc.get(id) !== v) return clearInterval(v.watch);
+    const vid = items.find((it) => it.video?.display === id)?.video.vid;
+    if (!vid || document.hidden) return;
+    if (vid.currentTime !== lastTime) { lastTime = vid.currentTime; still = 0; if (vid.currentTime > 0) retryDelay.delete(id); return; }
+    if (++still >= 4) again(); // 8 s without a new frame
+  }, 2000);
   try {
     const pc = (v.pc = new RTCPeerConnection());
     pc.ontrack = (e) => {
@@ -211,7 +233,7 @@ async function startRtc(id) {
     await post('/webrtc/answer', { id: offer.id, sdp: pc.localDescription.sdp });
   } catch (e) {
     if (rtc.get(id) !== v) return;
-    if (e.status === 503 && /video/.test(e.message)) { rtcUnavailable = true; stopRtc(id); shown = ''; render(); return; }
+    if (e.status === 503 && /video/.test(e.message)) { jpegOnly.add(id); stopRtc(id); shown = ''; render(); return; }
     again();
   }
 }
@@ -220,6 +242,7 @@ function stopRtc(id) {
   const v = rtc.get(id);
   if (!v) return;
   rtc.delete(id);
+  clearInterval(v.watch);
   try { v.pc?.close(); } catch {}
 }
 
@@ -234,7 +257,17 @@ function gathered(pc) {
 
 // A glass part as a <video> over its canvas: the browser shows the frames itself (no copy through the
 // canvas, the least delay). Cropped and fitted by its position and size (placeVideo).
-function glassVideo(stage, cv, g) {
+function glassVideo(stage, cv, g, key) {
+  const pos = { left: cv.style.left, top: cv.style.top, width: cv.style.width, height: cv.style.height };
+  const old = videoCache.get(key);
+  if (old && old.display === g.options.display) {
+    Object.assign(old.box.style, pos);
+    stage.append(old.box); // the same <video> (taking it out of the page paused it)
+    old.it.canvas = cv;
+    old.it.g = g;
+    old.vid.play().catch(() => {});
+    return old;
+  }
   const box = document.createElement('div');
   box.className = 'glass';
   Object.assign(box.style, { left: cv.style.left, top: cv.style.top, width: cv.style.width, height: cv.style.height });
@@ -251,11 +284,18 @@ function glassVideo(stage, cv, g) {
   const v = { box, clip, vid, dim, display: g.options.display, b: 1 };
   const s = rtc.get(v.display)?.stream;
   const it = { canvas: cv, g, video: v };
-  vid.addEventListener('resize', () => placeVideo(it));
-  vid.addEventListener('loadedmetadata', () => placeVideo(it));
+  v.it = it;
+  vid.addEventListener('resize', () => placeVideo(v.it));
+  vid.addEventListener('loadedmetadata', () => placeVideo(v.it));
   if (s) attachStream(it, s);
+  videoCache.set(key, v);
   return v;
 }
+
+// A browser may refuse to start a video by itself (iPhone Low Power Mode): a touch starts it.
+document.addEventListener('pointerdown', () => {
+  for (const v of videoCache.values()) if (v.vid.paused && v.vid.srcObject) v.vid.play().catch(() => {});
+}, true);
 
 function attachStream(it, stream) {
   const vid = it.video.vid;
@@ -280,8 +320,6 @@ function placeVideo(it) {
 
 // ---- Web browser: which screen, the menu, Identify ----
 function deviceName() {
-  const saved = store.get('name');
-  if (saved) return saved;
   const ua = navigator.userAgent;
   if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
   if (/iPhone/.test(ua)) return 'iPhone';
@@ -326,8 +364,10 @@ function panel(title, note, buttons) {
 function closePanel() { $('panel').className = ''; menuOpen = false; }
 
 function showPicker() {
-  panel('Which screen does this device show?', 'CockpitCast keeps the choice. Double tap the screen to change it later.',
-    screens.map((s) => [s.name || `Screen ${s.id}`, () => chooseScreen(s.id), s.id === screenId]));
+  panel('Which screen does this device show?', 'CockpitCast keeps the choice. Double tap the screen to change it later.', [
+    ...screens.map((s) => [s.name || `Screen ${s.id}`, () => chooseScreen(s.id), s.id === screenId]),
+    ...(autoPicker ? [] : [['Close', closePanel]]), // opened from the menu: may stay on this screen
+  ]);
 }
 
 function chooseScreen(id) {
@@ -550,8 +590,10 @@ function connect() {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
     if (m.type === 'screens') {
+      const before = screenName();
       screens = m.screens || [];
       screensKnown = true;
+      if (!inViewer && screenName() !== before) send({ type: 'shows', shows: screenName() }); // its name in Devices
       if (m.localKnobs) { knobOpts = m.localKnobs; keepKnob(); }
       render();
     }

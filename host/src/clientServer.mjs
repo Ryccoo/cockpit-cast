@@ -143,7 +143,7 @@ export class ClientServer {
     if (req.method === 'POST' && (url.pathname === '/webrtc/offer' || url.pathname === '/webrtc/answer' || url.pathname === '/webrtc/stats') && this.webrtc) {
       if (!sameOrigin(req)) return void res.writeHead(403).end('not from another site');
       readBody(req)
-        .then((body) => (url.pathname === '/webrtc/offer' ? this.webrtc.offer(body) : url.pathname === '/webrtc/answer' ? this.webrtc.answer(body) : this.webrtc.stats(body)))
+        .then((body) => (url.pathname === '/webrtc/offer' ? this.webrtc.offer(body, req.socket.remoteAddress ?? '') : url.pathname === '/webrtc/answer' ? this.webrtc.answer(body) : this.webrtc.stats(body)))
         .then((out) => {
           res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
           res.end(JSON.stringify(out));
@@ -257,7 +257,8 @@ export class ClientServer {
         // 'local': a local screen's layout page (public/screen.html), part of CockpitCast itself: not listed
         // as a display app, not counted as an open window.
         c.kind = c.name === 'Layout editor' ? 'editor' : c.name === 'Debug monitor' ? 'monitor' : msg.role === 'settings' ? 'settings' : msg.role === 'local' ? 'local' : 'app';
-        c.key = c.device ? `${c.device}|${c.window ?? ''}` : `${c.addr}|${c.name ?? ''}`;
+        // Browsers all send a general name ("iPad"): their own id tells them apart (a remembered Pause).
+        c.key = c.platform === 'web' && c.deviceId ? `web|${c.deviceId}` : c.device ? `${c.device}|${c.window ?? ''}` : `${c.addr}|${c.name ?? ''}`;
         log.info(`client #${c.id} is "${c.name}"${c.window ? ` ${c.window}` : ''}${c.shows ? ` (${c.shows})` : ''} (protocol ${msg.protocol}${c.appVersion ? `, app ${c.appVersion}` : ''})`);
         if (c.kind === 'app' && this.paused.has(c.key)) this.setPaused(c, true, false);
         this.sendControl(c);

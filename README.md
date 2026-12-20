@@ -416,8 +416,8 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on
   the sim PC can then press at once; a display app or web browser on another device also needs **Allow
   control** in **Devices**, once per device, or **Allow all devices** in Settings (off by default: every
-  device may press, also new ones, except those stopped one by one in Devices; use it only on a home
-  network you trust). Devices lists the connected display apps, with Identify and Pause. Until then its
+  device may press, also new ones, except those stopped one by one in Devices; a browser whose data is
+  cleared comes back as a new device, so use it only on a home network you trust). Devices lists the connected display apps, with Identify and Pause. Until then its
   buttons are greyed out and say why when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window

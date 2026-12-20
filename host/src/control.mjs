@@ -96,7 +96,9 @@ export class Control extends EventEmitter {
 
   /// May this connection press controls? { local, deviceId } from the client server.
   allowed(c) {
-    return c.local || this.deviceAllowed(c.deviceId);
+    // From other devices only display apps and browsers (kind 'app'): those are listed in Devices, so
+    // they can be stopped there. An editor or 'local' page from another device never presses.
+    return c.local || (c.kind === 'app' && this.deviceAllowed(c.deviceId));
   }
 
   /// A device's own choice when it has one, else "Allow all devices". No id (an old app): never.

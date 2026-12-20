@@ -52,7 +52,7 @@ const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.pre
 // Video for devices that can play it: H.264 from the graphics card (encoder/), fed from shared textures.
 const video = new VideoEncoders({ cfg, captureConfig });
 // The same video for web browsers (tablets, phones): WebRTC.
-const webrtc = new WebRtcViewers({ video });
+const webrtc = new WebRtcViewers({ video, hasDisplay: (id) => !!hub.get(id) });
 const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
 const injector = new Injector({ cfg, sim, capture });
 const layouts = new LayoutStore(cfg.dataDir);

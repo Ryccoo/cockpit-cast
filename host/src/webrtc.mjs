@@ -10,6 +10,7 @@
 // Then the browser and the host connect directly (local network: no outside servers). A browser that
 // loses frames asks for a keyframe (RTCP PLI), which goes to the encoder.
 
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { H264Packetizer, MediaStreamTrack, RTCPeerConnection, RTCRtpCodecParameters } from 'werift';
 import { dropFiller } from './h264.mjs';
@@ -18,6 +19,8 @@ import { makeLog } from './log.mjs';
 const log = makeLog('webrtc');
 const CONNECT_MS = 20000; // a viewer that has not connected by then is dropped
 const MAX_VIEWERS = 16;
+const MAX_PER_ADDRESS = 4; // one device: a few screens or tabs, not every slot
+const STATS_MS = 2000; // the test page's reports: at most one this often into the log
 
 // The encoder makes H.264 Main without B-frames (encoder/). Offered as Main, Constrained High and
 // Constrained Baseline, so each browser can pick one it takes: their decoders read the stream's own
@@ -34,14 +37,23 @@ const H264 = ['4d001f', '640c1f', '42e01f'].map(
 );
 
 export class WebRtcViewers extends EventEmitter {
-  /// video: VideoEncoders (video.mjs). Emits 'change' when the displays viewers want change.
-  constructor({ video }) {
+  /// video: VideoEncoders (video.mjs); hasDisplay(id): a display the host knows (else no encoder is
+  /// started for it). Emits 'change' when the displays viewers want change.
+  constructor({ video, hasDisplay = () => true }) {
     super();
     this.video = video;
-    this.viewers = new Map(); // id -> { display, maxFps, pc, track, packetizer, started, connected, timer }
-    this.nextId = 1;
+    this.hasDisplay = hasDisplay;
+    this.viewers = new Map(); // id -> { display, addr, maxFps, pc, track, packetizer, started, connected, timer }
+    this.statsAt = 0;
     this.onFrame = (display, f) => this.sendFrame(display, f);
+    // A display whose encoder gave up: its viewers are dropped, and asking again gets 503, so the
+    // page shows JPEG frames instead.
+    this.onState = (display, state) => {
+      if (state !== 'failed') return;
+      for (const [id, v] of [...this.viewers]) if (v.display === display) this.drop(id, 'its encoder stopped');
+    };
     video?.on('frame', this.onFrame);
+    video?.on('state', this.onState);
   }
 
   /// Displays browsers watch, with the highest fps asked for (merged into the encoders' wanted list).
@@ -55,18 +67,23 @@ export class WebRtcViewers extends EventEmitter {
     return [...this.viewers.entries()].map(([id, v]) => ({ id, display: v.display, connected: v.connected, started: v.started }));
   }
 
-  async offer({ display, maxFps = 30 }) {
+  /// addr: the requesting device's address (a limit per device).
+  async offer({ display, maxFps = 30 }, addr = '') {
     if (!this.video?.canVideo()) throw httpError(503, 'video is not available on this PC (no hardware encoder)');
+    if (this.video.state?.(String(display)) === 'failed') throw httpError(503, 'video stopped for this display');
     display = String(display ?? '');
-    if (!/^[a-z0-9_-]{1,64}$/i.test(display)) throw httpError(400, 'bad display');
+    if (!/^[a-z0-9_-]{1,64}$/i.test(display) || !this.hasDisplay(display)) throw httpError(400, 'no such display');
     if (this.viewers.size >= MAX_VIEWERS) throw httpError(503, 'too many viewers');
+    if ([...this.viewers.values()].filter((v) => v.addr === addr).length >= MAX_PER_ADDRESS) throw httpError(503, 'too many viewers on this device');
     // No STUN or TURN servers: viewers are on the local network, and nothing goes to outside servers.
     const pc = new RTCPeerConnection({ codecs: { video: H264, audio: [] }, iceServers: [], iceUseDefaultStunServer: false, iceUseIpv6: false });
     const track = new MediaStreamTrack({ kind: 'video' });
     const transceiver = pc.addTransceiver(track, { direction: 'sendonly' });
-    const id = String(this.nextId++);
+    // Random: the id is all an answer needs, so another device must not be able to guess it.
+    const id = randomUUID();
     const v = {
       display,
+      addr,
       maxFps: Math.max(1, Math.min(60, Math.round(Number(maxFps) || 30))),
       pc,
       track,
@@ -87,8 +104,13 @@ export class WebRtcViewers extends EventEmitter {
         this.drop(id, state);
       }
     });
-    await pc.setLocalDescription(await pc.createOffer());
-    await gathered(pc);
+    try {
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+    } catch (e) {
+      this.drop(id, `offer failed: ${e.message}`);
+      throw e;
+    }
     log.info(`viewer ${id} wants ${display} @ ${v.maxFps} fps`);
     this.emit('change');
     return { id, sdp: pc.localDescription.sdp };
@@ -97,13 +119,25 @@ export class WebRtcViewers extends EventEmitter {
   async answer({ id, sdp }) {
     const v = this.viewers.get(String(id));
     if (!v) throw httpError(404, 'no such viewer');
-    await v.pc.setRemoteDescription({ type: 'answer', sdp: String(sdp) });
+    try {
+      // werift takes text that is no SDP without an error: check the basics first.
+      if (!/^v=0\r?\n/.test(String(sdp)) || !/^m=video /m.test(String(sdp))) throw new Error('not an SDP answer with video');
+      await v.pc.setRemoteDescription({ type: 'answer', sdp: String(sdp) });
+    } catch (e) {
+      this.drop(id, `bad answer: ${e.message}`);
+      throw httpError(400, `bad answer: ${e.message}`);
+    }
     return { ok: true };
   }
 
   /// What a viewer's browser measured (the test page sends it): into the log.
+  /// Any device can send it, so it is limited, and control characters cannot start fake log lines.
   stats({ ua, lines }) {
-    if (Array.isArray(lines)) log.info(`stats from ${String(ua ?? '?').slice(0, 120)}:\n  ${lines.slice(0, 12).map((l) => String(l).slice(0, 160)).join('\n  ')}`);
+    const now = Date.now();
+    if (!Array.isArray(lines) || now - this.statsAt < STATS_MS) return { ok: false };
+    this.statsAt = now;
+    const clean = (s, n) => String(s ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, n);
+    log.info(`stats from ${clean(ua || '?', 120)}:\n  ${lines.slice(0, 12).map((l) => clean(l, 160)).join('\n  ')}`);
     return { ok: true };
   }
 
@@ -138,6 +172,7 @@ export class WebRtcViewers extends EventEmitter {
 
   close() {
     this.video?.off('frame', this.onFrame);
+    this.video?.off('state', this.onState);
     for (const id of [...this.viewers.keys()]) this.drop(id, 'host stopping');
   }
 }
