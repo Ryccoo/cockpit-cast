@@ -19,10 +19,10 @@ const MAX_BUFFERED = 1024 * 1024;
 const VIDEO_MAX_BUFFERED = 256 * 1024;
 // The CockpitCast window (editor.html + shell.js); /editor and the former monitor page lead to it too.
 // /screen: one screen's layout, full window, for the local screen viewer (localScreens.mjs).
-const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html' }; // skip frames for a client with more than this unsent
+const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html', '/webrtc-test': 'webrtc-test.html', '/view': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
-  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
+  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, webrtc = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
     // Paused apps (by device and window): they get nothing, so nothing is captured for them. Kept on disk.
     this.pausedFile = dataDir ? path.join(dataDir, 'paused-apps.json') : null;
     this.paused = new Set();
@@ -51,6 +51,7 @@ export class ClientServer {
     this.onSetLocalScreens = onSetLocalScreens;
     this.control = control;
     this.video = video;
+    this.webrtc = webrtc; // WebRTC viewers in browsers (webrtc.mjs)
     this.layouts = layouts;
     this.catalog = catalog;
     this.screens = screens;
@@ -102,6 +103,7 @@ export class ClientServer {
     this.hub.on('displays', () => this.broadcast({ type: 'displays', displays: this.hub.list() }));
     this.video?.on('frame', (id, f) => this.sendVideo(id, f));
     this.video?.on('state', (id, state) => this.videoState(id, state));
+    this.webrtc?.on('change', () => this.wantedChanged());
     this.control?.on('change', () => {
       for (const c of this.clients) this.sendControl(c);
       this.sendApps();
@@ -133,6 +135,21 @@ export class ClientServer {
         })
         .catch((e) => {
           res.writeHead(500, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: e.message }));
+        });
+      return;
+    }
+    // WebRTC viewers (webrtc.mjs): from devices on the network, but only from this host's own pages.
+    if (req.method === 'POST' && (url.pathname === '/webrtc/offer' || url.pathname === '/webrtc/answer' || url.pathname === '/webrtc/stats') && this.webrtc) {
+      if (!sameOrigin(req)) return void res.writeHead(403).end('not from another site');
+      readBody(req)
+        .then((body) => (url.pathname === '/webrtc/offer' ? this.webrtc.offer(body, req.socket.remoteAddress ?? '') : url.pathname === '/webrtc/answer' ? this.webrtc.answer(body) : this.webrtc.stats(body)))
+        .then((out) => {
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+          res.end(JSON.stringify(out));
+        })
+        .catch((e) => {
+          res.writeHead(e.status ?? 500, { 'content-type': 'application/json' });
           res.end(JSON.stringify({ ok: false, error: e.message }));
         });
       return;
@@ -240,7 +257,8 @@ export class ClientServer {
         // 'local': a local screen's layout page (public/screen.html), part of CockpitCast itself: not listed
         // as a display app, not counted as an open window.
         c.kind = c.name === 'Layout editor' ? 'editor' : c.name === 'Debug monitor' ? 'monitor' : msg.role === 'settings' ? 'settings' : msg.role === 'local' ? 'local' : 'app';
-        c.key = c.device ? `${c.device}|${c.window ?? ''}` : `${c.addr}|${c.name ?? ''}`;
+        // Browsers all send a general name ("iPad"): their own id tells them apart (a remembered Pause).
+        c.key = c.platform === 'web' && c.deviceId ? `web|${c.deviceId}` : c.device ? `${c.device}|${c.window ?? ''}` : `${c.addr}|${c.name ?? ''}`;
         log.info(`client #${c.id} is "${c.name}"${c.window ? ` ${c.window}` : ''}${c.shows ? ` (${c.shows})` : ''} (protocol ${msg.protocol}${c.appVersion ? `, app ${c.appVersion}` : ''})`);
         if (c.kind === 'app' && this.paused.has(c.key)) this.setPaused(c, true, false);
         this.sendControl(c);
@@ -376,6 +394,10 @@ export class ClientServer {
         if (!c.local) this.send(c, { type: 'error', message: 'pressing cockpit controls can be switched on only on the sim PC' });
         else this.control?.setEnabled(!!msg.on);
         break;
+      case 'setControlAllowAll': // Settings' "Allow all devices"; pages on this PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'devices can be allowed to press cockpit controls only on the sim PC' });
+        else this.control?.setAllowAll(!!msg.on);
+        break;
       case 'setScreens':
         try {
           this.screens?.setAssignments(msg.screens, msg.aircraft);
@@ -440,7 +462,7 @@ export class ClientServer {
       connectedSec: Math.round((Date.now() - c.since) / 1000),
       canPause: c.kind === 'app',
       // Pressing cockpit controls: true/false for this device, null for an app too old to send its id.
-      control: c.kind !== 'app' ? null : c.deviceId ? this.control?.devices[c.deviceId]?.allowed === true : null,
+      control: c.kind !== 'app' ? null : c.deviceId ? this.control?.deviceAllowed(c.deviceId) ?? false : null,
     }));
   }
 
@@ -628,6 +650,7 @@ export class ClientServer {
   videoWanted() {
     const m = new Map();
     for (const c of this.clients) if (!c.paused) for (const [id, s] of c.subs) if (s.video) m.set(id, Math.max(m.get(id) ?? 0, s.maxFps));
+    for (const [id, fps] of this.webrtc?.wanted() ?? []) m.set(id, Math.max(m.get(id) ?? 0, fps));
     return m;
   }
 
@@ -715,6 +738,29 @@ export function ownName(hostname) {
     for (const a of list ?? []) if (a.address.toLowerCase() === h) return true;
   }
   return false;
+}
+
+// A small JSON request body (at most 64 KB: an SDP is a few KB).
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let text = '';
+    req.setEncoding('utf8');
+    req.on('data', (d) => {
+      text += d;
+      if (text.length > 65536) {
+        reject(Object.assign(new Error('too large'), { status: 413 }));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(text || '{}'));
+      } catch {
+        reject(Object.assign(new Error('bad JSON'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
 }
 
 function isLoopback(addr = '') {

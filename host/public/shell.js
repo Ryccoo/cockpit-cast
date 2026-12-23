@@ -214,9 +214,12 @@ for (const id of ['btnOpenLogs', 'btnOpenLogs2']) $(id).onclick = () => localPos
 function renderDevices() {
   $('devControl').checked = !!shell.status?.control?.enabled;
   $('devControl').disabled = !isLocalPage || !connected;
+  $('devAllowAll').checked = !!shell.status?.control?.allowAll;
+  $('devAllowAll').disabled = !isLocalPage || !connected;
   renderAppsTable();
 }
 $('devControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });
+$('devAllowAll').onchange = (e) => send({ type: 'setControlAllowAll', on: e.target.checked });
 function renderAppsTable() {
   const box = $('diagApps'), m = shell.apps;
   if (!m) return void (box.innerHTML = '<p class="hint">Loading\u2026</p>');
@@ -310,6 +313,8 @@ function renderSettings() {
   $('setLocalOnly').style.display = isLocalPage ? 'none' : '';
   $('setControl').checked = !!shell.status?.control?.enabled;
   $('setControl').disabled = !isLocalPage || !connected;
+  $('setAllowAll').checked = !!shell.status?.control?.allowAll;
+  $('setAllowAll').disabled = !isLocalPage || !connected;
   const k = localKnobs ?? { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
   $('setKnobHold').value = String(k.holdSeconds);
   $('setKnobAnywhere').checked = k.dragAnywhere;
@@ -326,6 +331,7 @@ $('btnCheckUpdate').onclick = () => {
 $('btnInstallUpdate').onclick = () => { $('btnInstallUpdate').disabled = true; send({ type: 'installUpdate' }); };
 $('setBeta').onchange = (e) => send({ type: 'setUpdateBeta', on: e.target.checked });
 $('setControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });
+$('setAllowAll').onchange = (e) => send({ type: 'setControlAllowAll', on: e.target.checked });
 const sendKnobs = (knobs) => send({ type: 'setLocalScreens', knobs });
 $('setKnobHold').onchange = (e) => sendKnobs({ holdSeconds: Number(e.target.value) });
 $('setKnobAnywhere').onchange = (e) => sendKnobs({ dragAnywhere: e.target.checked });

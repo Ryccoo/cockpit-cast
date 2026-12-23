@@ -27,12 +27,26 @@
 
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { lanAddresses } from './discovery.mjs';
 import { makeLog } from './log.mjs';
 import { guessPrimary } from './displayRegistry.mjs';
 
 const log = makeLog('screens');
 const SETTLE_MS = 10_000;
+
+/// Where a web browser on the network opens this host: http://<the PC's network address>:<port>. Its
+/// screens are at /view?screen=<id> (public/screen.html in a browser). Of the addresses mDNS announces
+/// (discovery.mjs), the home network's: virtual adapters (WSL, Hyper-V, virtual machines) last, and
+/// 192.168.x.x (what home routers give) first. This PC's name when it has no network address.
+export function webBase(port, addrs = lanAddresses()) {
+  const score = ({ name, address }) =>
+    (VIRTUAL.test(name) ? 0 : 4) + (address.startsWith('192.168.') ? 2 : 0) + (/^10\./.test(address) ? 1 : 0);
+  const best = [...addrs].sort((x, y) => score(y) - score(x))[0];
+  return `http://${best?.address ?? os.hostname()}:${port}`;
+}
+const VIRTUAL = /vEthernet|WSL|Hyper-V|VirtualBox|VMware|Docker|Loopback/i;
 
 export class Screens extends EventEmitter {
   constructor({ cfg, sim, hook, registry, instruments = null }) {
@@ -163,7 +177,7 @@ export class Screens extends EventEmitter {
     for (const name of Object.keys(this.instruments?.byAircraft ?? {})) known.add(name);
     for (const d of this.registry.all()) for (const name of d.aircraft ?? []) known.add(name);
     if (aircraft) known.add(aircraft);
-    return { aircraft, perAircraft: this.perAircraft, knownAircraft: [...known].sort(), aircraftNames: this.names, localMonitors: this.localMonitors?.() ?? [], localState: this.localState?.() ?? 'none', localOnTop: this.localOnTop?.() ?? true, localKnobs: this.localKnobs?.() ?? null };
+    return { aircraft, perAircraft: this.perAircraft, knownAircraft: [...known].sort(), aircraftNames: this.names, localMonitors: this.localMonitors?.() ?? [], localState: this.localState?.() ?? 'none', localOnTop: this.localOnTop?.() ?? true, localKnobs: this.localKnobs?.() ?? null, webBase: webBase(this.cfg.port) };
   }
 
   /// Replace the screen list (from the editor): any number of screens, each with an id (what a client

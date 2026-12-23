@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CockpitCast screen</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<!-- Added to an iPhone or iPad home screen: opens full screen, without Safari's bars. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="CockpitCast">
+<meta name="theme-color" content="#000000">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; user-select: none; touch-action: none; }
   #stage { position: absolute; }
@@ -13,11 +19,30 @@
          color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
          pointer-events: none; /* lies over the layout (empty then): clicks go to its buttons */ }
   #msg small { color: #616b75; font-weight: 400; font-size: 0.55em; }
+  /* Glass in a web browser: the display's video, cropped and placed by CSS (placeVideo). */
+  .glass { position: absolute; overflow: hidden; background: #000; pointer-events: none; }
+  .glass .clip { position: absolute; overflow: hidden; }
+  .glass video { position: absolute; object-fit: fill; max-width: none; }
+  .glass .dim { position: absolute; inset: 0; }
+  /* Web browser: the screen list, the menu (double tap) and Identify. */
+  #panel { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #000c; z-index: 5; }
+  #panel.on { display: flex; }
+  #panel .box { display: flex; flex-direction: column; gap: 12px; min-width: min(80vw, 360px); max-height: 90vh; overflow: auto; padding: 20px;
+                background: #161b22; border: 1px solid #2a3140; border-radius: 12px; color: #e6edf3; font: 16px "Segoe UI", system-ui, sans-serif; }
+  #panel h1 { margin: 0 0 4px; font-size: 20px; }
+  #panel button { font: inherit; padding: 14px 16px; border-radius: 10px; border: 1px solid #2a3140; background: #1c2230; color: #e6edf3; text-align: left; }
+  #panel button.on { border-color: #2ecc71; }
+  #panel p { margin: 0; color: #9aa4b2; font-size: 14px; }
+  #toast { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; z-index: 6; pointer-events: none;
+           color: #fff; font: 700 clamp(24px, 10vmin, 96px) "Segoe UI", system-ui, sans-serif; text-shadow: 0 0 20px #000; background: #0008; }
+  #toast.on { display: flex; }
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <div id="msg"></div>
+<div id="panel"></div>
+<div id="toast"></div>
 <script src="/gauges.js"></script>
 <script>
 'use strict';
@@ -26,13 +51,29 @@
 // Draws with the same gauges as the editor (gauges.js), with live sim data at up to 60 Hz. Glass parts of
 // a layout come as pictures from the host, like in the editor. Whole glass screens never come here: the
 // viewer draws those straight from the GPU.
+//
+// In a web browser (a tablet, phone or PC on the network: /view, or /screen?screen=<id>) the same page is a
+// display device of its own: it shows whole glass displays too, as WebRTC video (host/src/webrtc.mjs, the
+// H.264 the graphics card already makes; JPEG pictures when this PC has no hardware encoder), keeps the
+// chosen screen, and is listed in Devices like a display app (Identify, Pause, Allow control).
 // Buttons press cockpit controls (when control is on in Settings; this page is on the sim PC, so it needs
-// no per-device permission). The viewer's menu (Turn local screens off / Open CockpitCast): right-click with
+// no per-device permission; in a browser on another device, also Allow control in Devices). The viewer's menu (Turn local screens off / Open CockpitCast): right-click with
 // the mouse, or double tap anything that is not a key or knob. A single tap never opens it, so a key missed
 // by a millimetre does not open it.
 
-const screenId = new URLSearchParams(location.search).get('screen') || '1';
 const $ = (id) => document.getElementById(id);
+// In cockpitcast-screens.exe (a local screen on the sim PC), or in a web browser.
+const inViewer = !!window.chrome?.webview;
+const store = {
+  get(k) { try { return localStorage.getItem(`cockpitcast.${k}`); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(`cockpitcast.${k}`, v); } catch {} },
+};
+let screenId = new URLSearchParams(location.search).get('screen') || (inViewer ? '1' : store.get('screen'));
+if (!inViewer && screenId) store.set('screen', screenId);
+let paused = false;        // paused in Devices on the sim PC (web browser)
+let menuOpen = false;
+let screensKnown = false;   // the host has sent the screen list (until then nothing is decided)
+let autoPicker = false;    // the screen list is open because this browser has no (valid) screen yet
 let ws = null, connected = false;
 let screens = [], layouts = [];
 let varIndex = {}, latest = null, latestAt = 0, refs = {};
@@ -64,8 +105,14 @@ function message(title, line) {
 // What this screen shows: a layout (drawn here), or something else (the viewer switches away from this page).
 function render() {
   const s = screens.find((x) => x.id === screenId);
-  const layout = s?.show?.kind === 'layout' ? layouts.find((l) => l.id === s.show.id) : null;
-  const key = JSON.stringify([connected, s?.name, s?.show, layout, innerWidth, innerHeight]);
+  let layout = s?.show?.kind === 'layout' ? layouts.find((l) => l.id === s.show.id) : null;
+  // In a browser a whole glass display is drawn here too: as a layout of one glass part, the window's size.
+  if (!inViewer && s?.show?.kind === 'display') {
+    layout = { width: innerWidth, height: innerHeight, gauges: [{ id: 'display', type: 'glass', x: 0, y: 0, w: innerWidth, h: innerHeight, options: { display: s.show.id, fit: 'contain' } }] };
+  }
+  const hidden = !inViewer && (document.hidden || paused);
+  const names = inViewer ? null : screens.map((x) => [x.id, x.name]); // the screen list (browser)
+  const key = JSON.stringify([connected, screenId, s?.name, s?.show, layout, innerWidth, innerHeight, hidden, [...jpegOnly], names, screensKnown]);
   if (key === shown) return;
   shown = key;
   const stage = $('stage');
@@ -75,8 +122,12 @@ function render() {
   // Only a change to this layout deselects (like the app); a resize or another layout saved does not.
   const layoutKey = JSON.stringify(layout ?? null);
   if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); clearKnob(); }
-  if (!connected) return message(s?.name || `Screen ${screenId}`, 'Waiting for CockpitCast');
-  if (!layout) return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight');
+  if (!connected) { wantGlass(new Set()); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), 'Waiting for CockpitCast'); }
+  if (!inViewer && !screensKnown) { wantGlass(new Set()); return message('CockpitCast', 'Connecting'); }
+  if (!inViewer && (!screenId || !s)) { wantGlass(new Set()); message(''); autoPicker = true; return showPicker(); }
+  if (autoPicker) { autoPicker = false; closePanel(); } // the screen is known now (a list opened from the menu stays)
+  if (hidden) { wantGlass(new Set()); return message(s.name || `Screen ${screenId}`, paused ? 'Paused in CockpitCast on the sim PC' : ''); }
+  if (!layout) { wantGlass(new Set()); return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'); }
   message('');
   // Fit the layout into the window, keeping its shape (black bars), centred.
   const k = Math.min(innerWidth / layout.width, innerHeight / layout.height);
@@ -103,12 +154,271 @@ function render() {
       });
     } else if (g.type === 'knob') item.stop = knobInput(cv, g.options || {}, item.knob);
     else cv.style.pointerEvents = 'none'; // labels, panels, gauges: clicks go through to keys under them
+    if (g.type === 'glass' && !inViewer && !jpegOnly.has(g.options?.display) && g.options?.display) item.video = glassVideo(stage, cv, g, itemKey);
     items.push(item);
   }
-  // Glass parts: frames for their displays, nothing else.
-  const want = new Set(layout.gauges.filter((g) => g.type === 'glass' && g.options?.display).map((g) => g.options.display));
-  for (const id of subs) if (!want.has(id)) { send({ type: 'unsubscribe', display: id }); subs.delete(id); }
-  for (const id of want) if (!subs.has(id)) { send({ type: 'subscribe', display: id, maxFps: 30 }); subs.add(id); }
+  wantGlass(new Set(layout.gauges.filter((g) => g.type === 'glass' && g.options?.display).map((g) => g.options.display)));
+  for (const it of items) if (it.video) placeVideo(it);
+  for (const k of [...videoCache.keys()]) if (!items.some((it) => it.video === videoCache.get(k))) videoCache.delete(k);
+}
+
+// The displays glass parts need: as WebRTC video in a browser, else (and when this PC has no hardware
+// encoder) as JPEG frames over the WebSocket.
+function wantGlass(want) {
+  glassWanted = want;
+  // A display no longer shown: its waiting retry stops, and it starts again from the short wait.
+  for (const id of [...retryAt.keys()]) if (!want.has(id)) { clearTimeout(retryAt.get(id)); retryAt.delete(id); retryDelay.delete(id); }
+  const asVideo = (id) => !inViewer && !jpegOnly.has(id);
+  for (const id of [...rtc.keys()]) if (!asVideo(id) || !want.has(id)) stopRtc(id);
+  for (const id of want) if (asVideo(id) && !rtc.has(id) && !retryAt.has(id)) startRtc(id);
+  const jpeg = new Set([...want].filter((id) => !asVideo(id)));
+  for (const id of subs) if (!jpeg.has(id)) { send({ type: 'unsubscribe', display: id }); subs.delete(id); }
+  for (const id of jpeg) if (!subs.has(id)) { send({ type: 'subscribe', display: id, maxFps: 30 }); subs.add(id); }
+}
+
+// ---- Web browser: glass displays as WebRTC video ----
+const rtc = new Map();       // display id -> { pc, stream }
+const jpegOnly = new Set();  // displays the host cannot send as video (no hardware encoder, or it failed)
+const retryAt = new Map();   // display id -> its retry timer (waits longer after each failure)
+const retryDelay = new Map(); // display id -> the next wait, ms
+const videoCache = new Map(); // layout item -> its <video> parts, kept between drawings (no black flash)
+let glassWanted = new Set();
+
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
+  return j;
+}
+
+async function startRtc(id) {
+  const v = { pc: null, stream: null };
+  rtc.set(id, v);
+  const again = () => {
+    if (rtc.get(id) !== v) return;
+    stopRtc(id);
+    // Again later (the host restarting, Wi-Fi gone for a moment, too many viewers): 2 s, then longer
+    // each time, up to 30 s. Only this video is asked for again; the page is not drawn anew.
+    const wait = retryDelay.get(id) ?? 2000;
+    retryDelay.set(id, Math.min(wait * 2, 30000));
+    retryAt.set(id, setTimeout(() => {
+      retryAt.delete(id);
+      if (glassWanted.has(id) && !rtc.has(id) && !jpegOnly.has(id)) startRtc(id);
+    }, wait));
+  };
+  // Connected but no picture (the encoder stopped after the offer): ask again; the host then says
+  // whether the display can still come as video. Counted by decoded frames (the same in all browsers;
+  // a video's currentTime can move on with no frames). A video the browser did not start (paused,
+  // waiting for a touch) is not frozen.
+  let lastFrames = -1, still = 0, busy = false;
+  v.watch = setInterval(async () => {
+    if (rtc.get(id) !== v) return clearInterval(v.watch);
+    const vid = items.find((it) => it.video?.display === id)?.video.vid;
+    if (!vid || document.hidden || (vid.paused && vid.srcObject)) { still = 0; return; }
+    if (busy) return;
+    busy = true;
+    let frames = -1;
+    try {
+      if (v.pc) (await v.pc.getStats()).forEach((r) => {
+        if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') frames = r.framesDecoded ?? -1;
+      });
+    } catch {}
+    busy = false;
+    if (rtc.get(id) !== v) return;
+    if (frames > lastFrames) { lastFrames = frames; still = 0; if (frames > 0) retryDelay.delete(id); return; }
+    if (++still >= 4) again(); // 8 s without a new frame
+  }, 2000);
+  try {
+    const pc = (v.pc = new RTCPeerConnection());
+    pc.ontrack = (e) => {
+      // Each frame as soon as it can be shown: no extra waiting in the browser.
+      try { e.receiver.jitterBufferTarget = 0; } catch {}
+      try { e.receiver.playoutDelayHint = 0; } catch {}
+      v.stream = e.streams[0] ?? new MediaStream([e.track]);
+      for (const it of items) if (it.video?.display === id) attachStream(it, v.stream);
+    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') again(); };
+    const offer = await post('/webrtc/offer', { display: id, maxFps: 30 });
+    if (rtc.get(id) !== v) return;
+    await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await gathered(pc);
+    if (rtc.get(id) !== v) return;
+    await post('/webrtc/answer', { id: offer.id, sdp: pc.localDescription.sdp });
+  } catch (e) {
+    if (rtc.get(id) !== v) return;
+    if (e.status === 503 && /video/.test(e.message)) { jpegOnly.add(id); stopRtc(id); shown = ''; render(); return; }
+    again();
+  }
+}
+
+function stopRtc(id) {
+  const v = rtc.get(id);
+  if (!v) return;
+  rtc.delete(id);
+  clearInterval(v.watch);
+  try { v.pc?.close(); } catch {}
+}
+
+// This side's addresses are in the answer (no trickle): wait for them, at most 2 s.
+function gathered(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, 2000);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); } });
+  });
+}
+
+// A glass part as a <video> over its canvas: the browser shows the frames itself (no copy through the
+// canvas, the least delay). Cropped and fitted by its position and size (placeVideo).
+function glassVideo(stage, cv, g, key) {
+  const pos = { left: cv.style.left, top: cv.style.top, width: cv.style.width, height: cv.style.height };
+  const old = videoCache.get(key);
+  if (old && old.display === g.options.display) {
+    Object.assign(old.box.style, pos);
+    stage.append(old.box); // the same <video> (taking it out of the page paused it)
+    old.it.canvas = cv;
+    old.it.g = g;
+    const s = rtc.get(old.display)?.stream;
+    if (s) attachStream(old.it, s); else old.vid.play().catch(() => {});
+    return old;
+  }
+  const box = document.createElement('div');
+  box.className = 'glass';
+  Object.assign(box.style, { left: cv.style.left, top: cv.style.top, width: cv.style.width, height: cv.style.height });
+  const clip = document.createElement('div');
+  clip.className = 'clip';
+  const vid = document.createElement('video');
+  Object.assign(vid, { muted: true, autoplay: true, playsInline: true, disablePictureInPicture: true });
+  vid.setAttribute('playsinline', '');
+  const dim = document.createElement('div');
+  dim.className = 'dim';
+  clip.append(vid, dim);
+  box.append(clip);
+  stage.append(box);
+  const v = { box, clip, vid, dim, display: g.options.display, b: 1 };
+  const s = rtc.get(v.display)?.stream;
+  const it = { canvas: cv, g, video: v };
+  v.it = it;
+  vid.addEventListener('resize', () => placeVideo(v.it));
+  vid.addEventListener('loadedmetadata', () => placeVideo(v.it));
+  if (s) attachStream(it, s);
+  videoCache.set(key, v);
+  return v;
+}
+
+// A browser may refuse to start a video by itself (iPhone Low Power Mode): a touch starts it.
+document.addEventListener('pointerdown', () => {
+  for (const v of videoCache.values()) if (v.vid.paused && v.vid.srcObject) v.vid.play().catch(() => {});
+}, true);
+
+function attachStream(it, stream) {
+  const vid = it.video.vid;
+  if (vid.srcObject !== stream) vid.srcObject = stream;
+  vid.play().catch(() => {});
+}
+
+function placeVideo(it) {
+  const { clip, vid } = it.video;
+  const o = it.g.options || {};
+  const w = it.canvas.clientWidth, h = it.canvas.clientHeight, vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!vw || !vh || !w || !h) { clip.style.display = 'none'; return; }
+  clip.style.display = '';
+  const c = o.crop || { x: 0, y: 0, w: 1, h: 1 };
+  const sw = Math.max(1, c.w * vw), sh = Math.max(1, c.h * vh);
+  let kx = w / sw, ky = h / sh;
+  if (o.fit !== 'fill') kx = ky = o.fit === 'cover' ? Math.max(kx, ky) : Math.min(kx, ky);
+  const dw = sw * kx, dh = sh * ky;
+  Object.assign(clip.style, { left: (w - dw) / 2 + 'px', top: (h - dh) / 2 + 'px', width: dw + 'px', height: dh + 'px' });
+  Object.assign(vid.style, { left: -c.x * vw * kx + 'px', top: -c.y * vh * ky + 'px', width: vw * kx + 'px', height: vh * ky + 'px' });
+}
+
+// ---- Web browser: which screen, the menu, Identify ----
+function deviceName() {
+  const ua = navigator.userAgent;
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
+  return 'Web browser';
+}
+
+function deviceId() {
+  let id = store.get('device');
+  if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+    store.set('device', id);
+  }
+  return id;
+}
+
+function screenName() {
+  const s = screens.find((x) => x.id === screenId);
+  return s?.name || (screenId ? `Screen ${screenId}` : 'choosing a screen');
+}
+
+function panel(title, note, buttons) {
+  const p = $('panel');
+  p.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'box';
+  const h = document.createElement('h1');
+  h.textContent = title;
+  box.append(h);
+  if (note) { const n = document.createElement('p'); n.textContent = note; box.append(n); }
+  for (const [label, fn, on] of buttons) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (on) b.className = 'on';
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    box.append(b);
+  }
+  p.append(box);
+  p.className = 'on';
+}
+
+function closePanel() { $('panel').className = ''; menuOpen = false; }
+
+function showPicker() {
+  panel('Which screen does this device show?', 'CockpitCast keeps the choice. Double tap the screen to change it later.', [
+    ...screens.map((s) => [s.name || `Screen ${s.id}`, () => chooseScreen(s.id), s.id === screenId]),
+    ...(autoPicker ? [] : [['Close', closePanel]]), // opened from the menu: may stay on this screen
+  ]);
+}
+
+function chooseScreen(id) {
+  screenId = id;
+  autoPicker = false;
+  store.set('screen', id);
+  history.replaceState(null, '', `${location.pathname}?screen=${encodeURIComponent(id)}`);
+  closePanel();
+  send({ type: 'shows', shows: screenName() });
+  shown = '';
+  render();
+}
+
+function showMenu() {
+  menuOpen = true;
+  const full = document.fullscreenElement || document.webkitFullscreenElement;
+  const canFull = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+  panel(screenName(), `${deviceName()} · CockpitCast`, [
+    ...(canFull ? [[full ? 'Leave full screen' : 'Full screen', () => { closePanel(); toggleFullscreen(); }]] : []),
+    ['Choose another screen', () => { menuOpen = false; showPicker(); }],
+    ['Close', closePanel],
+  ]);
+}
+
+function toggleFullscreen() {
+  const el = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+  else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el, { navigationUI: 'hide' })?.catch?.(() => {});
+}
+
+function toast(text, seconds) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = 'on';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.className = ''), seconds * 1000);
 }
 
 // A knob: drag up (or right) turns right and down (or left) turns left, one click per KNOB_STEP pixels (a
@@ -240,7 +550,12 @@ function draw() {
   requestAnimationFrame(draw);
   const dpr = devicePixelRatio || 1;
   const now = performance.now();
-  for (const { canvas, g, pressedUntil, knob } of items) {
+  for (const { canvas, g, pressedUntil, knob, video } of items) {
+    if (video) {
+      const b = brightness[video.display] ?? 1;
+      if (b !== video.b) { video.b = b; video.dim.style.background = b < 1 ? `rgba(0,0,0,${1 - b})` : 'transparent'; }
+      continue; // the <video> over it shows the glass
+    }
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const ctx = canvas.getContext('2d');
@@ -278,21 +593,34 @@ function connect() {
     connected = true;
     subs.clear();
     shown = '';
-    send({ type: 'hello', client: `Local screen ${screenId}`, role: 'local', protocol: 1 });
+    // The host may have restarted: a display that could not come as video may now, and waits start short.
+    jpegOnly.clear();
+    for (const t of retryAt.values()) clearTimeout(t);
+    retryAt.clear();
+    retryDelay.clear();
+    if (inViewer) send({ type: 'hello', client: `Local screen ${screenId}`, role: 'local', protocol: 1 });
+    // A web browser on a device: listed in Devices like a display app, with its own permission to press
+    // cockpit controls (deviceId, kept in the browser).
+    else send({ type: 'hello', client: deviceName(), device: deviceName(), window: 'browser', shows: screenName(), platform: 'web', deviceId: deviceId(), protocol: 1 });
     send({ type: 'subscribeData', maxHz: 60 });
     render();
   };
-  ws.onclose = () => { connected = false; latest = null; shown = ''; render(); setTimeout(connect, 1000); };
+  ws.onclose = () => { connected = false; screensKnown = false; latest = null; shown = ''; render(); setTimeout(connect, 1000); };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
     if (m.type === 'screens') {
+      const before = screenName();
       screens = m.screens || [];
+      screensKnown = true;
+      if (!inViewer && screenName() !== before) send({ type: 'shows', shows: screenName() }); // its name in Devices
       if (m.localKnobs) { knobOpts = m.localKnobs; keepKnob(); }
       render();
     }
     else if (m.type === 'layouts') { layouts = m.layouts || []; render(); }
     else if (m.type === 'control') control = m;
+    else if (m.type === 'identify') toast(deviceName(), m.seconds || 8);
+    else if (m.type === 'paused') { paused = !!m.paused; render(); }
     else if (m.type === 'displays') brightness = Object.fromEntries((m.displays || []).map((d) => [d.id, d.brightness ?? 1]));
     else if (m.type === 'dataVars') varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i]));
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
@@ -303,7 +631,7 @@ function connect() {
 // The viewer's menu instead of the browser's: right-click with the mouse. Not the touch screen's own
 // long press (it comes as a contextmenu too): that is a knob push or a key held, maybe just missed.
 const TAP_MS = 350, BETWEEN_MS = 400, TAP_SLOP = 20, NEAR = 60;
-const openMenu = () => window.chrome?.webview?.postMessage('menu');
+const openMenu = () => (inViewer ? window.chrome.webview.postMessage('menu') : $('panel').className === 'on' ? null : showMenu());
 let lastPointer = 'mouse';
 addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }, true);
 addEventListener('contextmenu', (e) => {
@@ -354,6 +682,8 @@ addEventListener('pointerup', (e) => {
 });
 addEventListener('pointercancel', endKnobDrag);
 addEventListener('resize', render);
+// A browser tab in the background: no video (nothing encoded for it on the sim PC).
+document.addEventListener('visibilitychange', render);
 render();
 connect();
 requestAnimationFrame(draw);

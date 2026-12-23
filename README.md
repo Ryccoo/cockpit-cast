@@ -21,6 +21,8 @@ aircraft with classic round dials it draws the steam gauges itself, from live si
   app, no network, straight from the graphics card.
 - **No keyboard on the display box.** The client finds the host on the network by itself, can start
   at sign-in in full screen, and shows whatever the host assigns to its screen.
+- **Or just a web browser.** A phone, tablet or any computer on your network can show a screen in its
+  browser, with nothing to install: glass displays play as live video (WebRTC).
 - **Read-only unless you press a button.** Layout buttons (for example the ready-made G1000 PFD and MFD
   bezels) press cockpit controls, once you switch that on in Settings. Nothing else is sent to the sim.
 
@@ -63,7 +65,9 @@ former monitor page (now the window's Status and Help).
  │                                                         │ ▼
  │ Host (Node.js) ── JPEG frames + gauge data + layouts ────┼───────► Client app (Flutter)
  │   web: the CockpitCast window (status, screens, layouts) │ WebSocket  Windows / Linux / Pi /
- └─────────────────────────────────────────────────────────┘ + mDNS     macOS / Android
+ │                                                         │ + mDNS     macOS / Android
+ │        ── /view page + WebRTC video ─────────────────────┼───────► Web browser (any device)
+ └─────────────────────────────────────────────────────────┘
 ```
 
 1. **Community hook** (`hook/`). A small Community package that adds a few lines to the sim's
@@ -82,6 +86,8 @@ former monitor page (now the window's Status and Help).
      (Raspberry Pis under flutter-pi, the Android app) get H.264 instead of JPEG frames: `cockpitcast-encoder.exe` (`encoder/`, C++)
      encodes the display on the graphics card's own video encoder, from the same GPU textures the local
      screens use. Without a working hardware encoder they get JPEG frames;
+   - serves the same screens to web browsers (`/view`): gauges drawn in the browser, glass displays as
+     WebRTC video from the same encoder;
    - advertises itself on the network with mDNS.
 
    Its window (a web page, shown by the tray in a window of its own) has the status, screens, layouts,
@@ -408,10 +414,11 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   pick the part, for example the ADF frequency from a radio display next to your steam gauges.
 
   **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on
-  the sim PC can then press at once; a display app on another device also needs **Allow control** in
-  **Devices**, once per device. Devices lists the connected display apps, with Identify and
-  Pause. Until then its buttons are greyed out and say why
-  when pressed.
+  the sim PC can then press at once; a display app or web browser on another device also needs **Allow
+  control** in **Devices**, once per device, or **Allow all devices** in Settings (off by default: every
+  device may press, also new ones, except those stopped one by one in Devices; a browser whose data is
+  cleared comes back as a new device, so use it only on a home network you trust). Devices lists the connected display apps, with Identify and Pause. Until then its
+  buttons are greyed out and say why when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
   set to *Screen N* follows these choices.
@@ -453,6 +460,26 @@ textures, with no JPEG, no network and no second app on the graphics card's busy
 - The monitors must be on the same graphics card as the sim. Tip: turn off "Show my taskbar on all
   displays" (Windows Settings > Personalization > Taskbar) so the taskbar does not cover a cockpit
   monitor.
+
+## Screens in a web browser
+
+Any device with a modern web browser on the same network (a phone, a tablet, a laptop) can show a screen,
+with nothing to install. In the CockpitCast window, **Screens** shows each screen's address under it,
+with a **Copy** button, for example `http://192.168.1.54:8800/view?screen=1`. Open it on the device.
+
+- `/view` without a screen asks which screen the device shows, and remembers it. **Double-tap** (or
+  right-click) the screen for *Full screen* and *Choose another screen*. On an iPhone or iPad, *Add to
+  Home Screen* opens it full screen.
+- Steam gauges, buttons and knobs are drawn by the browser from the sim data, like in the display app.
+  Glass displays (and glass parts of layouts) play as **WebRTC video** (H.264) from the sim PC's hardware
+  encoder, at up to 30 fps; without one, as JPEG pictures.
+- The browser is listed in **Devices** like a display app (Identify, Pause, Allow control).
+- A browser tab in the background, or a paused device, gets no video, so nothing is encoded for it.
+- Keep the screen on in the device's own settings: browsers do not let a page on a plain `http` address
+  keep it awake.
+- The sim PC's firewall must let Node.js in on private networks, the same as for the display app (the
+  video uses UDP, which that permission covers). Nothing is sent outside your network: the host offers
+  only its local addresses and asks no outside server.
 
 ## Other aircraft and displays
 
@@ -496,7 +523,7 @@ keys. For example:
 
 | Page or API | What |
 |---|---|
-| `http://localhost:8800/` | The CockpitCast window (also from the tray icon): **Status** (sim, hook, capture, display apps, what each screen shows), **Screens**, **Devices** (the connected display apps with Identify, Pause and Allow control; the cockpit controls switch), **Layouts**, **Sim add-on** (the hook: folder, Save, Reinstall, installing it by hand), **Help** (fixes for common problems, logs) and **Settings** (version and updates, beta versions, cockpit controls, knobs on screens on this PC, start with Windows). A status bar at the bottom shows the version, CockpitCast, the sim, the hook, capture and display apps in every section. Sections: `/#status`, `/#screens`, `/#devices`, `/#layouts`, `/#addon`, `/#help`, `/#settings` |
+| `http://localhost:8800/` | The CockpitCast window (also from the tray icon): **Status** (sim, hook, capture, display apps, what each screen shows), **Screens**, **Devices** (the connected display apps and web browsers with Identify, Pause and Allow control; the cockpit controls switches), **Layouts**, **Sim add-on** (the hook: folder, Save, Reinstall, installing it by hand), **Help** (fixes for common problems, logs) and **Settings** (version and updates, beta versions, cockpit controls and allow all devices, knobs on screens on this PC, start with Windows). A status bar at the bottom shows the version, CockpitCast, the sim, the hook, capture and display apps in every section. Sections: `/#status`, `/#screens`, `/#devices`, `/#layouts`, `/#addon`, `/#help`, `/#settings` |
 | `http://localhost:8800/api/status` | Full state as JSON (sim PC only) |
 | `POST /api/inject` | Inject capture.dll now (when `autoInject` is off) |
 
@@ -575,7 +602,8 @@ an issue titled "Commercial licence" to get in touch.
 different name so users can tell them apart from the official releases.
 
 Third-party packages keep their own licences:
-- `ws`, `bonjour-service`: MIT.
+- `ws`, `bonjour-service`, `werift` (WebRTC): MIT.
+- `mediabunny` (used by `werift`): MPL-2.0.
 - `node-simconnect`: LGPL-3.0.
 - Flutter and its packages: BSD/MIT.
 

@@ -31,6 +31,7 @@ import { Updater } from './updater.mjs';
 import { HookSetup, isElevated } from './hookSetup.mjs';
 import { LocalScreens } from './localScreens.mjs';
 import { VideoEncoders } from './video.mjs';
+import { WebRtcViewers } from './webrtc.mjs';
 import { Control } from './control.mjs';
 import { logToConsole, logToFile, makeLog } from './log.mjs';
 
@@ -50,6 +51,8 @@ const control = new Control({ dataDir: cfg.dataDir, hook, apMode: () => sim.apMo
 const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.present() });
 // Video for devices that can play it: H.264 from the graphics card (encoder/), fed from shared textures.
 const video = new VideoEncoders({ cfg, captureConfig });
+// The same video for web browsers (tablets, phones): WebRTC.
+const webrtc = new WebRtcViewers({ video, hasDisplay: (id) => !!hub.get(id) });
 const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
 const injector = new Injector({ cfg, sim, capture });
 const layouts = new LayoutStore(cfg.dataDir);
@@ -133,6 +136,7 @@ const clients = new ClientServer({
   catalog,
   control,
   video,
+  webrtc,
   maxDataHz: cfg.maxDataHz,
   dataDir: cfg.dataDir,
   onWanted: (w) => {
@@ -348,6 +352,7 @@ async function shutdown() {
   log.info('shutting down');
   updater.close();
   localScreens.close();
+  webrtc.close();
   video.close();
   tray.close();
   injector.close();

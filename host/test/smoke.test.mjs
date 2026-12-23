@@ -268,3 +268,20 @@ test('cockpit brightness: the hook reports the backlight level, apps get it per 
   hook.ws.close(); // the cockpit is gone: full brightness again
   await app.next((x) => x.type === 'displays' && x.displays.find((d) => d.id === 'pfd')?.brightness === 1);
 });
+
+test('a screen in a web browser: /view; WebRTC requests from another site refused, large ones too', async () => {
+  const view = await fetch(`${base}/view?screen=1`);
+  assert.equal(view.status, 200);
+  assert.match(await view.text(), /RTCPeerConnection/);
+  const post = (pathname, body, headers = {}) => new Promise((resolve, reject) => {
+    const req = http.request(`${base}${pathname}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', (e) => (e.code === 'ECONNRESET' || e.code === 'EPIPE' ? resolve('reset') : reject(e)));
+    req.end(body);
+  });
+  assert.equal(await post('/webrtc/offer', '{"display":"pfd"}', { origin: 'http://some-site.example' }), 403);
+  assert.ok([413, 'reset'].includes(await post('/webrtc/answer', JSON.stringify({ id: 'x', sdp: 'x'.repeat(70000) }))));
+  assert.equal(await post('/webrtc/answer', '{"id":"none","sdp":""}'), 404);
+});

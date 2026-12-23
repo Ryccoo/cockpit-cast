@@ -101,6 +101,7 @@ Client to host:
 { "type": "installUpdate" }   // update banner in the editor or monitor; accepted from the sim PC only
 { "type": "press", "event": "AS1000_PFD_SOFTKEYS_3" }   // a layout button: press this cockpit control
 { "type": "setControl", "on": true }   // Settings' "Cockpit controls"; accepted from the sim PC only
+{ "type": "setControlAllowAll", "on": true }   // Settings' "Allow all devices"; accepted from the sim PC only
 ```
 
 Host to client:
@@ -130,8 +131,9 @@ Host to client:
 - `status.update` (host/src/updater.mjs): `state` is `idle`, `available`, `downloading`, `installing` or `error`; `canInstall` is false for copies not installed with the Setup program. The pages show a banner from it; client apps ignore it and act on `update` (client/lib/updater.dart).
 - **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button.
   A `press` goes to the cockpit (hook link, `hEvent`) only if Settings' switch is on (`status.control.enabled`,
-  off by default) and the connection is on the sim PC or its `deviceId` was allowed there (`appAction`
-  `allowControl`). `event` is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`) or a sim key event
+  off by default) and the connection is on the sim PC or its `deviceId` may press: allowed there one by one
+  (`appAction` `allowControl`), or, when it was never set one by one, "Allow all devices" is on
+  (`status.control.allowAll`, off by default; `stopControl` keeps a device out either way). `event` is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`) or a sim key event
   `K:<NAME>` with an optional whole-number value (`K:AP_ALT_VAR_INC:1000`), never code or a calculator
   expression, or one of CockpitCast's own actions: `CC:NOSE_UP` / `CC:NOSE_DN` act like the G1000's NOSE
   UP / NOSE DN keys, a key event picked by the autopilot's active vertical mode (read over SimConnect): VS
@@ -319,6 +321,24 @@ stdout, one UTF-8 line per message. When the host exits, stdin closes and the tr
 - Tray to host: `quit` (menu *Quit CockpitCast host*; the host shuts down) and `update` (menu
   *Install update*).
 
+### Web browsers (`/view`) and WebRTC video
+
+`GET /view?screen=<id>` serves the screen page (`public/screen.html`) for a web browser. It connects like a
+display app (`hello` with `"window": "browser"`, `"platform": "web"` and a `deviceId` kept in the browser's
+storage), so it is listed in Devices and can be paused, identified and allowed to press controls. Gauges are
+drawn in the browser; glass displays come as WebRTC video (`host/src/webrtc.mjs`, with werift):
+
+- `POST /webrtc/offer` `{ "display": "pfd", "maxFps": 30 }` → `{ "id": "<viewer id>", "sdp": "<offer>" }`.
+  The host makes the offer with all its ICE candidates in it (no trickle), H.264 only (Main `4d001f`,
+  then High and Constrained Baseline as fall-backs, `packetization-mode=1`; NACK and PLI).
+- `POST /webrtc/answer` `{ "id", "sdp" }` → `{ "ok": true }`. The browser's answer, with its candidates.
+- `POST /webrtc/stats` (test page only): a short report written to the host log.
+- Same-origin requests only, bodies up to 64 KB, at most 16 viewers; a viewer not connected within 20 s is
+  dropped. No STUN or TURN server: the host offers its LAN addresses only and contacts nothing outside.
+- The video is the same H.264 stream the display apps get (filler data removed); a PLI from the browser asks
+  the encoder for a keyframe. A display watched only by browsers is captured and encoded like any other.
+- Without a hardware encoder `/webrtc/offer` answers 503, and the page subscribes for JPEG frames instead.
+
 ## HTTP
 
 - `GET /api/instruments`: instruments in the loaded cockpit (largest first, with `capturedAs`) and everything seen per aircraft.
@@ -331,4 +351,6 @@ stdout, one UTF-8 line per message. When the host exits, stdin closes and the tr
   connects like a client with `hello` `role: "local"`: such connections are not listed as display apps.
 - `POST /api/inject` (localhost only): inject capture.dll now, skipping the wait for a live flight.
 - `POST /api/capture/shutdown` (localhost only): send SHUTDOWN to every capture source.
+- `GET /view?screen=<id>`: a screen in a web browser (above). `GET /webrtc-test`: a test page that plays one
+  display as WebRTC video with statistics.
 - `GET /`: debug monitor page (for testing only; real clients are apps).

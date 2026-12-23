@@ -401,7 +401,8 @@
 <section id="devicesPage" class="page"><div class="body"><div class="doc">
   <h2>Cockpit controls</h2>
   <label class="chk"><input type="checkbox" id="devControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(the same switch as in Settings). Off: buttons do nothing and nothing is sent to the sim.</span></label>
-  <div class="hint">Each device below also needs <b>Allow control</b>. Screens on this PC and the editor's Test button need no permission.</div>
+  <label class="chk"><input type="checkbox" id="devAllowAll"> Allow all devices <span class="hint">(the same switch as in Settings). Every device may press, also new ones, except those stopped one by one below.</span></label>
+  <div class="hint">Otherwise each device below needs <b>Allow control</b>. Screens on this PC and the editor's Test button need no permission.</div>
   <h2 style="margin-top:22px">Connected devices</h2>
   <div id="diagApps"></div>
 </div></div></section>
@@ -419,7 +420,8 @@
   <label class="chk"><input type="checkbox" id="setBeta"> Beta versions <span class="hint">test versions published before a release, for testers. Off: normal releases only. A beta updates to its release by itself.</span></label>
   <h2 style="margin-top:22px">Cockpit controls</h2>
   <label class="chk"><input type="checkbox" id="setControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(layout buttons, e.g. the G1000 bezels). Off: buttons do nothing and nothing is sent to the sim.</span></label>
-  <div class="hint">Display apps on other devices also need to be allowed one by one: <a href="#devices" data-go="devices">Devices</a> › Allow control. Screens on this PC and the editor's Test button need no permission.</div>
+  <label class="chk"><input type="checkbox" id="setAllowAll"> Allow all devices <span class="hint">display apps and web browsers on other devices may press without being allowed one by one, also new ones. A device stopped in <a href="#devices" data-go="devices">Devices</a> stays stopped, but a web browser whose data is cleared comes back as a new device. Use it only on a home network you trust.</span></label>
+  <div class="hint">Off: display apps on other devices need to be allowed one by one: <a href="#devices" data-go="devices">Devices</a> › Allow control. Screens on this PC and the editor's Test button need no permission.</div>
   <h2 style="margin-top:22px">Knobs on screens on this PC</h2>
   <div class="hint">Tap a knob to select it (its ring turns green), then turn it by dragging up or down. Display apps on other devices have the same settings in their own Settings.</div>
   <div class="row"><label for="setKnobHold">Keep a tapped knob selected</label>
@@ -763,7 +765,7 @@ function connect() {
     if (m.type === 'layouts') onLayouts(m.layouts);
     else if (m.type === 'screens') {
       screens = m.screens;
-      if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; localKnobs = m.localKnobs || null; }
+      if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; localKnobs = m.localKnobs || null; webBase = m.webBase || null; }
       if (!screensDirty) { screensDraft = null; aircraftDraft = null; }
       renderScreens();
       renderLayouts();
@@ -889,6 +891,7 @@ let localMonitors = [];      // monitors of this PC, for "On this PC" (the host'
 let localState = 'none';     // all local screens: 'none' (none set up), 'on' or 'off'
 let localOnTop = true;       // their mode: always on top, or normal windows
 let localKnobs = null;       // how knobs behave on them (Settings › Knobs)
+let webBase = null;          // http://<this PC's network address>:<port>: where a web browser opens a screen
 let extraCols = [];          // aircraft columns added on this page that have no choices yet
 let apps = null;             // connected display apps (host 'apps' message, while this tab is shown)
 const acName = (a) => aircraftNames[a] || a;
@@ -951,7 +954,7 @@ function renderScreens(force) {
     h += `<tr><td class="sc"><div class="row nowrap"><input data-i="${i}" data-k="name" value="${esc(d.name)}" title="Screen name">
         <button class="icon danger" data-del="${i}" title="Remove this screen" ${screensDraft.length <= 1 ? 'disabled' : ''}>×</button></div>
         <div class="sub">id <b>${esc(d.id)}</b> · <span data-status="${esc(d.id)}">${statusText(d.id)}</span></div>
-        ${localControls(d, i)}</td>
+        ${localControls(d, i)}${webLink(d)}</td>
       <td><label class="f" title="For glass cockpits">Glass <select data-i="${i}" data-k="glass">${glassOpts}</select></label>
         <label class="f" title="For aircraft without glass displays">Layout <select data-i="${i}" data-k="steam">${steamOpts}</select></label></td>`;
     for (const a of cols) {
@@ -993,6 +996,15 @@ function renderScreens(force) {
     else if (d.local) d.local.area = el.value;
     screensChanged();
     renderScreens(true);
+  };
+  for (const b of $('scTable').querySelectorAll('[data-copy]')) b.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(b.dataset.copy);
+      b.textContent = 'Copied';
+    } catch {
+      b.textContent = 'Select it';
+    }
+    setTimeout(() => (b.textContent = 'Copy'), 2000);
   };
   for (const b of $('scTable').querySelectorAll('[data-del]')) b.onclick = () => { screensDraft.splice(+b.dataset.del, 1); screensChanged(); renderScreens(true); };
   // Remove an aircraft's column, and its own choices (asks first when it has some).
@@ -1039,6 +1051,15 @@ function localControls(d, i) {
     + (d.local ? `<label class="f local" title="Part of the monitor: two screens can share one (left and right half)">Area <select data-i="${i}" data-local="area">${areas}</select></label>` : '')
     + (d.local && localMonitors.find((m) => m.index === d.local.monitor)?.primary
       ? '<div class="sub warn">This is your main monitor: the screen covers it. To get it back, right-click the screen and choose Turn local screens off.</div>' : '');
+}
+
+// In a web browser: the address a tablet, phone or PC on the network opens to show this screen (the
+// screen page in a browser, glass as video). Copy puts it on the clipboard, to send to the device.
+function webLink(d) {
+  if (!webBase) return '';
+  const url = `${webBase}/view?screen=${encodeURIComponent(d.id)}`;
+  return `<div class="sub weblink" title="Open this address in a web browser on a tablet, phone or PC on your network: it shows this screen">In a browser: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>
+    <button class="icon" data-copy="${esc(url)}" title="Copy the address">Copy</button></div>`;
 }
 
 // Toolbar: save state, local screens on/off, and the aircraft that can get a column.

@@ -14,7 +14,7 @@ function setup(t, { pages = 1 } = {}) {
   const hook = { sendHEvent: (name) => (sent.push(name), pages), sendKEvent: (name, value) => (sent.push(`K ${name} ${value}`), pages ? 1 : 0) };
   return { dir, sent, hook, control: new Control({ dataDir: dir, hook }) };
 }
-const remote = (deviceId = 'tablet-0123456789') => ({ local: false, deviceId });
+const remote = (deviceId = 'tablet-0123456789', kind = 'app') => ({ local: false, deviceId, kind });
 const local = () => ({ local: true, deviceId: null });
 
 test('off by default: nothing reaches the cockpit, and the reason says where to switch it on', (t) => {
@@ -120,4 +120,26 @@ test('NOSE UP / NOSE DN follow the autopilot vertical mode, like the G1000 keys'
     'K AP_PITCH_REF_INC_UP 0', 'K AP_PITCH_REF_INC_DN 0',
   ]);
   assert.equal(control.press(local(), 'CC:SOMETHING'), 'not a cockpit event name');
+});
+
+test('allow all devices: off by default; new devices may press, a device stopped one by one may not', (t) => {
+  const { control, dir, hook } = setup(t);
+  control.setEnabled(true);
+  assert.equal(control.allowAll, false);
+  assert.equal(control.allowed(remote()), false);
+  control.setAllowAll(true);
+  assert.equal(control.allowed(remote()), true);
+  assert.equal(control.allowed(remote('phone-0123456789')), true);
+  control.setAllowed('phone-0123456789', 'Phone', false);
+  assert.equal(control.allowed(remote('phone-0123456789')), false);
+  assert.equal(control.allowed(remote(null)), false); // an app too old to send its id
+  // Not a display app (an editor, or a page claiming to be a local screen) from another device: never.
+  assert.equal(control.allowed(remote('editor-0123456789', 'editor')), false);
+  assert.equal(control.allowed(remote('local-0123456789', 'local')), false);
+  assert.deepEqual(control.status(), { enabled: true, allowAll: true });
+  const again = new Control({ dataDir: dir, hook });
+  assert.equal(again.allowed(remote()), true);
+  assert.equal(again.allowed(remote('phone-0123456789')), false);
+  again.setAllowAll(false);
+  assert.equal(again.allowed(remote()), false);
 });
