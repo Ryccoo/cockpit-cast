@@ -109,12 +109,12 @@
   <div class="wrap">
     <div class="eyebrow">For Microsoft Flight Simulator 2024 and 2020 home cockpits</div>
     <h1>Your sim's cockpit displays, on real screens.</h1>
-    <p class="lead">CockpitCast puts the glass displays of MSFS 2024 and MSFS 2020 (PFD, MFD, radios, CDU and more) on extra monitors: on the sim PC itself, or on PCs and Raspberry Pis on your network. It draws classic steam gauges from live sim data. No pop-outs. No window capture.</p>
+    <p class="lead">CockpitCast puts the glass displays of MSFS 2024 and MSFS 2020 (PFD, MFD, radios, CDU and more) on extra monitors: on the sim PC itself, or on PCs, Raspberry Pis, tablets and phones on your network. It draws classic steam gauges from live sim data. No pop-outs. No window capture.</p>
     <div class="buttons">
       <a class="btn primary" href="#download">Download for Windows</a>
       <a class="btn" href="https://github.com/Ryccoo/cockpit-cast">View on GitHub</a>
     </div>
-    <p class="note">Free and open source (GPL-3.0). Windows sim PC with MSFS 2024, or MSFS 2020 on DirectX 12; displays on Windows, Linux, Raspberry Pi and macOS. Android and iOS apps are coming later.</p>
+    <p class="note">Free and open source (GPL-3.0). Windows sim PC with MSFS 2024, or MSFS 2020 on DirectX 12; displays on Windows, Linux, Raspberry Pi and macOS, or in any web browser. Android and iOS apps are coming later.</p>
     <div class="shot"><img src="images/glass-pfd-mfd.jpg" alt="The G1000 PFD and MFD of the Cessna 172, captured from MSFS 2024 and shown side by side in the CockpitCast client" width="1616" height="639"></div>
   </div>
 </header>
@@ -170,7 +170,7 @@
     <p class="sub">Installed in a few minutes. Step-by-step: the <a href="guides.html">guides</a>.</p>
     <div class="steps">
       <div class="step"><h3>Install the host on the sim PC</h3><p>It sits in the tray, builds a small Community package for MSFS from your own install, and captures the displays your screens need.</p></div>
-      <div class="step"><h3>Choose where each screen goes</h3><p><b>A monitor on the sim PC:</b> pick it under <i>On this PC</i> in the Screens section. Nothing else to install. <b>Another device:</b> install the display app there and pick "Screen 1", "Screen 2"… once.</p></div>
+      <div class="step"><h3>Choose where each screen goes</h3><p><b>A monitor on the sim PC:</b> pick it under <i>On this PC</i> in the Screens section. Nothing else to install. <b>Another device:</b> install the display app there and pick "Screen 1", "Screen 2"… once. <b>A tablet or phone:</b> open the screen's address in its web browser.</p></div>
       <div class="step"><h3>Fly</h3><p>Screens show glass displays or steam gauges depending on the aircraft. Fine-tune anything in the CockpitCast window.</p></div>
     </div>
   </div>
@@ -179,7 +179,7 @@
 <section>
   <div class="wrap">
     <div class="split">
-      <img src="images/window-screens.png" alt="The Screens section of the CockpitCast window: screen 1 on monitor 2 of the sim PC, with a different layout for the loaded aircraft" loading="lazy" width="1400" height="560">
+      <img src="images/window-screens.png" alt="The Screens section of the CockpitCast window: screen 1 on monitor 2 of the sim PC, screen 2 on a tablet, with their own choices for one aircraft" loading="lazy" width="1400" height="580">
       <div>
         <h3>Everything in one window</h3>
         <p>Status, screens, layouts, the sim add-on, help and settings in one window, opened from the tray icon. A status bar shows at a glance whether the sim, the add-on and the capture are working.</p>
@@ -198,7 +198,7 @@
       <tbody>
         <tr><td><b>Sim PC</b><br><span class="small">Windows 10/11 x64, MSFS 2024, or MSFS 2020 on DirectX 12</span></td>
             <td><a class="btn primary" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Host-Setup.exe">Host installer</a></td>
-            <td class="small">All you need for screens on the sim PC's own monitors. Close MSFS while installing: setup also installs the Community hook, into each sim it finds. No admin rights needed.</td></tr>
+            <td class="small">All you need for screens on the sim PC's own monitors. Close MSFS while installing: setup also installs the Community hook, into MSFS 2024, MSFS 2020 or both, as you choose. No admin rights needed.</td></tr>
         <tr><td><b>Display PC</b><br><span class="small">Windows 10/11 x64</span></td>
             <td><a class="btn" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-Setup.exe">Client installer</a><br><br><a class="small" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-windows.zip">or portable zip</a></td>
             <td class="small">Only for screens on another computer. Includes everything it needs. The zip runs without installing.</td></tr>
@@ -211,6 +211,9 @@
         <tr><td><b>Raspberry Pi, no desktop</b><br><span class="small">Pi OS Lite, 32 or 64-bit</span></td>
             <td><a class="btn" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-flutterpi-armv7.tar.gz">32-bit</a><br><br><a class="small" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-flutterpi-arm64.tar.gz">or 64-bit</a></td>
             <td class="small">Hardware H.264 video, no desktop needed. Tested on a Pi 2 so far. Set up with one command on the Pi: <code style="word-break:break-all">curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3</code> (<a href="https://github.com/Ryccoo/cockpit-cast#raspberry-pi-without-a-desktop-flutter-pi">more</a>).</td></tr>
+        <tr><td><b>Tablet, phone or laptop</b><br><span class="small">Any modern web browser</span></td>
+            <td class="small">Nothing to install</td>
+            <td class="small">Install the host on the sim PC, then open the screen's address in the device's browser. See <a href="guides.html#browser">In a web browser</a>. Tried on Android so far, not yet on an iPhone or iPad.</td></tr>
       </tbody>
     </table>
     <p class="note">macOS: build from source, see the <a href="https://github.com/Ryccoo/cockpit-cast#client-app">README</a>.</p>
