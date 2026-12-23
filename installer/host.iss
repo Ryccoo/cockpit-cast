@@ -196,6 +196,7 @@ var
   CommunityPage: TInputDirWizardPage;
   Idx2024, Idx2020: Integer;            // the page's field for each sim, -1 when it has none
   Kept2024, Kept2020: Boolean;          // the folder was kept although setup could not check it
+  SimSeen: array[0..1] of Integer;      // HasSim's answers (MSFS 2024, MSFS 2020): 0 not asked yet, 1 yes, 2 no
   OldNextClick: TNotifyEvent;           // the Next button's own handler (setup's checks, then NextButtonClick)
 
 // Each sim's own places (as in hook\sims.mjs): its MS Store package folder and its Steam settings folder.
@@ -376,9 +377,23 @@ begin
 end;
 
 // Which sims are on this PC: a sim that has run once has a UserCfg.opt (as in hook\sims.mjs).
+// Asked once: an elevated setup that is refused the MS Store sim's folder looks again as the original user.
 function HasSim(Is2020: Boolean): Boolean;
+var
+  F: String;
+  I, Code: Integer;
 begin
-  Result := FileExists(StoreRoot(Is2020) + '\LocalCache\UserCfg.opt') or FileExists(SteamRoot(Is2020) + '\UserCfg.opt');
+  if Is2020 then I := 1 else I := 0;
+  if SimSeen[I] = 0 then
+  begin
+    F := StoreRoot(Is2020) + '\LocalCache\UserCfg.opt';
+    Result := FileExists(F) or FileExists(SteamRoot(Is2020) + '\UserCfg.opt');
+    if not Result and IsAdmin then
+      Result := ExecAsOriginalUser(ExpandConstant('{cmd}'), '/c if exist "' + F + '" (exit 0) else (exit 1)', '',
+                                   SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+    if Result then SimSeen[I] := 1 else SimSeen[I] := 2;
+  end;
+  Result := SimSeen[I] = 1;
 end;
 
 // MSFS 2024 gets a field when it is installed, and also when no sim is found yet (its folder can be typed in).
@@ -539,6 +554,16 @@ begin
   Result := True;
   if CurPageID <> CommunityPage.ID then
     Exit;
+  // Each sim needs its own build of the hook, under the same name: in one folder, one replaces the other.
+  if SimChosen(False) and SimChosen(True) and
+     (CompareText(RemoveBackslashUnlessRoot(ExpandFileName(Trim(CommunityPage.Values[Idx2024]))),
+                  RemoveBackslashUnlessRoot(ExpandFileName(Trim(CommunityPage.Values[Idx2020])))) = 0) then
+  begin
+    MsgBox('MSFS 2024 and MSFS 2020 have the same Community folder here. Each sim needs its own: ' +
+           'correct one of them, or go back and untick one sim.', mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
   Result := CheckField(Idx2024, False, Kept2024) and CheckField(Idx2020, True, Kept2020);
 end;
 
@@ -581,7 +606,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
-  Dir, Dir2020, Args, FirstSim, FirstArg: String;
+  Dir, Dir2020, Args, Rest, FirstSim, FirstArg: String;
   First2024: Boolean;
   Log: AnsiString;
 begin
@@ -597,28 +622,28 @@ begin
       RememberCommunity(Dir, False);
     if Kept2020 and (Dir2020 <> '') then
       RememberCommunity(Dir2020, True);
-    Args := '';
-    if Dir <> '' then
-      Args := ' --community "' + Dir + '"';
-    if Dir2020 <> '' then
-      Args := Args + ' --community-2020 "' + Dir2020 + '"';
+    // FirstArg: --sim when one sim is chosen (without it, setup-hook sets up every sim on this PC).
+    // Rest: the second sim's folder.
+    FirstArg := '';
+    Rest := '';
     if First2024 then
     begin
       FirstSim := 'MSFS 2024';
-      FirstArg := ' --sim 2024';
-      // Only MSFS 2024 chosen (without --sim, setup-hook sets up every sim on this PC).
       if not SimChosen(True) then
-        Args := FirstArg + Args;
+        FirstArg := ' --sim 2024'
+      else if Dir2020 <> '' then
+        Rest := ' --community-2020 "' + Dir2020 + '"';
     end
     else
     begin
-      // Only MSFS 2020 chosen: set up just that one.
       FirstSim := 'MSFS 2020';
       FirstArg := ' --sim 2020';
-      Args := FirstArg;
-      if Dir2020 <> '' then
-        Args := Args + ' --community "' + Dir2020 + '"';
+      Dir := Dir2020;
     end;
+    Args := FirstArg;
+    if Dir <> '' then
+      Args := Args + ' --community "' + Dir + '"';
+    Args := Args + Rest;
     WizardForm.StatusLabel.Caption := 'Installing the Community hook into MSFS...';
     Code := SetupHook(Args);
     // 3: the first sim's Community folder was not found (a silent update, and the folder is gone). Ask
@@ -634,7 +659,8 @@ begin
       // A trailing backslash would escape the closing quote ("E:\" as a drive root).
       if (Dir <> '') and (Dir[Length(Dir)] = '\') then
         Dir := Dir + '.';
-      Code := SetupHook(FirstArg + ' --community "' + Dir + '"');
+      // Every chosen sim again, so a second sim that failed is still reported.
+      Code := SetupHook(FirstArg + ' --community "' + Dir + '"' + Rest);
     end;
     if Code <> 0 then
     begin

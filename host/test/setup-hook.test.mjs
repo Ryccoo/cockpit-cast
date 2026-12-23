@@ -65,4 +65,6 @@ test('no --sim: the installed sim, or MSFS 2024 when none is found', (t) => {
 test('exit code: 3 only when the first sim has no folder; a later sim that fails makes it 1', (t) => {
   assert.equal(setup(t, ['2024', '2020'], [], { 2024: 3 }).code, 3);
   assert.equal(setup(t, ['2024', '2020'], [], { 2020: 3 }).code, 1);
+  // Setup's second try, with the folder it asked for: MSFS 2020 is still missing, and that shows.
+  assert.equal(setup(t, ['2024', '2020'], ['--community', 'A'], { 2020: 3 }).code, 1);
 });
