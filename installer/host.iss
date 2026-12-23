@@ -63,7 +63,10 @@ Type: files; Name: "{userstartup}\Cockpit Link.lnk"
 Type: files; Name: "{app}\bin\*.old"
 
 [Tasks]
-Name: hook; Description: "Install the Community hook into MSFS 2024 and MSFS 2020 (close the sim first)"
+; One box for each sim on this PC (the hook goes into the sims chosen here).
+Name: hook; Description: "Install the Community hook (close the sim first)"
+Name: hook\msfs2024; Description: "MSFS 2024"; Check: Wants2024
+Name: hook\msfs2020; Description: "MSFS 2020"; Check: HasSim(True)
 Name: startup; Description: "Start CockpitCast when I sign in to Windows"; Flags: unchecked
 
 [Files]
@@ -384,10 +387,20 @@ begin
   Result := HasSim(False) or not HasSim(True);
 end;
 
+// The hook goes into this sim: it has a field on the page, and its box on the tasks page is ticked.
+function SimChosen(Is2020: Boolean): Boolean;
+begin
+  if Is2020 then
+    Result := (Idx2020 >= 0) and WizardIsTaskSelected('hook\msfs2020')
+  else
+    Result := (Idx2024 >= 0) and WizardIsTaskSelected('hook\msfs2024');
+end;
+
 // Cleans up field Idx (quotes from "Copy as path", spaces) and fills an emptied one with setup's own
 // choice (the saved or detected folder), shown so the user sees what is used. False (stay on the page)
 // when there is none. Runs before setup's own check of the fields, which refuses an empty or quoted
-// path with a general message only.
+// path with a general message only. A sim not chosen has its field hidden and never used; setup still
+// checks it, so an empty one gets a folder that passes (setup's temporary folder).
 function TidyField(Idx: Integer; Is2020: Boolean): Boolean;
 var
   V: String;
@@ -396,6 +409,12 @@ begin
   if Idx < 0 then
     Exit;
   V := CommunityPage.Values[Idx];
+  if not SimChosen(Is2020) then
+  begin
+    if (Trim(V) = '') or (Pos('"', V) > 0) then
+      CommunityPage.Values[Idx] := ExpandConstant('{tmp}');
+    Exit;
+  end;
   StringChangeEx(V, '"', '', True);
   V := RemoveBackslashUnlessRoot(Trim(V));
   if V = '' then
@@ -425,7 +444,7 @@ begin
   Idx2024 := -1;
   Idx2020 := -1;
   if Wants2024 and HasSim(True) then
-    Sims := 'MSFS 2024 and MSFS 2020 each load add-ons from their own Community folder, and the hook goes into both.'
+    Sims := 'MSFS 2024 and MSFS 2020 each load add-ons from their own Community folder, and the hook goes into the sims you chose.'
   else if Wants2024 then
     Sims := 'MSFS 2024 loads add-ons from its Community folder, and the hook goes there.'
   else
@@ -452,7 +471,32 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = CommunityPage.ID) and not WizardIsTaskSelected('hook');
+  Result := (PageID = CommunityPage.ID) and not (SimChosen(False) or SimChosen(True));
+end;
+
+// Shows field Idx only when its sim is chosen; a field shown again gets back the detected folder if it
+// held setup's temporary folder (TidyField).
+procedure ShowField(Idx: Integer; Is2020: Boolean);
+var
+  Shown: Boolean;
+begin
+  if Idx < 0 then
+    Exit;
+  Shown := SimChosen(Is2020);
+  CommunityPage.PromptLabels[Idx].Visible := Shown;
+  CommunityPage.Edits[Idx].Visible := Shown;
+  CommunityPage.Buttons[Idx].Visible := Shown;
+  if Shown and (CompareText(CommunityPage.Values[Idx], ExpandConstant('{tmp}')) = 0) then
+    CommunityPage.Values[Idx] := DetectCommunity(Is2020);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = CommunityPage.ID then
+  begin
+    ShowField(Idx2024, False);
+    ShowField(Idx2020, True);
+  end;
 end;
 
 // Checks field Idx (tidied by TidyField); False to stay on the page.
@@ -462,7 +506,7 @@ var
 begin
   Result := True;
   Kept := False;
-  if Idx < 0 then
+  if not SimChosen(Is2020) then
     Exit;
   V := RemoveBackslashUnlessRoot(Trim(CommunityPage.Values[Idx]));
   if FolderOk(V) then
@@ -489,10 +533,10 @@ end;
 // A page field as a command-line value, '' when there is none (or in a silent update, which uses the
 // remembered folders). A trailing backslash would escape the closing quote ("E:\" as a drive root), so
 // it gets a dot.
-function FieldDir(Idx: Integer): String;
+function FieldDir(Idx: Integer; Is2020: Boolean): String;
 begin
   Result := '';
-  if (Idx < 0) or WizardSilent then
+  if not SimChosen(Is2020) or WizardSilent then
     Exit;
   Result := RemoveBackslashUnlessRoot(Trim(CommunityPage.Values[Idx]));
   if (Result <> '') and (Result[Length(Result)] = '\') then
@@ -526,14 +570,16 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
   Dir, Dir2020, Args, FirstSim, FirstArg: String;
+  First2024: Boolean;
   Log: AnsiString;
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('hook') then
+  if (CurStep = ssPostInstall) and (SimChosen(False) or SimChosen(True)) then
   begin
-    // setup-hook.mjs sets up every sim on this PC, MSFS 2024 first, each into the folder from its own
-    // field on the page (the hook remembers them for repairs after sim updates).
-    Dir := FieldDir(Idx2024);
-    Dir2020 := FieldDir(Idx2020);
+    // setup-hook.mjs sets up the chosen sims, MSFS 2024 first, each into the folder from its own field
+    // on the page (the hook remembers them for repairs after sim updates).
+    First2024 := SimChosen(False);
+    Dir := FieldDir(Idx2024, False);
+    Dir2020 := FieldDir(Idx2020, True);
     // A folder kept although setup could not check it: remember it first (a failed install saves nothing).
     if Kept2024 and (Dir <> '') then
       RememberCommunity(Dir, False);
@@ -544,14 +590,17 @@ begin
       Args := ' --community "' + Dir + '"';
     if Dir2020 <> '' then
       Args := Args + ' --community-2020 "' + Dir2020 + '"';
-    if Wants2024 then
+    if First2024 then
     begin
       FirstSim := 'MSFS 2024';
       FirstArg := ' --sim 2024';
+      // Only MSFS 2024 chosen (without --sim, setup-hook sets up every sim on this PC).
+      if not SimChosen(True) then
+        Args := FirstArg + Args;
     end
     else
     begin
-      // Only MSFS 2020 here: set up just that one.
+      // Only MSFS 2020 chosen: set up just that one.
       FirstSim := 'MSFS 2020';
       FirstArg := ' --sim 2020';
       Args := FirstArg;
@@ -565,7 +614,7 @@ begin
     // Install update.
     Dir := '';
     // Only the first sim can answer 3, so only its own kept folder (already tried) stops the question.
-    while (Code = 3) and not ((Wants2024 and Kept2024) or (not Wants2024 and Kept2020)) and
+    while (Code = 3) and not ((First2024 and Kept2024) or (not First2024 and Kept2020)) and
           BrowseForFolder(FirstSim + '''s Community folder was not found. Choose the Community folder the sim ' +
                           'loads add-ons from (for example E:\MSFS\Community). If you use Addons Linker ' +
                           'or moved your add-ons, pick the folder the sim reads them from.', Dir, False) do

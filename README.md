@@ -137,9 +137,9 @@ After every MSFS update, run **Repair Community hook** from the Start menu (sim 
 contains a copy of a sim file that updates change. Uninstalling removes the program and the hook, and
 asks whether to keep your learned displays and layouts.
 
-Setup puts the hook into every sim on the PC: MSFS 2024 and MSFS 2020 each get their own build, made from
-their own sim files. Setup shows the **Community folder** the hook goes into for each sim on the PC
-(with both installed, one for MSFS 2024 and one for MSFS 2020), already filled in, so you can check or
+Setup puts the hook into the sims you tick on its tasks page (with both installed, a box for MSFS 2024 and
+one for MSFS 2020): each gets its own build, made from its own sim files. Setup shows the **Community
+folder** the hook goes into for each sim you ticked, already filled in, so you can check or
 change them; later, the **Sim add-on** section (with a sim picker at the top) can change them too. For each
 sim it looks for the folder you chose last time, then the one set in **MSFS Addons Linker** (MSFS 2024),
 then the sim's own settings and default locations. If you use Addons Linker (add-ons kept in a library
