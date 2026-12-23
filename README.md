@@ -7,7 +7,7 @@
 
 **Put your sim's cockpit displays on real screens.** CockpitCast streams the glass displays of
 Microsoft Flight Simulator 2024 and 2020 (for example the G1000 PFD and MFD) to small monitors: monitors on the
-sim PC itself, or driven by another device on your network (a mini PC, a Raspberry Pi). For
+sim PC itself, or another device on your network (a mini PC, a Raspberry Pi, or a tablet or phone in its web browser). For
 aircraft with classic round dials it draws the steam gauges itself, from live sim data.
 
 **Guides** (setting up screens, local screens, layouts, per-aircraft screens):
@@ -114,6 +114,8 @@ former monitor page (now the window's Status and Help).
   on a Raspberry Pi 2 only; the Pi 5 has no H.264 decoder (issue #27). One pasted command sets it up:
   see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi).
 - **macOS.**
+- **Any device with a modern web browser** (a phone, a tablet, a laptop), with nothing to install: see
+  [Screens in a web browser](#screens-in-a-web-browser). Tried on Android so far; not yet on an iPhone or iPad.
 
 Android and iOS apps are planned for later (app stores).
 
@@ -127,6 +129,7 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
 |---|---|
 | **Monitors connected to the sim PC** | Only the **host** on the sim PC. Set each screen's *On this PC* in the CockpitCast window's **Screens** section ([Local screens](#local-screens-displays-on-the-sim-pc-itself)). |
 | **Another PC or a Raspberry Pi** | The **host** on the sim PC, and the **display app** (client) on each of those devices. |
+| **A phone, tablet or laptop** | Only the **host** on the sim PC. Open the screen's address in the device's web browser ([Screens in a web browser](#screens-in-a-web-browser)). |
 | Both | Both: each screen goes to the sim PC's monitors or to a device. |
 
 
@@ -444,7 +447,7 @@ Monitors connected to the sim PC can show screens **with only the host installed
 the CockpitCast window's **Screens** section, set a screen's **On this PC** to a monitor and its **Area**
 to the whole monitor or a half (left, right, top, bottom).
 
-![The Screens section: screen 1 on monitor 2, whole monitor](docs/images/window-screens.png)
+![The Screens section: screen 1 on monitor 2, screen 2 for a tablet, each with its address for a web browser](docs/images/window-screens.png)
  Each screen is a borderless window, so for example the PFD on the left half and
 the MFD on the right half of one small monitor. The host's viewer (`cockpitcast-screens.exe`) draws
 glass displays straight from the sim's graphics memory: capture.dll copies each display into shared GPU
@@ -469,6 +472,7 @@ textures, with no JPEG, no network and no second app on the graphics card's busy
 Any device with a modern web browser on the same network (a phone, a tablet, a laptop) can show a screen,
 with nothing to install. In the CockpitCast window, **Screens** shows each screen's address under it,
 with a **Copy** button, for example `http://192.168.1.54:8800/view?screen=1`. Open it on the device.
+Tried on Android so far; not yet on an iPhone or iPad.
 
 - `/view` without a screen asks which screen the device shows, and remembers it. **Double-tap** (or
   right-click) the screen for *Full screen* and *Choose another screen*. On an iPhone or iPad, *Add to

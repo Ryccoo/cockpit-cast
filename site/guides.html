@@ -123,7 +123,7 @@
       <ol>
         <li><b>Close MSFS.</b> Setup installs a small add-on (the <i>hook</i>) into the sim's Community folder, and the sim reads add-ons only when it starts. With MSFS 2024 and MSFS 2020 on one PC, tick the sims it should go into (both by default). Unticking a sim later does not remove a hook already there: delete <code>zzz-cockpitcast-hook</code> from its Community folder.</li>
         <li>Run <code>CockpitCast-Host-Setup.exe</code> on the sim PC. No admin rights needed: start it normally, not "as administrator".</li>
-        <li>On the <span class="ui">MSFS Community folder</span> page, check the Community folder of each sim: with MSFS 2024 and MSFS 2020 both installed there is one for each. Setup fills in the ones it found. With <b>MSFS Addons Linker</b>, choose the Community folder from its options (where it puts the links), not your add-ons library.</li>
+        <li>On the <span class="ui">MSFS Community folder</span> page, check the Community folder of each sim you ticked. Setup fills in the ones it found. With <b>MSFS Addons Linker</b>, choose the Community folder from its options (where it puts the links), not your add-ons library.</li>
         <li>Finish with <span class="ui">Start CockpitCast now</span> ticked. The CockpitCast window opens, and an icon appears in the tray (under the <kbd>^</kbd> arrow at first: drag it onto the taskbar to keep it visible).</li>
         <li>Start MSFS and load a flight. About 10 seconds after the flight is live, CockpitCast starts capturing.</li>
       </ol>
@@ -149,7 +149,7 @@
     <section id="screens">
       <h2>Screens</h2>
       <p class="sub">A screen is one place in your cockpit that shows something: a monitor, or half a monitor.</p>
-      <figure><img src="images/window-screens.png" alt="The Screens section: two screens, the All aircraft column and a column for the loaded aircraft" width="1400" height="560" loading="lazy"><figcaption>Each row is a screen. <b>All aircraft</b> is the normal rule; an aircraft's column overrides it for that aircraft.</figcaption></figure>
+      <figure><img src="images/window-screens.png" alt="The Screens section: two screens, each with its address for a web browser, the All aircraft column and a column for one aircraft" width="1400" height="580" loading="lazy"><figcaption>Each row is a screen. <b>All aircraft</b> is the normal rule; an aircraft's column overrides it for that aircraft.</figcaption></figure>
       <ol>
         <li>Open <span class="ui">Screens</span>. You start with Screen 1 and Screen 2. <span class="ui">Add screen</span> adds more; name them as you like ("Left", "Engine panel").</li>
         <li>In <span class="ui">All aircraft</span>, pick for each screen:
@@ -158,7 +158,7 @@
             <li><b>Layout</b>: the steam gauge layout it shows in aircraft with round dials.</li>
           </ul>
         </li>
-        <li>Choose where the screen appears: a monitor of the sim PC (<a href="#local">On this PC</a>), or a <a href="#devices">display device</a>.</li>
+        <li>Choose where the screen appears: a monitor of the sim PC (<a href="#local">On this PC</a>), a <a href="#devices">display device</a>, or a <a href="#browser">web browser</a>.</li>
         <li>Press <span class="ui">Save</span>.</li>
       </ol>
       <p>From then on, screens switch by themselves: load a glass aircraft and they show its displays; load a steam aircraft and they show your layouts within seconds.</p>
@@ -211,7 +211,7 @@
         <li>Open the address on the device. Without <code>?screen=</code>, it asks which screen to show and remembers it.</li>
         <li>Double-tap the screen for <i>Full screen</i> or <i>Choose another screen</i>. On an iPhone or iPad, <i>Add to Home Screen</i> opens it full screen.</li>
       </ol>
-      <p>Glass displays play as live video, steam gauges are drawn by the browser. The browser is listed in <span class="ui">Devices</span> like a display app, so its buttons and knobs can press cockpit controls once allowed. Keep the device's screen on in its own settings: a browser does not let the page keep it awake.</p>
+      <p>Tried on Android so far, not yet on an iPhone or iPad. Glass displays play as live video, steam gauges are drawn by the browser. The browser is listed in <span class="ui">Devices</span> like a display app, so its buttons and knobs can press cockpit controls once allowed. Keep the device's screen on in its own settings: a browser does not let the page keep it awake.</p>
     </section>
 
     <section id="layouts">
