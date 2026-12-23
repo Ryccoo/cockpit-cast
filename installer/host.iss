@@ -74,7 +74,7 @@ Source: "stage\host\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Comment: "Start CockpitCast (tray icon and its window). If it already runs: show its window."
-Name: "{group}\Repair Community hook"; Filename: "{app}\node\node.exe"; Parameters: """{app}\hook\setup-hook.mjs"" --pause"; WorkingDir: "{app}"; Comment: "Rebuild and reinstall the hook (after every MSFS update)"
+Name: "{group}\Repair Community hook"; Filename: "{app}\node\node.exe"; Parameters: """{app}\hook\setup-hook.mjs"" --pause{code:RepairSim}"; WorkingDir: "{app}"; Comment: "Rebuild and reinstall the hook (after every MSFS update)"
 Name: "{group}\Uninstall CockpitCast"; Filename: "{uninstallexe}"
 ; --background: at sign-in only the tray icon, no window.
 Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Tasks: startup
@@ -396,11 +396,22 @@ begin
     Result := (Idx2024 >= 0) and WizardIsTaskSelected('hook\msfs2024');
 end;
 
+// The Repair shortcut's extra argument: the one sim chosen while the other had a box too, '' for every
+// sim on this PC (also one installed later).
+function RepairSim(Param: String): String;
+begin
+  Result := '';
+  if SimChosen(False) and (Idx2020 >= 0) and not SimChosen(True) then
+    Result := ' --sim 2024'
+  else if SimChosen(True) and (Idx2024 >= 0) and not SimChosen(False) then
+    Result := ' --sim 2020';
+end;
+
 // Cleans up field Idx (quotes from "Copy as path", spaces) and fills an emptied one with setup's own
 // choice (the saved or detected folder), shown so the user sees what is used. False (stay on the page)
 // when there is none. Runs before setup's own check of the fields, which refuses an empty or quoted
-// path with a general message only. A sim not chosen has its field hidden and never used; setup still
-// checks it, so an empty one gets a folder that passes (setup's temporary folder).
+// path with a general message only. A sim not chosen has its field hidden and never used, but setup
+// still checks it (a missing drive, say): it always gets a folder that passes, setup's temporary one.
 function TidyField(Idx: Integer; Is2020: Boolean): Boolean;
 var
   V: String;
@@ -408,13 +419,12 @@ begin
   Result := True;
   if Idx < 0 then
     Exit;
-  V := CommunityPage.Values[Idx];
   if not SimChosen(Is2020) then
   begin
-    if (Trim(V) = '') or (Pos('"', V) > 0) then
-      CommunityPage.Values[Idx] := ExpandConstant('{tmp}');
+    CommunityPage.Values[Idx] := ExpandConstant('{tmp}');
     Exit;
   end;
+  V := CommunityPage.Values[Idx];
   StringChangeEx(V, '"', '', True);
   V := RemoveBackslashUnlessRoot(Trim(V));
   if V = '' then
@@ -469,9 +479,11 @@ begin
   WizardForm.NextButton.OnClick := @CommunityNextClick;
 end;
 
+// Skipped in silent updates too: setup still checks a page it does not show, and ends (with CockpitCast
+// already closed) when a remembered folder is missing. CurStepChanged handles a missing folder instead.
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = CommunityPage.ID) and not (SimChosen(False) or SimChosen(True));
+  Result := (PageID = CommunityPage.ID) and (WizardSilent or not (SimChosen(False) or SimChosen(True)));
 end;
 
 // Shows field Idx only when its sim is chosen; a field shown again gets back the detected folder if it

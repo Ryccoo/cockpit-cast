@@ -138,7 +138,9 @@ contains a copy of a sim file that updates change. Uninstalling removes the prog
 asks whether to keep your learned displays and layouts.
 
 Setup puts the hook into the sims you tick on its tasks page (with both installed, a box for MSFS 2024 and
-one for MSFS 2020): each gets its own build, made from its own sim files. Setup shows the **Community
+one for MSFS 2020): each gets its own build, made from its own sim files. **Repair Community hook** then
+repairs the sims you ticked. Unticking a sim later does not remove a hook that is already there: delete
+`zzz-cockpitcast-hook` from that sim's Community folder. Setup shows the **Community
 folder** the hook goes into for each sim you ticked, already filled in, so you can check or
 change them; later, the **Sim add-on** section (with a sim picker at the top) can change them too. For each
 sim it looks for the folder you chose last time, then the one set in **MSFS Addons Linker** (MSFS 2024),
