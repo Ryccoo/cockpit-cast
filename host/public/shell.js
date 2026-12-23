@@ -143,8 +143,8 @@ function renderTrouble() {
   const folder = $('tFolder').value.trim().replace(/^"(.*)"$/, '$1').trim() || 'C:\\path\\to\\your\\Community';
   const setupHook = trouble.setupHook ? psq(trouble.setupHook) : '"$env:LOCALAPPDATA\\Programs\\CockpitCast\\hook\\setup-hook.mjs"';
   // For the sim picked on the Sim add-on tab (MSFS 2020 needs its own build).
-  const sim = document.getElementById('hookSim')?.value === '2020' ? '--sim 2020 ' : '';
-  $('cmdInstall').textContent = `& ${tNode()} ${setupHook} ${sim}--community ${psq(folder)}`;
+  const sim = document.getElementById('hookSim')?.value === '2020' ? '2020' : '2024';
+  $('cmdInstall').textContent = `& ${tNode()} ${setupHook} --sim ${sim} --community ${psq(folder)}`;
   $('cmdCheck').textContent = `& ${tNode()} -e "try{console.log('found, folder:', require('fs').statSync(process.argv[1]).isDirectory())}catch(e){console.log(e.code, e.message)}" ${psq(folder)}`;
   $('cmdWhere').textContent =
     'Select-String -Path "$env:APPDATA\\Microsoft Flight Simulator 2024\\UserCfg.opt", "$env:LOCALAPPDATA\\Packages\\Microsoft.Limitless_8wekyb3d8bbwe\\LocalCache\\UserCfg.opt", ' +

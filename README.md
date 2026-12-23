@@ -143,10 +143,13 @@ After every MSFS update, run **Repair Community hook** from the Start menu (sim 
 contains a copy of a sim file that updates change. Uninstalling removes the program and the hook, and
 asks whether to keep your learned displays and layouts.
 
-Setup puts the hook into every sim on the PC: MSFS 2024 and MSFS 2020 each get their own build, made from
-their own sim files. Setup shows which **Community folder** the hook goes into for MSFS 2024, already
-filled in, so you can check or change it; MSFS 2020's is found from its settings (or chosen in the
-**Sim add-on** section, which has a sim picker at the top). It looks for the folder you chose last time, then the one set in **MSFS Addons Linker**,
+Setup puts the hook into the sims you tick on its tasks page (with both installed, a box for MSFS 2024 and
+one for MSFS 2020): each gets its own build, made from its own sim files. **Repair Community hook** then
+repairs the sims you ticked. Unticking a sim later does not remove a hook that is already there: delete
+`zzz-cockpitcast-hook` from that sim's Community folder. Setup shows the **Community
+folder** the hook goes into for each sim you ticked, already filled in, so you can check or
+change them; later, the **Sim add-on** section (with a sim picker at the top) can change them too. For each
+sim it looks for the folder you chose last time, then the one set in **MSFS Addons Linker** (MSFS 2024),
 then the sim's own settings and default locations. If you use Addons Linker (add-ons kept in a library
 on another drive, linked into the sim's Community folder), choose the Community folder from its
 options, not the library: MSFS does not read the library. CockpitCast remembers the folder, so repairs
