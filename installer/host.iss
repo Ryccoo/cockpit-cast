@@ -193,6 +193,7 @@ var
   CommunityPage: TInputDirWizardPage;
   Idx2024, Idx2020: Integer;            // the page's field for each sim, -1 when it has none
   Kept2024, Kept2020: Boolean;          // the folder was kept although setup could not check it
+  OldNextClick: TNotifyEvent;           // the Next button's own handler (setup's checks, then NextButtonClick)
 
 // Each sim's own places (as in hook\sims.mjs): its MS Store package folder and its Steam settings folder.
 function StoreRoot(Is2020: Boolean): String;
@@ -383,6 +384,40 @@ begin
   Result := HasSim(False) or not HasSim(True);
 end;
 
+// Cleans up field Idx (quotes from "Copy as path", spaces) and fills an emptied one with setup's own
+// choice (the saved or detected folder), shown so the user sees what is used. False (stay on the page)
+// when there is none. Runs before setup's own check of the fields, which refuses an empty or quoted
+// path with a general message only.
+function TidyField(Idx: Integer; Is2020: Boolean): Boolean;
+var
+  V: String;
+begin
+  Result := True;
+  if Idx < 0 then
+    Exit;
+  V := CommunityPage.Values[Idx];
+  StringChangeEx(V, '"', '', True);
+  V := RemoveBackslashUnlessRoot(Trim(V));
+  if V = '' then
+    V := DetectCommunity(Is2020);
+  CommunityPage.Values[Idx] := V;
+  if V = '' then
+  begin
+    MsgBox('Setup cannot find ' + SimName(Is2020) + '''s Community folder. Choose it with Browse ' +
+           '(copy the path from Explorer''s address bar).', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
+// The Next button (a click or Enter): on the Community folder page, the fields are tidied first.
+procedure CommunityNextClick(Sender: TObject);
+begin
+  if WizardForm.CurPageID = CommunityPage.ID then
+    if not TidyField(Idx2024, False) or not TidyField(Idx2020, True) then
+      Exit;
+  OldNextClick(Sender);
+end;
+
 procedure InitializeWizard;
 var
   Sims: String;
@@ -411,6 +446,8 @@ begin
     Idx2020 := CommunityPage.Add('MSFS 2020 Community folder:');
     CommunityPage.Values[Idx2020] := DetectCommunity(True);
   end;
+  OldNextClick := WizardForm.NextButton.OnClick;
+  WizardForm.NextButton.OnClick := @CommunityNextClick;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -418,7 +455,7 @@ begin
   Result := (PageID = CommunityPage.ID) and not WizardIsTaskSelected('hook');
 end;
 
-// Cleans up field Idx (quotes from "Copy as path", spaces) and checks it; False to stay on the page.
+// Checks field Idx (tidied by TidyField); False to stay on the page.
 function CheckField(Idx: Integer; Is2020: Boolean; var Kept: Boolean): Boolean;
 var
   V: String;
@@ -427,22 +464,9 @@ begin
   Kept := False;
   if Idx < 0 then
     Exit;
-  V := CommunityPage.Values[Idx];
-  StringChangeEx(V, '"', '', True);
-  V := RemoveBackslashUnlessRoot(Trim(V));
-  // Emptied: setup's own choice (the saved or detected folder), shown so the user sees what is used.
-  if V = '' then
-    V := DetectCommunity(Is2020);
-  CommunityPage.Values[Idx] := V;
+  V := RemoveBackslashUnlessRoot(Trim(CommunityPage.Values[Idx]));
   if FolderOk(V) then
     Exit;
-  if V = '' then
-  begin
-    MsgBox('Setup cannot find ' + SimName(Is2020) + '''s Community folder. Choose it with Browse ' +
-           '(copy the path from Explorer''s address bar).', mbError, MB_OK);
-    Result := False;
-    Exit;
-  end;
   // Keep it anyway: the user may know better (setup can be refused a folder Explorer opens).
   if MsgBox('Setup cannot find or open ' + SimName(Is2020) + '''s Community folder:' + #13#10 + V + #13#10#13#10 +
             'Use it anyway? Setup remembers it, but may not be able to install the hook there; ' +
