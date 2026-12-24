@@ -178,7 +178,7 @@
       <ul>
         <li><span class="ui">Local screens: on/off</span> (Screens, or <span class="ui">Show local screens</span> in the tray menu) turns them all on or off, keeping their monitors.</li>
         <li><span class="ui">Local screens: always on top</span> keeps them in front of everything, also the taskbar. <span class="ui">normal windows</span> makes them behave like other windows, in Alt+Tab.</li>
-        <li><b>Right-click</b> or <b>double-tap</b> a local screen (anywhere but on a key or knob) for <span class="ui">Turn local screens off</span> or <span class="ui">Open CockpitCast</span>. Clicking a screen never takes the keyboard from the sim.</li>
+        <li><b>Right-click</b> a local screen, or tap it with <b>two fingers</b>, for <span class="ui">Turn local screens off</span> or <span class="ui">Open CockpitCast</span>. Clicking a screen never takes the keyboard from the sim.</li>
       </ul>
       <div class="tip"><b>Tip:</b> in Windows Settings > Personalization > Taskbar > Taskbar behaviors, turn off <i>Show my taskbar on all displays</i>, so the taskbar stays off your cockpit monitors. The monitors must be on the same graphics card as the sim.</div>
       <div class="tip warn"><b>Careful with the main monitor:</b> a screen set to your main monitor covers it. Right-click the screen to turn local screens off.</div>
@@ -196,7 +196,7 @@
             <li><span class="ui">Startup</span>: <i>Start when I sign in</i> and <i>Open the windows straight away</i>, for a box without a keyboard.</li>
           </ul>
         </li>
-        <li>Press <span class="ui">Save and start</span>. Double-tap or right-click a display (anywhere but on a key or knob) to get back to Settings.</li>
+        <li>Press <span class="ui">Save and start</span>. Tap a display with two fingers, or right-click it, to get back to Settings.</li>
       </ol>
       <div class="tip"><b>Raspberry Pi without a desktop</b> (Raspberry Pi OS Lite; tested on a Pi 2): no app settings needed. On the Pi, paste <code style="word-break:break-all">curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3</code>, with your screen's number instead of 3. It installs everything, starts the app at every power-on and plays the displays as hardware video. Paste it again to update. <a href="https://github.com/Ryccoo/cockpit-cast#raspberry-pi-without-a-desktop-flutter-pi">All options</a>.</div>
       <p><b>A small or slow box</b> (a Raspberry Pi, an old mini PC)? <span class="ui">Steam gauge smoothness</span> in the display app's Settings (under <span class="ui">Other</span>) sets how often moving gauges redraw: <i>Smooth</i> (60 a second), <i>Balanced</i> (30) or <i>Low power</i> (15).</p>
@@ -209,7 +209,7 @@
       <ol>
         <li>In the CockpitCast window, open <span class="ui">Screens</span>. Under each screen is its address, for example <code>http://192.168.1.54:8800/view?screen=1</code>, with <span class="ui">Copy</span>.</li>
         <li>Open the address on the device. Without <code>?screen=</code>, it asks which screen to show and remembers it.</li>
-        <li>Double-tap the screen for <i>Full screen</i> or <i>Choose another screen</i>. On an iPhone or iPad, <i>Add to Home Screen</i> opens it full screen.</li>
+        <li>Tap the screen with <b>two fingers</b> (or right-click it) for <i>Full screen</i> or <i>Choose another screen</i>. On an iPhone or iPad, <i>Add to Home Screen</i> opens it full screen.</li>
       </ol>
       <p>Tried on Android so far, not yet on an iPhone or iPad. Glass displays play as live video, steam gauges are drawn by the browser. The browser is listed in <span class="ui">Devices</span> like a display app, so its buttons and knobs can press cockpit controls once allowed. Keep the device's screen on in its own settings: a browser does not let the page keep it awake.</p>
     </section>
@@ -241,6 +241,10 @@
         <li>In <span class="ui">Screens</span>, pick <i>G1000 PFD bezel (autopilot)</i> or <i>G1000 MFD bezel</i> for a screen, or add buttons and knobs to your own layout.</li>
       </ol>
       <p>On a screen, tap a key to press it. Tap a knob to select it: its ring turns green. Then drag up or down (or left and right) anywhere but on a key or another knob to turn it, so a knob at the edge of the screen has room. Tap it again to switch a dual knob's rings, and hold it to push. It stays selected for 5 seconds after you last use it; <span class="ui">Knobs</span> in the display app's Settings (and in CockpitCast's Settings for screens on the sim PC) changes that, and whether dragging anywhere turns it. NOSE UP and NOSE DN work like the real ones: vertical speed in VS mode, speed in FLC mode, pitch otherwise.</p>
+      <h3>Touch on the displays</h3>
+      <p>Displays that take the mouse in the cockpit, such as the touch controllers of the TBM 930 or the sim's tablet, take a finger on your screens too: tap, hold and drag as in the cockpit. This needs the same permission as the buttons. Two fingers that move apart or together zoom, where the sim zooms with the mouse wheel. A short tap with two fingers opens the CockpitCast menu.</p>
+      <h3 id="efb">The sim's tablet (EFB)</h3>
+      <p>Choose <i>EFB Tablet UI</i> for a screen, and open that screen on a real tablet. A finger scrolls its lists and moves its maps, a pinch zooms them. Typing text does not work yet. Its picture in the cockpit is small, so it is scaled up. For a sharper picture, switch on <span class="ui">Pop out the EFB automatically</span> in <span class="ui">Settings</span>: while a screen shows the tablet, the sim opens it in its own window, and CockpitCast minimizes that window.</p>
       <h3>Your own buttons</h3>
       <p>In <span class="ui">Layouts</span>, insert a <i>button</i> or <i>knob</i> and pick its event from the list (G1000 NXi keys and knobs, autopilot) or type one. <span class="ui">Test</span> presses it in the sim. <i>Bezel plate</i>, <i>screen recess</i> and <i>label</i> items give a layout the look of a real unit.</p>
     </section>
