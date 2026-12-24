@@ -92,6 +92,72 @@ test('positions: the nearest one, from the place on the page to the place on the
   assert.deepEqual(near.sent, [{ type: 'press', events: ['B', 'B2'] }], 'the events of one touch come together');
 });
 
+test('positions: a lever can be pulled, from one position to the next, without fluttering halfway', (t) => {
+  const positions = [['UP', 0], ['10', 20], ['FULL', 40]].map(([e, y], value) => ({ value, x: 20, y: 10 + y, events: [e] }));
+  const p = page(t, { type: 'choose', value: '[L:X]', positions });
+  // The area is at (30, 40) on the page, two pixels to a unit.
+  p.el.fire('pointerdown', 50, 42);
+  p.el.fire('pointermove', 50, 42 + 21);
+  assert.deepEqual(p.sent.splice(0), [press('UP')], 'halfway is not there yet');
+  p.el.fire('pointermove', 50, 42 + 36);
+  p.el.fire('pointermove', 50, 42 + 19);
+  p.el.fire('pointermove', 50, 42 + 30);
+  assert.deepEqual(p.sent.splice(0), [press('10')], 'and a finger that shakes sends nothing more');
+  p.el.fire('pointermove', 50, 42 + 90);
+  p.el.fire('pointerup', 50, 42 + 90);
+  p.el.fire('pointermove', 50, 42);
+  assert.deepEqual(p.sent, [press('FULL')], 'once the finger is up it pulls nothing');
+});
+
+test('positions: only those with places can be pulled to', (t) => {
+  const p = page(t, { type: 'choose', value: '[L:X]', tap: 'next', positions: [{ value: 0, events: ['A'] }, { value: 1, events: ['B'] }] });
+  p.el.fire('pointerdown', 50, 42);
+  p.el.fire('pointermove', 50, 120);
+  assert.deepEqual(p.sent, [press('B')]);
+});
+
+test('a switch under a cover: the first tap opens it, the second switches; switched on it is open', (t) => {
+  const p = page(t, { type: 'choose', value: '[L:X]', tap: 'next', cover: true, positions: [{ value: 0, events: ['OFF'] }, { value: 1, events: ['ON'] }] });
+  const tap = () => { p.el.fire('pointerdown'); p.el.fire('pointermove', 5, 5); p.el.fire('pointerup'); p.tick(200); };
+  tap();
+  assert.deepEqual(p.sent, []);
+  assert.equal(p.how(), 'selected', 'and it shows');
+  tap();
+  assert.deepEqual(p.sent.splice(0), [press('ON')]);
+  assert.equal(p.how(), null);
+  p.now.value = 1;
+  p.tick(1000);
+  tap();
+  assert.deepEqual(p.sent.splice(0), [press('OFF')], 'off again at once');
+  p.now.value = 0;
+  p.tick(1000);
+  tap();
+  p.tick(5000);
+  assert.equal(p.how(), null, 'after a while it is closed again');
+  tap();
+  assert.deepEqual(p.sent, []);
+});
+
+test('nobody knows where the control is: a slider does not jump, and "the next one" is none', (t) => {
+  const slider = page(t, { type: 'slide', value: '[NOPE, percent]', min: 0, max: 100, events: ['K:SET:{}'] }, { value: null });
+  slider.el.fire('pointerdown', 40, 80);
+  slider.el.fire('pointermove', 40, 60);
+  slider.tick(200);
+  slider.el.fire('pointerup', 40, 60);
+  assert.deepEqual(slider.sent, []);
+  slider.now.value = 50;
+  slider.el.fire('pointerdown', 40, 80);
+  slider.el.fire('pointermove', 40, 60);
+  slider.tick(200);
+  assert.equal(slider.sent.length, 1, 'known again');
+});
+
+for (const tap of ['next', 'updown', 'nearest']) test(`positions, ${tap}: nobody knows which one it is in`, (t) => {
+  const p = page(t, { type: 'choose', value: '[NOPE, bool]', tap, positions: ['A', 'B'].map((e, value) => ({ value, x: 15 + 30 * value, y: 15, events: [e] })) }, { value: null });
+  p.el.fire('pointerdown', 100, 42);
+  assert.deepEqual(p.sent, tap === 'nearest' ? [press('B')] : [], 'one that is pointed at can be set all the same');
+});
+
 test('a slider: from where the control is, not too often, and always where the finger left it', (t) => {
   const p = page(t, { type: 'slide', value: '[L:X]', min: 0, max: 100, events: ['L:X:{}', 'L:Y:{}'] }, { value: 50 });
   const at = (v) => ({ type: 'press', events: [`L:X:${v}`, `L:Y:${v}`] });

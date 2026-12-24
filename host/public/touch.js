@@ -9,7 +9,7 @@
   // knob's ring (a single knob: deselects); it is deselected 5 s after it was last used (turned or touched). Settings › Knobs
   // changes these (opts, from the host with the screens list).
   const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8;
-  const REPEAT_AFTER_MS = 400, SLIDE_MS = 60, CHOSEN_MS = 700;
+  const REPEAT_AFTER_MS = 400, SLIDE_MS = 60, CHOSEN_MS = 700, COVER_MS = 5000;
 
   // A drag that turns a knob (see bezel.dart's _TurnDrag): move(x, y) gives the clicks to send now, positive
   // right. It follows the direction it first moved in, up/down or left/right.
@@ -137,9 +137,8 @@
           return;
         }
         // One finger at a time on an area; more areas can have one each.
-        const st = { until: 0, down: null };
-        lit.push({ area: box, how: () => (st.down || performance.now() < st.until ? 'pressed' : null) });
-        const act = AREA[a.type]?.(a, `${id()}/${name}`);
+        const st = { until: 0, down: null }, act = AREA[a.type]?.(a, `${id()}/${name}`);
+        lit.push({ area: box, how: () => (st.down || performance.now() < st.until ? 'pressed' : act?.open?.() ? 'selected' : null), open: act?.open });
         if (!act) return;
         el.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 || st.down) return;
@@ -176,13 +175,28 @@
       },
       choose(a) {
         let last = null; // the position just asked for: counts until the sim has had time to tell it
+        let open = 0, at = null; // until when the cover is open; where the finger went down, while it can pull
+        const ask = (i) => { last = { i, at: performance.now() }; press(a.positions[i].events); };
         return {
+          open: () => performance.now() < open,
           down(x, y) {
-            const now = last && performance.now() - last.at < CHOSEN_MS ? last.i : a.value ? CockpitComponents.positionOf(a, raw(a.value)) : last?.i ?? -1;
+            at = null;
+            const just = last && performance.now() - last.at < CHOSEN_MS, value = a.value && !just ? raw(a.value) : null;
+            // Nobody knows where it is: "the next one" could be any.
+            if (a.value && !just && value === null && (a.tap === 'next' || a.tap === 'updown')) return;
+            const now = just || !a.value ? last?.i ?? -1 : value === null ? -1 : CockpitComponents.positionOf(a, value);
             const i = CockpitComponents.choose(a, now, x, y);
             if (i < 0 || (i === now && a.tap === 'updown')) return;
-            last = { i, at: performance.now() };
-            press(a.positions[i].events);
+            // In its first position the switch is under its cover: one tap opens that, the next one switches.
+            const closed = a.cover && now <= 0 && !this.open();
+            open = closed ? performance.now() + COVER_MS : 0;
+            if (closed) return;
+            at = [x, y];
+            ask(i);
+          },
+          move(dx, dy) {
+            const i = at ? CockpitComponents.pulled(a, last.i, at[0] + dx, at[1] + dy) : null;
+            if (at && i !== last.i) ask(i);
           },
         };
       },
@@ -201,6 +215,7 @@
             value = sent = null;
           },
           move(dx, dy) {
+            if (from === null) return; // nobody knows where it is: it would jump
             left = value = CockpitComponents.slide(a, from, dx, dy);
             if (!timer) timer = setTimeout(out, Math.max(0, SLIDE_MS - (performance.now() - at)));
           },

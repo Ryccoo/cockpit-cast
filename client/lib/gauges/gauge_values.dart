@@ -106,6 +106,12 @@ class GaugeValues extends ChangeNotifier {
   /// The last value the host told, not one on the way to it: for what is in one state or another.
   double raw(String key, [double fallback = 0]) => between(key, fallback).to;
 
+  /// Values the sim does not know (the host's `dataErrors`).
+  Set<String> unknown = {};
+
+  /// Like [raw]; null when nobody knows it.
+  double? told(String key) => unknown.contains(key) ? null : _at(_cur, key);
+
   /// The two samples that drawing is between now, and how far (0-1) it is from the first to the second.
   ({double from, double to, double share}) between(String key, [double fallback = 0]) {
     final to = _at(_cur, key);

@@ -112,6 +112,12 @@ test('a component: saved, placed, changed; every screen gets it at once; one in 
   s.send({ type: 'saveLayout', layout: { id: 'p', name: 'Panel', width: 500, height: 500, gauges: [{ id: 'a', type: 'component', x: 0, y: 0, w: 50, h: 50, options: { component: 'test-lamp', values: { v: '[L:B]' } } }] } });
   const def = (m) => m.layouts.find((l) => l.id === 'p')?.gauges[0].options.def;
   assert.equal(def(await other.next('layouts', def)).parts[0].bind.rotate.v, '[L:B]');
+  // A field gets another short name while the layout is open somewhere, with the name before.
+  const renamed = { ...lamp, fields: [{ ...lamp.fields[0], id: 'w' }], parts: JSON.parse(JSON.stringify(lamp.parts).replaceAll('$v', '$w')) };
+  s.send({ type: 'saveComponent', component: renamed, renamed: { v: 'w' } });
+  await other.next('layouts', (m) => m.layouts.find((l) => l.id === 'p')?.gauges[0].options.values.w === '[L:B]');
+  s.send({ type: 'saveLayout', layout: { id: 'p', name: 'Panel', width: 500, height: 500, gauges: [{ id: 'a', type: 'component', x: 0, y: 0, w: 50, h: 50, options: { component: 'test-lamp', values: { v: '[L:C]' } } }] } });
+  await other.next('layouts', (m) => def(m)?.parts[0].bind.rotate.v === '[L:C]');
   s.send({ type: 'saveComponent', component: { ...lamp, width: 200 } });
   await other.next('layouts', (m) => def(m)?.width === 200);
   s.send({ type: 'deleteComponent', id: 'test-lamp' });

@@ -251,13 +251,14 @@
   }
 
   // ---- a whole control ----
-  /// A selector with these positions ([{ name, value }], 2 to MOST): a knob that points at the names around it. The names
+  /// A selector with these positions ([{ name, value, n }], 2 to MOST): a knob that points at the names around it. n: the
+  /// number in the short names of its fields, else counted from 1 (a position keeps its number when another goes). The names
   /// and values are its fields (n1, v1, ...). The editor's list of positions makes it again with more or fewer.
   const MOST = 10;
   function selector({ label = 'SELECTOR', control = '', positions }) {
     const n = positions.length, step = n === 2 ? 90 : Math.min(60, 300 / (n - 1)), turn = positions.map((_p, i) => Math.round((i - (n - 1) / 2) * step * 10) / 10), last = turn[n - 1];
     const width = last > 60 ? 220 : 200, cx = width / 2, cy = 118, far = 78, wide = n > 6 ? 38 : 48, r1 = (v) => Math.round(v * 10) / 10;
-    const height = Math.max(200, Math.ceil(cy - far * Math.cos((last * Math.PI) / 180) + 20)), id = (k, i) => `${k}${i + 1}`, field = (f, name, kind, value) => ({ id: f, name, kind, value: String(value) });
+    const height = Math.max(200, Math.ceil(cy - far * Math.cos((last * Math.PI) / 180) + 20)), id = (k, i) => `${k}${positions[i].n ?? i + 1}`, field = (f, name, kind, value) => ({ id: f, name, kind, value: String(value) });
     const at = turn.map((a) => [r1(cx + far * Math.sin((a * Math.PI) / 180)), r1(cy - far * Math.cos((a * Math.PI) / 180))]);
     return {
       width, height,

@@ -452,9 +452,17 @@
       return clamp(now + (up ? 1 : -1), 0, all.length - 1);
     }
     let best = 0;
-    const far = (p) => Math.hypot(num(p.x, area.x + area.w / 2) - x, num(p.y, area.y + area.h / 2) - y);
-    all.forEach((p, i) => { if (far(p) < far(all[best])) best = i; });
+    all.forEach((p, i) => { if (far(area, p, x, y) < far(area, all[best], x, y)) best = i; });
     return best;
+  }
+  const far = (area, p, x, y) => Math.hypot(num(p.x, area.x + area.w / 2) - x, num(p.y, area.y + area.h / 2) - y);
+  /// The position a finger that pulls the control has reached at (x, y), coming from position i: a lever is pulled as
+  /// often as it is tapped. The next one must be clearly nearer, so that it does not flutter halfway.
+  function pulled(area, i, x, y) {
+    const all = area.positions ?? [];
+    if (area.tap === 'next' || area.tap === 'updown' || !all[i]) return i;
+    const to = choose(area, i, x, y);
+    return far(area, all[to], x, y) < 0.7 * far(area, all[i], x, y) ? to : i;
   }
   /// Where a finger can take hold of an area: a slider's reaches a little further than its way, so that the handle can
   /// also be taken at its outer half when it stands at an end. Never beyond the component, width x height.
@@ -475,5 +483,5 @@
   /// An event with {} replaced by the number. Key events take whole numbers.
   const eventWith = (event, v) => event.replaceAll('{}', String(event.startsWith('K:') ? Math.round(v) : Number(v.toFixed(6))));
 
-  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, touched, slide, eventWith };
+  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith };
 }

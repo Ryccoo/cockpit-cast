@@ -46,7 +46,7 @@ const Designer = (() => {
   const byId = (id) => document.getElementById(id);
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const api = async (path, body) => {
-    const r = await fetch(path, body === undefined ? {} : { method: 'POST', body: body instanceof Blob ? body : JSON.stringify(body) });
+    const r = await fetch(path, body === undefined ? {} : { method: 'POST', body: body instanceof Blob ? body : JSON.stringify(body) }).catch(() => { throw new Error('CockpitCast does not answer'); });
     if (r.status === 403) throw new Error('this works only on the sim PC');
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
@@ -138,7 +138,7 @@ const Designer = (() => {
     scale: [['from', 'From angle (0 is up)', 'num', '-120'], ['to', 'To angle', 'num', '120'], ['min', 'Lowest number', 'num', '0'], ['max', 'Highest number', 'num', '100'], ['major', 'A number each', 'num'], ['minor', 'A mark each', 'num'], ['labels', 'Numbers', 'pick', [['inside', 'Inside'], ['outside', 'Outside'], ['none', 'None']]], ...TEXT, ['line', 'Mark width', 'num', '3'], ['mark', 'Mark length', 'num', 'fits'], ...NUMBERS],
     tape: [['value', 'Value', 'value'], ['span', 'Shows at a time', 'num', '100'], ['major', 'A number each', 'num', '20'], ['minor', 'A mark each', 'num'], ['wrap', 'Starts again after', 'num', 'never'], ['min', 'Lowest number', 'num', 'none'], ['max', 'Highest number', 'num', 'none'], ['side', 'Marks', 'pick', [['start', 'Left or top'], ['end', 'Right or bottom']]], ...TEXT, ['line', 'Mark width', 'num', '2'], ...NUMBERS],
     press: [['events', 'When pressed', 'events'], ['release', 'When let go', 'events'], ['repeat', 'Held: again each (ms)', 'num', 'never']],
-    choose: [['value', 'Position now', 'value'], ['tap', 'A tap goes to', 'pick', [['nearest', 'The nearest position'], ['next', 'The next position'], ['updown', 'Up or down one']]], ['positions', 'Positions', 'positions']],
+    choose: [['value', 'Position now', 'value'], ['tap', 'A tap goes to', 'pick', [['nearest', 'The nearest position'], ['next', 'The next position'], ['updown', 'Up or down one']]], ['cover', 'Under a cover: the first tap opens it', 'check'], ['positions', 'Positions', 'positions']],
     turn: [['inc', 'Turned right', 'events'], ['dec', 'Turned left', 'events'], ['push', 'Held for a moment', 'events'], ['incInner', 'Inner ring, right', 'events'], ['decInner', 'Inner ring, left', 'events']],
     slide: [['value', 'Position now', 'value'], ['min', 'Lowest', 'num', '0'], ['max', 'Highest', 'num', '100'], ['step', 'Steps of', 'num', 'any'], ['events', 'Sends ({} is the position)', 'events']],
   };
@@ -176,6 +176,8 @@ const Designer = (() => {
   const pickInput = (v, options, set) => h('select', { onchange: (e) => set(e.target.value) }, options.map(([k, n]) => { const o = h('option', { value: k }, n); o.selected = k === (v ?? options[0][0]); return o; }));
   const live = (formula) => h('span', { class: 'live', 'data-now': formula ?? '' });
   const VALUE = /\[[^\]]+\]|\{[^{}]+\}/g, ONE_VALUE = /^(?:\[[^\]]+\]|\{[^{}]+\})$/, COMPARED = /^\s*(\[[^\]]+\]|\{[^{}]+\})\s*(<=|>=|==|!=|<|>)\s*(-?\d+(?:\.\d+)?)\s*$/;
+  /// L:SWITCH or LIGHT NAV, bool as a formula has it: in brackets.
+  const asValue = (s) => (/^(?:[BL]:[^[\](){}]+|[^[\](){}]+,[^[\](){},]+)$/i.test(s) ? `[${s}]` : s);
   const COMPARE = [['', 'is on (not 0)'], ['<', 'is below'], ['>', 'is above'], ['==', 'is'], ['!=', 'is not'], ['<=', 'is at most'], ['>=', 'is at least']];
   /// A formula of sim values, with the window to find one and what it is now. when: it says when something is so, often
   /// one value compared with a number: that is three things to choose, not a formula to write.
@@ -185,19 +187,19 @@ const Designer = (() => {
     // Another value found: it takes the place of the one in the formula, the rest stays.
     const found = (x) => { const old = value.match(VALUE) ?? []; put(old.length === 1 && ONE_VALUE.test(x) ? value.replace(old[0], () => x) : x); };
     return h('span', { class: 'col' },
-      h('span', { class: 'row tight' }, h('input', { value, title: value, spellcheck: 'false', placeholder: '[LIGHT NAV, bool]', onchange: (e) => put(e.target.value.trim()) }), h('button', { type: 'button', class: 'small', title: 'Find a value of the cockpit', onclick: () => find('value', found) }, 'Find…')),
+      h('span', { class: 'row tight' }, h('input', { value, title: value, spellcheck: 'false', placeholder: '[LIGHT NAV, bool]', onchange: (e) => put(asValue(e.target.value.trim())) }), h('button', { type: 'button', class: 'small', title: 'Find a value of the cockpit', onclick: () => find('value', found) }, 'Find…')),
       c || (when && ONE_VALUE.test(value)) ? h('span', { class: 'row tight' }, pickInput(c?.[2] ?? '', COMPARE, (op) => put(value, op, c?.[3] ?? 0)), c ? numInput(+c[3], (n) => put(value, c[2], n), '', { need: true }) : null) : null,
       value ? live(show(value)) : null);
   }
   const isWhen = (name) => /\bwhen$/i.test(name);
   const controlInput = (v, set, show = (x) => x) => h('span', { class: 'col' },
     h('span', { class: 'row tight' }, h('input', { value: v ?? '', spellcheck: 'false', placeholder: 'B:… or L:…', onchange: (e) => set(e.target.value.trim()) }), h('button', { type: 'button', class: 'small', title: 'Find it in the cockpit, by moving it', onclick: () => find('control', set) }, 'Find…')),
-    v ? live(show(`[${v}]`)) : null);
+    v ? live(show(`[${v}]`)) : h('span', { class: 'live bad' }, 'None yet: Find… shows them.'));
   const goodEvent = (e) => /\$/.test(e) || !!CockpitEvents.parse(C.eventWith(e, 1));
-  const eventInput = (v, set, { remove = null, fill = (x) => x } = {}) => h('span', { class: 'row tight' },
+  const eventInput = (v, set, { remove = null, fill = (x) => x } = {}) => h('span', { class: 'row tight dzev' },
     h('input', { value: v ?? '', spellcheck: 'false', class: v && !goodEvent(v) ? 'wrong' : '', title: v && !goodEvent(v) ? 'The sim cannot take this event' : v ?? '', placeholder: 'B:… K:… or a key', onchange: (e) => set(e.target.value.trim()) }),
     h('button', { type: 'button', class: 'small', title: 'Find it in the cockpit, by moving it', onclick: () => find('event', set) }, 'Find…'),
-    v ? h('button', { type: 'button', class: 'icon', title: 'Test: send it to the sim now', onclick: () => { showErr(''); note(''); send({ type: 'press', event: C.eventWith(fill(v), 0) }); } }, '\u25B6') : null,
+    v ? h('button', { type: 'button', class: 'icon', title: 'Test: send it to the sim now', onclick: () => { showErr(''); note(''); send({ type: 'press', event: C.eventWith((fill.text ?? fill)(v), 0) }); } }, '\u25B6') : null,
     remove ? h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: remove }, '×') : null);
   const eventsInput = (list = [], set, fill) => h('span', { class: 'col' },
     list.map((e, i) => eventInput(e, (v) => set(v ? list.with(i, v) : list.filter((_x, j) => j !== i)), { fill, remove: () => set(list.filter((_x, j) => j !== i)) })),
@@ -210,7 +212,10 @@ const Designer = (() => {
   function onComponents(list, came = {}) {
     lib = list;
     readyMade = came;
-    const stored = lib.find((c) => c.id === d?.id);
+    const stored = lib.find((c) => c.id === d?.id), lost = unsure;
+    unsure = null;
+    // The connection was lost before the host answered: it was saved when that is what the host has now.
+    if (lost !== null && stored && textOf(noFormer(stored)) === textOf(noFormer(JSON.parse(lost)))) { saving = lost; onSaved(d.id); }
     if (waitFor && lib.some((c) => c.id === waitFor)) { const id = waitFor; waitFor = null; load(id); }
     else if (d && replaced === d.id) load(d.id, true);
     else if (d && !fresh && saving === null && (!stored || textOf(stored) !== base)) {
@@ -224,6 +229,7 @@ const Designer = (() => {
   }
   /// A component as text: the same for the same content, in whatever order it is written.
   const textOf = (c) => JSON.stringify(c, (k, v) => (k === 'was' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+  const noFormer = (c) => ({ ...c, fields: c.fields.map(({ former, ...f }) => f) }); // without the names fields had before: the host adds those
   /// d becomes the host's copy; what is selected stays selected. Each field remembers the short name it has there (was).
   function take(c) {
     const at = d ? sel.map((p) => [isArea(p), (isArea(p) ? d.areas : d.parts).indexOf(p)]) : [];
@@ -237,7 +243,8 @@ const Designer = (() => {
   /// Opens a component to change it; one that is not there (null, or deleted): back to the library.
   function load(id, keep = false) {
     const c = lib.find((x) => x.id === id);
-    if (!keep) { side = c && !c.parts.some((p) => p.kit !== 'plate') ? 'add' : 'whole'; stopTrying(); }
+    if (!keep) side = c && !c.parts.some((p) => p.kit !== 'plate') ? 'add' : 'whole';
+    if (!keep || !c) stopTrying();
     if (!keep || !c) { sel = []; d = null; dirty = false; }
     if (c) take(c);
     fresh = savedNow = false;
@@ -297,6 +304,7 @@ const Designer = (() => {
   }
   const AWAY = 'CockpitCast does not answer: nothing was saved. It connects again by itself; then try once more.';
   let saving = null;         // d as it was sent to the host: saved once the host says so
+  let unsure = null;         // the same, when the connection was lost before it did
   /// Returns whether it is on its way.
   function save() {
     if (!d || (!dirty && !fresh)) return false;
@@ -317,11 +325,13 @@ const Designer = (() => {
   function onSaved(id) {
     const stored = lib.find((c) => c.id === id), asSent = last === saving;
     if (id !== d?.id || saving === null || !stored) return;
+    const sent = JSON.parse(saving).fields;
     saving = null;
     fresh = told = false;
     // (Steps back to before a short name was changed would not fit the layouts any more.)
     if (d.fields.some((f) => f.was && f.was !== f.id)) { undo = []; redo = []; }
-    if (!asSent) { after = null; base = textOf(stored); for (const f of d.fields) f.was = f.id; origin = clone(stored); last = JSON.stringify(d); return; }
+    // Changed again meanwhile: the host knows the short names that were sent, not those they have now.
+    if (!asSent) { after = null; base = textOf(stored); for (const f of d.fields) f.was = sent.find((s) => (f.was ? s.was === f.was : !s.was && s.id === f.id))?.id; origin = clone(stored); last = JSON.stringify(d); dirty = textOf(d) !== base; return renderBar(); }
     take(stored);
     changed(false);
     savedNow = true;
@@ -375,6 +385,7 @@ const Designer = (() => {
     sel = at.map(([area, i]) => (area ? d.areas : d.parts)[i]).filter(Boolean);
     dirty = textOf(d) !== base;
     changed(false);
+    note('');
     render();
   }
   async function check() {
@@ -383,7 +394,7 @@ const Designer = (() => {
     renderProblems();
   }
   function renderProblems() {
-    const all = [...new Set([...problems, ...(d ? C.formulas(drawn) : []).filter((f) => errors[f]).map((f) => `"${f}": ${errors[f]}`)])];
+    const all = [...new Set([...problems, ...(d ? C.formulas(drawn) : []).filter((f) => errors[f]).map((f) => `"${f}": ${errors[f]}`)].map((s) => (/\[\]|^":/.test(s) ? 'A control is not chosen yet: Find… shows those of the cockpit.' : s)))];
     byId('dzProblems').replaceChildren(...all.slice(0, 4).map((p) => h('div', {}, p)));
   }
   /// A line for the person, in the builder and over the library. act: [what a button beside it says, what it does].
@@ -543,7 +554,7 @@ const Designer = (() => {
       stage.className = 'stage trying';
       trying = touch.areas(stage, drawn, { x: 0, y: 0, k: scale, key: 'try', states: knobs });
       stage.addEventListener('pointerdown', () => { sentNow = false; }, true);
-      stage.onpointerup = () => { if (touch.selected && !sentNow) note('It is chosen (green): drag up or right for more, down or left for less.', true); };
+      stage.onpointerup = () => { if (sentNow) return; if (touch.selected) note('It is chosen (green): drag up or right for more, down or left for less.', true); else if (trying?.lit.some((l) => l.open?.())) note('The cover is open (green): tap once more within 5 seconds to switch.', true); };
       wrap.replaceChildren(stage);
       return frame();
     }
@@ -560,7 +571,7 @@ const Designer = (() => {
           if (p.pivot || p.bind?.rotate) { const [x, y] = C.pivotOf(r); el.append(h('div', { class: 'pivot', title: 'It turns around this point: drag it', style: `left:${px(x - r.x)};top:${px(y - r.y)}`, onpointerdown: (e) => drag(e, p, 'pivot') })); }
           if (p.type === 'choose') r.positions.forEach((q, n) => { if (p.tap === 'next' || p.tap === 'updown') return; el.append(h('div', { class: 'spot', title: 'A tap near here chooses this position: drag it', style: `left:${px((q.x ?? r.x + r.w / 2) - r.x)};top:${px((q.y ?? r.y + r.h / 2) - r.y)}`, onpointerdown: (e) => drag(e, p, 'spot', n) }, q.name || short(q.value))); });
         }
-        el.part = p;
+        el.stands = p; // (an element has a "part" of its own)
         stage.append(el);
         if (!area) boxes.push({ el, filled: now });
       });
@@ -572,16 +583,20 @@ const Designer = (() => {
   // The mouse is a finger on a screen (touch.js, as in the browser). Live: it works the cockpit. Demo: the values
   // under the drawing change as they would.
   const knobs = new Map();
-  const touch = CockpitTouch.create({ raw: (f) => values.get(f, 0), id: () => 'editor', send: (m) => {
-    const events = m.type === 'press' ? m.events ?? [m.event] : m.type === 'hold' ? m.down : heldUp.get(m.id) ?? [];
-    if (m.type === 'hold') heldUp.set(m.id, m.up);
+  const touch = CockpitTouch.create({ raw: (f) => (dataMode !== 'demo' && errors[f] ? null : values.get(f, 0)), id: () => 'editor', send: (m) => {
+    // (What is let go goes where it was held: Live or Demo may have been chosen meanwhile, or the component be gone.)
+    const held = heldUp.get(m.id), live = m.type === 'release' ? !!held?.live : dataMode !== 'demo';
+    const events = m.type === 'press' ? m.events ?? [m.event] : m.type === 'hold' ? m.down : held?.up ?? [];
+    if (m.type === 'hold') heldUp.set(m.id, { up: m.up, live }); else if (m.type === 'release') heldUp.delete(m.id);
+    if (live) send(m);
+    if (!d) return;
     sentNow ||= events.length > 0;
     const who = d.parts.find((p, i) => p.type === 'group' && filled.parts[i].areas.some((a) => eventsOf(a).includes(events[0])));
-    note(events.length ? (dataMode === 'demo' ? `Demo, nothing goes to the sim. ${who ? nameOf(who) : 'It'} would send ` : `${who ? `${nameOf(who)}: sent` : 'Sent'} to the cockpit: `) + events.join(', ') : '', true);
-    if (dataMode === 'demo') events.forEach(pretend); else send(m);
+    note(events.length ? (!live ? `Demo, nothing goes to the sim. ${who ? nameOf(who) : 'It'} would send ` : `${who ? `${nameOf(who)}: sent` : 'Sent'} to the cockpit: `) + events.join(', ') : '', true);
+    if (!live) events.forEach(pretend);
   } });
   let sentNow = false;       // something since the finger went down
-  const heldUp = new Map(); // what is held -> what is sent when it is let go
+  const heldUp = new Map(); // what is held -> { up: what is sent when it is let go, live: it went to the cockpit }
   const eventsOf = (a) => [a.events, a.release, a.inc, a.dec, a.incInner, a.decInner, a.push, ...(a.positions ?? []).map((p) => p.events)].flat().filter(Boolean);
   /// Demo: the values an event would change. A switch of ours tells which position it asked for; else the control itself.
   function pretend(event) {
@@ -669,13 +684,14 @@ const Designer = (() => {
       if (moved) {
         // The plate made larger or smaller: the component goes with it.
         if (back) Object.assign(d, { width: clamp(p.w, 10, 5000), height: clamp(p.h, 10, 5000) });
-        changed();
+        fillIn();
         settle();
+        changed();
         return render();
       }
       // A click, not a drag: what is on top under the mouse, and with the next click there what lies under that.
       if (had && what === 'move' && ev.type === 'pointerup') {
-        const under = document.elementsFromPoint(ev.clientX, ev.clientY).map((x) => x.part).filter((q) => q && (!isBack(q) || q === p)), order = [...[...d.areas].reverse(), ...[...d.parts].reverse()].filter((q) => under.includes(q));
+        const under = document.elementsFromPoint(ev.clientX, ev.clientY).map((x) => x.stands).filter((q) => q && (!isBack(q) || q === p)), order = [...[...d.areas].reverse(), ...[...d.parts].reverse()].filter((q) => under.includes(q));
         if (order.length) select(order[same && sel.length === 1 ? (order.indexOf(p) + 1) % order.length : 0]);
       }
       catchUp();
@@ -688,7 +704,8 @@ const Designer = (() => {
   /// After a drag: what was put over the edge would be cut off there. For a control the component grows; a part of one's
   /// own design may be meant so, the person is asked.
   function settle() {
-    const over = (p) => { const r = filledOf(p); return typeof p.x === 'number' && !r.rotate && !p.bind && (r.x < 0 || r.y < 0 || r.x + r.w > d.width || r.y + r.h > d.height); };
+    // (A place that is a setting, $top, stays what it is: nothing here can bring it inside.)
+    const over = (p) => { const r = filledOf(p); return !r.rotate && !p.bind && ((typeof p.x === 'number' && (r.x < 0 || r.x + r.w > d.width)) || (typeof p.y === 'number' && (r.y < 0 || r.y + r.h > d.height))); };
     const out = sel.filter(over);
     if (!out.length) return;
     if (out.some((p) => p.type === 'group')) { const { width, height } = d; grow(out); return note(d.width > width || d.height > height ? 'It is larger now, so that all of it shows.' : '', true); }
@@ -696,11 +713,11 @@ const Designer = (() => {
   }
   /// Makes the component large enough for these; to the left and up by moving everything the other way.
   function grow(list) {
-    const M = 5, r = list.map(filledOf), dx = Math.max(0, ...r.map((q) => (q.x < 0 ? M - q.x : 0))), dy = Math.max(0, ...r.map((q) => (q.y < 0 ? M - q.y : 0)));
-    const right = Math.max(d.width + dx, ...r.map((q) => (q.x + q.w > d.width ? q.x + q.w + dx + M : 0))), below = Math.max(d.height + dy, ...r.map((q) => (q.y + q.h > d.height ? q.y + q.h + dy + M : 0)));
+    const M = 5, across = list.filter((p) => typeof p.x === 'number').map(filledOf), down = list.filter((p) => typeof p.y === 'number').map(filledOf), dx = Math.max(0, ...across.map((q) => (q.x < 0 ? M - q.x : 0))), dy = Math.max(0, ...down.map((q) => (q.y < 0 ? M - q.y : 0)));
+    const right = Math.max(d.width + dx, ...across.map((q) => (q.x + q.w > d.width ? q.x + q.w + dx + M : 0))), below = Math.max(d.height + dy, ...down.map((q) => (q.y + q.h > d.height ? q.y + q.h + dy + M : 0)));
     resize(right, below);
     for (const p of [...d.parts, ...d.areas]) if (!isBack(p) && (dx || dy)) shift(p, dx, dy);
-    changed();
+    fillIn();
   }
   /// Moves a part from where it was, and with it the point it turns around and the places of its positions.
   function shift(p, dx, dy, was = clone(p)) {
@@ -759,7 +776,7 @@ const Designer = (() => {
       label('Size', h('span', { class: 'row tight' }, numInput(d.width, (v) => { resize(+v, d.height); edited(); }), '×', numInput(d.height, (v) => { resize(d.width, +v); edited(); }))),
       ...positionsTable(d),
       came ? h('div', { class: 'hint' }, 'This one came with CockpitCast. A change to it shows on every layout that has it (panels keep their own copy). For one of your own, make a copy first: Duplicate.', came === 'changed' ? h('div', { class: 'row', style: 'margin-top:6px' }, armed(h('button', { class: 'small' }, 'Put it back as it came'), 'Click again: your changes to it go', () => { if (send({ type: 'restoreComponents', ids: [d.id] })) replaced = d.id; else note(AWAY); })) : null) : null,
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: copy }, 'Duplicate'), h('button', { title: 'A file with this component and its pictures, to give to other people', onclick: () => (dirty || fresh ? note('Save it first.', false, ['Save', save]) : download({ components: [d.id] }, d.id)) }, 'Export'), armed(h('button', { class: 'danger' }, 'Delete'), 'Click again to delete', removeWhole)),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: copy }, 'Duplicate'), h('button', { title: 'A file with this component and its pictures, to give to other people', onclick: () => (dirty || fresh ? note('Save it first.', false, ['Save', save]) : download({ components: [d.id] }, d.id)) }, 'Export'), armed(h('button', { class: 'danger' }, 'Delete'), came ? 'Click again to delete' : 'Click again: it is gone for good', removeWhole)),
       h('details', { class: 'grp', style: 'margin-top:16px' }, h('summary', {}, 'Settings of its own', h('small', {}, d.fields.length ? ` ${d.fields.length}` : ' for one design with many uses')),
       h('div', { class: 'hint' }, 'What can be different each time it is used: its name, the switch it works, a colour. What stands here is what it starts with.'),
       ...d.fields.map(field), h('div', { class: 'hint' }, 'For your own: write $ and the short name wherever the setting goes, also inside a longer text ($label).'), h('button', { class: 'small', onclick: () => { let n = 1; while (d.fields.some((f) => f.id === `field${n}`)) n++; opened.add(`field${n}`); d.fields.push({ id: `field${n}`, name: `Setting ${n}`, kind: 'text', value: '' }); edited(); } }, '+ Add a setting'))].filter(Boolean);
@@ -804,8 +821,9 @@ const Designer = (() => {
     return b;
   };
   const fieldRow = (f, input) => { const l = label(f.name, input); l.dataset.field = f.id; return l; };
-  const fillWith = (c, given, outside) => { const values = C.valuesOf(c, given, outside); return (s) => C.fillFormula(s, values); };
-  const fillAll = (s) => fillWith(d)(s);
+  /// Fills the fields in a formula; .text: in an event or a text.
+  const fillWith = (c, given, outside) => { const values = C.valuesOf(c, given, outside); return Object.assign((s) => C.fillFormula(s, values), { text: (s) => C.fillText(s, values) }); };
+  const fillAll = Object.assign((s) => fillWith(d)(s), { text: (s) => fillWith(d).text(s) });
   function partForm(p) {
     const set = (k) => (v) => { if (v === undefined || (Array.isArray(v) && !v.length && !['events', 'inc', 'dec', 'positions'].includes(k))) delete p[k]; else p[k] = v; edited(); };
     const input = ([k, name, kind, extra]) => {
@@ -823,11 +841,12 @@ const Designer = (() => {
       if (kind === 'positions') return positionsForm(p, set(k));
       return label(name, h('input', { value: v ?? '', placeholder: extra ?? '', onchange: (e) => set(k)(e.target.value || undefined) }));
     };
-    const at = (k) => numInput(p[k], (v) => set(k)(v ?? 0), '', 'wh'.includes(k) ? { least: LEAST, need: true } : {}), where = [label('Position', h('span', { class: 'row tight' }, at('x'), at('y'))), label('Size', h('span', { class: 'row tight' }, at('w'), at('h')))];
+    const at = (k) => numInput(p[k], (v) => set(k)(v ?? 0), '', 'wh'.includes(k) ? { least: LEAST, need: true } : { need: true }), where = [label('Position', h('span', { class: 'row tight' }, at('x'), at('y'))), label('Size', h('span', { class: 'row tight' }, at('w'), at('h')))];
     if (p.type === 'group') return [h('h2', {}, p.name || kindOf(p)),
       ...(p.fields.length ? fieldsShown(p).map((f) => fieldRow(f, fieldInput(f, f.value, (v, all) => { if (f.kind === 'control') chose(p, f, v, all); else f.value = String(v ?? ''); edited(); }, fillWith(p, {}, C.valuesOf(d))))) : [h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.')]),
       ...positionsTable(p),
       h('h2', {}, 'Place'), ...where, partButtons(),
+      moreHint(),
       h('div', { class: 'hint' }, 'To change how it looks or what a touch does: ', h('button', { class: 'small', title: 'It becomes parts and touch areas that you can change one by one. Its settings become what they are now.', onclick: () => breakUp(p) }, 'Take it apart'))];
     return [h('h2', {}, isArea(p) ? `Touch area: ${AREA_NAMES[p.type]}` : kindOf(p)),
       p.type === 'kit' && KIT.PARTS[p.kit].note ? h('div', { class: 'hint' }, KIT.PARTS[p.kit].note) : null,
@@ -848,21 +867,33 @@ const Designer = (() => {
   // take from; the names, the knob and the places to tap follow.
   const nude = (parts) => parts.flatMap((p) => (p.kit !== 'plate' ? [p] : p.title ? [{ type: 'kit', kit: 'label', name: 'Name', x: p.x + 13, y: p.y + 5, w: p.w - 26, h: 18, text: p.title }] : []));
   function selectorOf(c) {
-    const now = (id) => c.fields.find((f) => f.id === id)?.value ?? '', n = c.fields.filter((f) => /^n\d+$/.test(f.id)).length;
-    if (n < 2 || n > KIT.MOST) return null;
-    const positions = Array.from({ length: n }, (_x, i) => ({ name: now(`n${i + 1}`), value: now(`v${i + 1}`) })), made = KIT.selector({ positions });
+    const now = (id) => c.fields.find((f) => f.id === id)?.value ?? '', numbers = c.fields.filter((f) => /^n\d+$/.test(f.id)).map((f) => +f.id.slice(1));
+    if (numbers.length < 2 || numbers.length > KIT.MOST) return null;
+    const positions = numbers.map((n) => ({ n, name: now(`n${n}`), value: now(`v${n}`) })), made = KIT.selector({ positions });
     const same = (parts) => textOf([c.width, c.height, c.parts, c.areas]) === textOf([made.width, made.height, parts, made.areas]);
     return same(made.parts) || same(nude(made.parts)) ? positions : null;
   }
+  /// Makes the selector c again with these positions. One that stays keeps its number, and so what layouts say for it; a
+  /// new one gets a number that nothing here or on a layout had. Its other settings stay.
   function remake(c, positions) {
-    const now = (id) => c.fields.find((f) => f.id === id)?.value ?? '', made = KIT.selector({ label: now('label'), control: now('control'), positions }), k = c.type === 'group' ? c.w / c.width : 1;
+    const now = (id) => c.fields.find((f) => f.id === id), used = [...c.fields, ...(c === d ? origin.fields : [])].map((f) => f.id).concat(c === d ? layouts.flatMap((l) => l.gauges.filter((g) => g.options?.component === d.id).flatMap((g) => Object.keys(g.options.values ?? {}))) : []);
+    let last = Math.max(0, ...used.filter((id) => /^[nv]\d+$/.test(id)).map((id) => +id.slice(1)));
+    const made = KIT.selector({ label: now('label')?.value ?? '', control: now('control')?.value ?? '', positions: positions.map((p) => ({ ...p, n: p.n ?? ++last })) });
+    const own = selectorOf(c)?.flatMap((p) => [`n${p.n}`, `v${p.n}`]) ?? [], theirs = c.fields.filter((f) => !own.includes(f.id) && !made.fields.some((m) => m.id === f.id));
+    made.fields = [...made.fields.map((m) => { const f = now(m.id); return !f ? m : { ...f, value: m.value, name: /^Position \d+: /.test(f.name) ? m.name : f.name }; }), ...theirs];
     if (!c.parts.some((p) => p.kit === 'plate')) made.parts = nude(made.parts);
-    if (c.type === 'group') Object.assign(c, { w: round(made.width * k), h: round(made.height * k) });
+    // As large as it was drawn: it keeps its shape in the box it has.
+    if (c.type === 'group' && [c.w, c.h].every((v) => typeof v === 'number')) {
+      const k = Math.min(c.w / c.width, c.h / c.height);
+      shift(c, (c.w - c.width * k) / 2, (c.h - c.height * k) / 2);
+      Object.assign(c, { w: round(made.width * k), h: round(made.height * k) });
+    }
     Object.assign(c, made);
     if (c.type === 'group' && (c.x + c.w > d.width || c.y + c.h > d.height)) { fillIn(); grow([c]); }
   }
   /// The settings of a control that are not in its list of positions.
   const fieldsShown = (c) => (selectorOf(c) ? c.fields.filter((f) => !/^[nv]\d+$/.test(f.id)) : c.fields);
+  const TOO_MANY = (n) => `This control was seen in ${n} positions: a selector has ${KIT.MOST} at most, so the positions stay as they were.`;
   function positionsTable(c) {
     const list = selectorOf(c);
     if (!list) return [];
@@ -914,6 +945,8 @@ const Designer = (() => {
     if (square) return list.map((q, i) => { const a = ((i - (n - 1) / 2) * step * Math.PI) / 180; return q.x !== undefined ? q : { ...q, x: round(+p.x + p.w / 2 + p.w * 0.4 * Math.sin(a)), y: round(+p.y + p.h / 2 - p.h * 0.4 * Math.cos(a)) }; });
     return list.map((q, i) => (q.x !== undefined ? q : { ...q, x: round(+p.x + (tall ? p.w / 2 : (p.w * (i + 0.5)) / n)), y: round(+p.y + (tall ? (p.h * (n - i - 0.5)) / n : p.h / 2)) }));
   }
+  /// That more than one can be chosen, where there is more than one.
+  const moreHint = () => (d.parts.filter((p) => !isBack(p)).length > 1 ? h('div', { class: 'hint' }, 'Shift and a click chooses one more: to move them together, or to put them in a row.') : null);
   function partButtons() {
     // In the middle of the component, all selected ones as they lie to each other.
     const middle = (at, len, whole) => () => {
@@ -925,10 +958,15 @@ const Designer = (() => {
     };
     return h('div', { class: 'row', style: 'margin-top:12px' }, sel.length > 1 ? [h('button', { title: 'All at the same height as the largest one', onclick: () => lineUp('y', 'h') }, 'In a row'), h('button', { title: 'All under each other, as the widest one', onclick: () => lineUp('x', 'w') }, 'In a column')] : null, h('button', { title: 'In the middle, left to right', onclick: middle('x', 'w', 'width') }, 'Middle ↔'), h('button', { title: 'In the middle, up and down', onclick: middle('y', 'h', 'height') }, 'Middle ↕'), h('button', { onclick: duplicate }, 'Duplicate'), h('button', { class: 'danger', onclick: remove }, 'Remove'));
   }
-  /// The middles of all selected ones on one line with that of the largest.
+  /// The middles of all selected ones on one line with that of the largest, and none on another.
   function lineUp(at, len) {
     const all = sel.filter((p) => typeof p[at] === 'number' && typeof p[len] === 'number' && !isBack(p)), first = all.reduce((a, b) => (b[len] > a[len] ? b : a), all[0]);
+    if (!first) return;
     for (const p of all) { const by = round(first[at] + first[len] / 2 - p[at] - p[len] / 2); shift(p, at === 'x' ? by : 0, at === 'y' ? by : 0); }
+    const [along, size] = at === 'y' ? ['x', 'w'] : ['y', 'h'], sorted = all.filter((p) => typeof p[along] === 'number' && typeof p[size] === 'number').sort((a, b) => a[along] - b[along]);
+    sorted.forEach((p, i) => { const by = i ? round(sorted[i - 1][along] + sorted[i - 1][size] - p[along]) : 0; if (by > 0) shift(p, along === 'x' ? by : 0, along === 'y' ? by : 0); });
+    fillIn();
+    grow(all);
     edited();
   }
   function duplicate() {
@@ -971,7 +1009,8 @@ const Designer = (() => {
     f.value = v;
     for (const x of c.fields) if (x.id in more) x.value = more[x.id];
     // A selector gets as many positions as the control was seen in.
-    if (list && seen.length > 1 && seen.length !== list.length && seen.length <= KIT.MOST) remake(c, seen.map((x) => ({ name: short(x), value: short(x) })));
+    if (list && seen.length > KIT.MOST) note(TOO_MANY(seen.length));
+    else if (list && seen.length > 1 && seen.length !== list.length) remake(c, seen.map((x, i) => ({ n: list[i]?.n, name: short(x), value: short(x) })));
   }
   /// The name written at a control goes with the control, unless a person wrote another. now(id): what a field is.
   function named(c, now, f, v) {
@@ -1004,7 +1043,7 @@ const Designer = (() => {
   /// A control was found by moving it through all its positions: the settings that hold them ("Value when on") become
   /// what was seen, from the lowest to the highest.
   function learned(c, control, seen) {
-    const area = c.areas.find((a) => a.type === 'choose' && a.value?.includes(`$${control}`)), all = [...(seen ?? [])].sort((a, b) => a - b);
+    const area = c.areas.find((a) => a.type === 'choose' && new RegExp(`\\$(?:\\{${control}\\}|${control}(?![a-z0-9_]))`, 'i').test(a.value ?? '')), all = [...(seen ?? [])].sort((a, b) => a - b);
     const own = (area?.positions ?? []).map((p) => c.fields.find((f) => p.value === `$${f.id}`));
     if (all.length < 2 || all.length !== own.length || own.some((f) => !f)) return {};
     return Object.fromEntries(own.sort((a, b) => a.value - b.value).map((f, i) => [f.id, short(all[i])]));
@@ -1092,7 +1131,7 @@ const Designer = (() => {
   let findDrawn = '';
   function renderFind() {
     if (finding.learn) return renderLearn();
-    const { mode } = finding, typed = byId('findText').value.trim(), words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+    const { mode } = finding, typed = mode === 'value' ? asValue(byId('findText').value.trim()) : byId('findText').value.trim(), words = byId('findText').value.toLowerCase().split(/\s+/).filter(Boolean);
     const asked = words.map((w) => w.replace(/_/g, ' '));
     const hit = (...t) => { const s = withSynonyms(t.join(' ').toLowerCase().replace(/_/g, ' ')); return asked.every((w) => s.includes(w)); };
     // Of the hits, first those that have the words themselves, at the start of a word.
@@ -1233,7 +1272,7 @@ const Designer = (() => {
   const on = (id, f) => { byId(id).onclick = f; };
   on('dzNew', () => { const name = freeName('My panel'); start({ id: freeId(name), name, group: '', width: 320, height: 200, fields: [], parts: [{ type: 'kit', kit: 'plate', x: 0, y: 0, w: 320, h: 200, title: name.toUpperCase(), screws: true }], areas: [] }); });
   const copy = () => create({ ...JSON.parse(textOf(d)), id: freeId(`${d.id}-copy`), name: freeName(`${d.name.slice(0, 70)} (copy)`), group: '' });
-  const removeWhole = () => { if (send({ type: 'deleteComponent', id: d.id })) replaced = d.id; else note(AWAY); };
+  const removeWhole = () => { if (fresh) return load(null); if (send({ type: 'deleteComponent', id: d.id })) replaced = d.id; else note(AWAY); };
   on('dzBack', () => open(null));
   on('dzImport', upload);
   on('dzSave', save);
@@ -1247,7 +1286,7 @@ const Designer = (() => {
   byId('find').onpointerdown = (e) => { if (e.target === byId('find')) closeFind(); };
   byId('findText').oninput = () => { if (finding) renderFind(); };
   // Enter takes the first of what was searched for.
-  byId('findText').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) [...byId('findList').querySelectorAll('.findrow.click')].find((r) => !r.closest('.findnow'))?.click(); };
+  byId('findText').onkeydown = (e) => { if (e.key !== 'Enter' || !e.target.value.trim()) return; e.preventDefault(); [...byId('findList').querySelectorAll('.findrow.click')].find((r) => !r.closest('.findnow'))?.click(); };
   byId('dzGrid').onchange = byId('dzAreas').onchange = () => renderStage();
   // The ready-made parts, drawn as they are; then the plain shapes for one's own designs.
   byId('dzAddKit').append(...[...new Set(Object.values(KIT.PARTS).map((k) => k.group))].flatMap((g) => [h('div', { class: 'dzgroup' }, g), h('div', { class: 'kit' }, Object.entries(KIT.PARTS).filter(([, k]) => k.group === g).map(([kit, k]) => {
@@ -1266,6 +1305,7 @@ const Designer = (() => {
     if (e.key === 'Escape' && finding) return closeFind();
     if (document.body.dataset.tab !== 'components' || finding || !d || byId('dzAsk').open) return;
     const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (dragging) { if (ctrl) e.preventDefault(); return; } // first the drag, to its end
     if (ctrl && k === 's') { e.preventDefault(); document.activeElement?.blur?.(); return save(); }
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
     if (trying) { if (e.key === 'Escape') tryIt(false); return; }
@@ -1293,7 +1333,7 @@ const Designer = (() => {
     set shown(f) { wantedBy = f; },
     /// The Components section comes up, or Live / Demo changed.
     shownNow() { askForValues(); render(); },
-    connected() { asked = null; send({ type: 'subscribeComponents' }); askForValues(true); if (finding) send({ type: 'recordControls', on: true }); },
+    connected() { asked = null; unsure = saving; saving = after = waitFor = replaced = null; send({ type: 'subscribeComponents' }); askForValues(true); if (finding) send({ type: 'recordControls', on: true }); },
     note,
   };
 })();

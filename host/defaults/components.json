@@ -435,6 +435,7 @@
      "h": 136,
      "value": "[$control]",
      "tap": "next",
+     "cover": true,
      "positions": [
       {
        "value": "$off",

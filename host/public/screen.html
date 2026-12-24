@@ -85,6 +85,7 @@ let autoPicker = false;    // the screen list is open because this browser has n
 let ws = null, connected = false;
 let screens = [], layouts = [];
 let varIndex = {}, latest = null, latestAt = 0, refs = {};
+let unknown = {};          // formula -> why the sim gives no value for it
 let shown = '';            // JSON of what is drawn now
 let control = { enabled: false, allowed: false };
 let brightness = {};       // display id -> 0-1: how bright the cockpit shows it (glass parts are dimmed by it)
@@ -98,10 +99,11 @@ const subs = new Set();
 const V = {
   get(k, fb = 0) {
     const i = varIndex[k];
-    if (latest && i !== undefined) return latest[i];
+    if (latest && i !== undefined) return latest[i] ?? 0;
     return k in refs ? refs[k] : fb;
   },
-  raw(k) { return this.get(k); }, // the last one told (the app glides between two)
+  // The last one told (the app glides between two); null when nobody knows it.
+  raw(k) { return latest && k in varIndex && !(k in unknown) ? latest[varIndex[k]] : null; },
   knows(k) { return k in varIndex; },
   get live() { return latest !== null && performance.now() - latestAt < 2000; },
 };
@@ -660,8 +662,9 @@ function connect() {
       // Another list of values: those known already keep what they had until the next data.
       const was = varIndex, had = latest;
       varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i]));
-      if (had) latest = m.vars.map((k) => had[was[k]] ?? 0);
+      if (had) latest = m.vars.map((k) => had[was[k]] ?? null);
     }
+    else if (m.type === 'dataErrors') unknown = m.errors ?? {};
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
   };

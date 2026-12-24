@@ -373,6 +373,50 @@ test('letting go that cannot reach the sim (a flight is starting) is done when t
   assert.deepEqual(sent, ['B START set 0'], 'once');
 });
 
+test('letting go waits until the control is listed, and is never done in another aircraft', (t) => {
+  const { control, sent, cockpit } = withCockpit(t), c = local(), set = cockpit.setInput;
+  const down = (up, id = 'a') => control.hold(c, { id, down: ['B:START:1'], up: [up] });
+  cockpit.aircraft = 'c172';
+  down('B:START:0');
+  cockpit.setInput = () => NOT_READY;
+  control.release(c, { id: 'a' });
+  cockpit.emit('ready'); // the first list: START is not in it yet
+  cockpit.setInput = set;
+  sent.length = 0;
+  cockpit.emit('ready');
+  assert.deepEqual(sent.splice(0), ['B START set 0']);
+  // Still held, or let go but not sent yet, as another aircraft is loaded: nobody pressed that switch there.
+  down('B:START:!');
+  down('L:START:!', 'b');
+  control.hold(c, { id: 'k', down: ['K:SET_STARTER1_HELD:1'], up: ['K:SET_STARTER1_HELD:0', 'K:TWO:1:2'] });
+  cockpit.setInput = () => NOT_READY;
+  control.release(c, { id: 'a' });
+  cockpit.aircraft = 'tbm';
+  cockpit.setInput = set;
+  sent.length = 0;
+  cockpit.emit('ready');
+  control.release(c, { id: 'b' });
+  assert.deepEqual(sent, []);
+  control.release(c, { id: 'k' });
+  assert.ok(sent.length, 'a key event of the sim ends in any aircraft');
+});
+
+test('a press that did not go down needs no letting go', (t) => {
+  const { control, sent, cockpit } = withCockpit(t), c = local(), set = cockpit.setInput;
+  cockpit.setInput = () => NOT_READY;
+  assert.equal(control.hold(c, { id: 'a', down: ['B:PITOT:!'], up: ['B:PITOT:!'] }), NOT_READY);
+  assert.equal(control.holders().size, 0);
+  cockpit.setInput = set;
+  control.release(c, { id: 'a' });
+  cockpit.emit('ready');
+  assert.deepEqual(sent, []);
+  // One of two went down: that one must come back.
+  assert.match(control.hold(c, { id: 'a', down: ['B:NOPE:1', 'B:START:1'], up: ['B:START:0'] }), /no control/);
+  sent.length = 0;
+  control.release(c, { id: 'a' });
+  assert.deepEqual(sent, ['B START set 0']);
+});
+
 test('CockpitCast closes: whatever is held is let go', (t) => {
   const { control, sent } = withCockpit(t);
   control.hold(local(), { id: 'a', down: ['B:START:1'], up: ['B:START:0'] });

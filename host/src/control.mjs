@@ -65,8 +65,8 @@ export class Control extends EventEmitter {
     this.allowAll = false; // devices never allowed or stopped one by one may press
     this.devices = {};
     this.touching = new Map(); // display id -> the connection whose finger is down on it
-    this.holding = new Map(); // connection -> Map(its id for a control held down -> the events that let go)
-    this.owed = []; // [{ event, until }]: events that let go and could not reach the sim yet
+    this.holding = new Map(); // connection -> Map(its id for a control held down -> { ups: the events that let go, aircraft })
+    this.owed = []; // [{ event, aircraft, until }]: events that let go and could not reach the sim yet
     cockpit?.on?.('ready', () => this.payOwed());
     try {
       if (this.file && fs.existsSync(this.file)) {
@@ -179,27 +179,41 @@ export class Control extends EventEmitter {
     // What it held on its earlier connection: the same control stays down, under this finger now; any other is let go.
     for (const old of [...this.holding.keys()]) {
       if (!sameWindow(old, c)) continue;
-      const same = JSON.stringify(this.holding.get(old).get(id)) === JSON.stringify(ups);
+      const held = this.holding.get(old).get(id), same = JSON.stringify(held?.ups) === JSON.stringify(ups);
       if (same) this.holding.get(old).delete(id);
       this.releaseAll(old);
       this.holding.delete(old);
       if (!same) continue;
-      this.holding.set(c, (this.holding.get(c) ?? new Map()).set(id, ups));
+      this.holding.set(c, (this.holding.get(c) ?? new Map()).set(id, held));
       return null;
     }
     const mine = this.holding.get(c) ?? new Map();
     if (mine.size >= MAX_HOLDS) return IGNORED;
-    this.holding.set(c, mine.set(id, ups));
-    return downs.map((e) => this.fire(e)).find(Boolean) ?? null;
+    this.holding.set(c, mine.set(id, { ups, aircraft: this.cockpit?.aircraft }));
+    const whys = downs.map((e) => this.fire(e));
+    if (whys.length && whys.every(Boolean)) this.forget(c, id); // nothing went down: there is nothing to let go
+    return whys.find(Boolean) ?? null;
+  }
+
+  forget(c, id) {
+    const mine = this.holding.get(c);
+    mine.delete(id);
+    if (!mine.size) this.holding.delete(c);
   }
 
   /// It is let go. Needs no permission: what is held was allowed.
   release(c, { id }) {
-    const mine = this.holding.get(c), ups = mine?.get(id);
-    if (!ups) return;
-    mine.delete(id);
-    if (!mine.size) this.holding.delete(c);
-    for (const event of ups) if (this.fire(event) === NOT_READY) this.owed.push({ event, until: Date.now() + OWED_MS });
+    const held = this.holding.get(c)?.get(id);
+    if (!held) return;
+    this.forget(c, id);
+    for (const event of held.ups) this.letUp({ event, aircraft: held.aircraft, until: Date.now() + OWED_MS });
+  }
+
+  /// Lets go of what was pressed. In another aircraft it was not pressed: its switches stay as they are.
+  letUp(owed) {
+    const { event, aircraft } = owed;
+    if ((event.kind === 'B' || event.kind === 'L') && aircraft !== this.cockpit?.aircraft) return;
+    if (this.fire(event) === NOT_READY) this.owed.push(owed);
   }
 
   releaseAll(c) {
@@ -210,7 +224,7 @@ export class Control extends EventEmitter {
   payOwed() {
     const owed = this.owed;
     this.owed = [];
-    for (const { event, until } of owed) if (Date.now() < until) this.fire(event);
+    for (const o of owed) if (Date.now() < o.until) this.letUp(o);
   }
 
   /// CockpitCast closes: nothing stays pressed.

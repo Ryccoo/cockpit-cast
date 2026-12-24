@@ -149,7 +149,7 @@ Host to client:
   UP / NOSE DN keys, a key event picked by the autopilot's active vertical mode (read over SimConnect): VS
   `AP_VS_VAR_INC`/`_DEC`, FLC `AP_SPD_VAR_DEC`/`_INC` (nose up = slower), else `AP_PITCH_REF_INC_UP`/`_DN`. H-events and key events with at most one number go
   through the hook; `B:`, `L:` and the other key events, and key events in a cockpit without a page of ours, go over
-  SimConnect (`host/src/simValues.mjs`). At most 30 presses a second per connection; more are dropped silently.
+  SimConnect (`host/src/simValues.mjs`). At most 60 presses a second per connection; more are dropped silently.
   A connection holds at most 10 controls (`hold`). Any other refusal is
   answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
   would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
@@ -401,7 +401,7 @@ Client to host:
 ```json
 { "type": "subscribeComponents" }   // the editor: the components themselves, now and on change
 // The next three: accepted from the sim PC only (a component says what a touch does in the cockpit).
-{ "type": "saveComponent", "component": { "id": "my-switch", "name": "My switch", "width": 100, "height": 150, "fields": [], "parts": [], "areas": [] }, "renamed": { "old_name": "new_name" } }   // renamed: optional; fields with a new short name, so that layouts keep what they say for them
+{ "type": "saveComponent", "component": { "id": "my-switch", "name": "My switch", "width": 100, "height": 150, "fields": [], "parts": [], "areas": [] }, "renamed": { "old_name": "new_name" } }   // renamed: optional; fields with a new short name, so that layouts keep what they say for them (also one that is saved later with the old names)
 { "type": "deleteComponent", "id": "my-switch" }   // refused while a layout uses it
 { "type": "restoreComponents", "ids": ["knob"] }   // put these back as they came with CockpitCast
 { "type": "recordControls", "on": true }   // the editor's "Find": tell which switches move in the cockpit; sim PC only
@@ -412,7 +412,7 @@ Host to client:
 ```json
 { "type": "components", "components": [], "readyMade": { "knob": "same" } }   // readyMade: those that came with CockpitCast: same, changed or deleted here
 { "type": "componentSaved", "id": "my-switch" }
-{ "type": "dataErrors", "errors": { "[NO SUCH NAME, bool]": "the sim does not know this value (check the name and the unit)" } }   // after dataVars, and on change
+{ "type": "dataErrors", "errors": { "[NO SUCH NAME, bool]": "the sim does not know this value (check the name and the unit)" } }   // after the first dataVars, and on change (also when there are none any more). Where a control stands is not known then: a slider does not move, and a tap to the next position does nothing
 { "type": "recorded", "kind": "control", "name": "FUEL_SELECTOR_1", "key": "[B:FUEL_SELECTOR_1]", "value": 2, "was": 1 }   // kind "value": one of the common sim variables
 ```
 
@@ -427,7 +427,8 @@ Host to client:
   all screens together the host reads at most 800 different sim values; formulas that need more are in `dataErrors` too.
   No result is larger than 10¹⁵.
 - **Touch areas** (`def.areas`): `press` (`events`; with `release` it is a `hold`; `repeat` in ms), `choose` (`value`,
-  `positions` with a `value`, a place and `events`; `tap`: `nearest`, `next` or `updown`), `turn` (`inc`, `dec`, `incInner`,
+  `positions` with a `value`, a place and `events`; `tap`: `nearest`, `next` or `updown`; `cover`: in the first position
+  one tap opens the cover, the next one within 5 s counts), `turn` (`inc`, `dec`, `incInner`,
   `decInner`, `push`: like a layout's knob) and `slide` (`value`, `min`, `max`, `step`, `events` with `{}` for the
   position). The events of one touch go out as one `press` (`events`), which counts as one.
 - When `data` stops for 2 s, a component that shows any value is dark and says NO DATA.

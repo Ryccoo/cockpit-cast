@@ -504,6 +504,9 @@ class HostConnection extends ChangeNotifier {
       case 'dataVars':
         gaugeValues.setVars([for (final v in (msg['vars'] as List? ?? const [])) '$v']);
         return;
+      case 'dataErrors':
+        gaugeValues.unknown = {for (final k in (msg['errors'] as Map? ?? const {}).keys) '$k'};
+        return;
       case 'data':
         gaugeValues.push([for (final v in (msg['v'] as List? ?? const [])) (v as num).toDouble()]);
         return; // gauges repaint on their own ticker; no rebuild needed

@@ -35,6 +35,7 @@ export class SimValues extends EventEmitter {
     this.results = new Map(); // key -> number
     this.problems = new Map(); // key -> why the sim gives no value
     this.recordWanted = false;
+    this.aircraft = null; // which one is loaded
     this.reset();
   }
 
@@ -88,7 +89,8 @@ export class SimValues extends EventEmitter {
   }
 
   /// Another aircraft, or its flight started: its controls are other ones.
-  aircraftChanged() {
+  aircraftChanged(aircraft = this.aircraft) {
+    this.aircraft = aircraft;
     if (!this.handle) return;
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
@@ -96,6 +98,7 @@ export class SimValues extends EventEmitter {
     this.hashes.clear();
     this.gets.clear();
     this.asking.clear();
+    this.setAt.clear();
     // (The other values are told only when they change: what was seen of them stays.)
     for (const key of [...(this.recording?.seen.keys() ?? [])]) if (key.startsWith('[B:')) this.recording.seen.delete(key);
     for (const ref of this.wanted.values()) if (ref.kind === 'input') this.results.delete(ref.key);
@@ -264,7 +267,7 @@ export class SimValues extends EventEmitter {
   setInput(e) {
     if (!this.handle || !this.inputs.size) return NOT_READY;
     const hash = this.inputs.get(e.name);
-    if (hash === undefined) return `This aircraft has no control "${e.name}".`;
+    if (hash === undefined) return this.lastList ? `This aircraft has no control "${e.name}".` : NOT_READY; // (some come a while after loading)
     this.change(`[B:${e.name}]`, e, (v) => this.sent(this.handle?.setInputEvent(hash, v), e.name), (then) => this.getInput(e.name, then));
     return null;
   }
@@ -301,11 +304,12 @@ export class SimValues extends EventEmitter {
     const waiting = this.asking.get(key);
     if (waiting) return void waiting.ops.push(e);
     const last = this.setAt.get(key);
-    this.asking.set(key, { ops: [e], at: Date.now(), write });
+    const mine = { ops: [e], at: Date.now(), write };
+    this.asking.set(key, mine);
     if (e.op === 'set') return this.answered(key, 0);
     if (last && Date.now() - last.at < FRESH_MS) return this.answered(key, last.value);
     if (this.results.has(key)) return this.answered(key, this.results.get(key));
-    ask((now) => this.answered(key, now));
+    ask((now) => { if (this.asking.get(key) === mine) this.answered(key, now); }); // (not an answer to an earlier question)
   }
 
   answered(key, now, from = 0) {
@@ -384,4 +388,4 @@ export class SimValues extends EventEmitter {
   }
 }
 
-export const NOT_READY = 'The sim is not ready (no flight loaded).';
+export const NOT_READY = 'The sim is not ready: no flight is loaded, or the aircraft is still loading.';

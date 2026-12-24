@@ -79,7 +79,8 @@
   #dzValues code { flex: 1; overflow-wrap: anywhere; font-size: 12px; }
   #dzValues input { width: 90px; }
   #dzProblems { padding: 0 12px; color: #ffb4ae; font-size: 13px; }
-  .kit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #componentsPage details.grp .dzev { flex-wrap: wrap; } #componentsPage details.grp .dzev > input { flex: 1 1 100%; }
+  .kit canvas { max-width: 100%; } .kit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .kit .dzcard canvas { width: 78px; height: 66px; background: none; }
   .kit button { display: flex; text-align: center; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 11px; line-height: 1.2; background: #0f1012; }
   .kit canvas { width: 78px; height: 54px; }
@@ -940,8 +941,8 @@ function connect() {
     else if (m.type === 'recorded') Designer.onRecorded(m);
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
-    else if (m.type === 'pressRefused' || m.type === 'error') { showErr(m.message); Designer.onError(m.message); }
-    else if (m.type === 'layoutSaved') { showErr(putThere && !screens.some((s) => s.steam === putThere) ? 'It is saved. Now choose this layout for a screen: Screens, at the left.' : '', true); putThere = null; }
+    else if (m.type === 'pressRefused' || m.type === 'error') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
+    else if (m.type === 'layoutSaved') { showErr(putThere && !screens.some((s) => s.steam === putThere) ? 'It is saved. Now choose this layout for a screen: Screens, at the left. For an aircraft with glass displays (G1000), choose it in the column of that aircraft.' : '', true); putThere = null; }
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
 }
@@ -1379,6 +1380,7 @@ $('btnHookReinstall').onclick = async () => {
 const TABS = ['status', 'screens', 'devices', 'layouts', 'components', 'addon', 'help', 'settings'];
 function setTab(tab) {
   if (!TABS.includes(tab)) tab = 'status';
+  if (document.body.dataset.tab !== tab) { showErr(''); Designer.note(''); } // what was said belongs to the section it was said in
   document.body.dataset.tab = tab;
   closeInsert(); // a link in it may lead to another section
   for (const b of document.querySelectorAll('#side .nav')) b.classList.toggle('on', b.dataset.tab === tab);
@@ -1963,10 +1965,11 @@ function putOnLayout(id, component) {
   if (dirty && id !== currentId) return Designer.note(`The layout "${draft?.name}" has changes that are not saved. Save it in Layouts first.`);
   if (!id) {
     const c = Designer.list().find((x) => x.id === component), k = Math.min(3, 1200 / c.width, 800 / c.height), w = Math.round(c.width * k), h = Math.round(c.height * k);
-    pendingSelect = uniqueId(c.name);
-    send({ type: 'saveLayout', layout: { id: pendingSelect, name: c.name, width: 1200, height: 800, gauges: [{ id: 'component1', type: 'component', x: Math.round((1200 - w) / 2), y: Math.round((800 - h) / 2), w, h, options: { component, values: {} } }] } });
+    const made = uniqueId(c.name);
+    if (!send({ type: 'saveLayout', layout: { id: made, name: c.name, width: 1200, height: 800, gauges: [{ id: 'component1', type: 'component', x: Math.round((1200 - w) / 2), y: Math.round((800 - h) / 2), w, h, options: { component, values: {} } }] } })) return Designer.note('CockpitCast does not answer: no layout was made. It connects again by itself; then try once more.');
+    pendingSelect = made;
     selId = 'component1';
-    putThere = pendingSelect;
+    putThere = made;
     return setTab('layouts');
   }
   if (id !== currentId) { currentId = id; loadDraft(); }

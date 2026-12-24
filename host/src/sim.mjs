@@ -149,7 +149,7 @@ export class SimMonitor extends EventEmitter {
 
   setAircraft(aircraft) {
     if (aircraft !== this.state.aircraft) this.set({ aircraft, title: null });
-    this.values.aircraftChanged();
+    this.values.aircraftChanged(aircraft);
     this.requestTitle();
   }
 

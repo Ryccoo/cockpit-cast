@@ -32,15 +32,27 @@ const FIRST_DEFAULTS = ['six-pack', 'engine-radios'];
 const fingerprint = (l) => crypto.createHash('sha1').update(JSON.stringify(l)).digest('hex');
 const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label', 'component']);
 
+const seenNow = (defaults) => Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
+/// The list with these in it, each in the place of the one with its id.
+const withThese = (list, these) => [...list.map((l) => these.findLast((x) => x.id === l.id) ?? l), ...these.filter((x, i) => !list.some((l) => l.id === x.id) && these.findLastIndex((y) => y.id === x.id) === i)];
+/// Another program has the file open.
+const IN_USE = ['EBUSY', 'EPERM', 'EACCES'];
+/// What the rest of the host relies on; a file changed by hand may not have it.
+const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+const wholeLayout = (l) => (typeof l?.id === 'string' && Array.isArray(l.gauges) && l.gauges.every((g) => isObject(g) && (g.type !== 'component' || isObject(g.options?.values))) ? l : null);
+
 /// Also the store of components (components.mjs): what: its name in messages, key: the list's name in the file,
-/// first: the defaults of versions that did not write down which ones a PC had.
+/// first: the defaults of versions that did not write down which ones a PC had, whole: an entry of the file as the host
+/// can use it, or null when it is damaged.
 export class LayoutStore extends EventEmitter {
-  constructor(dataDir, { file = 'layouts.json', key = 'layouts', what = 'layout', defaults = DEFAULTS, first = FIRST_DEFAULTS, validate: check = validate } = {}) {
+  constructor(dataDir, { file = 'layouts.json', key = 'layouts', what = 'layout', defaults = DEFAULTS, first = FIRST_DEFAULTS, validate: check = validate, whole = wholeLayout } = {}) {
     super();
-    Object.assign(this, { key, what, defaultsFile: defaults, first, validate: check });
+    Object.assign(this, { key, what, defaultsFile: defaults, first, validate: check, whole });
+    this.held = false; // the file could be neither read nor set aside: nothing may be written over it
     this.file = path.join(dataDir, file);
     this.defaultsSeen = {}; // default layout id -> fingerprint as delivered (null: unknown)
     this.layouts = this.load();
+    this.lookAgain();
   }
 
   defaults() {
@@ -50,18 +62,26 @@ export class LayoutStore extends EventEmitter {
   // Saved layouts, updated with the default layouts of a newer version: a default this PC has not had yet
   // is added (one the user deleted stays deleted), and an unedited copy of an older default is replaced
   // by the newer one (an edited copy is kept as it is).
-  load() {
-    const defaults = this.defaults();
+  load(tries = 10) {
+    const defaults = this.defaults(), aside = this.file.replace(/\.json$/, `.unreadable-${Date.now()}.json`);
+    this.held = false;
     try {
       if (fs.existsSync(this.file)) {
-        const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+        const j = JSON.parse(this.read(tries));
         if (!Array.isArray(j?.[this.key])) throw new Error(`there is no list of ${this.what}s in it`);
+        const checked = j[this.key].map(this.whole), whole = checked.filter(Boolean), broken = checked.length - whole.length;
+        if (broken) {
+          fs.copyFileSync(this.file, aside);
+          log.warn(`${broken} ${this.what}(s) in ${this.file} are damaged and left out; the file as it was is kept as ${path.basename(aside)}`);
+        }
         {
           // Older files: a list of ids (whether a copy was edited is unknown), or nothing at all.
           const seen = Array.isArray(j.defaultsSeen) ? Object.fromEntries(j.defaultsSeen.map((id) => [id, null]))
             : j.defaultsSeen && typeof j.defaultsSeen === 'object' ? { ...j.defaultsSeen }
             : Object.fromEntries(this.first.map((id) => [id, null]));
-          const layouts = [...j[this.key]];
+          // (A damaged default comes back as it was delivered.)
+          j[this.key].forEach((l, i) => { if (!checked[i]) delete seen[l?.id]; });
+          const layouts = whole;
           const added = [], updated = [];
           for (const d of defaults) {
             const now = fingerprint(d);
@@ -78,7 +98,7 @@ export class LayoutStore extends EventEmitter {
           }
           this.layouts = layouts;
           this.defaultsSeen = seen;
-          if (added.length || updated.length || JSON.stringify(seen) !== JSON.stringify(j.defaultsSeen)) {
+          if (broken || added.length || updated.length || JSON.stringify(seen) !== JSON.stringify(j.defaultsSeen)) {
             // A failed write must not lose the layouts just read: keep them, and write on the next save.
             try {
               this.persist();
@@ -92,20 +112,50 @@ export class LayoutStore extends EventEmitter {
         }
       }
     } catch (e) {
-      // The next save would write over it: it is kept under another name.
-      const kept = this.file.replace(/\.json$/, `.unreadable-${Date.now()}.json`);
-      try { fs.renameSync(this.file, kept); } catch {}
-      log.warn(`cannot read ${this.file} (${e.message}); it is kept as ${path.basename(kept)}, and the default ${this.what}s are used`);
+      // The next save would write over it: it is kept under another name. (One that is only in use stays where it is.)
+      this.held = IN_USE.includes(e.code);
+      if (!this.held) try { fs.renameSync(this.file, aside); } catch { this.held = true; }
+      if (tries > 1 || !this.held) log.warn(`cannot read ${this.file} (${e.message}); the default ${this.what}s are used, and ${this.held ? 'nothing is saved until it can be read' : `it is kept as ${path.basename(aside)}`}`);
     }
-    this.defaultsSeen = Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
+    this.defaultsSeen = seenNow(defaults);
     return defaults;
   }
 
-  persist() {
+  read(tries) {
+    for (let n = 1; ; n++) {
+      try { return fs.readFileSync(this.file, 'utf8'); } catch (e) {
+        if (n >= tries || !IN_USE.includes(e.code)) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); // a backup or a virus scanner has it for a moment
+      }
+    }
+  }
+
+  /// Before a change: a file that could not be read is read now, or the change is refused.
+  ready() {
+    if (!this.held) return;
+    this.layouts = this.load(1);
+    if (this.held) throw new Error(`another program is using ${path.basename(this.file)}, so nothing can be saved: close it and try again`);
+    log.info(`${this.file} can be read again`);
+    this.emit('change', this.layouts); // the screens showed the defaults
+  }
+
+  /// While the file cannot be read: tries again, so that people see their own layouts as soon as it can.
+  lookAgain(every = 3000) {
+    if (!this.held) return;
+    const timer = setInterval(() => {
+      try { this.ready(); } catch { return; }
+      clearInterval(timer);
+    }, every);
+    timer.unref();
+  }
+
+  /// Writes these, and only then they are the ones that count.
+  persist(layouts = this.layouts, defaultsSeen = this.defaultsSeen) {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ [this.key]: this.layouts, defaultsSeen: this.defaultsSeen }, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify({ [this.key]: layouts, defaultsSeen }, null, 2), { flush: true });
     fs.renameSync(tmp, this.file);
+    Object.assign(this, { layouts, defaultsSeen });
     this.emit('change', this.layouts);
   }
 
@@ -122,33 +172,34 @@ export class LayoutStore extends EventEmitter {
   saveAll(layouts) {
     const all = layouts.map((l) => this.validate(l));
     if (!all.length) return all;
-    for (const clean of all) {
-      const i = this.layouts.findIndex((l) => l.id === clean.id);
-      if (i >= 0) this.layouts[i] = clean;
-      else this.layouts.push(clean);
-    }
-    this.persist();
+    this.ready();
+    this.persist(withThese(this.layouts, all));
     for (const clean of all) log.info(`saved ${this.what} "${clean.name}" (${(clean.gauges ?? clean.parts).length} ${clean.gauges ? 'gauges' : 'parts'})`);
     return all;
   }
 
-  /// Fields of a component have other short names now, { old: new }: the layouts keep what they said for them.
+  /// Fields of a component have other short names now, { old: new }: the layouts keep what they said for them. Returns what
+  /// takes it back, for when the component cannot be saved.
   renameFields(component, renamed) {
     const names = new Map(Object.entries(renamed ?? {}).filter(([a, b]) => FIELD.test(a) && FIELD.test(b) && a !== b)), fresh = new Set(names.values());
+    if (!names.size) return () => {};
+    this.ready();
+    const before = this.layouts;
     let changed = false;
-    if (names.size) for (const { options } of this.layouts.flatMap((l) => l.gauges)) {
-      if (options?.component !== component || !Object.keys(options.values).some((k) => names.has(k))) continue;
-      options.values = Object.fromEntries(Object.entries(options.values).filter(([k]) => names.has(k) || !fresh.has(k)).map(([k, v]) => [names.get(k) ?? k, v]));
+    const layouts = this.layouts.map((l) => ({ ...l, gauges: l.gauges.map((g) => {
+      const { options } = g;
+      if (options?.component !== component || !Object.keys(options.values).some((k) => names.has(k))) return g;
       changed = true;
-    }
-    if (changed) this.persist();
+      return { ...g, options: { ...options, values: Object.fromEntries(Object.entries(options.values).filter(([k]) => names.has(k) || !fresh.has(k)).map(([k, v]) => [names.get(k) ?? k, v])) } };
+    }) }));
+    if (changed) this.persist(layouts);
+    return () => { if (changed) this.persist(before); };
   }
 
   delete(id) {
-    const before = this.layouts.length;
-    this.layouts = this.layouts.filter((l) => l.id !== id);
-    if (this.layouts.length === before) throw new Error(`no ${this.what} '${id}'`);
-    this.persist();
+    this.ready();
+    if (!this.layouts.some((l) => l.id === id)) throw new Error(`no ${this.what} '${id}'`);
+    this.persist(this.layouts.filter((l) => l.id !== id));
     log.info(`deleted ${this.what} ${id}`);
   }
 
@@ -159,12 +210,9 @@ export class LayoutStore extends EventEmitter {
 
   /// Puts these back as they came.
   restore(ids) {
-    for (const d of this.defaults().filter((x) => ids.includes(x.id))) {
-      const i = this.layouts.findIndex((l) => l.id === d.id);
-      if (i >= 0) this.layouts[i] = d; else this.layouts.push(d);
-      this.defaultsSeen[d.id] = fingerprint(d);
-    }
-    this.persist();
+    this.ready();
+    const all = this.defaults().filter((x) => ids.includes(x.id));
+    this.persist(withThese(this.layouts, all), { ...this.defaultsSeen, ...seenNow(all) });
   }
 
   /// This id, or the first free one after it: my-panel, my-panel-2, ...
@@ -176,9 +224,9 @@ export class LayoutStore extends EventEmitter {
   }
 
   resetDefaults() {
-    this.layouts = this.defaults();
-    this.defaultsSeen = Object.fromEntries(this.layouts.map((d) => [d.id, fingerprint(d)]));
-    this.persist();
+    this.ready();
+    const all = this.defaults();
+    this.persist(all, seenNow(all));
     log.info(`${this.what}s reset to defaults`);
   }
 }

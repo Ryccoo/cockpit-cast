@@ -304,6 +304,25 @@ test('a selector with any number of positions: nothing lost by the check, the kn
   assert.deepEqual(it, validate({ id: 'selector', name: it.name, group: it.group, ...KIT.selector({ label: 'FUEL', control: 'B:FUEL_SELECTOR_1', positions: [['LEFT', 0], ['BOTH', 1], ['RIGHT', 2]].map(([name, value]) => ({ name, value })) }) }), 'the one that comes with CockpitCast is made with it');
 });
 
+test('a position taken from a selector: what a layout says for the others still goes to them', (t) => {
+  const dir = scratch(t), layouts = new LayoutStore(dir), store = new ComponentStore(dir), all = [['OFF', 0], ['R', 1], ['L', 2], ['BOTH', 3]].map(([name, value], i) => ({ n: i + 1, name, value }));
+  const mag = (positions) => ({ id: 'mag', name: 'Mag', ...KIT.selector({ label: 'MAG', control: 'B:MAG', positions }) });
+  store.save(mag(all));
+  // On this layout the aircraft has other numbers.
+  layouts.save({ id: 'l', name: 'L', width: 500, height: 500, gauges: [{ id: 'a', type: 'component', x: 0, y: 0, w: 100, h: 100, options: { component: 'mag', values: { v1: '10', v2: '11', v3: '12', v4: '13' } } }] });
+  const sends = () => store.expand(layouts.list().filter((l) => l.id === 'l'))[0].gauges[0].options.def.areas[0].positions.map((p) => `${p.name} ${p.events[0]}`);
+  assert.deepEqual(sends(), ['OFF B:MAG:10', 'R B:MAG:11', 'L B:MAG:12', 'BOTH B:MAG:13']);
+  store.save(mag(all.filter((p) => p.name !== 'R')));
+  assert.deepEqual(sends(), ['OFF B:MAG:10', 'L B:MAG:12', 'BOTH B:MAG:13']);
+  assert.deepEqual(store.get('mag').fields.map((f) => [f.id, f.name]).slice(2, 6), [['n1', 'Position 1: name'], ['v1', 'Position 1: value'], ['n3', 'Position 2: name'], ['v3', 'Position 2: value']]);
+});
+
+test('a shape without corners and an area without positions get empty lists: the builder and the screens count on them', () => {
+  const c = validate({ id: 'odd', name: 'odd', parts: [{ type: 'path', fill: '#ffffff' }], areas: [{ type: 'choose', value: '[L:X]' }] });
+  assert.deepEqual([c.parts[0].points, c.areas[0].positions], [[], []]);
+  assert.doesNotThrow(() => C.resolve(c));
+});
+
 test('a layout keeps which component and its field values; screens get the component itself with it', (t) => {
   const dir = scratch(t), layouts = new LayoutStore(dir), store = new ComponentStore(dir);
   store.save(lamp());
@@ -330,6 +349,41 @@ test('pictures: PNG, JPEG or WebP by their content, one file for the same pictur
   assert.throws(() => store.addAsset(Buffer.alloc(5 * 1024 * 1024)), /4 MB/);
   assert.equal(store.assetFile('../layouts.json'), null);
   assert.deepEqual(fs.readFileSync(store.assetFile(name)), PNG);
+  fs.writeFileSync(store.assetFile(name), PNG.subarray(0, 20)); // the disk was full
+  store.addAsset(PNG);
+  assert.deepEqual(fs.readFileSync(store.assetFile(name)), PNG, 'added again: whole again');
+});
+
+test('the layouts that came with CockpitCast, given away and taken in again as they are: nothing new', (t) => {
+  const dir = scratch(t), layouts = new LayoutStore(dir), components = new ComponentStore(dir);
+  assert.equal(components.importFile(JSON.parse(JSON.stringify(components.exportFile({ layouts: layouts.list() }))), layouts).added, 0);
+});
+
+test('a field with another short name: layouts and copies made before it still say it for that field', (t) => {
+  const dir = scratch(t), layouts = new LayoutStore(dir), store = new ComponentStore(dir), LAYOUT = 'p';
+  const field = (id) => ({ ...lamp(), fields: [{ id, name: 'Control', kind: 'control', value: 'L:DEFAULT' }], parts: [], areas: [{ type: 'press', x: 0, y: 0, w: 9, h: 9, events: [`$${id}:!`] }] });
+  // As the host does it (clientServer.mjs).
+  const save = (c, told) => { const { component, renamed } = store.renames(c, told); layouts.renameFields(component.id, renamed); store.save(component); };
+  const put = (values) => layouts.save(store.named(layouts.validate({ id: LAYOUT, name: 'P', width: 500, height: 500, gauges: [{ id: 'a', type: 'component', x: 0, y: 0, w: 90, h: 90, options: { component: 'lamp', values } }] })));
+  const presses = () => store.expand(layouts.list()).find((l) => l.id === LAYOUT).gauges[0].options.def.areas[0].events[0];
+  save(field('ctl'));
+  put({ ctl: 'L:MINE' });
+  save(field('taxi'), { ctl: 'taxi' });
+  assert.equal(presses(), 'L:MINE:!');
+  put({ ctl: 'L:DRAFT' }); // a layout that was open since before
+  assert.equal(presses(), 'L:DRAFT:!');
+  save(field('third'), { taxi: 'third' });
+  put({ ctl: 'L:OLDER' });
+  assert.equal(presses(), 'L:OLDER:!', 'two names ago');
+  put({ ctl: 'L:OLD', third: 'L:NOW' });
+  assert.equal(presses(), 'L:NOW:!');
+  save(field('taxi')); // another window had it open since before the last change
+  assert.equal(presses(), 'L:NOW:!');
+  assert.deepEqual(layouts.list().find((l) => l.id === LAYOUT).gauges[0].options.values.taxi, 'L:NOW');
+  save({ ...field('taxi'), fields: [...field('taxi').fields, { id: 'ctl', kind: 'text', value: '' }] }); // the name means something else now
+  put({ ctl: 'words' });
+  assert.equal(presses(), 'L:DEFAULT:!');
+  assert.deepEqual(validate({ ...lamp(), fields: [{ id: 'a', former: ['ok', 'Not ok', 3, null] }] }).fields[0].former, ['ok']);
 });
 
 test('files: a layout goes to another PC with its components and pictures, and replaces nothing there', (t) => {

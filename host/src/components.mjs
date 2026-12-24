@@ -119,7 +119,7 @@ const KIT_CHECKS = Object.fromEntries(Object.entries(KIT.PARTS).map(([kit, { fie
 const ALL_PARTS = { rotate: any, pivot: (v, where) => (v ? point(v, where) : undefined), opacity: number(0, 1), revealFrom: one('bottom', 'top', 'left', 'right'), bind };
 const AREA = {
   press: { events, release: events, repeat: number(0, 10000) },
-  choose: { value: formula, tap: one('nearest', 'next', 'updown'), positions: list(32, 'positions', (p, where) => clean(p, { value: (v, w) => any(v, w) ?? 0, x: place, y: place, events, name: string(40) }, where)) },
+  choose: { value: formula, tap: one('nearest', 'next', 'updown'), cover: flag, positions: list(32, 'positions', (p, where) => clean(p, { value: (v, w) => any(v, w) ?? 0, x: place, y: place, events, name: string(40) }, where)) },
   turn: { inc: events, dec: events, incInner: events, decInner: events, push: events },
   slide: { value: formula, min: any, max: any, step: number(0, 1e9), events },
 };
@@ -134,14 +134,16 @@ function body(c, depth = 1) {
     if (p.type === 'group') return { type: 'group', x: 0, y: 0, w: 10, h: 10, ...clean(p, BOX, where), ...body(p, depth + 1) };
     const kit = p.type === 'kit' ? { kit: p.kit } : {};
     if (p.type === 'kit' && !Object.hasOwn(KIT_CHECKS, p.kit)) throw new Error(`${where}: unknown ready-made part "${p.kit}"`);
-    return { type: p.type, ...kit, x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, ...common, ...(kit.kit ? KIT_CHECKS[kit.kit] : checks[p.type]) }, where) };
+    const needs = p.type === 'path' ? { points: [] } : p.type === 'choose' ? { positions: [] } : {}; // the builder and the screens count on these
+    return { type: p.type, ...kit, ...needs, x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, ...common, ...(kit.kit ? KIT_CHECKS[kit.kit] : checks[p.type]) }, where) };
   };
   const out = {
     width: size(c.width, 'width'),
     height: size(c.height, 'height'),
     fields: list(24, 'fields', (f, where) => {
       if (!FIELD_ID.test(f?.id ?? '')) throw new Error(`${where}: a field's short name is a letter, then letters, digits or _`);
-      return { id: f.id, name: String(f.name ?? f.id).slice(0, 60), kind: FIELD_KINDS.includes(f.kind) ? f.kind : 'text', value: String(f.value ?? '').slice(0, 400) };
+      const former = (Array.isArray(f.former) ? f.former : []).filter((n) => typeof n === 'string' && FIELD_ID.test(n)).slice(0, 8); // short names it had before (renames())
+      return { id: f.id, name: String(f.name ?? f.id).slice(0, 60), kind: FIELD_KINDS.includes(f.kind) ? f.kind : 'text', value: String(f.value ?? '').slice(0, 400), ...(former.length ? { former } : {}) };
     })(c.fields ?? [], 'field'),
     parts: list(200, 'parts', ofType(PARTS, PART, ALL_PARTS, 'part'))(c.parts ?? [], 'part'),
     areas: list(40, 'touch areas', ofType(AREAS, AREA, {}, 'touch area'))(c.areas ?? [], 'touch area'),
@@ -176,15 +178,52 @@ export function problems(component, values = {}) {
 /// The pictures a component uses, also inside its groups.
 const picturesOf = (c) => c.parts.flatMap((p) => (p.type === 'group' ? picturesOf(p) : p.asset ? [p.asset] : []));
 
+/// Has all the lists the host and the builder count on, also in its groups. (A file changed by hand may not.)
+const complete = (c) => [c.fields, c.parts, c.areas].every(Array.isArray) && c.parts.every((p) => (p.type === 'group' ? complete(p) : p.type !== 'path' || Array.isArray(p.points))) && c.areas.every((a) => a.type !== 'choose' || Array.isArray(a.positions));
+/// One from the file: as it is, with what it lacks, or null.
+const whole = (c) => { try { const checked = validate(c); return complete(c) ? c : checked; } catch { return null; } };
+
 export class ComponentStore extends LayoutStore {
   constructor(dataDir) {
-    super(dataDir, { file: 'components.json', key: 'components', what: 'component', defaults: DEFAULTS, first: [], validate });
+    super(dataDir, { file: 'components.json', key: 'components', what: 'component', defaults: DEFAULTS, first: [], validate, whole });
     this.assets = path.join(dataDir, 'assets');
+    this.changedNames = new Map(); // since the start: 'component field' -> the short name it got
     this.drawn = new WeakMap(); // component -> Map(field values and theme -> { def, size }), as screens get it
   }
 
   get(id) {
     return this.list().find((c) => c.id === id) ?? null;
+  }
+
+  /// This component is about to take the place of the one here. told: { short name of a field: its new one }, from who
+  /// changed it. Returns the component, its fields with the names they had before (former), and renamed: what layouts
+  /// must change for it. An older copy that comes back (another window, "as it came") has the older names again.
+  renames(c, told) {
+    this.ready();
+    const component = validate(c), was = new Map((this.get(component.id)?.fields ?? []).map((f) => [f.id, f])), now = new Set(component.fields.map((f) => f.id));
+    const renamed = new Map(Object.entries(told ?? {}).filter(([a, b]) => FIELD_ID.test(a) && now.has(b) && a !== b));
+    for (const [id, f] of was) {
+      if (now.has(id) || renamed.has(id)) continue;
+      // (Or two windows gave it other names, one after the other.)
+      const back = f.former?.find((n) => now.has(n) && !was.has(n)) ?? f.former?.map((n) => renamed.get(n)).find(Boolean);
+      if (back) renamed.set(id, back);
+    }
+    for (const f of component.fields) {
+      const from = [...renamed].filter(([, b]) => b === f.id).map(([a]) => a), former = new Set([...from, ...[...from, f.id].flatMap((n) => was.get(n)?.former ?? [])].filter((n) => !now.has(n)));
+      delete f.former;
+      if (former.size) f.former = [...former].slice(0, 8);
+    }
+    for (const [a, b] of renamed) this.changedNames.set(`${component.id} ${a}`, b);
+    return { component, renamed: Object.fromEntries(renamed) };
+  }
+
+  /// A layout made while a field still had its former short name: with the name it has now.
+  named(layout) {
+    return { ...layout, gauges: layout.gauges.map((g) => {
+      const fields = g.type === 'component' ? this.get(g.options.component)?.fields ?? [] : [], ids = new Set(fields.map((f) => f.id));
+      const now = (k) => (ids.has(k) ? k : [fields.find((f) => f.former?.includes(k))?.id, this.changedNames.get(`${g.options.component} ${k}`)].find((n) => ids.has(n) && !Object.hasOwn(g.options.values, n)) ?? k);
+      return fields.length ? { ...g, options: { ...g.options, values: Object.fromEntries(Object.entries(g.options.values).map(([k, v]) => [now(k), v])) } } : g;
+    }) };
   }
 
   /// Layouts as screens get them: each component item with the component itself, its fields filled in.
@@ -229,7 +268,8 @@ export class ComponentStore extends LayoutStore {
   addAsset(data) {
     const name = this.assetName(data);
     fs.mkdirSync(this.assets, { recursive: true });
-    if (!fs.existsSync(path.join(this.assets, name))) fs.writeFileSync(path.join(this.assets, name), data);
+    const file = path.join(this.assets, name);
+    if (fs.statSync(file, { throwIfNoEntry: false })?.size !== data.length) fs.writeFileSync(file, data); // (one cut short is written again)
     return name;
   }
 
@@ -268,6 +308,8 @@ export class ComponentStore extends LayoutStore {
     const cs = (Array.isArray(file.components) ? file.components : []).map(validate);
     const ls = (Array.isArray(file.layouts) ? file.layouts : []).map((l) => layouts.validate(l));
     if (!cs.length && !ls.length) throw new Error('there is no component or layout in this file');
+    this.ready();
+    if (ls.length) layouts.ready();
     const names = new Set(cs.flatMap(picturesOf));
     const pictures = Object.entries(file.assets ?? {}).filter(([name]) => names.has(name)).map(([name, data]) => [name, Buffer.from(String(data), 'base64')]);
     for (const [name, data] of pictures) if (this.assetName(data) !== name) throw new Error('a picture in this file is damaged');
@@ -275,11 +317,13 @@ export class ComponentStore extends LayoutStore {
     const renamed = new Map();
     // All under their new names, then each store written and told once.
     let added = 0;
+    // As it is after the check: a layout that came with CockpitCast may be written in another order.
+    const text = (store, o) => { try { return JSON.stringify(store.validate(o)); } catch { return ''; } };
     const add = (store, list) => {
       const taken = new Set(), fresh = [], names = new Set(store.list().map((o) => o.name));
       const ids = list.map((x) => {
         const same = store.list().find((o) => o.id === x.id);
-        if (same && JSON.stringify(same) === JSON.stringify(x)) return x.id;
+        if (same && text(store, same) === JSON.stringify(x)) return x.id;
         const id = store.freeId(x.id, taken);
         taken.add(id);
         let { name } = x;

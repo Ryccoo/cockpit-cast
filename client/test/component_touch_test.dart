@@ -279,6 +279,76 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
+    testWidgets('a lever can be pulled, from one position to the next, without fluttering halfway', (tester) async {
+      final p = await show(tester, [area('choose', {'positions': positions, 'value': 'sel'})]);
+      final finger = await tester.startGesture(p.at(10, 50));
+      await finger.moveTo(p.at(31, 50));
+      expect(p.take(), ['SET_0'], reason: 'halfway is not there yet');
+      await finger.moveTo(p.at(45, 50));
+      await finger.moveTo(p.at(29, 50));
+      await finger.moveTo(p.at(40, 50));
+      expect(p.take(), ['SET_1'], reason: 'and a finger that shakes sends nothing more');
+      await finger.moveTo(p.at(95, 50));
+      await finger.up();
+      expect(p.take(), ['SET_2']);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('only positions with places can be pulled to', (tester) async {
+      final p = await show(tester, [area('choose', {'positions': positions, 'value': 'sel', 'tap': 'next'})]);
+      p.values
+        ..setVars(['sel'])
+        ..push([0]);
+      final finger = await tester.startGesture(p.at(10, 50));
+      await finger.moveTo(p.at(90, 50));
+      await finger.up();
+      expect(p.take(), hasLength(1));
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('under a cover: the first tap opens it, the second switches; switched on it is open', (tester) async {
+      final p = await show(tester, [area('choose', {'positions': positions.sublist(0, 2), 'value': 'sel', 'tap': 'next', 'cover': true})]);
+      Finder mark() => find.byWidgetPredicate((w) => w is CustomPaint && w.painter.toString().contains('_Mark'));
+      p.values.setVars(['sel']);
+      Future<void> tell(double v) async {
+        p.values.push([v]);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tell(0);
+      expect(mark(), paintsNothing);
+      await tester.tapAt(p.at(50, 50));
+      await tester.pump(ms * 200);
+      expect(p.take(), isEmpty);
+      expect(mark(), paints..rrect(color: const Color(0x4D29CC5C)));
+      await tester.tapAt(p.at(50, 50));
+      await tester.pump(ms * 200);
+      expect(p.take(), ['SET_1']);
+      expect(mark(), paintsNothing);
+      await tell(1);
+      await tester.tapAt(p.at(50, 50));
+      expect(p.take(), ['SET_0'], reason: 'off again at once');
+      await tell(0);
+      await tester.tapAt(p.at(50, 50));
+      await tester.pump(const Duration(seconds: 6));
+      expect(mark(), paintsNothing, reason: 'after a while it is closed again');
+      await tester.tapAt(p.at(50, 50));
+      expect(p.take(), isEmpty);
+      await tester.pumpWidget(const SizedBox()); // taken away while it is open: no timer stays
+    });
+
+    for (final tap in ['next', 'updown', 'nearest']) {
+      testWidgets('$tap: nobody knows which one it is in', (tester) async {
+        final p = await show(tester, [area('choose', {'positions': positions, 'value': 'sel', 'tap': tap})]);
+        p.values
+          ..setVars(['sel'])
+          ..push([1])
+          ..unknown = {'sel'};
+        await tester.tapAt(p.at(90, 50));
+        expect(p.take(), tap == 'nearest' ? ['SET_2'] : [], reason: 'one that is pointed at can be set all the same');
+        await tester.pump(const Duration(seconds: 1));
+      });
+    }
+
     testWidgets('no positions: nothing', (tester) async {
       final p = await show(tester, [area('choose', {'positions': []}), area('choose', {}, x: 100)]);
       await tester.tapAt(p.at(50, 50));
@@ -311,8 +381,27 @@ void main() {
       expect(p.take(), isEmpty);
     });
 
+    testWidgets('nobody knows where it is: it does not jump', (tester) async {
+      final p = await show(tester, [slider]);
+      await tester.dragFrom(p.at(50, 50), const Offset(0, -60));
+      p.values
+        ..setVars(['lever'])
+        ..push([500])
+        ..unknown = {'lever'};
+      await tester.dragFrom(p.at(50, 50), const Offset(0, -60));
+      await tester.pump(const Duration(seconds: 1));
+      expect(p.take(), isEmpty);
+      p.values.unknown = {};
+      await tester.dragFrom(p.at(50, 50), const Offset(0, -60));
+      await tester.pump(const Duration(seconds: 1));
+      expect(p.take(), isNotEmpty);
+    });
+
     testWidgets('can be taken a little beyond its way, where the handle stands at its end', (tester) async {
       final p = await show(tester, [area('slide', {'events': ['K:SET:{}'], 'value': 'lever', 'min': 0, 'max': 100}, y: 20, w: 40, h: 60)]);
+      p.values
+        ..setVars(['lever'])
+        ..push([0]);
       for (final (y, there) in [(13.0, false), (15.0, true), (85.0, true), (87.0, false)]) {
         final g = await tester.startGesture(p.at(20, y));
         await g.moveBy(const Offset(0, -60)); // 30 of 60 units
@@ -324,6 +413,9 @@ void main() {
 
     testWidgets('a cancelled finger leaves it where it was, and so does a changed layout', (tester) async {
       final p = await show(tester, [slider]);
+      p.values
+        ..setVars(['lever'])
+        ..push([0]);
       final g = await tester.startGesture(p.at(50, 50));
       await g.moveBy(const Offset(0, -20));
       await g.moveBy(const Offset(0, -20));

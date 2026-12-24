@@ -124,6 +124,58 @@ test('a file that cannot be read is kept under another name, not written over', 
   }
 });
 
+test('a file that another program has open is never written over, and is read as soon as that ends', (t) => {
+  const dir = scratch(t), file = path.join(dir, 'layouts.json'), mine = JSON.stringify({ layouts: [{ ...layout([]), id: 'mine', name: 'Mine' }], defaultsSeen: {} });
+  fs.writeFileSync(file, mine);
+  let locked = true;
+  const read = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (f, ...a) => { if (f === file && locked) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return read(f, ...a); });
+  const store = new LayoutStore(dir);
+  assert.ok(store.list().length, 'the defaults meanwhile');
+  for (const change of [() => store.save(layout([])), () => store.delete('six-pack'), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /another program is using layouts\.json/);
+  assert.equal(read(file, 'utf8'), mine);
+  locked = false;
+  store.save(layout([]));
+  const now = JSON.parse(read(file, 'utf8')).layouts.map((l) => l.id);
+  assert.ok(now.includes('mine') && now.includes('test'));
+  assert.deepEqual(fs.readdirSync(dir), ['layouts.json'], 'nothing had to be set aside');
+});
+
+test('a file that can be neither read nor set aside is not written over either', (t) => {
+  const dir = scratch(t), file = path.join(dir, 'layouts.json');
+  fs.writeFileSync(file, '{"layouts": [');
+  t.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+  const store = new LayoutStore(dir);
+  assert.throws(() => store.save(layout([])), /nothing can be saved/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"layouts": [');
+});
+
+test('what could not be written does not count', (t) => {
+  const store = new LayoutStore(scratch(t)), before = store.list(), seen = store.defaultsSeen;
+  store.save({ ...layout([{ id: 'c', type: 'component', x: 0, y: 0, w: 90, h: 90, options: { component: 'x', values: { a: '1' } } }]) });
+  const saved = JSON.stringify(store.list());
+  assert.notEqual(store.list(), before, 'a list that was given out stays as it was');
+  let told = 0;
+  store.on('change', () => told++);
+  t.mock.method(fs, 'writeFileSync', () => { throw new Error('ENOSPC'); });
+  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields('x', { a: 'b' }), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /ENOSPC/);
+  assert.equal(JSON.stringify(store.list()), saved);
+  assert.deepEqual(store.defaultsSeen, seen);
+  assert.equal(told, 0);
+});
+
+test('a damaged layout in the file is left out, and the file as it was is kept', (t) => {
+  const dir = scratch(t), bad = [null, 'x', { id: 'a' }, { id: 'b', gauges: [null] }, { id: 'c', gauges: [{ type: 'component' }] }, { id: 'd', gauges: [{ type: 'component', options: { component: 'x' } }] }];
+  const text = JSON.stringify({ layouts: [...bad, { ...layout([]), id: 'good' }], defaultsSeen: {} });
+  fs.writeFileSync(path.join(dir, 'layouts.json'), text);
+  const ids = new LayoutStore(dir).list().map((l) => l.id);
+  assert.ok(ids.includes('good') && !ids.some((id) => ['a', 'b', 'c', 'd'].includes(id)));
+  const kept = fs.readdirSync(dir).filter((f) => f.startsWith('layouts.unreadable-'));
+  assert.equal(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), text);
+  new LayoutStore(dir);
+  assert.equal(fs.readdirSync(dir).length, 2, 'once');
+});
+
 test("an instrument's settings: numbers are numbers, and nothing else gets in; those of the default layouts stay as they are", (t) => {
   const store = new LayoutStore(scratch(t)), html = '"><img src=x onerror=alert(1)>';
   const saved = (type, options) => store.save(layout([{ id: 'g', type, x: 0, y: 0, w: 100, h: 100, options }])).gauges[0].options;

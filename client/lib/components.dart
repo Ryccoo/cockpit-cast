@@ -182,12 +182,25 @@ int choose(Map area, int now, double x, double y) {
     final up = box.height >= box.width ? y < middle.dy : x > middle.dx;
     return (now + (up ? 1 : -1)).clamp(0, all.length - 1);
   }
-  double far(Map p) => (Offset(_num(p['x'], middle.dx), _num(p['y'], middle.dy)) - Offset(x, y)).distance;
   var best = 0;
   for (var i = 1; i < all.length; i++) {
-    if (far(all[i]) < far(all[best])) best = i;
+    if (_far(area, all[i], x, y) < _far(area, all[best], x, y)) best = i;
   }
   return best;
+}
+
+double _far(Map area, Map p, double x, double y) {
+  final middle = _box(area).center;
+  return (Offset(_num(p['x'], middle.dx), _num(p['y'], middle.dy)) - Offset(x, y)).distance;
+}
+
+/// The position a finger that pulls the control has reached at (x, y), coming from position [i]: a lever is pulled as
+/// often as it is tapped. The next one must be clearly nearer, so that it does not flutter halfway.
+int pulled(Map area, int i, double x, double y) {
+  final all = _maps(area['positions']);
+  if (area['tap'] == 'next' || area['tap'] == 'updown' || i < 0 || i >= all.length) return i;
+  final to = choose(area, i, x, y);
+  return _far(area, all[to], x, y) < 0.7 * _far(area, all[i], x, y) ? to : i;
 }
 
 /// Where a finger can take hold of an area: a slider's reaches a little further than its way, so that the handle can
@@ -777,8 +790,16 @@ class _AreaState extends State<_Area> {
     if (events.isNotEmpty) widget.item.onPress?.call(events);
   }
 
-  /// The last value told; null when the area has none.
-  double? get value => _formula(widget.area['value']).isEmpty ? null : widget.item.values.raw(widget.area['value'] as String);
+  /// Draws the mark again.
+  void redraw() => setState(() {});
+
+  bool get _hasValue => _formula(widget.area['value']).isNotEmpty;
+
+  /// The last value told; null when the area has none, or nobody knows it.
+  double? get value => _hasValue ? widget.item.values.told(widget.area['value'] as String) : null;
+
+  /// Where the control is should be known, and is not: "the next one" could be any, and a slider would jump.
+  bool get lost => _hasValue && value == null;
 
   @override
   void didUpdateWidget(_Area old) {
@@ -839,7 +860,7 @@ class _AreaState extends State<_Area> {
           onTap: () {},
           onVerticalDragStart: (_) {},
           onHorizontalDragStart: (_) {},
-          child: CustomPaint(painter: _Mark(_finger != null || _mark != null ? _pressedMark : null, 0.12), size: Size.infinite),
+          child: CustomPaint(painter: _Mark(_finger != null || _mark != null ? _pressedMark : (_input?.open ?? false) ? _selectedMark : null, 0.12), size: Size.infinite),
         ),
       );
 }
@@ -849,6 +870,9 @@ abstract class _Input {
   _Input(this.at);
   final _AreaState at;
   Map get area => at.widget.area;
+
+  /// It waits for one more tap: its cover is open.
+  bool get open => false;
 
   void down(double x, double y);
   void move(double dx, double dy) {}
@@ -887,13 +911,35 @@ class _Choose extends _Input {
   _Choose(super.at);
   int? _last; // the position asked for
   Timer? _fresh; // it counts until the sim has had time to tell it
+  Timer? _cover; // while the cover is open
+  Offset? _from; // where the finger went down, while it can pull
+
+  @override
+  bool get open => _cover != null;
 
   @override
   void down(double x, double y) {
+    _from = null;
     final value = at.value;
-    final now = _fresh != null || value == null ? _last ?? -1 : positionOf(area, value);
+    if (_fresh == null && at.lost && (area['tap'] == 'next' || area['tap'] == 'updown')) return;
+    final now = _fresh != null || value == null ? (at.lost && _fresh == null ? -1 : _last ?? -1) : positionOf(area, value);
     final i = choose(area, now, x, y);
     if (i < 0 || (i == now && area['tap'] == 'updown')) return;
+    // In its first position the switch is under its cover: one tap opens that, the next one switches.
+    final closed = area['cover'] == true && now <= 0 && !open;
+    _cover?.cancel();
+    _cover = !closed
+        ? null
+        : Timer(const Duration(seconds: 5), () {
+            _cover = null;
+            at.redraw();
+          });
+    if (closed) return;
+    _from = Offset(x, y);
+    _ask(i);
+  }
+
+  void _ask(int i) {
     _last = i;
     _fresh?.cancel();
     _fresh = Timer(const Duration(milliseconds: 700), () => _fresh = null);
@@ -901,24 +947,38 @@ class _Choose extends _Input {
   }
 
   @override
-  void dispose() => _fresh?.cancel();
+  void move(double dx, double dy) {
+    final from = _from, last = _last;
+    if (from == null || last == null) return;
+    final i = pulled(area, last, from.dx + dx, from.dy + dy);
+    if (i != last) _ask(i);
+  }
+
+  @override
+  void dispose() {
+    _fresh?.cancel();
+    _cover?.cancel();
+  }
 }
 
 class _Slide extends _Input {
   _Slide(super.at);
   static const _every = Duration(milliseconds: 60);
   double _from = 0;
+  bool _lost = false;
   double? _value, _sent, _left; // where the finger is, what was sent of it, where the last one left it
   Timer? _wait;
 
   @override
   void down(double x, double y) {
+    _lost = at.lost;
     _from = at.value ?? _left ?? _num(area['min']);
     _value = _sent = null;
   }
 
   @override
   void move(double dx, double dy) {
+    if (_lost) return;
     _left = _value = slide(area, _from, dx, dy);
     if (_wait == null) _send();
   }

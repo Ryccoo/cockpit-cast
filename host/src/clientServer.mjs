@@ -403,7 +403,6 @@ export class ClientServer {
         if (!c.data) log.info(`client #${c.id} subscribed to gauge data @ ${maxHz} Hz`);
         c.data = { maxHz, lastAt: 0, vars, errors };
         this.send(c, { type: 'dataVars', vars: [...SIMVAR_KEYS, ...vars], info: SIMVARS.map(({ key, name, unit }) => ({ key, name, unit })) });
-        c.sentErrors = '{}';
         this.sendValueErrors(c);
         this.dataWantedChanged();
         break;
@@ -424,14 +423,15 @@ export class ClientServer {
         c.components = true;
         this.sendComponents(c);
         break;
-      // What a press on a component does is in the component: it is changed only where control can be allowed.
+      // Components are made on the sim PC only. (Layouts can be changed from other devices too, with what their
+      // buttons and components press: whether a press goes through is up to the device that is pressed on, control.mjs.)
       case 'saveComponent':
         if (!c.local) return this.send(c, { type: 'error', message: COMPONENTS_HERE });
         try {
           // renamed: { field: its new short name }, so that what layouts say for it is kept.
-          const { id } = this.components.validate(msg.component);
-          this.layouts?.renameFields(id, msg.renamed);
-          this.send(c, { type: 'componentSaved', id: this.components.save(msg.component).id });
+          const { component, renamed } = this.components.renames(msg.component, msg.renamed);
+          this.withLayouts([{ id: component.id, renamed }], () => this.components.save(component));
+          this.send(c, { type: 'componentSaved', id: component.id });
         } catch (e) {
           this.send(c, { type: 'error', message: `component not saved: ${e.message}` });
         }
@@ -439,6 +439,7 @@ export class ClientServer {
       case 'deleteComponent':
         if (!c.local) return this.send(c, { type: 'error', message: COMPONENTS_HERE });
         try {
+          this.layouts?.ready(); // where it is used must be known
           const id = String(msg.id ?? ''), users = this.layouts?.list().filter((l) => l.gauges.some((g) => g.type === 'component' && g.options.component === id)) ?? [];
           if (users.length) throw new Error(`this component is on ${users.map((l) => `"${l.name}"`).join(', ')}: take it off there first`);
           this.components.delete(id);
@@ -449,7 +450,9 @@ export class ClientServer {
       case 'restoreComponents': // the editor: those that came with CockpitCast, as they came. ids: which
         if (!c.local) return this.send(c, { type: 'error', message: COMPONENTS_HERE });
         try {
-          this.components.restore([].concat(msg.ids ?? []));
+          const ids = [].concat(msg.ids ?? []);
+          const all = this.components.defaults().filter((d) => ids.includes(d.id)).map((d) => ({ id: d.id, renamed: this.components.renames(d).renamed }));
+          this.withLayouts(all, () => this.components.restore(ids));
         } catch (e) {
           this.send(c, { type: 'error', message: e.message });
         }
@@ -467,7 +470,7 @@ export class ClientServer {
       case 'saveLayout':
         if (!this.layouts) return this.send(c, { type: 'error', message: 'layouts not available' });
         try {
-          const saved = this.layouts.save(msg.layout);
+          const layout = this.layouts.validate(msg.layout), saved = this.layouts.save(this.components?.named(layout) ?? layout);
           this.send(c, { type: 'layoutSaved', id: saved.id });
         } catch (e) {
           this.send(c, { type: 'error', message: `layout not saved: ${e.message}` });
@@ -481,7 +484,11 @@ export class ClientServer {
         }
         break;
       case 'resetLayouts':
-        this.layouts?.resetDefaults();
+        try {
+          this.layouts?.resetDefaults();
+        } catch (e) {
+          this.send(c, { type: 'error', message: `layouts not reset: ${e.message}` });
+        }
         break;
       case 'installUpdate': // the update banner in the editor or monitor; pages on this PC only
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'updates can be installed only from the sim PC' });
@@ -751,7 +758,8 @@ export class ClientServer {
 
   // Gauge data: is any client subscribed? Drives the SimConnect data request.
   dataWantedChanged() {
-    if (this.values?.update((c) => c.data && !c.paused)) for (const c of this.clients) if (c.data) this.sendValueErrors(c);
+    this.values?.update((c) => c.data && !c.paused);
+    for (const c of this.clients) if (c.data) this.sendValueErrors(c);
     const wanted = [...this.clients].some((c) => c.data && !c.paused);
     if (wanted === this.dataWanted) return;
     this.dataWanted = wanted;
@@ -782,14 +790,28 @@ export class ClientServer {
     return { type: 'layouts', layouts: this.components?.expand(layouts) ?? layouts };
   }
 
+  /// Changes components (change()) whose fields get other short names, [{ id, renamed }], and what the layouts say for
+  /// them: both, or nothing.
+  withLayouts(list, change) {
+    const undo = [];
+    try {
+      for (const { id, renamed } of list) if (this.layouts) undo.unshift(this.layouts.renameFields(id, renamed));
+      change();
+    } catch (e) {
+      for (const back of undo) try { back(); } catch (x) { log.warn(`the layouts could not be put back: ${x.message}`); }
+      throw e;
+    }
+  }
+
   sendComponents(c) {
     this.send(c, { type: 'components', components: this.components.list(), readyMade: this.components.readyMade() });
   }
 
-  /// Which of a screen's values do not work, and why: a wrong formula, or a name the sim does not know.
+  /// Which of a screen's values do not work, and why: a wrong formula, or a name the sim does not know. Told when it is
+  /// not what the screen was told last, also when there are none any more.
   sendValueErrors(c) {
     const errors = { ...this.values?.errors(c), ...c.data.errors }, text = JSON.stringify(errors);
-    if (text === (c.sentErrors ?? '{}')) return;
+    if (text === c.sentErrors) return;
     c.sentErrors = text;
     this.send(c, { type: 'dataErrors', errors });
   }

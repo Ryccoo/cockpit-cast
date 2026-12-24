@@ -30,17 +30,20 @@ anti-ice panel of an airliner, a round gauge that CockpitCast does not have. You
 5. **Try it:** the mouse is now a finger. A knob is tapped first; then a drag up or to the right is more. With **Demo**
    nothing goes to the sim; with **Live data** it works your cockpit.
 6. **Put it on a layout…** saves the panel and puts it on a new layout, or on one you have (drag it to its place there,
-   and save that layout). Then choose the layout for a screen in **Screens**.
+   and save that layout). Then choose the layout for a screen in **Screens**. In an aircraft with glass displays (a G1000
+   Cessna) screens show those first: choose your layout in the column of that aircraft.
 
 To touch it on a screen, switch on **Settings › Cockpit controls** and allow the device: the same rules as for buttons
 on layouts.
 
-In the drawing, a click chooses what is on top; the next click at the same place chooses what is under it. **Revert** goes
+In the drawing, a click chooses what is on top; the next click at the same place chooses what is under it. With **Shift**, a
+click chooses one more: move them together, or put them **In a row** or **In a column**. **Revert** goes
 back to what was saved, and **Undo** takes back every step, also that one.
 
 Every ready-made component can be changed: open it from the list. The change shows on every layout that has it; what is
 on a panel is a copy and stays as it is. For one of your own, choose **Component › Duplicate** first. **Component › Put
-it back as it came** undoes your changes, and at the end of the list you can bring back those you deleted.
+it back as it came** undoes your changes, and at the end of the list you can bring back those that came with CockpitCast and were deleted. One
+of your own is gone when you delete it: **Export** it first if you may want it again.
 
 ## Only one switch?
 
@@ -66,7 +69,7 @@ large as you make it there.
 | Touch area | What a finger does |
 |---|---|
 | Press | A tap sends its events. With *when let go* it acts while it is held (a starter, a test button). It can repeat while held |
-| Positions | A tap puts the control in a position: the nearest one, the next one, or one up or down (a tap in the upper or lower half) |
+| Positions | A tap puts the control in a position: the nearest one, the next one, or one up or down (a tap in the upper or lower half). With the nearest one, a finger can also pull the control from position to position, like a lever. *Under a cover*: while it is in its first position, the first tap only opens the cover (it turns green), and a second one within 5 seconds switches |
 | Turn | Turned like every knob in CockpitCast: tap it, then drag. A second ring and a push are possible |
 | Slide | Dragged: a throttle, a dimmer. `{}` in its event is the position |
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { SimValues } from '../src/simValues.mjs';
+import { NOT_READY, SimValues } from '../src/simValues.mjs';
 import { compile } from '../src/values.mjs';
 import { parseEvent } from '../src/control.mjs';
 
@@ -90,6 +90,9 @@ test('setting a control: to a position, by a step, over; a fast knob counts from
   assert.equal(h.did('set').length, 4);
   await soon();
   assert.deepEqual(h.did('set').at(-1), [22n, 1]);
+  // Some aircraft add controls a while after loading: only after the last list one is missing.
+  assert.equal(v.setInput(parseEvent('B:NOPE:1')), NOT_READY);
+  v.listInputs(true);
   assert.match(v.setInput(parseEvent('B:NOPE:1')), /no control "NOPE"/);
 });
 
@@ -103,6 +106,30 @@ test("an aircraft's own variable: written at once, or read first when it moves b
   assert.equal(h.did('define').length, 1, 'defined once');
   v.onData(data(h.did('read').at(-1)[0], 7));
   assert.deepEqual(h.did('write').at(-1), [id, 8]);
+});
+
+test('an answer about the aircraft before, or one that comes too late, decides nothing', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  const { v, h } = setup(t), over = parseEvent('L:SW:!'), asked = () => h.did('read').at(-1)[0];
+  v.setLocal(over);
+  const old = asked();
+  v.aircraftChanged('another');
+  v.setLocal(over);
+  v.onData(data(old, 1));
+  assert.deepEqual(h.did('write'), []);
+  v.onData(data(asked(), 0));
+  assert.deepEqual(h.did('write').map(([, x]) => x), [1]);
+  // Pressed a moment ago in this one: that says nothing about the next one.
+  v.aircraftChanged('a third');
+  v.setLocal(over);
+  assert.equal(h.did('write').length, 1, 'asked again');
+  const late = asked();
+  t.mock.timers.tick(6100);
+  v.setLocal(over);
+  v.onData(data(late, 1));
+  assert.equal(h.did('write').length, 1);
+  v.onData(data(asked(), 0));
+  assert.deepEqual(h.did('write').map(([, x]) => x), [1, 1]);
 });
 
 test('key events: mapped once, a negative number as SimConnect wants it, refused once the sim does not know it', (t) => {
