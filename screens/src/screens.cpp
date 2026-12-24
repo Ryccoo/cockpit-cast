@@ -20,6 +20,7 @@
 //     display: the glass display to draw, or null (the window stays black)
 //     brightness: 0-1, how bright the cockpit shows that display (its backlight setting); the picture is
 //                 multiplied by it (default 1)
+//     touch: the display takes a finger or the mouse: the viewer sends "pointer"
 //     page: a URL to show instead (a layout: http://127.0.0.1:<port>/screen?screen=<id>), or null
 //     fit: "contain" (default; letterbox), "fill" (stretch), "cover" (crop to fill)
 //     label, note: shown dimly in the middle while there is no picture (the screen's name; why it is empty)
@@ -28,8 +29,12 @@
 //   {"type":"stats","windows":[{"id":"1","display":"pfd","frames":1800,"state":"live"}]}   every 5 s
 //     state: "live", "waiting", "empty", or "page" (a layout in the browser view)
 //   {"type":"log","message":"..."}
-//   {"type":"action","action":"off"|"open"}   from a screen's right-click menu: turn local screens off,
+//   {"type":"action","action":"off"|"open"}   from a screen's menu: turn local screens off,
 //                                             or show the CockpitCast window
+//   {"type":"pointer","display":"wtg3000-gtc-1","kind":"down","x":0.5,"y":0.25}   the left button or a finger on
+//     a display with "touch": down, move, up or cancel; x and y are fractions of the picture
+//   {"type":"zoom","display":"efb-tablet-ui","steps":1,"x":0.5,"y":0.25}   two fingers there moved apart
+//     (steps > 0) or together
 // The viewer ends when stdin closes (the host is gone).
 
 #define WIN32_LEAN_AND_MEAN
@@ -58,14 +63,19 @@
 
 #include "../../capture/src/json.h"
 #include "../../capture/src/localshare.h"
+#include "two_fingers.h"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
 namespace {
 
-const UINT WM_LINE = WM_APP + 1;     // lParam: new std::string (a line from the host)
-const UINT WM_HOSTGONE = WM_APP + 2;
+const UINT WM_SHOWMENU = WM_APP + 1;  // to a screen: the menu at lParam (screen coordinates)
+
+// Lines from the host. Not window messages: Windows throws a thread's away while a menu is open.
+std::mutex g_linesMutex;
+std::vector<std::string> g_lines;
+bool g_hostGone = false;
 const wchar_t* kClass = L"CockpitCastScreen";
 
 std::wstring Wide(const std::string& s);
@@ -314,6 +324,16 @@ struct Screen {
     long drawnSeq = -1, drawnGen = -1;
     bool dirty = true;
     uint64_t frames = 0;
+    bool touch = false;         // the display takes touches
+    UINT picW = 0, picH = 0;    // the size of the picture last drawn (0: none)
+    std::string pressed;        // the display the button is down on (empty: up)
+    double pressX = 0, pressY = 0;
+    ULONGLONG movedAt = 0;
+    UINT32 finger = 0;          // the touch monitor's finger that is down there (0: the mouse button)
+    TwoFingers two;             // all fingers on the window, also beside the picture
+    bool fingersOurs = false;   // they go to the cockpit; else Windows makes mouse messages of them too
+    std::string zoomOn;         // the display under two fingers (empty: none that takes touches)
+    double zoomX = 0, zoomY = 0;
 };
 std::vector<std::unique_ptr<Screen>> g_screens;
 
@@ -352,12 +372,16 @@ void RaiseScreens() {
 // The way out of a screen that covers something: turn local screens off, or open CockpitCast. pt: screen
 // coordinates. Also from the layout page's right-click (a message from the browser view).
 void ShowMenu(HWND h, POINT pt) {
+    static bool open = false;  // the menu runs its own message loop: a second one could open meanwhile
+    if (open) return;
+    open = true;
     HMENU m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING, 1, L"Turn local screens off");
     AppendMenuW(m, MF_STRING, 2, L"Open CockpitCast");
     SetForegroundWindow(h);  // so the menu closes when clicking elsewhere
     UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, h, nullptr);
     DestroyMenu(m);
+    open = false;
     if (cmd == 1) Out("{\"type\":\"action\",\"action\":\"off\"}");
     else if (cmd == 2) AllowSetForegroundWindow(ASFW_ANY), Out("{\"type\":\"action\",\"action\":\"open\"}");
 }
@@ -442,10 +466,13 @@ void SyncPage(Screen& s) {
                     if (SUCCEEDED(st.As(&s3))) s3->put_AreBrowserAcceleratorKeysEnabled(FALSE);
                 }
                 if (sc->wv) {
-                    // The page's right-click: our menu.
-                    sc->wv->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>([hw](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs*) -> HRESULT {
+                    // The page's right-click or two fingers: our menu, at that place ("menu <x> <y>", pixels of the page).
+                    sc->wv->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>([hw](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
                         POINT pt;
-                        GetCursorPos(&pt);
+                        LPWSTR text = nullptr;
+                        if (SUCCEEDED(args->TryGetWebMessageAsString(&text)) && text && swscanf_s(text, L"menu %ld %ld", &pt.x, &pt.y) == 2) ClientToScreen(hw, &pt);
+                        else GetCursorPos(&pt);
+                        CoTaskMemFree(text);
                         ShowMenu(hw, pt);
                         return S_OK;
                     }).Get(), nullptr);
@@ -482,6 +509,125 @@ void SyncPage(Screen& s) {
     }
 }
 
+// ---------------- touches on displays that take them ----------------
+
+void SendPointer(const Screen& s, const char* kind) {
+    char b[96];
+    snprintf(b, sizeof b, "\"kind\":\"%s\",\"x\":%.5f,\"y\":%.5f}", kind, s.pressX, s.pressY);
+    Out("{\"type\":\"pointer\",\"display\":\"" + Esc(s.pressed) + "\"," + b);
+}
+
+void SendZoom(const Screen& s, int steps) {
+    char b[96];
+    snprintf(b, sizeof b, "\"steps\":%d,\"x\":%.5f,\"y\":%.5f}", std::clamp(steps, -10, 10), s.zoomX, s.zoomY);
+    Out("{\"type\":\"zoom\",\"display\":\"" + Esc(s.zoomOn) + "\"," + b);
+}
+
+void CancelPress(Screen& s) {
+    if (s.pressed.empty()) return;
+    SendPointer(s, "cancel");
+    s.pressed.clear();
+    s.finger = 0;
+    if (GetCapture() == s.hwnd) ReleaseCapture();  // comes back as WM_CAPTURECHANGED: not pressed any more
+}
+
+// Before a window goes: Windows does not tell it that its finger or button is gone.
+void CloseWindowOf(Screen& s) {
+    CancelPress(s);
+    if (s.hwnd) DestroyWindow(s.hwnd);
+    s.hwnd = nullptr;
+}
+
+// A point in the window as fractions of the picture (the reverse of Draw's fit). False: on the black bars.
+bool PicturePoint(const Screen& s, POINT at, double& x, double& y) {
+    if (!s.picW || !s.picH || !s.bw || !s.bh) return false;
+    double W = s.bw, H = s.bh, kx = W / s.picW, ky = H / s.picH;
+    if (s.fit == "contain" || s.fit.empty()) kx = ky = std::min(kx, ky);
+    else if (s.fit == "cover") kx = ky = std::max(kx, ky);
+    double w = s.picW * kx, h = s.picH * ky;
+    double px = (at.x + 0.5 - (W - w) / 2) / w, py = (at.y + 0.5 - (H - h) / 2) / h;
+    x = std::clamp(px, 0.0, 1.0);
+    y = std::clamp(py, 0.0, 1.0);
+    return px >= 0 && px <= 1 && py >= 0 && py <= 1;
+}
+
+bool PressDown(Screen& s, POINT at) {
+    if (!PicturePoint(s, at, s.pressX, s.pressY)) return false;
+    for (auto& o : g_screens)
+        if (o && o->pressed == s.display) return false;  // one finger on a display, also when two screens show it
+    s.pressed = s.display;
+    SendPointer(s, "down");
+    return true;
+}
+void PressMove(Screen& s, POINT at) {
+    PicturePoint(s, at, s.pressX, s.pressY);
+    if (GetTickCount64() - s.movedAt < 25) return;
+    s.movedAt = GetTickCount64();
+    SendPointer(s, "move");
+}
+void PressUp(Screen& s, POINT at) {
+    PicturePoint(s, at, s.pressX, s.pressY);
+    SendPointer(s, "up");
+    s.pressed.clear();
+    s.finger = 0;
+}
+
+void OnButton(HWND h, UINT msg, LPARAM lp) {
+    Screen* s = ByHwnd(h);
+    if (!s || s->finger) return;
+    POINT at{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    if (msg == WM_LBUTTONDOWN) {
+        if (s->touch && s->page.empty() && PressDown(*s, at)) SetCapture(h);  // a drag may leave the window
+    } else if (s->pressed.empty()) return;
+    else if (msg == WM_MOUSEMOVE) PressMove(*s, at);
+    else if (msg == WM_LBUTTONUP) {
+        PressUp(*s, at);
+        ReleaseCapture();
+    } else CancelPress(*s);  // WM_CAPTURECHANGED: something else took the mouse
+}
+
+// Fingers on a touch monitor. Two together: a tap opens the menu, a pinch zooms (two_fingers.h). One finger, on
+// a display that takes touches: straight to the cockpit, so a control can be held (Windows would make a
+// right-click of it) and dragged. False: Windows makes mouse messages of it too, as on the other displays, where
+// a long press opens the menu (for monitors that feel one finger only).
+bool OnFinger(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    Screen* s = ByHwnd(h);
+    const UINT32 id = GET_POINTERID_WPARAM(wp);
+    POINTER_INPUT_TYPE type = PT_POINTER;
+    if (!s) return false;
+    if (!s->two.Has(id) && (msg != WM_POINTERDOWN || !s->page.empty() || !GetPointerType(id, &type) || type != PT_TOUCH)) return false;
+    const POINT screen{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    POINT at = screen;
+    ScreenToClient(h, &at);
+    const double k = std::max(1u, GetDpiForWindow(h)) / 96.0;
+    if (msg == WM_POINTERDOWN) {
+        RaiseScreens();
+        if (IS_POINTER_PRIMARY_WPARAM(wp)) s->two.Clear();  // the first finger down: no other is left
+        if (s->two.Empty()) s->fingersOurs = s->touch;
+        if (s->two.Down(id, at.x / k, at.y / k, GetTickCount64())) {
+            CancelPress(*s);  // no click in the cockpit
+            s->zoomOn.clear();
+            PicturePoint(*s, POINT{LONG(s->two.middleX * k), LONG(s->two.middleY * k)}, s->zoomX, s->zoomY);
+            if (s->touch && s->picW) s->zoomOn = s->display;
+        } else if (s->fingersOurs && !s->two.Active() && s->pressed.empty() && PressDown(*s, at)) s->finger = id;
+        return s->fingersOurs;
+    }
+    if (msg == WM_POINTERUPDATE) {
+        const int steps = s->two.Move(id, at.x / k, at.y / k);
+        if (steps && s->touch && s->zoomOn == s->display) SendZoom(*s, steps);
+        if (id == s->finger) PressMove(*s, at);
+        return s->fingersOurs;
+    }
+    const bool up = msg == WM_POINTERUP && !IS_POINTER_CANCELED_WPARAM(wp);
+    if (!up) s->two.Cancel(id);  // Windows took the finger (a palm, a pen, WM_POINTERCAPTURECHANGED)
+    else if (s->two.Up(id, GetTickCount64())) PostMessageW(h, WM_SHOWMENU, 0, MAKELPARAM(screen.x, screen.y));  // once this message is done
+    if (id == s->finger) {
+        if (up) PressUp(*s, at);
+        else CancelPress(*s);
+    }
+    return s->fingersOurs;
+}
+
 LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_MOUSEACTIVATE:
@@ -493,6 +639,24 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             ShowMenu(h, pt);
             return 0;
         }
+        case WM_POINTERACTIVATE:
+            RaiseScreens();
+            return PA_NOACTIVATE;
+        case WM_POINTERDOWN:
+        case WM_POINTERUPDATE:
+        case WM_POINTERUP:
+        case WM_POINTERCAPTURECHANGED:
+            if (OnFinger(h, msg, wp, lp)) return 0;
+            break;
+        case WM_SHOWMENU:
+            ShowMenu(h, POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)});
+            return 0;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONUP:
+        case WM_MOUSEMOVE:
+        case WM_CAPTURECHANGED:
+            OnButton(h, msg, lp);
+            return 0;
         case WM_ERASEBKGND:
             return 1;
         case WM_SIZE:
@@ -572,6 +736,8 @@ bool Draw(Screen& s, ID3D11ShaderResourceView* srv, UINT tw, UINT th) {
     float black[4] = {0, 0, 0, 1};
     g_ctx->OMSetRenderTargets(1, &s.rtv, nullptr);
     g_ctx->ClearRenderTargetView(s.rtv, black);
+    s.picW = srv ? tw : 0;
+    s.picH = srv ? th : 0;
     if (srv && tw && th) {
         float W = float(s.bw), H = float(s.bh), k = 1, ux = 0, uy = 0, us = 1, vs = 1;
         float vx = 0, vy = 0, vw = W, vh = H;
@@ -624,6 +790,7 @@ std::wstring Wide(const std::string& s) {
 
 // Black, with the screen's name and a dim line saying why there is no picture, in the middle.
 bool DrawWaiting(Screen& s, const std::wstring& title, const std::wstring& line) {
+    s.picW = s.picH = 0;  // no picture: nothing to touch
     if (!EnsureChain(s)) return true;
     float black[4] = {0, 0, 0, 1};
     g_ctx->ClearRenderTargetView(s.rtv, black);
@@ -787,17 +954,23 @@ void ApplyWindows(const JValue& list) {
             CloseWebView(*s);
             s->wvCreating = false;
             ReleaseChain(*s);
-            DestroyWindow(s->hwnd);
-            s->hwnd = nullptr;
+            CloseWindowOf(*s);
             s->drawnSeq = -1;
             s->drawnText.clear();
         }
         s->onTop = onTop;
-        s->display = w["display"].asString();
+        std::string display = w["display"].asString();
+        if (display != s->display) {
+            s->picW = s->picH = 0;  // until its own picture is drawn
+            s->dirty = true;
+        }
+        s->display = display;
         double bright = std::clamp(w["brightness"].asDouble(1), 0.0, 1.0);
         if (bright != s->brightness) s->dirty = true;  // redraw even if the picture did not change
         s->brightness = bright;
         s->fit = w["fit"].asString();
+        s->touch = w["touch"].asBool(false);
+        if (!s->pressed.empty() && (s->pressed != s->display || !s->touch)) CancelPress(*s);
         s->label = w["label"].asString();
         s->note = w["note"].asString();
         std::string page = w["page"].asString();
@@ -811,7 +984,7 @@ void ApplyWindows(const JValue& list) {
         if (old) {
             CloseWebView(*old);
             ReleaseChain(*old);
-            if (old->hwnd) DestroyWindow(old->hwnd);
+            CloseWindowOf(*old);
         }
     g_screens = std::move(next);
 }
@@ -853,8 +1026,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     ReadMonitors();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // WebView2 (layouts)
 
-    DWORD mainThread = GetCurrentThreadId();
-    std::thread([mainThread] {
+    std::thread([] {
         HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
         std::string buf;
         char chunk[4096];
@@ -863,12 +1035,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             buf.append(chunk, n);
             size_t nl;
             while ((nl = buf.find('\n')) != std::string::npos) {
-                auto* line = new std::string(buf.substr(0, nl));
+                {
+                    std::lock_guard<std::mutex> lock(g_linesMutex);
+                    g_lines.push_back(buf.substr(0, nl));
+                }
                 buf.erase(0, nl + 1);
-                if (!PostThreadMessageW(mainThread, WM_LINE, 0, reinterpret_cast<LPARAM>(line))) delete line;
             }
         }
-        PostThreadMessageW(mainThread, WM_HOSTGONE, 0, 0);
+        std::lock_guard<std::mutex> lock(g_linesMutex);
+        g_hostGone = true;
     }).detach();
 
     CreateDevice(nullptr);
@@ -876,17 +1051,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     for (;;) {
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-            if (msg.message == WM_LINE) {
-                auto* line = reinterpret_cast<std::string*>(msg.lParam);
-                OnLine(*line);
-                delete line;
-            } else if (msg.message == WM_HOSTGONE) {
-                for (auto& s : g_screens)
-                    if (s) CloseWebView(*s);
-                g_env.Reset();
-                ReleaseDevice();
-                return 0;
-            } else if (msg.message == WM_DISPLAYCHANGE && !msg.hwnd) {
+            if (msg.message == WM_DISPLAYCHANGE && !msg.hwnd) {
                 ReadMonitors();
                 for (auto& s : g_screens)
                     if (s) Place(*s);
@@ -894,6 +1059,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+        }
+        std::vector<std::string> lines;
+        bool gone;
+        {
+            std::lock_guard<std::mutex> lock(g_linesMutex);
+            lines.swap(g_lines);
+            gone = g_hostGone;
+        }
+        for (const std::string& line : lines) OnLine(line);
+        if (gone) {
+            for (auto& s : g_screens)
+                if (s) CloseWebView(*s);
+            g_env.Reset();
+            ReleaseDevice();
+            return 0;
         }
         if (!Tick()) {
             LogLine("graphics device lost; starting again");

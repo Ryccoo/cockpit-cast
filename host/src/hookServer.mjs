@@ -20,6 +20,10 @@ export class HookServer extends EventEmitter {
     this.registry = registry;
     this.pages = new Set(); // { ws, name, displays: Map(id -> layout) }
     this.layouts = new Map(); // id -> latest layout from any page (kept after the page goes away)
+    this.efb = { popOut: false, ids: new Set() };
+    this.efbState = null; // the last 'efb' event, as text
+    this.owners = new Map(); // display id -> the page that stands for it, when several hold it
+    this.pressed = new Map(); // display id -> the page with a finger down on it
     this.wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 256 * 1024 });
     this.wss.on('connection', (ws, req) => this.onPage(ws, req));
     registry.on('change', () => this.sendTable());
@@ -46,9 +50,16 @@ export class HookServer extends EventEmitter {
       } else if (msg.type === 'layout') this.onLayout(page, msg);
       else if (msg.type === 'instruments') this.onInstruments(msg, page);
       else if (msg.type === 'brightness') this.onBrightness(page, msg);
+      else if (msg.type === 'efb') {
+        page.efb = { external: msg.external === true, popped: msg.popped === true, w: int(msg.w), h: int(msg.h) };
+        this.efbChanged();
+      }
     });
     ws.on('close', () => {
       this.pages.delete(page);
+      for (const [id, p] of this.pressed) if (p === page) this.pressed.delete(id);
+      for (const p of this.pages) this.sendEfb(p);
+      if (page.efb) this.efbChanged();
       if (Object.keys(page.brightness).length) this.emit('brightness', this.brightness());
       if (page.displays.size) log.info(`page closed: ${[...page.displays.keys()].join(', ')}`);
       this.emit('status');
@@ -65,6 +76,44 @@ export class HookServer extends EventEmitter {
     }
   }
 
+  /// The page that stands for a display: the one that held it first, as long as it does. Two pages may hold
+  /// the same one (a tablet for each pilot): touching or popping out both would do it twice.
+  owner(id) {
+    const now = this.owners.get(id);
+    if (now && this.pages.has(now) && now.displays.has(id)) return now;
+    const next = [...this.pages].find((p) => p.displays.has(id)) ?? null;
+    if (next) this.owners.set(id, next);
+    else this.owners.delete(id);
+    return next;
+  }
+
+  /// Whether the sim's tablet is to be popped out (efb.mjs), for the page of each of these displays.
+  setEfb({ popOut }, ids = []) {
+    this.efb = { popOut, ids: new Set(ids) };
+    for (const p of this.pages) this.sendEfb(p);
+  }
+
+  sendEfb(page) {
+    if (!page.reported) return; // it keeps what it was told before a lost connection until we know what it holds
+    const on = [...page.displays.keys()].some((id) => this.efb.ids.has(id) && this.owner(id) === page);
+    const text = JSON.stringify({ type: 'efb', popOut: on && this.efb.popOut });
+    if (text === page.efbSent) return;
+    page.efbSent = text;
+    try {
+      page.ws.send(text);
+    } catch {}
+  }
+
+  /// One state for efb.mjs: the page we popped out, else one the user did, else any.
+  efbChanged() {
+    const all = [...this.pages].map((p) => p.efb).filter(Boolean);
+    const state = all.find((s) => s.popped) ?? all.find((s) => s.external) ?? all.at(-1) ?? { external: false, popped: false, w: 0, h: 0 };
+    const text = JSON.stringify(state);
+    if (text === this.efbState) return;
+    this.efbState = text;
+    this.emit('efb', state);
+  }
+
   onLayout(page, msg) {
     const ids = new Set(this.registry.ids());
     const seen = new Set();
@@ -77,6 +126,7 @@ export class HookServer extends EventEmitter {
         read: { x: int(d.read?.x), y: int(d.read?.y) },
         crop: d.crop ? { w: int(d.crop.w), h: int(d.crop.h) } : null,
         texture: d.texture ? { w: int(d.texture.w), h: int(d.texture.h) } : null,
+        touch: d.touch === true, // takes the mouse in the cockpit: a finger may be passed to it
         at: Date.now(),
       };
       if (layout.crop && (layout.crop.w < 16 || layout.crop.h < 16)) layout.crop = null; // hidden or collapsed
@@ -85,12 +135,14 @@ export class HookServer extends EventEmitter {
       page.displays.set(d.id, layout);
       this.layouts.set(d.id, layout);
       if (!prev || !sameLayout(prev, layout)) {
-        log.info(`${d.id} (${layout.tag}): texture ${fmt(layout.texture)}, display ${fmt(layout.crop)} at ${layout.read.x},${layout.read.y}`);
+        log.info(`${d.id} (${layout.tag}): texture ${fmt(layout.texture)}, display ${fmt(layout.crop)} at ${layout.read.x},${layout.read.y}${layout.touch ? ', takes touches' : ''}`);
         changed = true;
       }
     }
     // The page's list is complete: displays it no longer reports are gone from it.
     for (const id of [...page.displays.keys()]) if (!seen.has(id)) page.displays.delete(id);
+    page.reported = true;
+    for (const p of this.pages) this.sendEfb(p); // it may stand for a display now, or not any more
     if (changed) this.emit('layouts', this.layouts);
     this.emit('status');
   }
@@ -152,6 +204,44 @@ export class HookServer extends EventEmitter {
     return 0;
   }
 
+  /// Does this display take touches? Only one that takes the mouse in the cockpit too, in the cockpit
+  /// loaded now (the hook says which).
+  touchable(id) {
+    return [...this.pages].some((p) => p.displays.get(id)?.touch);
+  }
+
+  /// The displays in the loaded cockpit that take touches.
+  touchIds() {
+    return [...this.present()].filter((id) => this.touchable(id));
+  }
+
+  /// Is this display the sim's own tablet (EFB)?
+  isEfb(id) {
+    return !!this.registry.get(id)?.tags.some((t) => t.startsWith('efb-tablet:'));
+  }
+
+  /// A finger on a display: { kind, x, y } to its page. The page that got "down" gets the rest too, also when
+  /// it does not list the display any more. Returns whether it was sent.
+  sendPointer(display, { kind, x, y }) {
+    const page = kind === 'down' ? this.touchPage(display) : this.pressed.get(display);
+    if (!page) return false; // none takes it, or the page with the finger is gone
+    if (kind === 'down') this.pressed.set(display, page);
+    else if (kind !== 'move') this.pressed.delete(display);
+    return sent(page, { type: 'pointer', display, kind, x, y });
+  }
+
+  /// Two fingers that zoom there: { steps, x, y }, steps > 0 in. Returns whether it was sent.
+  sendZoom(display, { steps, x, y }) {
+    const page = this.touchPage(display);
+    return !!page && sent(page, { type: 'zoom', display, steps, x, y });
+  }
+
+  /// The one page that gets the touches of a display: the one that stands for it, if it takes them.
+  touchPage(display) {
+    const takes = (p) => !!p?.displays.get(display)?.touch, owner = this.owner(display);
+    return takes(owner) ? owner : [...this.pages].find(takes);
+  }
+
   /// Displays held by connected pages right now (the cockpit that is loaded).
   present() {
     const live = new Set();
@@ -184,5 +274,15 @@ function fmt(s) {
 }
 
 function sameLayout(a, b) {
-  return JSON.stringify([a.read, a.crop, a.texture, a.tag]) === JSON.stringify([b.read, b.crop, b.texture, b.tag]);
+  return JSON.stringify([a.read, a.crop, a.texture, a.tag, a.touch]) === JSON.stringify([b.read, b.crop, b.texture, b.tag, b.touch]);
+}
+
+/// Sends a page a message; false when its connection is gone.
+function sent(page, msg) {
+  try {
+    page.ws.send(JSON.stringify(msg));
+    return true;
+  } catch {
+    return false;
+  }
 }

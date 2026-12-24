@@ -254,6 +254,57 @@ test('cockpit controls: a press is refused while off and reaches the hook once s
   await app.next((m) => m.type === 'control' && !m.enabled);
 });
 
+test('the EFB pop-out setting: off by default, switched on from the sim PC, in the status', async (t) => {
+  const hook = client('/hook'), app = client();
+  t.after(() => [hook, app].forEach((c) => c.ws.close()));
+  await Promise.all([hook.open, app.open]);
+  hook.send({ type: 'layout', displays: [] }); // told once it said which displays it holds
+  assert.deepEqual(await hook.next('efb'), { type: 'efb', popOut: false });
+  app.send({ type: 'hello', client: 'settings', role: 'local', protocol: 1 });
+  assert.equal((await app.next('status')).efb.popOut, false);
+  app.send({ type: 'setEfbPopOut', on: true });
+  await app.next((m) => m.type === 'status' && m.efb?.popOut === true);
+  app.send({ type: 'setEfbPopOut', on: false });
+  await app.next((m) => m.type === 'status' && m.efb?.popOut === false);
+});
+
+test('a touch: only displays the hook says take one, from a screen to the page that holds it', async (t) => {
+  const hook = client('/hook'), app = client();
+  t.after(() => [hook, app].forEach((c) => c.ws.close()));
+  await Promise.all([hook.open, app.open]);
+  hook.send({ type: 'hello', page: 'smoke test page', version: 'test' });
+  const at = { read: { x: 0, y: 0 }, crop: { w: 1024, h: 768 }, texture: { w: 1024, h: 768 } };
+  hook.send({ type: 'layout', displays: [{ id: 'pfd', tag: 'as1000-pfd', touch: true, ...at }, { id: 'mfd', tag: 'as1000-mfd', ...at }] });
+  app.send({ type: 'hello', client: 'smoke touch', role: 'local', protocol: 1 });
+  const m = await app.next((x) => x.type === 'displays' && x.displays.some((d) => d.touch));
+  assert.deepEqual(m.displays.filter((d) => d.touch).map((d) => d.id), ['pfd']);
+  app.send({ type: 'setControl', on: true });
+  await app.next((x) => x.type === 'control' && x.enabled);
+  app.send({ type: 'pointer', display: 'mfd', kind: 'down', x: 0.5, y: 0.5 });
+  assert.match((await app.next('pressRefused')).message, /does not take touches/);
+  app.send({ type: 'zoom', display: 'mfd', steps: 1, x: 0.5, y: 0.5 });
+  assert.match((await app.next((x) => x.type === 'pressRefused' && x.event === 'zoom')).message, /does not take touches/);
+  app.send({ type: 'pointer', display: 'pfd', kind: 'down', x: 0.25, y: 0.5 });
+  assert.deepEqual(await hook.next('pointer'), { type: 'pointer', display: 'pfd', kind: 'down', x: 0.25, y: 0.5 });
+  app.send({ type: 'zoom', display: 'pfd', steps: -2, x: 0.25, y: 0.5 });
+  assert.deepEqual(await hook.next('zoom'), { type: 'zoom', display: 'pfd', steps: -2, x: 0.25, y: 0.5 });
+  app.ws.close(); // gone with the finger down
+  assert.equal((await hook.next((x) => x.type === 'pointer' && x.kind !== 'down')).kind, 'cancel');
+
+  // Wi-Fi gone with the finger down: no close, only silence. The button must not stay pressed for long.
+  const lost = client('/ws', { autoPong: false });
+  t.after(() => lost.ws.close());
+  await lost.open;
+  lost.send({ type: 'hello', client: 'smoke touch', role: 'local', protocol: 1 });
+  hook.msgs.length = 0;
+  lost.send({ type: 'pointer', display: 'pfd', kind: 'down', x: 0.25, y: 0.5 });
+  await hook.next('pointer');
+  assert.equal((await hook.next((x) => x.type === 'pointer' && x.kind !== 'down', 8000)).kind, 'cancel');
+  lost.send({ type: 'setControl', on: false });
+  await lost.next((x) => x.type === 'control' && !x.enabled);
+  hook.ws.close();
+});
+
 test('cockpit brightness: the hook reports the backlight level, apps get it per display (0.4-1)', async (t) => {
   const hook = client('/hook'), app = client();
   t.after(() => [hook, app].forEach((c) => c.ws.close()));
@@ -284,4 +335,14 @@ test('a screen in a web browser: /view; WebRTC requests from another site refuse
   assert.equal(await post('/webrtc/offer', '{"display":"pfd"}', { origin: 'http://some-site.example' }), 403);
   assert.ok([413, 'reset'].includes(await post('/webrtc/answer', JSON.stringify({ id: 'x', sdp: 'x'.repeat(70000) }))));
   assert.equal(await post('/webrtc/answer', '{"id":"none","sdp":""}'), 404);
+  // Video belongs to the page's connection: the key from "welcome" counts while it is open.
+  const page = client();
+  await page.open;
+  const { page: key } = await page.next('welcome');
+  assert.match(key, /^[0-9a-f-]{36}$/);
+  assert.notEqual(await post('/webrtc/offer', JSON.stringify({ display: 'pfd', page: key })), 410);
+  page.ws.close();
+  await new Promise((r) => page.ws.once('close', r));
+  assert.equal(await post('/webrtc/offer', JSON.stringify({ display: 'pfd', page: key })), 410);
+  assert.equal(await post('/webrtc/offer', JSON.stringify({ display: 'pfd', page: null })), 410);
 });

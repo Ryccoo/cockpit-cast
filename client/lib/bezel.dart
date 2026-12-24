@@ -288,6 +288,12 @@ class KnobSelection extends ChangeNotifier {
   /// Fingers on knobs right now: while one is turning a knob, a drag elsewhere turns nothing (a second
   /// finger or a resting palm would turn it twice as fast).
   int knobTouches = 0;
+
+  /// A finger beside the knobs has the drag that turns it: the next one is a finger like any other.
+  bool dragging = false;
+
+  /// Would the next finger beside the knobs turn the selected one?
+  bool get wantsDrag => active && options.dragAnywhere && knobTouches == 0 && !dragging;
   void Function(int dir)? _turn;
   Timer? _timer;
 
@@ -371,10 +377,26 @@ class _KnobDragAreaState extends State<KnobDragArea> {
   int? _pointer;
   _TurnDrag? _drag;
 
+  @override
+  void didUpdateWidget(KnobDragArea old) {
+    super.didUpdateWidget(old);
+    if (old.selection == widget.selection) return;
+    old.selection.dragging = false;
+    widget.selection.dragging = _pointer != null;
+  }
+
+  @override
+  void dispose() {
+    widget.selection.dragging = false;
+    super.dispose();
+  }
+
   void _down(PointerDownEvent e) {
     if (_pointer != null || !widget.selection.active || widget.selection.knobTouches > 0 || ControlTouches.has(e.pointer)) return;
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return;
+    if (OverlayGesture.of(context)?.twoFingers(e) ?? false) return;
     _pointer = e.pointer;
+    widget.selection.dragging = true;
     _drag = _TurnDrag(e.position, e.timeStamp);
     widget.selection.keepAlive();
   }
@@ -382,6 +404,7 @@ class _KnobDragAreaState extends State<KnobDragArea> {
   void _move(PointerMoveEvent e) {
     final drag = _drag;
     if (e.pointer != _pointer || drag == null || !widget.selection.options.dragAnywhere) return;
+    if (ControlTouches.ended(e.pointer)) return;
     if (widget.selection.knobTouches > 0) return; // a finger on a knob turns it: this one does not
     final wasMoved = drag.moved;
     final n = drag.move(e.position);
@@ -395,10 +418,11 @@ class _KnobDragAreaState extends State<KnobDragArea> {
     final drag = _drag;
     if (e.pointer != _pointer || drag == null) return;
     _pointer = null;
+    widget.selection.dragging = false;
     _drag = null;
     // Kept until a tap elsewhere: a short tap on an empty part of the layout deselects.
     final sel = widget.selection;
-    if (!drag.moved && sel.options.holdSeconds == 0 && (e.position - drag.start).distance < 20 && e.timeStamp - drag.time < const Duration(milliseconds: 350)) {
+    if (!drag.moved && !ControlTouches.ended(e.pointer) && sel.options.holdSeconds == 0 && (e.position - drag.start).distance < 20 && e.timeStamp - drag.time < const Duration(milliseconds: 350)) {
       sel.clear();
     }
   }
@@ -407,6 +431,7 @@ class _KnobDragAreaState extends State<KnobDragArea> {
   void _cancel(PointerCancelEvent e) {
     if (e.pointer != _pointer) return;
     _pointer = null;
+    widget.selection.dragging = false;
     _drag = null;
   }
 

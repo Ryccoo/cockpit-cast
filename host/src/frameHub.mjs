@@ -39,7 +39,7 @@ export class FrameHub extends EventEmitter {
   }
 
   blank(id, name) {
-    return { id, name: name ?? id.toUpperCase(), width: 0, height: 0, live: false, fps: 0, brightness: 1, times: [], seq: -1, frame: null, lastAt: 0, unchanged: 0 };
+    return { id, name: name ?? id.toUpperCase(), width: 0, height: 0, live: false, fps: 0, brightness: 1, touch: false, times: [], seq: -1, frame: null, lastAt: 0, unchanged: 0 };
   }
 
   // Called for every frame from the capture link.
@@ -123,7 +123,20 @@ export class FrameHub extends EventEmitter {
       live: d.live,
       fps: Math.round(d.fps * 10) / 10,
       brightness: d.brightness,
+      touch: d.touch,
     }));
+  }
+
+  /// Which displays take a finger now (ids): screens pass touches on for these.
+  setTouch(ids) {
+    const on = new Set(ids);
+    let changed = false;
+    for (const [id, d] of this.displays) {
+      if (d.touch === on.has(id)) continue;
+      d.touch = on.has(id);
+      changed = true;
+    }
+    if (changed) this.emit('displays');
   }
 
   /// How bright each display shows in the cockpit now, 0-1 (displays left out: 1, full). Screens dim

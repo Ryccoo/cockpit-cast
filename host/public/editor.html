@@ -400,7 +400,7 @@
 
 <section id="devicesPage" class="page"><div class="body"><div class="doc">
   <h2>Cockpit controls</h2>
-  <label class="chk"><input type="checkbox" id="devControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(the same switch as in Settings). Off: buttons do nothing and nothing is sent to the sim.</span></label>
+  <label class="chk"><input type="checkbox" id="devControl"> CockpitCast screens press cockpit controls <span class="hint">(the same switch as in Settings). Off: buttons do nothing and nothing is sent to the sim.</span></label>
   <label class="chk"><input type="checkbox" id="devAllowAll"> Allow all devices <span class="hint">(the same switch as in Settings). Every device may press, also new ones, except those stopped one by one below.</span></label>
   <div class="hint">Otherwise each device below needs <b>Allow control</b>. Screens on this PC and the editor's Test button need no permission.</div>
   <h2 style="margin-top:22px">Connected devices</h2>
@@ -419,9 +419,11 @@
   <div class="hint">CockpitCast checks by itself a minute after it starts and every 12 hours. Installing restarts it; display PCs with the installed display app update too.</div>
   <label class="chk"><input type="checkbox" id="setBeta"> Beta versions <span class="hint">test versions published before a release, for testers. Off: normal releases only. A beta updates to its release by itself.</span></label>
   <h2 style="margin-top:22px">Cockpit controls</h2>
-  <label class="chk"><input type="checkbox" id="setControl"> Buttons on CockpitCast screens press cockpit controls <span class="hint">(layout buttons, e.g. the G1000 bezels). Off: buttons do nothing and nothing is sent to the sim.</span></label>
+  <label class="chk"><input type="checkbox" id="setControl"> CockpitCast screens press cockpit controls <span class="hint">Buttons and knobs on layouts (e.g. the G1000 bezels), and touches on displays you can click in the cockpit (touch controllers, the EFB). Off: they do nothing.</span></label>
   <label class="chk"><input type="checkbox" id="setAllowAll"> Allow all devices <span class="hint">display apps and web browsers on other devices may press without being allowed one by one, also new ones. A device stopped in <a href="#devices" data-go="devices">Devices</a> stays stopped, but a web browser whose data is cleared comes back as a new device. Use it only on a home network you trust.</span></label>
   <div class="hint">Off: display apps on other devices need to be allowed one by one: <a href="#devices" data-go="devices">Devices</a> › Allow control. Screens on this PC and the editor's Test button need no permission.</div>
+  <h2 style="margin-top:22px">The sim's tablet (EFB)</h2>
+  <label class="chk"><input type="checkbox" id="setEfbPopOut"> Pop out the EFB automatically <span class="hint">while a screen or device shows it, for a much sharper picture. The sim opens it in its own window, which CockpitCast minimizes, and closes when no screen shows the EFB. Off: no window, but the picture is small in the sim (scaled up here), so small text is not sharp.</span></label>
   <h2 style="margin-top:22px">Knobs on screens on this PC</h2>
   <div class="hint">Tap a knob to select it (its ring turns green), then turn it by dragging up or down. Display apps on other devices have the same settings in their own Settings.</div>
   <div class="row"><label for="setKnobHold">Keep a tapped knob selected</label>

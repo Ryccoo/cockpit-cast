@@ -5,10 +5,12 @@
 // apps (video.mjs): nothing is encoded twice.
 //
 // Setting up a viewer, two requests from the page (same origin only, like the WebSocket):
-//   POST /webrtc/offer  {display, maxFps}  -> {id, sdp}   the host's offer: one H.264 video track
+//   POST /webrtc/offer  {display, maxFps, page} -> {id, sdp}   the host's offer: one H.264 video track
 //   POST /webrtc/answer {id, sdp}          -> {ok}        the browser's answer
 // Then the browser and the host connect directly (local network: no outside servers). A browser that
 // loses frames asks for a keyframe (RTCP PLI), which goes to the encoder.
+// A browser that leaves does not say so here, and the connection needs half a minute to fail. So a viewer
+// belongs to its page's WebSocket ("page" is that connection's key): it ends with it, or when the page says so.
 
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -43,12 +45,14 @@ export class WebRtcViewers extends EventEmitter {
     super();
     this.video = video;
     this.hasDisplay = hasDisplay;
-    this.viewers = new Map(); // id -> { display, addr, maxFps, pc, track, packetizer, started, connected, timer }
+    this.viewers = new Map(); // id -> { display, addr, owner, maxFps, pc, track, packetizer, started, connected, timer }
     this.statsAt = 0;
     this.onFrame = (display, f) => this.sendFrame(display, f);
     // A display whose encoder gave up: its viewers are dropped, and asking again gets 503, so the
     // page shows JPEG frames instead.
     this.onState = (display, state) => {
+      // It starts again (the display changed size): a new stream, which begins at its keyframe.
+      if (state === 'starting') for (const v of this.viewers.values()) if (v.display === display) v.started = false;
       if (state !== 'failed') return;
       for (const [id, v] of [...this.viewers]) if (v.display === display) this.drop(id, 'its encoder stopped');
     };
@@ -67,8 +71,8 @@ export class WebRtcViewers extends EventEmitter {
     return [...this.viewers.entries()].map(([id, v]) => ({ id, display: v.display, connected: v.connected, started: v.started }));
   }
 
-  /// addr: the requesting device's address (a limit per device).
-  async offer({ display, maxFps = 30 }, addr = '') {
+  /// addr: the requesting device's address (a limit per device). owner: the page's connection, if it named one.
+  async offer({ display, maxFps = 30 }, addr = '', owner = null) {
     if (!this.video?.canVideo()) throw httpError(503, 'video is not available on this PC (no hardware encoder)');
     if (this.video.state?.(String(display)) === 'failed') throw httpError(503, 'video stopped for this display');
     display = String(display ?? '');
@@ -84,11 +88,12 @@ export class WebRtcViewers extends EventEmitter {
     const v = {
       display,
       addr,
+      owner,
       maxFps: Math.max(1, Math.min(60, Math.round(Number(maxFps) || 30))),
       pc,
       track,
       packetizer: new H264Packetizer({ inputFormat: 'annexb' }),
-      started: false, // the first frame sent was a keyframe (a decoder can only start at one)
+      started: false, // the first frame sent of this stream was a keyframe (a decoder can only start at one)
       connected: false,
       timer: setTimeout(() => this.drop(id, 'did not connect'), CONNECT_MS),
     };
@@ -111,6 +116,7 @@ export class WebRtcViewers extends EventEmitter {
       this.drop(id, `offer failed: ${e.message}`);
       throw e;
     }
+    if (!this.viewers.has(id)) throw httpError(410, 'the page left');
     log.info(`viewer ${id} wants ${display} @ ${v.maxFps} fps`);
     this.emit('change');
     return { id, sdp: pc.localDescription.sdp };
@@ -146,7 +152,10 @@ export class WebRtcViewers extends EventEmitter {
     for (const v of this.viewers.values()) {
       if (v.display !== display || !v.connected) continue;
       if (!v.started) {
-        if (!f.key) continue; // waits for the keyframe asked for when it connected
+        if (!f.key) {
+          this.video.requestKey(display);
+          continue;
+        }
         v.started = true;
       }
       // 90 kHz from the host's clock: the browser times playback by it.
@@ -158,6 +167,16 @@ export class WebRtcViewers extends EventEmitter {
         log.warn(`viewer of ${display}: ${e.message}`);
       }
     }
+  }
+
+  /// The page shows this one no longer. Only its own: ids of others change nothing.
+  stop(owner, id) {
+    if (owner && this.viewers.get(String(id))?.owner === owner) this.drop(String(id), 'not shown any more');
+  }
+
+  /// The page's connection closed.
+  left(owner) {
+    for (const [id, v] of [...this.viewers]) if (owner && v.owner === owner) this.drop(id, 'its page left');
   }
 
   drop(id, why) {

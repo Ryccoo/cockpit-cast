@@ -36,8 +36,9 @@ export function knobOptions(k, base = KNOB_DEFAULTS) {
 }
 
 export class LocalScreens extends EventEmitter {
-  constructor({ cfg, screens, captureConfig, brightness = () => 1 }) {
+  constructor({ cfg, screens, captureConfig, brightness = () => 1, touch = () => false }) {
     super();
+    this.touch = touch; // display id -> does it take a finger (then the viewer sends touches)
     this.brightness = brightness; // display id -> 0-1, how bright the cockpit shows it
     this.cfg = cfg;
     this.screens = screens;
@@ -116,6 +117,7 @@ export class LocalScreens extends EventEmitter {
     readline.createInterface({ input: p.stdout }).on('line', (line) => this.onLine(line));
     p.on('exit', (code) => {
       if (this.proc === p) this.proc = null;
+      this.emit('stopped');
       if (this.closing) return;
       log.warn(`local screen viewer exited (${code}); starting it again in 5 s`);
       setTimeout(() => !this.closing && !this.proc && this.spawn(), 5000);
@@ -137,6 +139,7 @@ export class LocalScreens extends EventEmitter {
       this.update();
     } else if (m.type === 'stats') this.stats = m;
     else if (m.type === 'log') log.info(`viewer: ${m.message}`);
+    else if (m.type === 'pointer' || m.type === 'zoom') this.emit(m.type, m);
     else if (m.type === 'action' && m.action === 'off') this.setEnabled(false);
     else if (m.type === 'action' && m.action === 'open') this.emit('open');
   }
@@ -156,6 +159,7 @@ export class LocalScreens extends EventEmitter {
         // /screen page for this screen (steam gauges with live data; public/screen.html) in a browser view.
         display: s.show?.kind === 'display' ? s.show.id : null,
         brightness: s.show?.kind === 'display' ? this.brightness(s.show.id) : 1,
+        touch: s.show?.kind === 'display' && this.touch(s.show.id),
         page: s.show?.kind === 'layout' ? `http://127.0.0.1:${this.cfg.port}/screen?screen=${encodeURIComponent(s.id)}` : null,
         label: s.name,
         onTop: this.onTop,

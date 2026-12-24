@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="CockpitCast">
 <meta name="theme-color" content="#000000">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; user-select: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
   #stage { position: absolute; }
   #stage canvas { position: absolute; display: block; }
   #msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -24,7 +24,7 @@
   .glass .clip { position: absolute; overflow: hidden; }
   .glass video { position: absolute; object-fit: fill; max-width: none; }
   .glass .dim { position: absolute; inset: 0; }
-  /* Web browser: the screen list, the menu (double tap) and Identify. */
+  /* Web browser: the screen list, the menu (openMenu) and Identify. */
   #panel { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #000c; z-index: 5; }
   #panel.on { display: flex; }
   #panel .box { display: flex; flex-direction: column; gap: 12px; min-width: min(80vw, 360px); max-height: 90vh; overflow: auto; padding: 20px;
@@ -36,6 +36,9 @@
   #toast { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; z-index: 6; pointer-events: none;
            color: #fff; font: 700 clamp(24px, 10vmin, 96px) "Segoe UI", system-ui, sans-serif; text-shadow: 0 0 20px #000; background: #0008; }
   #toast.on { display: flex; }
+  /* Why a press was refused: a small note that hides nothing. */
+  #toast.on.note { inset: 24px 24px auto; z-index: 4; padding: 12px 18px; font: 18px "Segoe UI", system-ui, sans-serif; text-align: center; text-shadow: none;
+                   background: #2a1d1dee; border: 2px solid #c0504d; border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -44,6 +47,7 @@
 <div id="panel"></div>
 <div id="toast"></div>
 <script src="/gauges.js"></script>
+<script src="/two-fingers.js"></script>
 <script>
 'use strict';
 // One screen's steam-gauge layout, full window: what the local screen viewer (cockpitcast-screens.exe)
@@ -57,9 +61,10 @@
 // H.264 the graphics card already makes; JPEG pictures when this PC has no hardware encoder), keeps the
 // chosen screen, and is listed in Devices like a display app (Identify, Pause, Allow control).
 // Buttons press cockpit controls (when control is on in Settings; this page is on the sim PC, so it needs
-// no per-device permission; in a browser on another device, also Allow control in Devices). The viewer's menu (Turn local screens off / Open CockpitCast): right-click with
-// the mouse, or double tap anything that is not a key or knob. A single tap never opens it, so a key missed
-// by a millimetre does not open it.
+// no per-device permission; in a browser on another device, also Allow control in Devices). The menu (in the viewer: Turn local screens off / Open
+// CockpitCast): a tap with two fingers (two-fingers.js), or right-click with the mouse. A double tap opens it too,
+// for touch screens that feel one finger only, but not on a display that takes touches: there it is two taps for
+// the cockpit. Never on a key or knob, and never with a single tap: a key is easily missed by a millimetre.
 
 const $ = (id) => document.getElementById(id);
 // In cockpitcast-screens.exe (a local screen on the sim PC), or in a web browser.
@@ -154,11 +159,13 @@ function render() {
       });
     } else if (g.type === 'knob') item.stop = knobInput(cv, g.options || {}, item.knob);
     else cv.style.pointerEvents = 'none'; // labels, panels, gauges: clicks go through to keys under them
+    if (g.type === 'glass' && g.options?.display) touchInput(cv, item);
     if (g.type === 'glass' && !inViewer && !jpegOnly.has(g.options?.display) && g.options?.display) item.video = glassVideo(stage, cv, g, itemKey);
     items.push(item);
   }
   wantGlass(new Set(layout.gauges.filter((g) => g.type === 'glass' && g.options?.display).map((g) => g.options.display)));
   for (const it of items) if (it.video) placeVideo(it);
+  syncTouch();
   for (const k of [...videoCache.keys()]) if (!items.some((it) => it.video === videoCache.get(k))) videoCache.delete(k);
 }
 
@@ -177,7 +184,8 @@ function wantGlass(want) {
 }
 
 // ---- Web browser: glass displays as WebRTC video ----
-const rtc = new Map();       // display id -> { pc, stream }
+const rtc = new Map();       // display id -> { pc, stream, viewer: its id on the host }
+let pageKey;                 // this connection's key: the host ends its videos when it closes
 const jpegOnly = new Set();  // displays the host cannot send as video (no hardware encoder, or it failed)
 const retryAt = new Map();   // display id -> its retry timer (waits longer after each failure)
 const retryDelay = new Map(); // display id -> the next wait, ms
@@ -238,8 +246,9 @@ async function startRtc(id) {
       for (const it of items) if (it.video?.display === id) attachStream(it, v.stream);
     };
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') again(); };
-    const offer = await post('/webrtc/offer', { display: id, maxFps: 30 });
-    if (rtc.get(id) !== v) return;
+    const offer = await post('/webrtc/offer', { display: id, maxFps: 30, page: pageKey });
+    if (rtc.get(id) !== v) return send({ type: 'stopVideo', id: offer.id }); // not wanted any more meanwhile
+    v.viewer = offer.id;
     await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
     await pc.setLocalDescription(await pc.createAnswer());
     await gathered(pc);
@@ -257,6 +266,7 @@ function stopRtc(id) {
   if (!v) return;
   rtc.delete(id);
   clearInterval(v.watch);
+  if (v.viewer) send({ type: 'stopVideo', id: v.viewer }); // the host does not notice the next line for half a minute
   try { v.pc?.close(); } catch {}
 }
 
@@ -379,7 +389,7 @@ function panel(title, note, buttons) {
 function closePanel() { $('panel').className = ''; menuOpen = false; }
 
 function showPicker() {
-  panel('Which screen does this device show?', 'CockpitCast keeps the choice. Double tap the screen to change it later.', [
+  panel('Which screen does this device show?', 'CockpitCast keeps the choice. To change it later: tap the screen with two fingers, or right-click it.', [
     ...screens.map((s) => [s.name || `Screen ${s.id}`, () => chooseScreen(s.id), s.id === screenId]),
     ...(autoPicker ? [] : [['Close', closePanel]]), // opened from the menu: may stay on this screen
   ]);
@@ -413,10 +423,10 @@ function toggleFullscreen() {
   else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el, { navigationUI: 'hide' })?.catch?.(() => {});
 }
 
-function toast(text, seconds) {
+function toast(text, seconds, note = false) {
   const t = $('toast');
   t.textContent = text;
-  t.className = 'on';
+  t.className = note ? 'on note' : 'on';
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (t.className = ''), seconds * 1000);
 }
@@ -520,6 +530,84 @@ function knobInput(cv, o, st) {
   cv.addEventListener('wheel', (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
   return stop; // the layout is drawn again: a finger on this knob ends here (no push later)
 }
+// Displays that take the mouse in the cockpit (the G3000's touch controllers, the sim's EFB): a finger goes
+// to the sim as a position within the display (0-1). The host says which displays these are.
+let touchIds = new Set();
+const held = new Map(); // display -> the canvas with a finger on it: one at a time, also when a layout shows it twice
+const canPress = () => !!(control.enabled && control.allowed);
+function syncTouch() {
+  for (const { canvas, g } of items) {
+    if (g.type !== 'glass') continue;
+    canvas.style.pointerEvents = touchIds.has(g.options?.display) ? 'auto' : 'none';
+  }
+}
+function touchInput(cv, item) {
+  const at = (e, inside) => {
+    const o = item.g.options || {}, vid = item.video?.vid, f = frames[o.display]?.bmp;
+    const vw = vid?.videoWidth || f?.width, vh = vid?.videoHeight || f?.height, b = cv.getBoundingClientRect();
+    if (!vw || !vh) return null;
+    const c = o.crop || { x: 0, y: 0, w: 1, h: 1 }, sw = c.w * vw, sh = c.h * vh;
+    let kx = b.width / sw, ky = b.height / sh;
+    if (o.fit !== 'fill') kx = ky = o.fit === 'cover' ? Math.max(kx, ky) : Math.min(kx, ky);
+    const px = (e.clientX - b.left - (b.width - sw * kx) / 2) / (sw * kx), py = (e.clientY - b.top - (b.height - sh * ky) / 2) / (sh * ky);
+    if (inside && (px < 0 || px > 1 || py < 0 || py > 1)) return null; // on the black bars
+    const lim = (v) => Math.min(1, Math.max(0, v));
+    return { x: c.x + lim(px) * c.w, y: c.y + lim(py) * c.h };
+  };
+  let id = null, last = null, sentAt = 0;
+  let later = null; // a finger that turns the selected knob if it moves, else a tap: known when it comes up
+  const out = (kind, p) => {
+    const display = item.g.options.display;
+    if (kind === 'down') held.set(display, cv);
+    else if (kind !== 'move' && held.get(display) === cv) held.delete(display);
+    send({ type: 'pointer', display, kind, ...p });
+  };
+  const elsewhere = () => (held.get(item.g.options.display) ?? cv) !== cv;
+  cv.addEventListener('pointerdown', (e) => {
+    if (two.active) return;
+    if (id !== null || later || elsewhere()) { e.cockpit = e.noTurn = canPress(); return; }
+    if (e.button !== 0) return;
+    const p = at(e, true);
+    if (!p) return; // no picture, or beside it: a double tap there opens the menu
+    // A double tap is two taps for the cockpit, not the menu, unless presses are refused.
+    e.cockpit = canPress();
+    if (selKnob && knobOpts.dragAnywhere && !knobDrag && knobTouches === 0) {
+      later = { id: e.pointerId, p, x: e.clientX, y: e.clientY };
+      cv.setPointerCapture(e.pointerId);
+      return;
+    }
+    id = e.pointerId;
+    last = p;
+    cv.setPointerCapture(id);
+    out('down', p);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    // Moved: a turn or a swipe, not a tap, also when another finger is the one that turns the knob.
+    if (e.pointerId === later?.id && Math.hypot(e.clientX - later.x, e.clientY - later.y) > TAP_SLOP) later = null;
+    const p = e.pointerId === id && at(e);
+    if (!p) return;
+    last = p;
+    if (performance.now() - sentAt < 25) return;
+    sentAt = performance.now();
+    out('move', p);
+  });
+  const end = (kind) => (e) => { if (e.pointerId !== id) return; id = null; out(kind, (kind === 'up' && at(e)) || last); };
+  cv.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== later?.id) return;
+    const { p } = later;
+    later = null;
+    if (knobDrag?.id === e.pointerId && knobDrag.moved) return; // it turned the knob
+    if (elsewhere()) return;
+    out('down', p);
+    out('up', p);
+  });
+  cv.addEventListener('pointercancel', (e) => { if (e.pointerId === later?.id) later = null; });
+  cv.addEventListener('pointerup', end('up'));
+  cv.addEventListener('pointercancel', end('cancel'));
+  item.stop = () => { later = null; if (id !== null) { id = null; out('cancel', last); } };
+  item.place = at;
+}
+
 function drawGlass(ctx, w, h, o) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
@@ -585,6 +673,7 @@ async function onFrame(buf) {
   }
 }
 
+const TAB = Math.random().toString(36).slice(2); // this page, also after it connects again
 function send(o) { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws`);
@@ -601,7 +690,7 @@ function connect() {
     if (inViewer) send({ type: 'hello', client: `Local screen ${screenId}`, role: 'local', protocol: 1 });
     // A web browser on a device: listed in Devices like a display app, with its own permission to press
     // cockpit controls (deviceId, kept in the browser).
-    else send({ type: 'hello', client: deviceName(), device: deviceName(), window: 'browser', shows: screenName(), platform: 'web', deviceId: deviceId(), protocol: 1 });
+    else send({ type: 'hello', client: deviceName(), device: deviceName(), window: 'browser', shows: screenName(), platform: 'web', deviceId: deviceId(), tab: TAB, protocol: 1 });
     send({ type: 'subscribeData', maxHz: 60 });
     render();
   };
@@ -609,7 +698,8 @@ function connect() {
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
-    if (m.type === 'screens') {
+    if (m.type === 'welcome') pageKey = m.page;
+    else if (m.type === 'screens') {
       const before = screenName();
       screens = m.screens || [];
       screensKnown = true;
@@ -618,10 +708,15 @@ function connect() {
       render();
     }
     else if (m.type === 'layouts') { layouts = m.layouts || []; render(); }
-    else if (m.type === 'control') control = m;
+    else if (m.type === 'control') { control = m; syncTouch(); }
+    else if (m.type === 'pressRefused') toast(m.message, 4, true);
     else if (m.type === 'identify') toast(deviceName(), m.seconds || 8);
     else if (m.type === 'paused') { paused = !!m.paused; render(); }
-    else if (m.type === 'displays') brightness = Object.fromEntries((m.displays || []).map((d) => [d.id, d.brightness ?? 1]));
+    else if (m.type === 'displays') {
+      brightness = Object.fromEntries((m.displays || []).map((d) => [d.id, d.brightness ?? 1]));
+      touchIds = new Set((m.displays || []).filter((d) => d.touch).map((d) => d.id));
+      syncTouch();
+    }
     else if (m.type === 'dataVars') varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i]));
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
@@ -631,18 +726,44 @@ function connect() {
 // The viewer's menu instead of the browser's: right-click with the mouse. Not the touch screen's own
 // long press (it comes as a contextmenu too): that is a knob push or a key held, maybe just missed.
 const TAP_MS = 350, BETWEEN_MS = 400, TAP_SLOP = 20, NEAR = 60;
-const openMenu = () => (inViewer ? window.chrome.webview.postMessage('menu') : $('panel').className === 'on' ? null : showMenu());
+const openMenu = (e) => (inViewer ? window.chrome.webview.postMessage(`menu ${Math.round(e.clientX * devicePixelRatio)} ${Math.round(e.clientY * devicePixelRatio)}`) : $('panel').className === 'on' ? null : showMenu());
 let lastPointer = 'mouse';
-addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }, true);
+// Two fingers: before anything else hears of a finger, so what the first one started ends here.
+const two = new TwoFingers();
+let zoom = null; // (steps) => zooms the display that was under them
+addEventListener('pointerdown', (e) => {
+  lastPointer = e.pointerType;
+  if (e.pointerType !== 'touch') return;
+  if (e.isPrimary) two.clear(); // no other finger is down
+  if (!two.down(e.pointerId, e.clientX, e.clientY, performance.now(), !!e.target.closest?.('[data-press], #panel'))) return;
+  for (const it of items) if (it.g.type === 'glass') it.stop?.(); // no click in the cockpit
+  tap = lastTap = knobDrag = null;
+  zoom = zoomAt(two.middle);
+}, true);
+addEventListener('pointermove', (e) => {
+  const steps = two.move(e.pointerId, e.clientX, e.clientY);
+  if (steps) zoom?.(steps);
+}, true);
+addEventListener('pointerup', (e) => { if (two.up(e.pointerId, performance.now())) openMenu(e); }, true);
+addEventListener('pointercancel', (e) => two.cancel(e.pointerId), true);
+// The display at that point, if it takes touches: a pinch goes to it, also when the fingers leave it.
+function zoomAt({ x, y }) {
+  const it = [...items].reverse().find(({ canvas, g }) => {
+    const b = canvas.getBoundingClientRect();
+    return g.type === 'glass' && touchIds.has(g.options?.display) && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+  });
+  const p = it?.place({ clientX: x, clientY: y });
+  return p ? (steps) => { if (items.includes(it)) send({ type: 'zoom', display: it.g.options.display, steps: Math.max(-10, Math.min(10, steps)), ...p }); } : null;
+}
 addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  if (lastPointer === 'mouse') openMenu();
+  if (lastPointer === 'mouse') openMenu(e);
 });
-// Double tap (or double click) anything that is not a key or knob: the menu. Keys pressed twice fast are
-// just pressed twice.
+// Double tap (or double click) anything that is not a key or knob or takes touches: the menu. Keys pressed
+// twice fast are just pressed twice.
 let tap = null, lastTap = null;
 addEventListener('pointerdown', (e) => {
-  if (e.target.dataset?.press || tap || (e.pointerType === 'mouse' && e.button !== 0)) { tap = null; lastTap = null; return; }
+  if (e.target.dataset?.press || e.cockpit || two.active || tap || (e.pointerType === 'mouse' && e.button !== 0)) { tap = null; lastTap = null; return; }
   tap = { x: e.clientX, y: e.clientY, at: performance.now(), id: e.pointerId };
 });
 addEventListener('pointermove', (e) => {
@@ -653,14 +774,14 @@ addEventListener('pointerup', (e) => {
   const t = tap;
   tap = null;
   if (performance.now() - t.at > TAP_MS) { lastTap = null; return; }
-  if (lastTap && t.at - lastTap.end <= BETWEEN_MS && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) <= NEAR) { lastTap = null; openMenu(); }
+  if (lastTap && t.at - lastTap.end <= BETWEEN_MS && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) <= NEAR) { lastTap = null; openMenu(e); }
   else lastTap = { x: t.x, y: t.y, end: performance.now() };
 });
 addEventListener('pointercancel', () => { tap = null; lastTap = null; });
 // While a knob is selected: a drag that starts anywhere but on a key or knob turns it.
 let knobDrag = null;
 addEventListener('pointerdown', (e) => {
-  if (!selKnob || knobDrag || knobTouches > 0 || e.target.dataset?.press || e.button !== 0) return;
+  if (!selKnob || knobDrag || knobTouches > 0 || two.active || e.noTurn || e.target.dataset?.press || e.button !== 0) return;
   knobDrag = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId });
   keepKnob();
 });

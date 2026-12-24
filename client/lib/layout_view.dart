@@ -21,9 +21,10 @@ import 'gauges/instruments.dart';
 import 'host_connection.dart';
 import 'overlay_gesture.dart';
 import 'protocol.dart';
+import 'touch_area.dart';
 
 class LayoutView extends StatefulWidget {
-  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false, this.knobs = const KnobOptions(), this.redrawsPerSecond = 60});
+  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false, this.takesTouch, this.onTouch, this.onZoom, this.knobs = const KnobOptions(), this.redrawsPerSecond = 60});
   final GaugeLayout layout;
   final GaugeValues values;
 
@@ -37,6 +38,11 @@ class LayoutView extends StatefulWidget {
 
   /// Button items: send this cockpit event (null: buttons do nothing).
   final void Function(String event)? onPress;
+
+  /// Glass items: does this display take a finger, and where its touches go.
+  final bool Function(String display)? takesTouch;
+  final TouchSender? onTouch;
+  final ZoomSender? onZoom;
 
   /// How knobs behave on this device (selection time, drag anywhere, tap to deselect).
   final KnobOptions knobs;
@@ -223,7 +229,10 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     final id = '${g.options['display'] ?? ''}';
     final feed = widget.feedFor?.call(id);
     if (feed == null || id.isEmpty) return const ColoredBox(color: Colors.black);
-    return GlassItemView(feed: feed, crop: glassCrop(g.options), fit: glassFit(g.options), name: widget.nameFor?.call(id));
+    final crop = glassCrop(g.options), fit = glassFit(g.options), send = widget.onTouch, zoom = widget.onZoom;
+    final view = GlassItemView(feed: feed, crop: crop, fit: fit, name: widget.nameFor?.call(id));
+    if (send == null || zoom == null || !(widget.takesTouch?.call(id) ?? false)) return view;
+    return TouchArea(feed: feed, onTouch: send, onZoom: zoom, canPress: widget.canPress, turnsKnob: () => _knobs.wantsDrag, crop: crop, fit: fit, child: view);
   }
 }
 

@@ -25,6 +25,23 @@ test('an encoder that starts and soon crashes, again and again, is given up afte
   assert.equal(states.at(-1), 'failed');
 });
 
+test('the first frame of an encoder, the keyframe, comes before its info and still reaches the viewers', () => {
+  const v = new VideoEncoders({ cfg: { video: false }, captureConfig: { setVideo() {} } });
+  const frames = [];
+  v.on('frame', (id, f) => frames.push([id, f.key, f.number, f.width, [...f.data]]));
+  const e = { proc: {}, state: 'starting', crashes: 0, waits: 0, logged: new Set(), fps: 30 };
+  v.encoders.set('pfd', e);
+  const frame = (key, number, data) => { const b = Buffer.alloc(6, data); b[0] = key; b.writeUInt32LE(number, 1); return b; };
+  const first = frame(1, 0, 7);
+  v.onMessage('pfd', e, 2, first);
+  first.fill(0); // the pipe reader's memory is used again
+  assert.deepEqual(frames, []);
+  v.onMessage('pfd', e, 1, Buffer.from('{"width":468,"height":696}'));
+  v.onMessage('pfd', e, 2, frame(0, 1, 8));
+  clearTimeout(e.healthy);
+  assert.deepEqual(frames, [['pfd', true, 0, 468, [7]], ['pfd', false, 1, 468, [8]]]);
+});
+
 test('an encoder that ran a while before crashing starts counting again', (t) => {
   mock.timers.enable({ apis: ['setTimeout'] });
   t.after(() => mock.timers.reset());

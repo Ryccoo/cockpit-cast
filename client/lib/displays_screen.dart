@@ -4,7 +4,7 @@
 //   displays: the chosen glass displays side by side;
 //   layout:   one gauge layout.
 // Without a host address it finds the host on the network (kiosk boxes need no keyboard).
-// The overlay (status, back): double tap anything that is not a key or knob, or right-click
+// The overlay (status, back): tap with two fingers, or right-click
 // (overlay_gesture.dart). A single tap never opens it, so a key missed by a millimetre does not cover the
 // cockpit.
 
@@ -23,6 +23,7 @@ import 'layout_view.dart';
 import 'overlay_gesture.dart';
 import 'protocol.dart';
 import 'settings.dart';
+import 'touch_area.dart';
 
 class DisplaysScreen extends StatefulWidget {
   const DisplaysScreen({super.key, required this.settings});
@@ -210,11 +211,11 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
 
     Widget body;
     if (layout != null) {
-      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, canPress: c.canPress, knobs: s.knobs, redrawsPerSecond: s.gaugeFps);
+      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, canPress: c.canPress, takesTouch: c.takesTouch, onTouch: c.touch, onZoom: c.zoom, knobs: s.knobs, redrawsPerSecond: s.gaugeFps);
     } else if (displays.isNotEmpty) {
       body = LayoutBuilder(builder: (context, box) {
         final views = [
-          for (final id in displays) Expanded(child: DisplayView(feed: c.feed(id), waitingText: _waitingText(c), showStats: overlay, name: _nameOf(c, id))),
+          for (final id in displays) Expanded(child: _touchable(c, id, DisplayView(feed: c.feed(id), waitingText: _waitingText(c), showStats: overlay, name: _nameOf(c, id)))),
         ];
         return _useRow(box, displays.length) ? Row(children: views) : Column(children: views);
       });
@@ -225,6 +226,9 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
     final refused = c.pressRefusedUntil != null && DateTime.now().isBefore(c.pressRefusedUntil!) ? c.pressRefused : null;
     return Stack(fit: StackFit.expand, children: [body, if (identify) _identifyCard(c), if (refused != null) _refusedNote(refused), if (overlay) _overlayBar(context, c)]);
   }
+
+  Widget _touchable(HostConnection c, String id, Widget view) =>
+      c.takesTouch(id) ? TouchArea(feed: c.feed(id), onTouch: c.touch, onZoom: c.zoom, canPress: c.canPress, child: view) : view;
 
   /// Why a button press did not reach the cockpit (control off, device not allowed, no flight), for 4 s.
   Widget _refusedNote(String text) => Positioned(

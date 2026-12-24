@@ -90,6 +90,30 @@ void main() {
     expect(toggles, 1);
   });
 
+  testWidgets('a tap with two fingers opens the overlay beside the keys; one on a key only presses it', (tester) async {
+    final pressed = <String>[];
+    var toggles = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayGesture(
+        onToggle: () => toggles++,
+        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'K', 'event': 'KEY'}, onPress: pressed.add))),
+      ),
+    ));
+    Future<void> both(Offset one, Offset other) async {
+      final a = await tester.startGesture(one, pointer: 50), b = await tester.startGesture(other, pointer: 51);
+      await a.up();
+      await b.up();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await both(const Offset(5, 5), const Offset(200, 5));
+    expect((toggles, pressed.length), (1, 0));
+    final key = tester.getCenter(find.byType(ButtonItem));
+    await both(key, const Offset(5, 5));
+    await both(const Offset(5, 5), key);
+    expect((toggles, pressed.length), (1, 2));
+  });
+
   testWidgets('a right-click on a key opens the overlay and does not press the key', (tester) async {
     final pressed = <String>[];
     var toggles = 0;

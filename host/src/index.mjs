@@ -33,6 +33,7 @@ import { LocalScreens } from './localScreens.mjs';
 import { VideoEncoders } from './video.mjs';
 import { WebRtcViewers } from './webrtc.mjs';
 import { Control } from './control.mjs';
+import { Efb } from './efb.mjs';
 import { logToConsole, logToFile, makeLog } from './log.mjs';
 
 const cfg = loadConfig();
@@ -55,11 +56,28 @@ const video = new VideoEncoders({ cfg, captureConfig });
 const webrtc = new WebRtcViewers({ video, hasDisplay: (id) => !!hub.get(id) });
 const capture = new CaptureLink({ hub, captureConfig, heartbeatMs: cfg.heartbeatMs });
 const injector = new Injector({ cfg, sim, capture });
+// The sim's own tablet on a screen: popped out and minimized when that is on (a setting, off by default).
+let deviceDisplays = new Set();
+const efb = new Efb({ dataDir: cfg.dataDir, hook, sim, captureConfig, devices: () => deviceDisplays, windowTool: (args) => injector.window(args) });
 const layouts = new LayoutStore(cfg.dataDir);
 const instruments = new InstrumentLog({ dataDir: cfg.dataDir, sim, hook, registry });
 const screens = new Screens({ cfg, sim, hook, registry, instruments });
 // Screens set to "On this PC": borderless windows of the local screen viewer, fed straight from the GPU.
-const localScreens = new LocalScreens({ cfg, screens, captureConfig, brightness: (id) => hub.list().find((d) => d.id === id)?.brightness ?? 1 });
+const localScreens = new LocalScreens({ cfg, screens, captureConfig, brightness: (id) => hub.list().find((d) => d.id === id)?.brightness ?? 1, touch: (id) => control.enabled && hook.touchable(id) });
+// A finger or the mouse on a glass display there: like any page on this PC.
+const localTouch = { local: true };
+let localRefused = null;
+function localAnswer(why) {
+  if (why === localRefused) return;
+  localRefused = why;
+  if (why) log.info(`a touch on a local screen was not passed on: ${why}`);
+}
+localScreens.on('pointer', (m) => {
+  const why = control.pointer(localTouch, m);
+  if (m.kind === 'down') localAnswer(why);
+});
+localScreens.on('zoom', (m) => localAnswer(control.zoom(localTouch, m)));
+localScreens.on('stopped', () => control.left(localTouch));
 hub.on('displays', () => localScreens.update());
 screens.localMonitors = () => localScreens.monitors;
 screens.localState = () => localScreens.state();
@@ -72,7 +90,10 @@ registry.on('change', () => {
   hub.sync(registry.all());
   captureConfig.update();
 });
-hook.on('status', () => captureConfig.update());
+hook.on('status', () => {
+  captureConfig.update();
+  hub.setTouch(hook.touchIds());
+});
 hub.on('frame', (d) => captureConfig.frameSeen(d.id)); // previews taking turns move on
 // Cockpit brightness: the sim dims a 3D screen by a light level (0 to "full"), not the picture we capture.
 // The level goes with the square of the G1000's own setting (30% in its setup menu: about 0.16 of 2), so
@@ -107,7 +128,7 @@ isElevated().then((e) => {
   elevated = e;
   if (e) log.warn('running as administrator: start CockpitCast normally (not "Run as administrator"); an elevated copy can be refused the sim\'s Community folder');
 });
-const getStatus = () => ({ sim: sim.status(), capture: { ...capture.status(), injector: injector.status().state }, hook: hook.status(), control: control.status(), update: updater.info(), elevated });
+const getStatus = () => ({ sim: sim.status(), capture: { ...capture.status(), injector: injector.status().state }, hook: hook.status(), control: control.status(), efb: efb.status(), update: updater.info(), elevated });
 // Extra detail for /api/status only.
 const getDetail = () => ({
   injector: injector.status(),
@@ -135,13 +156,16 @@ const clients = new ClientServer({
   screens,
   catalog,
   control,
+  efb,
   video,
   webrtc,
   maxDataHz: cfg.maxDataHz,
   dataDir: cfg.dataDir,
-  onWanted: (w) => {
+  onWanted: (w, devices) => {
     clientWanted = w;
+    deviceDisplays = devices;
     pushWanted();
+    efb.update();
   },
   onDataWanted: (w) => dataSource.setDataWanted(w),
   onInstallUpdate: () => installUpdate(),
@@ -265,7 +289,11 @@ function statusChanged() {
   clients.broadcastStatus();
 }
 for (const src of [sim, capture, hook, injector]) src.on('status', statusChanged);
-control.on('change', statusChanged);
+control.on('change', () => {
+  statusChanged();
+  localScreens.update(); // which of them take touches
+});
+efb.on('change', statusChanged);
 updater.on('change', (u) => {
   statusChanged();
   tray.setUpdate(u.available && u.canInstall ? u.latest : null);
@@ -355,6 +383,7 @@ async function shutdown() {
   webrtc.close();
   video.close();
   tray.close();
+  await Promise.race([efb.close(), new Promise((r) => setTimeout(r, 3000))]);
   injector.close();
   screens.close();
   instruments.close();

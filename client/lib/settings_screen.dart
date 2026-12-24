@@ -280,7 +280,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Open the windows straight away'),
-                  subtitle: const Text('Skip this page when the app starts. Double-tap or right-click a display to come back here.'),
+                  subtitle: const Text('Skip this page when the app starts. Tap the screen with two fingers, or right-click it, to come back here.'),
                   value: s.autoStart,
                   onChanged: (v) => setState(() => s.autoStart = v),
                 ),
