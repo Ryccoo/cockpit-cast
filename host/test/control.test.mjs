@@ -2,10 +2,12 @@
 // limit, remembered on disk. A fake hook records what would go to the cockpit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Control } from '../src/control.mjs';
+import { Control, RATE } from '../src/control.mjs';
+import { NOT_READY } from '../src/simValues.mjs';
 
 function setup(t, { pages = 1 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-control-'));
@@ -62,12 +64,12 @@ test('an app without a device id cannot be allowed', (t) => {
   assert.throws(() => control.setAllowed('short', 'Bad id', true), /too old/);
 });
 
-test('at most 30 presses a second per connection', (t) => {
+test('at most 60 presses a second per connection', (t) => {
   const { control, sent } = setup(t);
   control.setEnabled(true);
   const c = local();
-  const results = Array.from({ length: 40 }, () => control.press(c, 'AS1000_PFD_FMS_Upper_INC'));
-  assert.equal(sent.length, 30);
+  const results = Array.from({ length: RATE + 10 }, () => control.press(c, 'AS1000_PFD_FMS_Upper_INC'));
+  assert.equal(sent.length, RATE);
   assert.equal(results.filter((r) => r === 'too many presses').length, 10);
   assert.equal(control.press(local(), 'AS1000_PFD_CLR'), null, 'another connection has its own limit');
 });
@@ -247,4 +249,134 @@ test('a touch: the same device on a new connection takes over, another device do
   assert.deepEqual(sent, ['down']);
   control.pointer({ ...conn('device-one'), tab: 'a' }, at('down')); // the first tab on a new connection
   assert.deepEqual(sent, ['down', 'cancel', 'down']);
+});
+
+// ---- switches of the aircraft (B:, L:), and controls held down ----
+function withCockpit(t, { pages = 1 } = {}) {
+  const s = setup(t, { pages });
+  const put = (e) => (s.sent.push(`${e.kind} ${e.name} ${e.op} ${e.value ?? ''}`.trim()), e.name === 'NOPE' ? 'This aircraft has no control "NOPE".' : null);
+  const cockpit = Object.assign(new EventEmitter(), { setInput: put, setLocal: put, keyEvent: (name, values) => (s.sent.push(`SK ${name} ${values.join(',')}`.trim()), null) });
+  s.cockpit = cockpit;
+  s.control = new Control({ dataDir: s.dir, hook: s.hook, cockpit });
+  s.control.setEnabled(true);
+  return s;
+}
+
+test("an aircraft's own switches and variables: set, moved by a step, switched over; nothing else gets through", (t) => {
+  const { control, sent } = withCockpit(t);
+  for (const e of ['B:DEICE_1:1', 'B:FLAPS:-=12.5', 'L:My Mode:+=1', 'L:X:!', 'L:A:1:2']) assert.equal(control.press(local(), e), null, e);
+  assert.deepEqual(sent, ['B DEICE_1 set 1', 'B FLAPS add -12.5', 'L My Mode add 1', 'L X toggle', 'L A:1 set 2']);
+  assert.match(control.press(local(), 'B:NOPE:1'), /no control/);
+  sent.length = 0;
+  const c = local();
+  for (const bad of ['B:X', 'B:X:', 'B::1', 'B:X:1e5', 'L:X:(>K:Y)', 'L:X:1;2', 'B:X:abc', 'K:X:1:2:3:4:5:6', 'K:x', 'K:X:1.5']) assert.equal(control.press(c, bad), 'not a cockpit event name', bad);
+  assert.deepEqual(sent, []);
+});
+
+test('a key event without a cockpit page, or with more than one number, goes over SimConnect', (t) => {
+  const a = withCockpit(t, { pages: 0 });
+  assert.equal(a.control.press(local(), 'K:GEAR_UP'), null);
+  assert.deepEqual(a.sent, ['K GEAR_UP 0', 'SK GEAR_UP']);
+  const b = withCockpit(t);
+  b.control.press(local(), 'K:GEAR_UP');
+  b.control.press(local(), 'K:AXIS_X:-5:2');
+  assert.deepEqual(b.sent, ['K GEAR_UP 0', 'SK AXIS_X -5,2']);
+});
+
+test('a control held down is let go when it is released, once', (t) => {
+  const { control, sent } = withCockpit(t), c = local();
+  assert.equal(control.hold(c, { id: 'a', down: ['B:START:1'], up: ['B:START:0'] }), null);
+  assert.deepEqual([...control.holders()], [c]);
+  control.release(c, { id: 'other' });
+  control.release(local(), { id: 'a' }); // another screen
+  control.release(c, { id: 'a' });
+  control.release(c, { id: 'a' });
+  assert.deepEqual(sent, ['B START set 1', 'B START set 0']);
+  assert.equal(control.holders().size, 0);
+});
+
+test('a control held down is let go when its screen is gone, or loses its permission, or presses it again', (t) => {
+  const { control, sent } = withCockpit(t), tab = remote();
+  control.setAllowed(tab.deviceId, 'Tablet', true);
+  const hold = (id) => control.hold(tab, { id, down: [`B:${id}:1`], up: [`B:${id}:0`] });
+  hold('A');
+  hold('A');
+  assert.deepEqual(sent.splice(0), ['B A set 1', 'B A set 0', 'B A set 1']);
+  hold('C');
+  control.left(tab);
+  assert.deepEqual(sent.splice(0), ['B C set 1', 'B A set 0', 'B C set 0']);
+  hold('A');
+  control.setAllowed(tab.deviceId, 'Tablet', false);
+  assert.deepEqual(sent.splice(0), ['B A set 1', 'B A set 0']);
+  assert.match(hold('A'), /Allow it/);
+  control.setAllowed(tab.deviceId, 'Tablet', true);
+  hold('A');
+  control.setEnabled(false);
+  assert.deepEqual(sent.splice(0), ['B A set 1', 'B A set 0']);
+  assert.match(hold('A'), /Devices/);
+  assert.deepEqual(sent, []);
+});
+
+test('one touch with several events counts as one press, and does all or nothing', (t) => {
+  const { control, sent } = withCockpit(t), c = local(), four = [1, 2, 3, 4].map((n) => `B:THROTTLE_${n}:50`);
+  for (let i = 0; i < RATE; i++) assert.equal(control.press(c, four), null);
+  assert.equal(sent.length, 4 * RATE);
+  assert.equal(control.press(c, four), 'too many presses');
+  sent.length = 0;
+  for (const bad of [[], ['B:A:1', 'bad name'], Array(9).fill('B:A:1'), [null], undefined, { 0: 'B:A:1' }]) assert.equal(control.press(local(), bad), 'not a cockpit event name', JSON.stringify(bad));
+  assert.deepEqual(sent, []);
+  assert.match(control.press(local(), ['B:NOPE:1', 'B:A:1']), /no control "NOPE"/, 'what went wrong is told');
+  assert.deepEqual(sent.at(-1), 'B A set 1', 'and the others are done');
+});
+
+test('a hold with anything wrong in it presses nothing', (t) => {
+  const { control, sent } = withCockpit(t), c = local();
+  for (const m of [{}, { id: 1, down: [], up: [] }, { id: 'a', down: ['bad name'], up: [] }, { id: 'a', down: ['X'], up: ['(>K:Y)'] }, { id: 'a', down: ['X'], up: null }, { id: 'a', down: Array(9).fill('X'), up: [] }]) {
+    assert.equal(control.hold(c, m), 'not a cockpit event name', JSON.stringify(m));
+  }
+  for (let i = 0; i < 12; i++) control.hold(c, { id: `h${i}`, down: ['X'], up: ['Y'] });
+  assert.equal(sent.filter((s) => s === 'X').length, 10, 'at most 10 at a time');
+});
+
+test('a control held down: the same screen on a new connection keeps it down; what it does not hold any more is let go', (t) => {
+  const { control, sent } = withCockpit(t);
+  control.setAllowAll(true);
+  const first = { ...remote(), key: 'k', tab: 't' }, again = { ...first }, other = { ...first, tab: 'other' };
+  const hold = (c, id, by = 0) => control.hold(c, { id, down: [`B:${id}:1`], up: [`B:${id}:${by}`] });
+  hold(first, 'STARTER');
+  hold(first, 'TEST');
+  assert.equal(hold(other, 'STARTER'), null, 'another tab is another person');
+  control.release(other, { id: 'STARTER' });
+  sent.length = 0;
+  assert.equal(hold(again, 'STARTER'), null);
+  assert.deepEqual(sent.splice(0), ['B TEST set 0'], 'the starter was not interrupted');
+  control.left(first); // the old connection is noticed to be dead at last
+  assert.deepEqual(sent, [], 'and takes nothing from the finger that is there now');
+  control.release(again, { id: 'STARTER' });
+  assert.deepEqual(sent.splice(0), ['B STARTER set 0']);
+  hold(first, 'STARTER');
+  sent.length = 0;
+  hold(again, 'STARTER', 2); // the layout changed: another way to let go
+  assert.deepEqual(sent, ['B STARTER set 0', 'B STARTER set 1']);
+});
+
+test('letting go that cannot reach the sim (a flight is starting) is done when the controls are known again', (t) => {
+  const { control, sent, cockpit } = withCockpit(t), c = local();
+  control.hold(c, { id: 'a', down: ['B:START:1'], up: ['B:START:0'] });
+  const set = cockpit.setInput;
+  cockpit.setInput = () => NOT_READY;
+  control.left(c);
+  assert.deepEqual(sent.splice(0), ['B START set 1']);
+  cockpit.setInput = set;
+  cockpit.emit('ready');
+  cockpit.emit('ready');
+  assert.deepEqual(sent, ['B START set 0'], 'once');
+});
+
+test('CockpitCast closes: whatever is held is let go', (t) => {
+  const { control, sent } = withCockpit(t);
+  control.hold(local(), { id: 'a', down: ['B:START:1'], up: ['B:START:0'] });
+  control.close();
+  assert.deepEqual(sent, ['B START set 1', 'B START set 0']);
+  assert.equal(control.holders().size, 0);
 });

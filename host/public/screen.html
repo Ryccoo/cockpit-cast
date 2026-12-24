@@ -15,6 +15,7 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
   #stage { position: absolute; }
   #stage canvas { position: absolute; display: block; }
+  #stage .area { position: absolute; } /* where a component takes a finger */
   #msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
          color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
          pointer-events: none; /* lies over the layout (empty then): clicks go to its buttons */ }
@@ -47,6 +48,8 @@
 <div id="panel"></div>
 <div id="toast"></div>
 <script src="/gauges.js"></script>
+<script src="/components.js"></script>
+<script src="/touch.js"></script>
 <script src="/two-fingers.js"></script>
 <script>
 'use strict';
@@ -98,6 +101,7 @@ const V = {
     if (latest && i !== undefined) return latest[i];
     return k in refs ? refs[k] : fb;
   },
+  raw(k) { return this.get(k); }, // the last one told (the app glides between two)
   knows(k) { return k in varIndex; },
   get live() { return latest !== null && performance.now() - latestAt < 2000; },
 };
@@ -126,13 +130,13 @@ function render() {
   items = [];
   // Only a change to this layout deselects (like the app); a resize or another layout saved does not.
   const layoutKey = JSON.stringify(layout ?? null);
-  if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); clearKnob(); }
-  if (!connected) { wantGlass(new Set()); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), 'Waiting for CockpitCast'); }
-  if (!inViewer && !screensKnown) { wantGlass(new Set()); return message('CockpitCast', 'Connecting'); }
-  if (!inViewer && (!screenId || !s)) { wantGlass(new Set()); message(''); autoPicker = true; return showPicker(); }
+  if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); touch.clear(); }
+  if (!connected) { wantNothing(); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), 'Waiting for CockpitCast'); }
+  if (!inViewer && !screensKnown) { wantNothing(); return message('CockpitCast', 'Connecting'); }
+  if (!inViewer && (!screenId || !s)) { wantNothing(); message(''); autoPicker = true; return showPicker(); }
   if (autoPicker) { autoPicker = false; closePanel(); } // the screen is known now (a list opened from the menu stays)
-  if (hidden) { wantGlass(new Set()); return message(s.name || `Screen ${screenId}`, paused ? 'Paused in CockpitCast on the sim PC' : ''); }
-  if (!layout) { wantGlass(new Set()); return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'); }
+  if (hidden) { wantNothing(); return message(s.name || `Screen ${screenId}`, paused ? 'Paused in CockpitCast on the sim PC' : ''); }
+  if (!layout) { wantNothing(); return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'); }
   message('');
   // Fit the layout into the window, keeping its shape (black bars), centred.
   const k = Math.min(innerWidth / layout.width, innerHeight / layout.height);
@@ -157,17 +161,21 @@ function render() {
         item.pressedUntil = performance.now() + 150;
         send({ type: 'press', event: g.options?.event });
       });
-    } else if (g.type === 'knob') item.stop = knobInput(cv, g.options || {}, item.knob);
+    } else if (g.type === 'knob') item.stop = touch.knob(cv, g.options || {}, item.knob);
     else cv.style.pointerEvents = 'none'; // labels, panels, gauges: clicks go through to keys under them
+    if (g.type === 'component') item.stop = componentInput(stage, item, itemKey, k);
     if (g.type === 'glass' && g.options?.display) touchInput(cv, item);
     if (g.type === 'glass' && !inViewer && !jpegOnly.has(g.options?.display) && g.options?.display) item.video = glassVideo(stage, cv, g, itemKey);
     items.push(item);
   }
   wantGlass(new Set(layout.gauges.filter((g) => g.type === 'glass' && g.options?.display).map((g) => g.options.display)));
   for (const it of items) if (it.video) placeVideo(it);
+  wantValues(items);
   syncTouch();
   for (const k of [...videoCache.keys()]) if (!items.some((it) => it.video === videoCache.get(k))) videoCache.delete(k);
 }
+
+function wantNothing() { wantGlass(new Set()); wantValues([]); }
 
 // The displays glass parts need: as WebRTC video in a browser, else (and when this PC has no hardware
 // encoder) as JPEG frames over the WebSocket.
@@ -431,105 +439,29 @@ function toast(text, seconds, note = false) {
   toast.timer = setTimeout(() => (t.className = ''), seconds * 1000);
 }
 
-// A knob: drag up (or right) turns right and down (or left) turns left, one click per KNOB_STEP pixels (a
-// drag follows the direction it first moved in, so diagonals do not cancel out); a long press pushes; the mouse wheel turns. A tap selects it (its ring turns green): then a drag anywhere
-// that is not a key turns it, so a knob at the screen's edge has room. Tapping it again switches a dual
-// knob's ring (a single knob: deselects); it is deselected 5 s after it was last used (turned or touched). Settings › Knobs
-// changes these (knobOpts, from the host with the screens list). Same as the app (client/lib/bezel.dart).
-const KNOB_STEP = 18, LONG_PRESS_MS = 500, SLOP = 8;
-let knobOpts = { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
-// A drag that turns a knob (see bezel.dart's _TurnDrag): move(x, y) gives the clicks to send now, positive
-// right. It follows the direction it first moved in, up/down or left/right.
-function turnDrag(x0, y0) {
-  let vertical = null, steps = 0;
-  return {
-    x: x0, y: y0, at: performance.now(),
-    get moved() { return vertical !== null; },
-    move(x, y) {
-      const dy = y0 - y, dx = x - x0;
-      if (vertical === null) {
-        if (Math.max(Math.abs(dy), Math.abs(dx)) < SLOP) return 0;
-        vertical = Math.abs(dy) >= Math.abs(dx);
-      }
-      const now = Math.trunc((vertical ? dy : dx) / KNOB_STEP), n = now - steps;
-      steps = now;
-      return n;
-    },
-  };
+// Knobs and the touch areas of components: touch.js. Its opts are what Settings › Knobs says (from the host with
+// the screens list).
+const touch = CockpitTouch.create({ send, raw: (f) => V.raw(f), id: () => TAB });
+// ---- Components people built themselves (components.js): the values they show, their pictures, their touch
+// areas (touch.js). Same as the app (client/lib/components.dart).
+let valuesAsked = '[]';     // the formulas the host was asked for, as JSON
+function wantValues(list) {
+  const vars = [...new Set(list.flatMap(({ g }) => (g.type === 'component' ? CockpitComponents.formulas(g.options?.def) : [])))].sort();
+  if (JSON.stringify(vars) === valuesAsked || ws?.readyState !== 1) return;
+  valuesAsked = JSON.stringify(vars);
+  send({ type: 'subscribeData', maxHz: 60, vars });
 }
-const repeat = (n, f) => { for (let i = 0; i < Math.abs(n); i++) f(Math.sign(n)); };
-let selKnob = null; // { st, turn, timer }
-let knobTouches = 0; // fingers on knobs now: while one turns a knob, a drag elsewhere turns nothing
-function keepKnob() {
-  if (!selKnob) return;
-  clearTimeout(selKnob.timer);
-  if (knobOpts.holdSeconds > 0) selKnob.timer = setTimeout(clearKnob, knobOpts.holdSeconds * 1000);
+const picture = CockpitComponents.pictures();
+function componentInput(stage, item, itemKey, k) {
+  const def = item.g.options?.def;
+  item.lit = [];
+  if (!def) return null;
+  const at = CockpitComponents.place(def, item.g.w * k, item.g.h * k);
+  const { lit, stop } = touch.areas(stage, def, { x: item.g.x * k + at.x, y: item.g.y * k + at.y, k: at.k, key: itemKey, states: knobStates });
+  item.lit = lit;
+  return stop;
 }
-function selectKnob(st, turn) {
-  if (selKnob?.st !== st) { clearKnob(); selKnob = { st, turn }; st.selected = true; }
-  keepKnob();
-}
-function clearKnob() {
-  if (!selKnob) return;
-  clearTimeout(selKnob.timer);
-  selKnob.st.selected = false;
-  selKnob = null;
-}
-function knobInput(cv, o, st) {
-  const turn = (dir) => {
-    const r = st.ring === 'inner' && o.inner ? o.inner : o.outer;
-    const ev = dir > 0 ? r?.inc : r?.dec;
-    if (!ev) return;
-    send({ type: 'press', event: ev });
-    st[st.ring === 'inner' && o.inner ? 'inner' : 'outer'] += dir * (Math.PI / 12);
-  };
-  let down = null;
-  // Only the first finger counts: a second one would move the starting point and send stray turns.
-  cv.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || down) return;
-    cv.setPointerCapture(e.pointerId);
-    down = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId, pushed: false });
-    knobTouches++;
-    down.timer = setTimeout(() => {
-      if (!down || down.moved || !o.push) return;
-      down.pushed = true;
-      send({ type: 'press', event: o.push });
-      st.pushed = true;
-      setTimeout(() => (st.pushed = false), 200);
-    }, LONG_PRESS_MS);
-  });
-  cv.addEventListener('pointermove', (e) => {
-    if (!down || e.pointerId !== down.id || down.pushed) return;
-    const was = down.moved, n = down.move(e.clientX, e.clientY);
-    if (!down.moved) return;
-    if (!was) { selectKnob(st, turn); clearTimeout(down.timer); } // turning it on the knob selects it too
-    keepKnob();
-    repeat(n, turn);
-  });
-  const up = (e) => {
-    if (!down || e.pointerId !== down.id) return;
-    clearTimeout(down.timer);
-    if (!down.moved && !down.pushed) {
-      if (!st.selected) selectKnob(st, turn);
-      else if (o.inner) { st.ring = st.ring === 'inner' ? 'outer' : 'inner'; keepKnob(); }
-      else if (knobOpts.tapDeselects) clearKnob();
-      else keepKnob();
-    }
-    down = null;
-    knobTouches--;
-  };
-  cv.addEventListener('pointerup', up);
-  // Cancelled by the system (palm rejection, a gesture): not a tap.
-  const stop = () => {
-    if (!down) return;
-    clearTimeout(down.timer);
-    down = null;
-    knobTouches--;
-  };
-  cv.addEventListener('pointercancel', (e) => { if (down && e.pointerId === down.id) stop(); });
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
-  return stop; // the layout is drawn again: a finger on this knob ends here (no push later)
-}
+
 // Displays that take the mouse in the cockpit (the G3000's touch controllers, the sim's EFB): a finger goes
 // to the sim as a position within the display (0-1). The host says which displays these are.
 let touchIds = new Set();
@@ -571,7 +503,7 @@ function touchInput(cv, item) {
     if (!p) return; // no picture, or beside it: a double tap there opens the menu
     // A double tap is two taps for the cockpit, not the menu, unless presses are refused.
     e.cockpit = canPress();
-    if (selKnob && knobOpts.dragAnywhere && !knobDrag && knobTouches === 0) {
+    if (touch.selected && touch.opts.dragAnywhere && !knobDrag && touch.fingers === 0) {
       later = { id: e.pointerId, p, x: e.clientX, y: e.clientY };
       cv.setPointerCapture(e.pointerId);
       return;
@@ -638,7 +570,8 @@ function draw() {
   requestAnimationFrame(draw);
   const dpr = devicePixelRatio || 1;
   const now = performance.now();
-  for (const { canvas, g, pressedUntil, knob, video } of items) {
+  for (const it of items) {
+    const { canvas, g, pressedUntil, knob, video, lit } = it;
     if (video) {
       const b = brightness[video.display] ?? 1;
       if (b !== video.b) { video.b = b; video.dim.style.background = b < 1 ? `rgba(0,0,0,${1 - b})` : 'transparent'; }
@@ -653,6 +586,11 @@ function draw() {
     else if (g.type === 'knob') CockpitGauges.drawKnob(ctx, canvas.clientWidth, canvas.clientHeight, g.options, knob);
     else if (g.type === 'panel') CockpitGauges.drawPanel(ctx, canvas.clientWidth, canvas.clientHeight, g.options);
     else if (g.type === 'label') CockpitGauges.drawLabel(ctx, canvas.clientWidth, canvas.clientHeight, g.options, canvas.clientWidth / g.w);
+    else if (g.type === 'component') {
+      const def = g.options?.def;
+      if (def) CockpitComponents.redraw(ctx, canvas.clientWidth, canvas.clientHeight, def, V, { picture, dpr, lit: lit.map(({ area, how }) => ({ area, how: how() })).filter((l) => l.how) }, (it.seen ??= {}));
+      else CockpitComponents.drawMissing(ctx, canvas.clientWidth, canvas.clientHeight, g.options?.component);
+    }
     else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
   }
 }
@@ -691,6 +629,7 @@ function connect() {
     // A web browser on a device: listed in Devices like a display app, with its own permission to press
     // cockpit controls (deviceId, kept in the browser).
     else send({ type: 'hello', client: deviceName(), device: deviceName(), window: 'browser', shows: screenName(), platform: 'web', deviceId: deviceId(), tab: TAB, protocol: 1 });
+    valuesAsked = '[]';
     send({ type: 'subscribeData', maxHz: 60 });
     render();
   };
@@ -704,7 +643,7 @@ function connect() {
       screens = m.screens || [];
       screensKnown = true;
       if (!inViewer && screenName() !== before) send({ type: 'shows', shows: screenName() }); // its name in Devices
-      if (m.localKnobs) { knobOpts = m.localKnobs; keepKnob(); }
+      if (m.localKnobs) { touch.opts = m.localKnobs; touch.keep(); }
       render();
     }
     else if (m.type === 'layouts') { layouts = m.layouts || []; render(); }
@@ -717,7 +656,12 @@ function connect() {
       touchIds = new Set((m.displays || []).filter((d) => d.touch).map((d) => d.id));
       syncTouch();
     }
-    else if (m.type === 'dataVars') varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i]));
+    else if (m.type === 'dataVars') {
+      // Another list of values: those known already keep what they had until the next data.
+      const was = varIndex, had = latest;
+      varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i]));
+      if (had) latest = m.vars.map((k) => had[was[k]] ?? 0);
+    }
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
   };
@@ -781,24 +725,24 @@ addEventListener('pointercancel', () => { tap = null; lastTap = null; });
 // While a knob is selected: a drag that starts anywhere but on a key or knob turns it.
 let knobDrag = null;
 addEventListener('pointerdown', (e) => {
-  if (!selKnob || knobDrag || knobTouches > 0 || two.active || e.noTurn || e.target.dataset?.press || e.button !== 0) return;
-  knobDrag = Object.assign(turnDrag(e.clientX, e.clientY), { id: e.pointerId });
-  keepKnob();
+  if (!touch.selected || knobDrag || touch.fingers > 0 || two.active || e.noTurn || e.target.dataset?.press || e.button !== 0) return;
+  knobDrag = Object.assign(CockpitTouch.turnDrag(e.clientX, e.clientY), { id: e.pointerId });
+  touch.keep();
 });
 addEventListener('pointermove', (e) => {
   const k = knobDrag;
-  if (!k || e.pointerId !== k.id || !selKnob || !knobOpts.dragAnywhere || knobTouches > 0) return;
+  if (!k || e.pointerId !== k.id || !touch.selected || !touch.opts.dragAnywhere || touch.fingers > 0) return;
   const was = k.moved, n = k.move(e.clientX, e.clientY);
   if (!k.moved) return;
   if (!was && tap?.id === e.pointerId) { tap = null; lastTap = null; } // a turn, not a tap for the menu
-  repeat(n, (d) => { selKnob?.turn(d); keepKnob(); });
+  CockpitTouch.repeat(n, (d) => { touch.selected?.turn(d); touch.keep(); });
 });
 const endKnobDrag = (e) => { if (knobDrag?.id === e.pointerId) knobDrag = null; };
 // Kept until a tap elsewhere: a short tap on an empty part of the screen deselects.
 addEventListener('pointerup', (e) => {
   const k = knobDrag;
-  if (k && e.pointerId === k.id && !k.moved && knobOpts.holdSeconds === 0 && performance.now() - k.at < TAP_MS
-    && Math.hypot(e.clientX - k.x, e.clientY - k.y) < TAP_SLOP) clearKnob();
+  if (k && e.pointerId === k.id && !k.moved && touch.opts.holdSeconds === 0 && performance.now() - k.at < TAP_MS
+    && Math.hypot(e.clientX - k.x, e.clientY - k.y) < TAP_SLOP) touch.clear();
   endKnobDrag(e);
 });
 addEventListener('pointercancel', endKnobDrag);

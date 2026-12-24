@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'about.dart';
+import 'components.dart';
 import 'discovery.dart';
 import 'display_view.dart';
 import 'host_connection.dart';
@@ -207,11 +208,11 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
       ContentMode.displays => displays.map((id) => _nameOf(c, id) ?? id).join(', '),
       ContentMode.layout => 'layout ${layout?.name ?? o.layoutId}',
     });
-    c.wantData(layout != null && layout.gauges.any((g) => g.type != 'glass'));
+    c.wantData(layout != null && layout.gauges.any((g) => g.type != 'glass'), layout == null ? const [] : layoutFormulas(layout));
 
     Widget body;
     if (layout != null) {
-      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, canPress: c.canPress, takesTouch: c.takesTouch, onTouch: c.touch, onZoom: c.zoom, knobs: s.knobs, redrawsPerSecond: s.gaugeFps);
+      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, onHold: c.hold, onRelease: c.release, pictures: c.pictures, drops: c.drops, canPress: c.canPress, takesTouch: c.takesTouch, onTouch: c.touch, onZoom: c.zoom, knobs: s.knobs, redrawsPerSecond: s.gaugeFps);
     } else if (displays.isNotEmpty) {
       body = LayoutBuilder(builder: (context, box) {
         final views = [

@@ -110,3 +110,42 @@ test('a failed write while updating the saved file keeps the layouts that were r
   const store = new LayoutStore(dir);
   assert.ok(store.list().some((l) => l.id === 'test' && l.gauges[0].options.label === 'MINE'), 'my layout is still there');
 });
+
+test('a file that cannot be read is kept under another name, not written over', (t) => {
+  for (const text of ['{"layouts": [{"id": "mine"', '{"other": 1}', 'null']) {
+    const dir = scratch(t), file = path.join(dir, 'layouts.json');
+    fs.writeFileSync(file, text);
+    const store = new LayoutStore(dir);
+    assert.ok(store.list().length, 'the defaults meanwhile');
+    store.save(layout([]));
+    const kept = fs.readdirSync(dir).filter((f) => f.startsWith('layouts.unreadable-'));
+    assert.equal(kept.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), text);
+  }
+});
+
+test("an instrument's settings: numbers are numbers, and nothing else gets in; those of the default layouts stay as they are", (t) => {
+  const store = new LayoutStore(scratch(t)), html = '"><img src=x onerror=alert(1)>';
+  const saved = (type, options) => store.save(layout([{ id: 'g', type, x: 0, y: 0, w: 100, h: 100, options }])).gauges[0].options;
+  assert.deepEqual(saved('dial', { min: html, max: '50', majorStep: null, minorStep: [1], var: 'rpm', label: html.repeat(9), showValue: false, other: { a: 1 }, 'x y': 1, arcs: [{ from: html, to: 5, color: 'green' }, null], redlineVar: '' }), { max: 50, var: 'rpm', label: html.repeat(9).slice(0, 80), showValue: false, arcs: [{ to: 5, color: 'green' }, {}], redlineVar: '' });
+  assert.deepEqual(saved('asi', { white: [40, 85], green: [html, 1], yellow: [1, 2, 3], vne: 163 }), { white: [40, 85], vne: 163 });
+  assert.deepEqual(saved('vsi', 'x'), {});
+  for (const l of store.defaults()) assert.deepEqual(store.save(l), l, l.id);
+});
+
+test('a field of a component gets another short name: every layout keeps what it says for it', (t) => {
+  const store = new LayoutStore(scratch(t));
+  const item = (id, component, values) => ({ id, type: 'component', x: 0, y: 0, w: 100, h: 100, options: { component, values } });
+  store.save(layout([item('a', 'switch', { control: 'B:PITOT', label: 'PITOT', old: '1' }), item('b', 'knob', { control: 'B:X' }), item('c', 'switch', {})]));
+  const values = () => store.list().find((l) => l.id === 'test').gauges.map((g) => g.options.values);
+  let told = 0;
+  store.on('change', () => told++);
+  // "old" was removed from the component, and another field has its name now.
+  store.renameFields('switch', { control: 'switch_name', label: 'old' });
+  assert.deepEqual(values(), [{ switch_name: 'B:PITOT', old: 'PITOT' }, { control: 'B:X' }, {}]);
+  store.renameFields('switch', { switch_name: 'old', old: 'switch_name' });
+  assert.deepEqual(values()[0], { old: 'B:PITOT', switch_name: 'PITOT' }, 'two that swap');
+  assert.equal(told, 2);
+  for (const none of [undefined, null, {}, { nothere: 'x' }, { old: 'Not a name' }, { old: '__proto__' }, 'x', [1]]) store.renameFields('switch', none);
+  assert.equal(told, 2, 'nothing to change: nothing is told');
+});

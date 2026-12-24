@@ -16,7 +16,7 @@ const dual = {
 
 Future<List<String>> knob(WidgetTester tester, Map<String, dynamic> options) async {
   final sent = <String>[];
-  await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(width: 130, height: 130, child: KnobItem(options: options, onPress: sent.add)))));
+  await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(width: 130, height: 130, child: KnobItem(options: options, onPress: sent.addAll)))));
   return sent;
 }
 
@@ -94,8 +94,8 @@ void main() {
       home: KnobDragArea(
         selection: sel,
         child: Stack(children: [
-          Positioned(left: 300, top: 480, width: 100, height: 100, child: KnobItem(options: options, onPress: sent.add, selection: sel)),
-          Positioned(left: 500, top: 500, width: 80, height: 50, child: ButtonItem(options: const {'label': 'ENT', 'event': 'ENT'}, onPress: sent.add)),
+          Positioned(left: 300, top: 480, width: 100, height: 100, child: KnobItem(options: options, onPress: sent.addAll, selection: sel)),
+          Positioned(left: 500, top: 500, width: 80, height: 50, child: ButtonItem(options: const {'label': 'ENT', 'event': 'ENT'}, onPress: sent.addAll)),
         ]),
       ),
     ));
@@ -222,7 +222,7 @@ void main() {
     LayoutGauge k(String id, double x, String ev) => LayoutGauge(id: id, type: 'knob', x: x, y: 0, w: 100, h: 100, options: {'outer': {'inc': '${ev}_INC', 'dec': '${ev}_DEC'}});
     GaugeLayout layout(List<LayoutGauge> g) => GaugeLayout(id: 'l', name: 'l', width: 800, height: 400, gauges: g);
     Future<void> show(WidgetTester tester, GaugeLayout l, List<String> sent) =>
-        tester.pumpWidget(MaterialApp(home: SizedBox(width: 800, height: 400, child: LayoutView(layout: l, values: GaugeValues(), onPress: sent.add, canPress: true))));
+        tester.pumpWidget(MaterialApp(home: SizedBox(width: 800, height: 400, child: LayoutView(layout: l, values: GaugeValues(), onPress: sent.addAll, canPress: true))));
 
     testWidgets('an item added before it: nothing stays selected, no other knob turns', (tester) async {
       final sent = <String>[];
@@ -279,7 +279,7 @@ void main() {
     ]);
     var hold = 5; // not a constant: a new KnobOptions each time, like Settings.knobs
     Future<void> show() => tester.pumpWidget(MaterialApp(
-        home: SizedBox(width: 800, height: 400, child: LayoutView(layout: l, values: GaugeValues(), onPress: sent.add, canPress: true, knobs: KnobOptions(holdSeconds: hold)))));
+        home: SizedBox(width: 800, height: 400, child: LayoutView(layout: l, values: GaugeValues(), onPress: sent.addAll, canPress: true, knobs: KnobOptions(holdSeconds: hold)))));
     await show();
     await tester.tap(find.byType(KnobItem));
     for (var i = 0; i < 8; i++) {

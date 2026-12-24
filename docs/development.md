@@ -150,6 +150,10 @@ be built with a higher version (host/package.json, client/pubspec.yaml and clien
 ## Keeping things in sync
 
 - `host/public/gauges.js` (editor) is a port of `client/lib/gauges/instruments.dart` (client). Change both.
+- `host/public/components.js` (browser, editor) and `client/lib/components.dart` (display app) draw the same simple parts;
+  the tests of both run `host/test/component-cases.json`. Fingers on them and on knobs: `host/public/touch.js` (screens in the
+  browser, and *Try it* in the editor) and `client/lib/bezel.dart` with `components.dart`. After a change of `host/public/kit.js` or
+  `host/defaults/components.json`: `cd host && node test/component-drawn.mjs`.
 - `config/displays.json` (built-in displays) feeds both the hook build and the host. Learned displays
   need no rebuild: the host sends the hook its table at runtime.
 - The hook is the stock `BaseInstrument.js` with our code appended: rebuild it after every sim update.

@@ -18,6 +18,11 @@ void main() {
     paintDial({'min': 0, 'max': 100, 'majorStep': 20, 'minorStep': 5});
   });
 
+  test('far too many marks: none, instead of a frozen app', () {
+    paintDial({'min': 0, 'max': 100, 'majorStep': 1e-9, 'minorStep': 1e-9});
+    paintDial({'min': 0, 'max': 1e12, 'majorStep': 5, 'minorStep': 1});
+  });
+
   for (final step in [0, -10]) {
     test('majorStep $step: no labels, no endless loop', () {
       paintDial({'min': 0, 'max': 100, 'majorStep': step});

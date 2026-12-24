@@ -4,29 +4,38 @@
 // switched on in Settings (off by default). Display apps on other devices also need to be allowed, one by
 // one, in the Devices section, or all at once with "Allow all devices" (off by default; a device stopped
 // one by one stays stopped); pages on the sim PC itself (the editor's Test button, local screens) need not.
-// A press is an event name, never code or a calculator expression:
+// A press is an event name, never code or a calculator expression (public/cockpit-events.js):
 //   H-event   AS1000_PFD_SOFTKEYS_3      the hook hands it to the cockpit's instruments, the way the sim does
 //                                        for a click on that control in the cockpit (displays' own keys);
 //   key event K:AP_PANEL_HEADING_HOLD    a sim key event (autopilot keys, heading bug, altitude select),
-//             K:AP_ALT_VAR_INC:1000      optionally with a whole-number value; fired once, from one page;
+//             K:AP_ALT_VAR_INC:1000      optionally with whole numbers; fired once, from one page, or over
+//                                        SimConnect when the cockpit has no page (steam gauges);
+//   control   B:DEICE_AIRFRAME_1:1       a switch, lever or knob of the loaded aircraft put in a position,
+//   variable  L:SOME_SWITCH:2            and an aircraft's own variable; both over SimConnect (simValues.mjs);
 //   action    CC:NOSE_UP, CC:NOSE_DN     CockpitCast's own: a key event chosen by the autopilot's active
 //                                        vertical mode, like the G1000's NOSE UP / NOSE DN keys (below).
+// A control held down (a starter, a test button) is hold() and release(): the host itself lets go when the
+// screen is gone, so nothing in the cockpit stays pressed.
 //
 // Kept in %LOCALAPPDATA%\CockpitCast\control.json: { enabled, allowAll, devices: { <deviceId>: { name, allowed } } }
 
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import '../public/cockpit-events.js';
 import { makeLog } from './log.mjs';
+import { NOT_READY } from './simValues.mjs';
 
 const log = makeLog('control');
-export const EVENT_NAME = /^[A-Za-z0-9_:.#-]{1,80}$/;
-export const KEY_EVENT = /^K:([A-Z0-9_]{1,60})(?::(-?\d{1,7}))?$/;
+export const parseEvent = globalThis.CockpitEvents.parse;
 export const DEVICE_ID = /^[A-Za-z0-9_-]{8,64}$/;
-const RATE = 30; // presses per second per connection (knobs turned fast); more are dropped
+export const RATE = 60; // presses per second per connection (knobs turned fast, three sliders at once); more are dropped
 const IGNORED = 'too many presses'; // dropped without telling the person
 
 const TOUCH_RATE = 90; // finger positions per second per connection
+const MAX_HOLDS = 10; // controls one connection holds down at a time
+const MAX_EVENTS = 8; // events of one press or hold
+const OWED_MS = 60_000; // a letting go that could not reach the sim is tried again this long
 
 // The G1000's NOSE UP / NOSE DN keys change the target of the active vertical mode: the vertical speed
 // in VS (100 ft/min a press), the speed in FLC (nose up = slower), the pitch in PIT and otherwise.
@@ -38,19 +47,27 @@ const ACTIONS = {
 const CONTROL_OFF = 'Pressing cockpit controls is off. Switch it on in CockpitCast › Devices on the sim PC.';
 const NOT_ALLOWED = 'This device may not press cockpit controls. Allow it in CockpitCast › Devices on the sim PC.';
 const NO_TOUCHES = 'This display does not take touches.';
+const NO_EVENT = 'not a cockpit event name';
+/// The same window of the same device on another connection: its earlier one, lost without a close (Wi-Fi gone).
+const sameWindow = (a, b) => a !== b && !!b.deviceId && a.deviceId === b.deviceId && a.key === b.key && a.tab === b.tab;
 const NOT_CONNECTED = 'The cockpit is not connected (no flight loaded, or the Community hook is missing).';
 
 export class Control extends EventEmitter {
   /// apMode: () => the autopilot's vertical mode ({ vs, flc, pitch }) or null (sim.mjs).
-  constructor({ dataDir, hook, apMode = () => null }) {
+  /// cockpit: what sets switches over SimConnect (simValues.mjs, or fakeData.mjs): setInput, setLocal, keyEvent.
+  constructor({ dataDir, hook, apMode = () => null, cockpit = null }) {
     super();
     this.hook = hook;
+    this.cockpit = cockpit;
     this.apMode = apMode;
     this.file = dataDir ? path.join(dataDir, 'control.json') : null;
     this.enabled = false;
     this.allowAll = false; // devices never allowed or stopped one by one may press
     this.devices = {};
     this.touching = new Map(); // display id -> the connection whose finger is down on it
+    this.holding = new Map(); // connection -> Map(its id for a control held down -> the events that let go)
+    this.owed = []; // [{ event, until }]: events that let go and could not reach the sim yet
+    cockpit?.on?.('ready', () => this.payOwed());
     try {
       if (this.file && fs.existsSync(this.file)) {
         const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
@@ -123,22 +140,83 @@ export class Control extends EventEmitter {
     return { enabled: this.enabled, allowed, reason: !this.enabled ? 'off' : !allowed ? 'device' : null };
   }
 
-  /// A press from a connection. Returns null when it went to the cockpit, else why not (a message for people).
-  press(c, name) {
-    if (typeof name !== 'string' || !EVENT_NAME.test(name)) return 'not a cockpit event name';
+  /// A press from a connection: an event, or a list of those that belong to one touch. Returns null when it went to
+  /// the cockpit, else why not (a message for people).
+  press(c, names) {
+    const events = [].concat(names).slice(0, MAX_EVENTS + 1).map(parseEvent);
+    if (!events.length || events.length > MAX_EVENTS || events.includes(null)) return NO_EVENT;
+    return this.refuses(c) ?? events.map((e) => this.fire(e)).find(Boolean) ?? null;
+  }
+
+  /// Why this connection may not press now, or null. Counts as one press.
+  refuses(c) {
     if (!this.enabled) return CONTROL_OFF;
     if (!this.allowed(c)) return NOT_ALLOWED;
     const now = Date.now();
     const r = (c.pressRate ??= { at: now, n: 0 });
     if (now - r.at >= 1000) Object.assign(r, { at: now, n: 0 });
-    if (++r.n > RATE) return IGNORED;
-    if (Object.hasOwn(ACTIONS, name)) return this.hook.sendKEvent(ACTIONS[name](this.apMode()), 0) ? null : NOT_CONNECTED;
-    if (name.startsWith('CC:')) return 'not a cockpit event name';
-    const key = name.startsWith('K:') ? KEY_EVENT.exec(name) : null;
-    if (name.startsWith('K:') && !key) return 'not a cockpit event name';
-    const sent = key ? this.hook.sendKEvent(key[1], key[2] === undefined ? 0 : Number(key[2])) : this.hook.sendHEvent(name);
-    if (!sent) return NOT_CONNECTED;
-    return null;
+    return ++r.n > RATE ? IGNORED : null;
+  }
+
+  fire(e) {
+    if (e.kind === 'B' || e.kind === 'L') return this.cockpit ? (e.kind === 'B' ? this.cockpit.setInput(e) : this.cockpit.setLocal(e)) : NOT_CONNECTED;
+    if (e.kind === 'H') return this.hook.sendHEvent(e.name) ? null : NOT_CONNECTED;
+    if (e.kind === 'CC' && !Object.hasOwn(ACTIONS, e.name)) return NO_EVENT;
+    const [name, values] = e.kind === 'CC' ? [ACTIONS[e.name](this.apMode()), []] : [e.name, e.values];
+    if (values.length < 2 && this.hook.sendKEvent(name, values[0] ?? 0)) return null;
+    return this.cockpit ? this.cockpit.keyEvent(name, values) : NOT_CONNECTED;
+  }
+
+  /// A control held down: { id, down: [events], up: [events] }. "up" is sent on release(), and also when the
+  /// connection is lost or loses its permission.
+  hold(c, { id, down, up }) {
+    const list = (l) => (Array.isArray(l) && l.length <= MAX_EVENTS ? l.map(parseEvent) : [null]);
+    const downs = list(down), ups = list(up);
+    if (typeof id !== 'string' || id.length > 80 || [...downs, ...ups].includes(null)) return NO_EVENT;
+    const why = this.refuses(c);
+    if (why) return why;
+    this.release(c, { id });
+    // What it held on its earlier connection: the same control stays down, under this finger now; any other is let go.
+    for (const old of [...this.holding.keys()]) {
+      if (!sameWindow(old, c)) continue;
+      const same = JSON.stringify(this.holding.get(old).get(id)) === JSON.stringify(ups);
+      if (same) this.holding.get(old).delete(id);
+      this.releaseAll(old);
+      this.holding.delete(old);
+      if (!same) continue;
+      this.holding.set(c, (this.holding.get(c) ?? new Map()).set(id, ups));
+      return null;
+    }
+    const mine = this.holding.get(c) ?? new Map();
+    if (mine.size >= MAX_HOLDS) return IGNORED;
+    this.holding.set(c, mine.set(id, ups));
+    return downs.map((e) => this.fire(e)).find(Boolean) ?? null;
+  }
+
+  /// It is let go. Needs no permission: what is held was allowed.
+  release(c, { id }) {
+    const mine = this.holding.get(c), ups = mine?.get(id);
+    if (!ups) return;
+    mine.delete(id);
+    if (!mine.size) this.holding.delete(c);
+    for (const event of ups) if (this.fire(event) === NOT_READY) this.owed.push({ event, until: Date.now() + OWED_MS });
+  }
+
+  releaseAll(c) {
+    for (const id of [...(this.holding.get(c)?.keys() ?? [])]) this.release(c, { id });
+  }
+
+  /// The controls of the aircraft are known (again): what could not be let go is let go now.
+  payOwed() {
+    const owed = this.owed;
+    this.owed = [];
+    for (const { event, until } of owed) if (Date.now() < until) this.fire(event);
+  }
+
+  /// CockpitCast closes: nothing stays pressed.
+  close() {
+    for (const c of [...this.holding.keys()]) this.releaseAll(c);
+    for (const display of [...this.touching.keys()]) this.letGo(display);
   }
 
   /// A finger on a display that takes touches (the G3000's touch controllers, the sim's EFB):
@@ -159,8 +237,8 @@ export class Control extends EventEmitter {
     if (!this.enabled) return CONTROL_OFF;
     if (!this.allowed(c)) return NOT_ALLOWED;
     if (!this.hook.touchable(display)) return NO_TOUCHES;
-    // Its own earlier connection, lost without a close (Wi-Fi gone): that finger is not there any more.
-    const itself = holder && c.deviceId && holder.deviceId === c.deviceId && holder.key === c.key && holder.tab === c.tab;
+    // Its own earlier connection: that finger is not there any more.
+    const itself = holder && sameWindow(holder, c);
     if (kind === 'down' && holder && holder !== c && !itself) return IGNORED;
     if (this.tooFast(c)) return IGNORED;
     if (kind === 'down' && itself && holder !== c) this.letGo(display);
@@ -188,8 +266,9 @@ export class Control extends EventEmitter {
     return ++r.n > TOUCH_RATE;
   }
 
-  /// This connection is gone: a finger it still had on a display comes off.
+  /// This connection is gone: a finger it still had on a display comes off, and what it held is let go.
   left(c) {
+    this.releaseAll(c);
     for (const [display, holder] of this.touching) if (holder === c) this.letGo(display);
   }
 
@@ -201,12 +280,13 @@ export class Control extends EventEmitter {
 
   /// Permission withdrawn while a finger is down: it must not click when it comes up.
   dropRefused() {
+    for (const c of [...this.holding.keys()]) if (!this.enabled || !this.allowed(c)) this.releaseAll(c);
     for (const [display, holder] of this.touching) if (!this.enabled || !this.allowed(holder)) this.letGo(display);
   }
 
-  /// The connections with a finger down now.
+  /// The connections with a finger down now, or a control held.
   holders() {
-    return new Set(this.touching.values());
+    return new Set([...this.touching.values(), ...this.holding.keys()]);
   }
 
   status() {

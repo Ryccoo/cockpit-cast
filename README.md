@@ -23,8 +23,11 @@ aircraft with classic round dials it draws the steam gauges itself, from live si
   at sign-in in full screen, and shows whatever the host assigns to its screen.
 - **Or just a web browser.** A phone, tablet or any computer on your network can show a screen in its
   browser, with nothing to install: glass displays play as live video (WebRTC).
-- **Read-only unless you press a button.** Layout buttons (for example the ready-made G1000 PFD and MFD
-  bezels) press cockpit controls, once you switch that on in Settings. Nothing else is sent to the sim.
+- **Build your own controls.** Switches, selectors, levers, lights and gauges for any aircraft, from a kit of
+  matching parts, in the browser: a fuel selector for the Cessna, an anti-ice panel for an airliner.
+- **Read-only unless you press a control.** Layout buttons (for example the ready-made G1000 PFD and MFD
+  bezels) and your own switches move cockpit controls, once you switch that on in Settings. Nothing else is sent
+  to the sim.
 
 > **Status: early.** Tested with MSFS 2024 (Steam edition, DirectX 12) in the default
 > Cessna 172 G1000 (glass) and Cessna 152 (steam), and with MSFS 2020 (MS Store edition, DirectX 12) in
@@ -394,7 +397,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 ![The Layouts section: the six-pack layout](docs/images/window-layouts.png)
 
 
-- **Layouts.** Place, resize and configure items. **Insert gauge or display…** opens a window listing
+- **Layouts.** Place, resize and configure items. **Insert gauge, display or component…** opens a window listing
   everything you can add, with live previews:
   - **Steam gauges:** airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, CDI/VOR,
     ADF, clock, and dials for engine and fuel values. They are drawn the same way the client draws them.
@@ -416,6 +419,9 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     layout the look of a real unit. Two layouts are ready-made: **G1000 PFD bezel (autopilot)**, as in
     the Cessna 172, and the basic **G1000 MFD bezel**. Their NOSE UP / NOSE DN keys work like the real
     ones: they change the vertical speed in VS mode, the speed in FLC mode and the pitch otherwise.
+
+  - **Components:** switches, selectors, levers, lights, numbers and gauges that you can change, or build
+    yourself in the **Components** section ([below](#components-your-own-switches-levers-and-gauges)).
 
   A glass item can show a whole display or just part of it: drag on the picture in its properties to
   pick the part, for example the ADF frequency from a radio display next to your steam gauges.
@@ -441,6 +447,26 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 
 Airspeed arcs come from the sim (stall speeds, Vne). The sim has no values for Vfe and Vno: these come from
 aircraft profiles in `host/defaults/aircraft.json` and are estimated when an aircraft is not listed.
+
+## Components: your own switches, levers and gauges
+
+![Components from the kit: switches, selectors, levers, lights and gauges](docs/images/components.png)
+
+The **Components** section of the CockpitCast window has switches, a fuel selector, an ignition key, a gear lever with
+lights, flaps, a parking brake, levers, lights, numbers and gauges to begin with, and a builder to put them on panels of
+your own, for any aircraft:
+
+- **Click them together:** make a new panel, click the switches, levers and gauges you need, and drag them into place.
+- **Find a switch by moving it:** CockpitCast asks which control each one works. Move it in the cockpit and click it in
+  the list; a selector learns all its positions this way.
+- **Try it** with the mouse in the builder, then **put it on a layout** with one click.
+- **One look:** everything is from one kit, so what you build looks like it belongs together. For a special case, take a
+  control apart, draw shapes, or use your own pictures.
+- **Any value of the sim:** sim variables, the aircraft's own controls and variables, and small formulas of them.
+- **Export and import** components and layouts as a file.
+
+They work in the browser, in the display app and on local screens. Touching them needs *Cockpit controls*, as above.
+How to build one: [docs/components.md](docs/components.md).
 
 ## Local screens (displays on the sim PC itself)
 
@@ -569,7 +595,7 @@ keys. For example:
   or **Settings** in the CockpitCast window, or the display app's **Settings > Logs** (on Linux the app
   logs to `~/.local/share/cockpitcast/logs/`). For a bug report, **Help > Logs** and the app's
   **Save logs to desktop** zip them with Windows' recent crash records.
-- **Saved layouts and screens:** `%LOCALAPPDATA%\CockpitCast\`.
+- **Saved layouts, components and screens:** `%LOCALAPPDATA%\CockpitCast\`.
 
 ## Troubleshooting
 
@@ -600,7 +626,7 @@ keys. For example:
 | `host/` | Host (Node.js): `src/` modules, `public/` the CockpitCast window, `test/` automatic tests, `tools/` test tools, `defaults/` layouts and aircraft profiles |
 | `client/` | Client app (Flutter) |
 | `config/displays.json` | Built-in displays (ids, element tags, marker colours); more are learned at runtime |
-| `docs/` | `protocol.md` (all links), `markers.md`, `development.md` (testing without the sim), `screenshots.md` (images in `docs/images/`) |
+| `docs/` | `components.md` (building your own controls), `protocol.md` (all links), `markers.md`, `development.md` (testing without the sim), `screenshots.md` (images in `docs/images/`) |
 
 ## Safety and fair use
 

@@ -504,14 +504,15 @@ class DialGauge extends GaugePainter {
     }
     if (redline > 0) drawTick(c, a(redline), 146, 184, 7, kRed);
     final major = opt('majorStep', (max - min) / 5), minor = opt('minorStep', 0);
-    if (minor > 0) {
+    // At most 400 marks and 100 numbers: more are only a black ring, and take for ever.
+    if (minor > 0 && (max - min) / minor <= 400) {
       for (var v = min; v <= max + 1e-6; v += minor) {
         drawTick(c, a(v), 170, 184, 2.5);
       }
     }
     final scale = opt('labelScale', 1);
     final labelDecimals = (major * scale) % 1 == 0 ? 0 : 1;
-    if (major > 0) {
+    if (major > 0 && (max - min) / major <= 100) {
       for (var v = min; v <= max + 1e-6; v += major) {
         drawTick(c, a(v), 152, 184, 5);
         drawText(c, fmtNum(v * scale, labelDecimals), polar(120, a(v)), 30);

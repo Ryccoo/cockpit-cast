@@ -16,7 +16,15 @@ import 'package:material_ui/material_ui.dart';
 class GaugeValues extends ChangeNotifier {
   static const _angular = {'hdg', 'hdgBug', 'nav1Obs', 'nav2Obs', 'adfRadial', 'adfCard'};
 
-  final Stopwatch _clock = Stopwatch()..start();
+  /// [clock]: the time in milliseconds, for tests.
+  GaugeValues({int Function()? clock}) : _now = clock ?? _stopwatch();
+
+  static int Function() _stopwatch() {
+    final watch = Stopwatch()..start();
+    return () => watch.elapsedMilliseconds;
+  }
+
+  final int Function() _now;
   Map<String, int> _index = const {};
   List<double>? _prev;
   List<double>? _cur;
@@ -50,11 +58,18 @@ class GaugeValues extends ChangeNotifier {
   /// True if [key] is known (in the stream or in the refs) and non-zero.
   bool has(String key) => (_index.containsKey(key) && _cur != null && get(key) != 0) || (_refs[key] ?? 0) != 0;
 
-  /// Order of values in each sample (from the host's `dataVars`).
+  /// Order of values in each sample (from the host's `dataVars`). Values known already are kept until the next
+  /// sample: another list (a layout with a component is shown) is no reason to blank the gauges.
   void setVars(List<String> vars) {
+    final was = _index;
+    List<double>? moved(List<double>? sample) {
+      if (sample == null) return null;
+      return [for (final key in vars) switch (was[key]) { final i? when i < sample.length => sample[i], _ => double.nan }];
+    }
+
     _index = {for (var i = 0; i < vars.length; i++) vars[i]: i};
-    _prev = null;
-    _cur = null;
+    _prev = moved(_prev);
+    _cur = moved(_cur);
     _generation++;
     notifyListeners();
   }
@@ -63,12 +78,12 @@ class GaugeValues extends ChangeNotifier {
     _prev = _cur;
     _prevAt = _curAt;
     _cur = values;
-    _curAt = _clock.elapsedMilliseconds;
+    _curAt = _now();
     notifyListeners();
   }
 
   /// True when data arrived in the last 2 s.
-  bool get live => _cur != null && _clock.elapsedMilliseconds - _curAt < 2000;
+  bool get live => _cur != null && _now() - _curAt < 2000;
 
   double get(String key, [double fallback = 0]) {
     final v = peek(key, fallback);
@@ -78,15 +93,7 @@ class GaugeValues extends ChangeNotifier {
 
   /// [get] without recording the read (for checking whether a drawn value has changed).
   double peek(String key, [double fallback = 0]) {
-    final i = _index[key];
-    final cur = _cur;
-    if (i == null || cur == null || i >= cur.length) return _refs[key] ?? fallback;
-    final prev = _prev;
-    if (prev == null || i >= prev.length) return cur[i];
-    final span = (_curAt - _prevAt).clamp(1, 250);
-    final renderAt = _clock.elapsedMilliseconds - span;
-    final f = ((renderAt - _prevAt) / span).clamp(0.0, 1.0);
-    final a = prev[i], b = cur[i];
+    final (from: a, to: b, share: f) = between(key, fallback);
     if (_angular.contains(key)) {
       var d = (b - a) % 360;
       if (d > 180) d -= 360;
@@ -94,6 +101,28 @@ class GaugeValues extends ChangeNotifier {
       return (a + d * f) % 360;
     }
     return a + (b - a) * f;
+  }
+
+  /// The last value the host told, not one on the way to it: for what is in one state or another.
+  double raw(String key, [double fallback = 0]) => between(key, fallback).to;
+
+  /// The two samples that drawing is between now, and how far (0-1) it is from the first to the second.
+  ({double from, double to, double share}) between(String key, [double fallback = 0]) {
+    final to = _at(_cur, key);
+    if (to == null) {
+      final v = _refs[key] ?? fallback;
+      return (from: v, to: v, share: 1);
+    }
+    final span = (_curAt - _prevAt).clamp(1, 250);
+    final renderAt = _now() - span;
+    return (from: _at(_prev, key) ?? to, to: to, share: ((renderAt - _prevAt) / span).clamp(0.0, 1.0));
+  }
+
+  /// The value in this sample; null when it is not in it (NaN: asked for, and not told yet).
+  double? _at(List<double>? sample, String key) {
+    final i = _index[key];
+    if (i == null || sample == null || i >= sample.length || sample[i].isNaN) return null;
+    return sample[i];
   }
 
   bool flag(String key) => get(key) > 0.5;

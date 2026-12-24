@@ -19,7 +19,7 @@ void main() {
           child: SizedBox(
             width: 120,
             height: 60,
-            child: ButtonItem(options: const {'label': 'SOFT 1', 'event': 'AS1000_PFD_SOFTKEYS_1'}, onPress: pressed.add),
+            child: ButtonItem(options: const {'label': 'SOFT 1', 'event': 'AS1000_PFD_SOFTKEYS_1'}, onPress: pressed.addAll),
           ),
         ),
       ),
@@ -33,7 +33,7 @@ void main() {
   testWidgets('a button without an event sends nothing', (tester) async {
     final pressed = <String>[];
     await tester.pumpWidget(MaterialApp(
-      home: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'X'}, onPress: pressed.add)),
+      home: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'X'}, onPress: pressed.addAll)),
     ));
     await tester.tap(find.byType(ButtonItem));
     await tester.pump(const Duration(milliseconds: 200));
@@ -48,7 +48,7 @@ void main() {
       LayoutGauge(id: 't', type: 'label', x: 80, y: 0, w: 120, h: 100, options: {'text': 'PUSH SQ'}),
     ]);
     await tester.pumpWidget(MaterialApp(
-      home: SizedBox(width: 200, height: 100, child: LayoutView(layout: layout, values: GaugeValues(), onPress: pressed.add, canPress: true)),
+      home: SizedBox(width: 200, height: 100, child: LayoutView(layout: layout, values: GaugeValues(), onPress: pressed.addAll, canPress: true)),
     ));
     final key = tester.getRect(find.byType(ButtonItem));
     await tester.tapAt(Offset(key.right - 10, key.center.dy)); // under the label
@@ -62,7 +62,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: OverlayGesture(
         onToggle: () => toggles++,
-        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'K', 'event': 'KEY'}, onPress: pressed.add))),
+        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'K', 'event': 'KEY'}, onPress: pressed.addAll))),
       ),
     ));
     final key = tester.getCenter(find.byType(ButtonItem));
@@ -96,7 +96,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: OverlayGesture(
         onToggle: () => toggles++,
-        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'K', 'event': 'KEY'}, onPress: pressed.add))),
+        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'K', 'event': 'KEY'}, onPress: pressed.addAll))),
       ),
     ));
     Future<void> both(Offset one, Offset other) async {
@@ -120,7 +120,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: OverlayGesture(
         onToggle: () => toggles++,
-        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'AP', 'event': 'K:AP_MASTER'}, onPress: pressed.add))),
+        child: Center(child: SizedBox(width: 120, height: 60, child: ButtonItem(options: const {'label': 'AP', 'event': 'K:AP_MASTER'}, onPress: pressed.addAll))),
       ),
     ));
     final g = await tester.startGesture(tester.getCenter(find.byType(ButtonItem)), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);

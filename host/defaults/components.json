@@ -1,0 +1,2794 @@
+{
+ "components": [
+  {
+   "id": "toggle-switch",
+   "name": "Switch",
+   "group": "Switches",
+   "width": 100,
+   "height": 150,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "PITOT HEAT"
+    },
+    {
+     "id": "control",
+     "name": "Control in the cockpit",
+     "kind": "control",
+     "value": "B:DEICE_PITOT_1"
+    },
+    {
+     "id": "off",
+     "name": "Value when off",
+     "kind": "number",
+     "value": "0"
+    },
+    {
+     "id": "on",
+     "name": "Value when on",
+     "kind": "number",
+     "value": "1"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 100,
+     "h": 150,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 20,
+     "y": 26,
+     "w": 60,
+     "h": 12,
+     "text": "ON",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 20,
+     "y": 134,
+     "w": 60,
+     "h": 12,
+     "text": "OFF",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "toggle",
+     "x": 18,
+     "y": 40,
+     "w": 64,
+     "h": 92,
+     "name": "Switch",
+     "value": "abs([$control] - $on) < abs([$control] - $off)"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 24,
+     "w": 100,
+     "h": 126,
+     "value": "[$control]",
+     "tap": "next",
+     "positions": [
+      {
+       "value": "$off",
+       "events": [
+        "$control:$off"
+       ],
+       "name": "Off"
+      },
+      {
+       "value": "$on",
+       "events": [
+        "$control:$on"
+       ],
+       "name": "On"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rocker-switch",
+   "name": "Rocker switch",
+   "group": "Switches",
+   "width": 100,
+   "height": 150,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "BEACON"
+    },
+    {
+     "id": "control",
+     "name": "Control in the cockpit",
+     "kind": "control",
+     "value": "B:LIGHTING_BEACON_1"
+    },
+    {
+     "id": "off",
+     "name": "Value when off",
+     "kind": "number",
+     "value": "0"
+    },
+    {
+     "id": "on",
+     "name": "Value when on",
+     "kind": "number",
+     "value": "1"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 100,
+     "h": 150,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 20,
+     "y": 26,
+     "w": 60,
+     "h": 12,
+     "text": "ON",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 20,
+     "y": 134,
+     "w": 60,
+     "h": 12,
+     "text": "OFF",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "toggle",
+     "x": 28,
+     "y": 42,
+     "w": 44,
+     "h": 88,
+     "name": "Switch",
+     "look": "rocker",
+     "value": "abs([$control] - $on) < abs([$control] - $off)"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 24,
+     "w": 100,
+     "h": 126,
+     "value": "[$control]",
+     "tap": "next",
+     "positions": [
+      {
+       "value": "$off",
+       "events": [
+        "$control:$off"
+       ],
+       "name": "Off"
+      },
+      {
+       "value": "$on",
+       "events": [
+        "$control:$on"
+       ],
+       "name": "On"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "switch-3-positions",
+   "name": "Switch with three positions",
+   "group": "Switches",
+   "width": 120,
+   "height": 160,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "STROBE"
+    },
+    {
+     "id": "control",
+     "name": "Control in the cockpit",
+     "kind": "control",
+     "value": "B:LIGHTING_STROBE_0"
+    },
+    {
+     "id": "up",
+     "name": "Name, up",
+     "kind": "text",
+     "value": "ON"
+    },
+    {
+     "id": "middle",
+     "name": "Name, middle",
+     "kind": "text",
+     "value": "AUTO"
+    },
+    {
+     "id": "down",
+     "name": "Name, down",
+     "kind": "text",
+     "value": "OFF"
+    },
+    {
+     "id": "v_up",
+     "name": "Value, up",
+     "kind": "number",
+     "value": "2"
+    },
+    {
+     "id": "v_middle",
+     "name": "Value, middle",
+     "kind": "number",
+     "value": "1"
+    },
+    {
+     "id": "v_down",
+     "name": "Value, down",
+     "kind": "number",
+     "value": "0"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 120,
+     "h": 160,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 30,
+     "y": 26,
+     "w": 60,
+     "h": 12,
+     "text": "$up",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 88,
+     "y": 85,
+     "w": 30,
+     "h": 12,
+     "text": "$middle",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 30,
+     "y": 144,
+     "w": 60,
+     "h": 12,
+     "text": "$down",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "toggle",
+     "x": 30,
+     "y": 40,
+     "w": 60,
+     "h": 102,
+     "name": "Switch",
+     "value": "abs([$control] - $v_up) < 0.5 ? 1 : abs([$control] - $v_down) < 0.5 ? 0 : 0.5"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 24,
+     "w": 120,
+     "h": 136,
+     "value": "[$control]",
+     "tap": "updown",
+     "positions": [
+      {
+       "value": "$v_down",
+       "events": [
+        "$control:$v_down"
+       ],
+       "name": "Down"
+      },
+      {
+       "value": "$v_middle",
+       "events": [
+        "$control:$v_middle"
+       ],
+       "name": "Middle"
+      },
+      {
+       "value": "$v_up",
+       "events": [
+        "$control:$v_up"
+       ],
+       "name": "Up"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "guarded-switch",
+   "name": "Switch under a cover",
+   "group": "Switches",
+   "width": 100,
+   "height": 160,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "ELT"
+    },
+    {
+     "id": "control",
+     "name": "Control in the cockpit",
+     "kind": "control",
+     "value": "L:MY_SWITCH"
+    },
+    {
+     "id": "off",
+     "name": "Value when off",
+     "kind": "number",
+     "value": "0"
+    },
+    {
+     "id": "on",
+     "name": "Value when on",
+     "kind": "number",
+     "value": "1"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 100,
+     "h": 160,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 20,
+     "y": 144,
+     "w": 60,
+     "h": 12,
+     "text": "OFF",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "toggle",
+     "x": 24,
+     "y": 42,
+     "w": 52,
+     "h": 96,
+     "name": "Switch",
+     "value": "abs([$control] - $on) < abs([$control] - $off)"
+    },
+    {
+     "type": "kit",
+     "kit": "guard",
+     "x": 18,
+     "y": 30,
+     "w": 64,
+     "h": 112,
+     "name": "Cover",
+     "value": "abs([$control] - $on) < abs([$control] - $off)"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 24,
+     "w": 100,
+     "h": 136,
+     "value": "[$control]",
+     "tap": "next",
+     "positions": [
+      {
+       "value": "$off",
+       "events": [
+        "$control:$off"
+       ],
+       "name": "Off"
+      },
+      {
+       "value": "$on",
+       "events": [
+        "$control:$on"
+       ],
+       "name": "On"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lit-button",
+   "name": "Button with two lights",
+   "group": "Switches",
+   "width": 100,
+   "height": 120,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "ENG 1 A.ICE"
+    },
+    {
+     "id": "control",
+     "name": "Control in the cockpit",
+     "kind": "control",
+     "value": "B:AIRLINER_ENG1_ICE"
+    },
+    {
+     "id": "upper",
+     "name": "Upper light",
+     "kind": "text",
+     "value": "FAULT"
+    },
+    {
+     "id": "upper_on",
+     "name": "Upper light is on when",
+     "kind": "value",
+     "value": "0"
+    },
+    {
+     "id": "lower",
+     "name": "Lower light",
+     "kind": "text",
+     "value": "ON"
+    },
+    {
+     "id": "lower_on",
+     "name": "Lower light is on when",
+     "kind": "value",
+     "value": "[$control] > 0"
+    },
+    {
+     "id": "color",
+     "name": "Lower light: colour",
+     "kind": "color",
+     "value": "@blue"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 100,
+     "h": 120,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "key",
+     "x": 14,
+     "y": 30,
+     "w": 72,
+     "h": 76,
+     "name": "Button"
+    },
+    {
+     "type": "kit",
+     "kit": "legend",
+     "x": 21,
+     "y": 37,
+     "w": 58,
+     "h": 29,
+     "name": "Upper light",
+     "text": "$upper",
+     "size": 15,
+     "value": "$upper_on",
+     "color": "@amber"
+    },
+    {
+     "type": "kit",
+     "kit": "legend",
+     "x": 21,
+     "y": 70,
+     "w": 58,
+     "h": 29,
+     "name": "Lower light",
+     "text": "$lower",
+     "size": 15,
+     "value": "$lower_on",
+     "color": "$color"
+    }
+   ],
+   "areas": [
+    {
+     "type": "press",
+     "x": 14,
+     "y": 30,
+     "w": 72,
+     "h": 76,
+     "events": [
+      "$control:!"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hold-button",
+   "name": "Button to hold (starter)",
+   "group": "Switches",
+   "width": 100,
+   "height": 120,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "STARTER"
+    },
+    {
+     "id": "down",
+     "name": "When pressed",
+     "kind": "event",
+     "value": "K:SET_STARTER1_HELD:1"
+    },
+    {
+     "id": "up",
+     "name": "When let go",
+     "kind": "event",
+     "value": "K:SET_STARTER1_HELD:0"
+    },
+    {
+     "id": "light",
+     "name": "Lit when",
+     "kind": "value",
+     "value": "[GENERAL ENG STARTER:1, bool]"
+    },
+    {
+     "id": "color",
+     "name": "Colour of the light",
+     "kind": "color",
+     "value": "@green"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 100,
+     "h": 120,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "key",
+     "x": 14,
+     "y": 32,
+     "w": 72,
+     "h": 72,
+     "name": "Button",
+     "look": "round",
+     "value": "$light",
+     "color": "$color"
+    }
+   ],
+   "areas": [
+    {
+     "type": "press",
+     "x": 14,
+     "y": 32,
+     "w": 72,
+     "h": 72,
+     "events": [
+      "$down"
+     ],
+     "release": [
+      "$up"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "event-button",
+   "name": "Push button",
+   "group": "Switches",
+   "width": 100,
+   "height": 60,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "AP"
+    },
+    {
+     "id": "event",
+     "name": "Sends",
+     "kind": "event",
+     "value": "K:AP_MASTER"
+    },
+    {
+     "id": "light",
+     "name": "Lit when",
+     "kind": "value",
+     "value": "[AUTOPILOT MASTER, bool]"
+    },
+    {
+     "id": "color",
+     "name": "Colour of the light",
+     "kind": "color",
+     "value": "@green"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "key",
+     "x": 1,
+     "y": 1,
+     "w": 98,
+     "h": 58,
+     "name": "Button",
+     "text": "$label",
+     "value": "$light",
+     "color": "$color"
+    }
+   ],
+   "areas": [
+    {
+     "type": "press",
+     "x": 0,
+     "y": 0,
+     "w": 100,
+     "h": 60,
+     "events": [
+      "$event"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fuel-selector",
+   "name": "Selector with three positions (fuel)",
+   "group": "Selectors and levers",
+   "width": 200,
+   "height": 190,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "FUEL"
+    },
+    {
+     "id": "control",
+     "name": "Control in the cockpit",
+     "kind": "control",
+     "value": "B:FUEL_SELECTOR_1"
+    },
+    {
+     "id": "left",
+     "name": "Name, left",
+     "kind": "text",
+     "value": "LEFT"
+    },
+    {
+     "id": "both",
+     "name": "Name, middle",
+     "kind": "text",
+     "value": "BOTH"
+    },
+    {
+     "id": "right",
+     "name": "Name, right",
+     "kind": "text",
+     "value": "RIGHT"
+    },
+    {
+     "id": "v_left",
+     "name": "Value, left",
+     "kind": "number",
+     "value": "0"
+    },
+    {
+     "id": "v_both",
+     "name": "Value, middle",
+     "kind": "number",
+     "value": "1"
+    },
+    {
+     "id": "v_right",
+     "name": "Value, right",
+     "kind": "number",
+     "value": "2"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 200,
+     "h": 190,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 10,
+     "y": 64,
+     "w": 46,
+     "h": 18,
+     "text": "$left"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 65,
+     "y": 28,
+     "w": 70,
+     "h": 18,
+     "text": "$both"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 144,
+     "y": 64,
+     "w": 46,
+     "h": 18,
+     "text": "$right"
+    },
+    {
+     "type": "kit",
+     "kit": "knob",
+     "x": 50,
+     "y": 62,
+     "w": 100,
+     "h": 100,
+     "name": "Selector",
+     "bind": {
+      "rotate": {
+       "v": "[$control]",
+       "map": [
+        ["$v_left", -60],
+        ["$v_both", 0],
+        ["$v_right", 60]
+       ]
+      }
+     },
+     "look": "pointer"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 24,
+     "w": 200,
+     "h": 166,
+     "value": "[$control]",
+     "positions": [
+      {
+       "value": "$v_left",
+       "x": 33,
+       "y": 73,
+       "events": [
+        "$control:$v_left"
+       ],
+       "name": "Left"
+      },
+      {
+       "value": "$v_both",
+       "x": 100,
+       "y": 37,
+       "events": [
+        "$control:$v_both"
+       ],
+       "name": "Middle"
+      },
+      {
+       "value": "$v_right",
+       "x": 167,
+       "y": 73,
+       "events": [
+        "$control:$v_right"
+       ],
+       "name": "Right"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ignition-key",
+   "name": "Ignition switch (magnetos)",
+   "group": "Selectors and levers",
+   "width": 220,
+   "height": 180,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "IGNITION"
+    },
+    {
+     "id": "control",
+     "name": "Control in the cockpit",
+     "kind": "control",
+     "value": "B:ENGINE_MAGNETO_1"
+    },
+    {
+     "id": "start",
+     "name": "START, when held",
+     "kind": "event",
+     "value": "K:SET_STARTER1_HELD:1"
+    },
+    {
+     "id": "stop",
+     "name": "START, when let go",
+     "kind": "event",
+     "value": "K:SET_STARTER1_HELD:0"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 220,
+     "h": 180,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 6,
+     "y": 113,
+     "w": 48,
+     "h": 18,
+     "text": "OFF"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 29.4,
+     "y": 56.4,
+     "w": 48,
+     "h": 18,
+     "text": "R"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 86,
+     "y": 33,
+     "w": 48,
+     "h": 18,
+     "text": "L"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 142.6,
+     "y": 56.4,
+     "w": 48,
+     "h": 18,
+     "text": "BOTH"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 166,
+     "y": 113,
+     "w": 48,
+     "h": 18,
+     "text": "START"
+    },
+    {
+     "type": "kit",
+     "kit": "knob",
+     "x": 60,
+     "y": 72,
+     "w": 100,
+     "h": 100,
+     "name": "Selector",
+     "bind": {
+      "rotate": {
+       "v": "[$control]",
+       "map": [
+        [0, -90],
+        [1, -45],
+        [2, 0],
+        [3, 45],
+        [4, 90]
+       ]
+      }
+     },
+     "look": "pointer"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 24,
+     "w": 220,
+     "h": 156,
+     "value": "[$control]",
+     "positions": [
+      {
+       "value": 0,
+       "x": 30,
+       "y": 122,
+       "events": [
+        "$control:0"
+       ],
+       "name": "OFF"
+      },
+      {
+       "value": 1,
+       "x": 53.4,
+       "y": 65.4,
+       "events": [
+        "$control:1"
+       ],
+       "name": "R"
+      },
+      {
+       "value": 2,
+       "x": 110,
+       "y": 42,
+       "events": [
+        "$control:2"
+       ],
+       "name": "L"
+      },
+      {
+       "value": 3,
+       "x": 166.6,
+       "y": 65.4,
+       "events": [
+        "$control:3"
+       ],
+       "name": "BOTH"
+      }
+     ]
+    },
+    {
+     "type": "press",
+     "x": 164,
+     "y": 100,
+     "w": 56,
+     "h": 44,
+     "events": [
+      "$start"
+     ],
+     "release": [
+      "$stop"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "landing-gear",
+   "name": "Landing gear lever and lights",
+   "group": "Selectors and levers",
+   "width": 214,
+   "height": 240,
+   "fields": [],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 214,
+     "h": 240,
+     "name": "Plate",
+     "title": "LANDING GEAR",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "lamp",
+     "x": 38,
+     "y": 58,
+     "w": 34,
+     "h": 34,
+     "name": "Nose light",
+     "bind": {
+      "fill": {
+       "v": "[GEAR CENTER POSITION, percent]",
+       "map": [
+        [0, "#12201a"],
+        [1, "@red"],
+        [99, "@green"]
+       ]
+      }
+     },
+     "value": "0"
+    },
+    {
+     "type": "kit",
+     "kit": "lamp",
+     "x": 12,
+     "y": 116,
+     "w": 34,
+     "h": 34,
+     "name": "Left light",
+     "bind": {
+      "fill": {
+       "v": "[GEAR LEFT POSITION, percent]",
+       "map": [
+        [0, "#12201a"],
+        [1, "@red"],
+        [99, "@green"]
+       ]
+      }
+     },
+     "value": "0"
+    },
+    {
+     "type": "kit",
+     "kit": "lamp",
+     "x": 64,
+     "y": 116,
+     "w": 34,
+     "h": 34,
+     "name": "Right light",
+     "bind": {
+      "fill": {
+       "v": "[GEAR RIGHT POSITION, percent]",
+       "map": [
+        [0, "#12201a"],
+        [1, "@red"],
+        [99, "@green"]
+       ]
+      }
+     },
+     "value": "0"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 30,
+     "y": 94,
+     "w": 50,
+     "h": 12,
+     "text": "NOSE",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 4,
+     "y": 152,
+     "w": 50,
+     "h": 12,
+     "text": "LEFT",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 56,
+     "y": 152,
+     "w": 50,
+     "h": 12,
+     "text": "RIGHT",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "slot",
+     "x": 125,
+     "y": 36,
+     "w": 16,
+     "h": 184,
+     "name": "Slot"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 166,
+     "y": 58,
+     "w": 42,
+     "h": 16,
+     "text": "UP"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 166,
+     "y": 178,
+     "w": 42,
+     "h": 16,
+     "text": "DOWN"
+    },
+    {
+     "type": "kit",
+     "kit": "handle",
+     "x": 105,
+     "y": 38,
+     "w": 56,
+     "h": 56,
+     "name": "Lever",
+     "bind": {
+      "y": {
+       "v": "[GEAR HANDLE POSITION, bool]",
+       "map": [
+        [0, 0],
+        [1, 120]
+       ]
+      }
+     },
+     "look": "wheel"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 102,
+     "y": 28,
+     "w": 112,
+     "h": 206,
+     "value": "[GEAR HANDLE POSITION, bool]",
+     "positions": [
+      {
+       "value": 0,
+       "x": 133,
+       "y": 66,
+       "events": [
+        "K:GEAR_SET:0"
+       ],
+       "name": "Up"
+      },
+      {
+       "value": 1,
+       "x": 133,
+       "y": 186,
+       "events": [
+        "K:GEAR_SET:1"
+       ],
+       "name": "Down"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gear-lights",
+   "name": "Landing gear lights",
+   "group": "Lights",
+   "width": 120,
+   "height": 130,
+   "fields": [],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 120,
+     "h": 130,
+     "name": "Plate",
+     "title": "GEAR",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "lamp",
+     "x": 43,
+     "y": 30,
+     "w": 34,
+     "h": 34,
+     "name": "Nose light",
+     "bind": {
+      "fill": {
+       "v": "[GEAR CENTER POSITION, percent]",
+       "map": [
+        [0, "#12201a"],
+        [1, "@red"],
+        [99, "@green"]
+       ]
+      }
+     },
+     "value": "0"
+    },
+    {
+     "type": "kit",
+     "kit": "lamp",
+     "x": 14,
+     "y": 78,
+     "w": 34,
+     "h": 34,
+     "name": "Left light",
+     "bind": {
+      "fill": {
+       "v": "[GEAR LEFT POSITION, percent]",
+       "map": [
+        [0, "#12201a"],
+        [1, "@red"],
+        [99, "@green"]
+       ]
+      }
+     },
+     "value": "0"
+    },
+    {
+     "type": "kit",
+     "kit": "lamp",
+     "x": 72,
+     "y": 78,
+     "w": 34,
+     "h": 34,
+     "name": "Right light",
+     "bind": {
+      "fill": {
+       "v": "[GEAR RIGHT POSITION, percent]",
+       "map": [
+        [0, "#12201a"],
+        [1, "@red"],
+        [99, "@green"]
+       ]
+      }
+     },
+     "value": "0"
+    }
+   ],
+   "areas": []
+  },
+  {
+   "id": "flap-lever",
+   "name": "Flap lever",
+   "group": "Selectors and levers",
+   "width": 130,
+   "height": 230,
+   "fields": [],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 230,
+     "name": "Plate",
+     "title": "FLAPS",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "slot",
+     "x": 78,
+     "y": 38,
+     "w": 14,
+     "h": 174,
+     "name": "Slot"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 8,
+     "y": 39,
+     "w": 38,
+     "h": 18,
+     "text": "UP",
+     "align": "right"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 8,
+     "y": 85,
+     "w": 38,
+     "h": 18,
+     "text": "10",
+     "align": "right"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 8,
+     "y": 131,
+     "w": 38,
+     "h": 18,
+     "text": "20",
+     "align": "right"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 8,
+     "y": 177,
+     "w": 38,
+     "h": 18,
+     "text": "FULL",
+     "align": "right"
+    },
+    {
+     "type": "rect",
+     "x": 51,
+     "y": 47,
+     "w": 9,
+     "h": 2,
+     "name": "Mark UP",
+     "fill": "@ink"
+    },
+    {
+     "type": "rect",
+     "x": 51,
+     "y": 93,
+     "w": 9,
+     "h": 2,
+     "name": "Mark 10",
+     "fill": "@ink"
+    },
+    {
+     "type": "rect",
+     "x": 51,
+     "y": 139,
+     "w": 9,
+     "h": 2,
+     "name": "Mark 20",
+     "fill": "@ink"
+    },
+    {
+     "type": "rect",
+     "x": 51,
+     "y": 185,
+     "w": 9,
+     "h": 2,
+     "name": "Mark FULL",
+     "fill": "@ink"
+    },
+    {
+     "type": "kit",
+     "kit": "handle",
+     "x": 62,
+     "y": 34,
+     "w": 46,
+     "h": 28,
+     "name": "Handle",
+     "bind": {
+      "y": {
+       "v": "[FLAPS HANDLE INDEX, number]",
+       "map": [
+        [0, 0],
+        [1, 46],
+        [2, 92],
+        [3, 138]
+       ]
+      }
+     },
+     "color": "@ivory"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 26,
+     "w": 130,
+     "h": 204,
+     "value": "[FLAPS HANDLE INDEX, number]",
+     "positions": [
+      {
+       "value": 0,
+       "x": 85,
+       "y": 48,
+       "events": [
+        "K:FLAPS_UP"
+       ],
+       "name": "UP"
+      },
+      {
+       "value": 1,
+       "x": 85,
+       "y": 94,
+       "events": [
+        "K:FLAPS_1"
+       ],
+       "name": "10"
+      },
+      {
+       "value": 2,
+       "x": 85,
+       "y": 140,
+       "events": [
+        "K:FLAPS_2"
+       ],
+       "name": "20"
+      },
+      {
+       "value": 3,
+       "x": 85,
+       "y": 186,
+       "events": [
+        "K:FLAPS_DOWN"
+       ],
+       "name": "FULL"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parking-brake",
+   "name": "Parking brake",
+   "group": "Selectors and levers",
+   "width": 130,
+   "height": 150,
+   "fields": [],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 150,
+     "name": "Plate",
+     "title": "PARK BRAKE",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "slot",
+     "x": 58,
+     "y": 34,
+     "w": 14,
+     "h": 78,
+     "name": "Slot"
+    },
+    {
+     "type": "kit",
+     "kit": "handle",
+     "x": 27,
+     "y": 36,
+     "w": 76,
+     "h": 28,
+     "name": "Handle",
+     "bind": {
+      "y": {
+       "v": "[BRAKE PARKING POSITION, bool]",
+       "map": [
+        [0, 0],
+        [1, 44]
+       ]
+      }
+     },
+     "look": "tee",
+     "color": "#b8342b"
+    },
+    {
+     "type": "kit",
+     "kit": "legend",
+     "x": 35,
+     "y": 120,
+     "w": 60,
+     "h": 18,
+     "name": "State",
+     "text": "SET",
+     "value": "[BRAKE PARKING POSITION, bool]",
+     "color": "@red"
+    }
+   ],
+   "areas": [
+    {
+     "type": "choose",
+     "x": 0,
+     "y": 26,
+     "w": 130,
+     "h": 124,
+     "value": "[BRAKE PARKING POSITION, bool]",
+     "tap": "next",
+     "positions": [
+      {
+       "value": 0,
+       "events": [
+        "K:PARKING_BRAKE_SET:0"
+       ],
+       "name": "Released"
+      },
+      {
+       "value": 1,
+       "events": [
+        "K:PARKING_BRAKE_SET:1"
+       ],
+       "name": "Set"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lever",
+   "name": "Lever to slide (throttle)",
+   "group": "Selectors and levers",
+   "width": 100,
+   "height": 250,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "THROTTLE"
+    },
+    {
+     "id": "value",
+     "name": "Position now",
+     "kind": "value",
+     "value": "[GENERAL ENG THROTTLE LEVER POSITION:1, percent] * 163.83"
+    },
+    {
+     "id": "event",
+     "name": "Sends ({} is the position)",
+     "kind": "event",
+     "value": "K:THROTTLE1_SET:{}"
+    },
+    {
+     "id": "min",
+     "name": "Lowest position",
+     "kind": "number",
+     "value": "0"
+    },
+    {
+     "id": "max",
+     "name": "Highest position",
+     "kind": "number",
+     "value": "16383"
+    },
+    {
+     "id": "color",
+     "name": "Colour",
+     "kind": "color",
+     "value": "@key"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 100,
+     "h": 250,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "slot",
+     "x": 43,
+     "y": 34,
+     "w": 14,
+     "h": 198,
+     "name": "Slot"
+    },
+    {
+     "type": "rect",
+     "x": 12,
+     "y": 56,
+     "w": 10,
+     "h": 1.5,
+     "name": "Mark",
+     "fill": "@dim"
+    },
+    {
+     "type": "rect",
+     "x": 12,
+     "y": 94.5,
+     "w": 6,
+     "h": 1.5,
+     "name": "Mark",
+     "fill": "@dim"
+    },
+    {
+     "type": "rect",
+     "x": 12,
+     "y": 133,
+     "w": 10,
+     "h": 1.5,
+     "name": "Mark",
+     "fill": "@dim"
+    },
+    {
+     "type": "rect",
+     "x": 12,
+     "y": 171.5,
+     "w": 6,
+     "h": 1.5,
+     "name": "Mark",
+     "fill": "@dim"
+    },
+    {
+     "type": "rect",
+     "x": 12,
+     "y": 210,
+     "w": 10,
+     "h": 1.5,
+     "name": "Mark",
+     "fill": "@dim"
+    },
+    {
+     "type": "kit",
+     "kit": "handle",
+     "x": 22,
+     "y": 194,
+     "w": 56,
+     "h": 32,
+     "name": "Handle",
+     "bind": {
+      "y": {
+       "v": "$value",
+       "map": [
+        ["$min", 0],
+        ["$max", -154]
+       ]
+      }
+     },
+     "color": "$color"
+    }
+   ],
+   "areas": [
+    {
+     "type": "slide",
+     "x": 0,
+     "y": 56,
+     "w": 100,
+     "h": 154,
+     "value": "$value",
+     "min": "$min",
+     "max": "$max",
+     "step": 1,
+     "events": [
+      "$event"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob",
+   "name": "Knob to turn",
+   "group": "Selectors and levers",
+   "width": 110,
+   "height": 150,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "HDG"
+    },
+    {
+     "id": "inc",
+     "name": "Turned right",
+     "kind": "event",
+     "value": "K:HEADING_BUG_INC"
+    },
+    {
+     "id": "dec",
+     "name": "Turned left",
+     "kind": "event",
+     "value": "K:HEADING_BUG_DEC"
+    },
+    {
+     "id": "push",
+     "name": "Held for a moment",
+     "kind": "event",
+     "value": "K:HEADING_BUG_SET:0"
+    },
+    {
+     "id": "value",
+     "name": "Value shown",
+     "kind": "value",
+     "value": "[AUTOPILOT HEADING LOCK DIR, degrees]"
+    },
+    {
+     "id": "pad",
+     "name": "Digits shown",
+     "kind": "number",
+     "value": "3"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 110,
+     "h": 150,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "knob",
+     "x": 17,
+     "y": 30,
+     "w": 76,
+     "h": 76,
+     "name": "Knob",
+     "bind": {
+      "rotate": {
+       "v": "$value"
+      }
+     }
+    },
+    {
+     "type": "kit",
+     "kit": "number",
+     "x": 27,
+     "y": 114,
+     "w": 56,
+     "h": 24,
+     "name": "Number",
+     "value": "$value",
+     "pad": "$pad"
+    }
+   ],
+   "areas": [
+    {
+     "type": "turn",
+     "x": 13,
+     "y": 26,
+     "w": 84,
+     "h": 84,
+     "inc": [
+      "$inc"
+     ],
+     "dec": [
+      "$dec"
+     ],
+     "push": [
+      "$push"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "light",
+   "name": "Lit words",
+   "group": "Lights",
+   "width": 140,
+   "height": 40,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "LOW FUEL"
+    },
+    {
+     "id": "value",
+     "name": "Lit when",
+     "kind": "value",
+     "value": "[FUEL TOTAL QUANTITY, gallons] < 10"
+    },
+    {
+     "id": "color",
+     "name": "Colour",
+     "kind": "color",
+     "value": "@amber"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "legend",
+     "x": 1,
+     "y": 1,
+     "w": 138,
+     "h": 38,
+     "name": "Light",
+     "text": "$label",
+     "value": "$value",
+     "color": "$color"
+    }
+   ],
+   "areas": []
+  },
+  {
+   "id": "number",
+   "name": "Number with a name",
+   "group": "Gauges",
+   "width": 150,
+   "height": 76,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "FUEL TOTAL"
+    },
+    {
+     "id": "value",
+     "name": "Value",
+     "kind": "value",
+     "value": "[FUEL TOTAL QUANTITY, gallons]"
+    },
+    {
+     "id": "decimals",
+     "name": "Digits after the point",
+     "kind": "number",
+     "value": "1"
+    },
+    {
+     "id": "unit",
+     "name": "Unit",
+     "kind": "text",
+     "value": "GAL"
+    },
+    {
+     "id": "color",
+     "name": "Colour",
+     "kind": "color",
+     "value": "@green"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 150,
+     "h": 76,
+     "name": "Plate",
+     "title": "$label",
+     "screws": false
+    },
+    {
+     "type": "kit",
+     "kit": "number",
+     "x": 10,
+     "y": 26,
+     "w": 130,
+     "h": 40,
+     "name": "Number",
+     "value": "$value",
+     "unit": "$unit",
+     "color": "$color",
+     "decimals": "$decimals"
+    }
+   ],
+   "areas": []
+  },
+  {
+   "id": "round-gauge",
+   "name": "Round gauge",
+   "group": "Gauges",
+   "width": 200,
+   "height": 200,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "OIL PSI"
+    },
+    {
+     "id": "value",
+     "name": "Value",
+     "kind": "value",
+     "value": "[GENERAL ENG OIL PRESSURE:1, psi]"
+    },
+    {
+     "id": "min",
+     "name": "Lowest number",
+     "kind": "number",
+     "value": "0"
+    },
+    {
+     "id": "max",
+     "name": "Highest number",
+     "kind": "number",
+     "value": "120"
+    },
+    {
+     "id": "major",
+     "name": "A number each",
+     "kind": "number",
+     "value": "20"
+    },
+    {
+     "id": "minor",
+     "name": "A mark each",
+     "kind": "number",
+     "value": "5"
+    },
+    {
+     "id": "green_from",
+     "name": "Green from",
+     "kind": "number",
+     "value": "60"
+    },
+    {
+     "id": "green_to",
+     "name": "Green to",
+     "kind": "number",
+     "value": "90"
+    },
+    {
+     "id": "red_from",
+     "name": "Red from",
+     "kind": "number",
+     "value": "115"
+    },
+    {
+     "id": "red_to",
+     "name": "Red to",
+     "kind": "number",
+     "value": "120"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "face",
+     "x": 4,
+     "y": 4,
+     "w": 192,
+     "h": 192,
+     "name": "Body"
+    },
+    {
+     "type": "kit",
+     "kit": "dial",
+     "x": 4,
+     "y": 4,
+     "w": 192,
+     "h": 192,
+     "name": "Marks and numbers",
+     "min": "$min",
+     "max": "$max",
+     "major": "$major",
+     "minor": "$minor",
+     "green_from": "$green_from",
+     "green_to": "$green_to",
+     "red_from": "$red_from",
+     "red_to": "$red_to"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 60,
+     "y": 128,
+     "w": 80,
+     "h": 16,
+     "text": "$label",
+     "color": "#a9adb3"
+    },
+    {
+     "type": "kit",
+     "kit": "number",
+     "x": 74,
+     "y": 148,
+     "w": 52,
+     "h": 22,
+     "name": "Number",
+     "value": "$value",
+     "color": "@white"
+    },
+    {
+     "type": "kit",
+     "kit": "needle",
+     "x": 4,
+     "y": 4,
+     "w": 192,
+     "h": 192,
+     "name": "Needle",
+     "value": "$value",
+     "min": "$min",
+     "max": "$max"
+    }
+   ],
+   "areas": []
+  },
+  {
+   "id": "fuel-bars",
+   "name": "Two bars (fuel left and right)",
+   "group": "Gauges",
+   "width": 130,
+   "height": 200,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "FUEL GAL"
+    },
+    {
+     "id": "left",
+     "name": "Value, left",
+     "kind": "value",
+     "value": "[FUEL LEFT QUANTITY, gallons]"
+    },
+    {
+     "id": "right",
+     "name": "Value, right",
+     "kind": "value",
+     "value": "[FUEL RIGHT QUANTITY, gallons]"
+    },
+    {
+     "id": "full",
+     "name": "Full is",
+     "kind": "number",
+     "value": "28"
+    },
+    {
+     "id": "low",
+     "name": "Red below",
+     "kind": "number",
+     "value": "5"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 200,
+     "name": "Plate",
+     "title": "$label",
+     "screws": true
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 14,
+     "y": 26,
+     "w": 44,
+     "h": 12,
+     "text": "L",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "bar",
+     "x": 23,
+     "y": 42,
+     "w": 26,
+     "h": 116,
+     "name": "Bar L",
+     "value": "$left",
+     "max": "$full",
+     "low": "$low"
+    },
+    {
+     "type": "kit",
+     "kit": "number",
+     "x": 14,
+     "y": 164,
+     "w": 44,
+     "h": 24,
+     "name": "Number L",
+     "value": "$left",
+     "color": "@white"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 72,
+     "y": 26,
+     "w": 44,
+     "h": 12,
+     "text": "R",
+     "level": "small"
+    },
+    {
+     "type": "kit",
+     "kit": "bar",
+     "x": 81,
+     "y": 42,
+     "w": 26,
+     "h": 116,
+     "name": "Bar R",
+     "value": "$right",
+     "max": "$full",
+     "low": "$low"
+    },
+    {
+     "type": "kit",
+     "kit": "number",
+     "x": 72,
+     "y": 164,
+     "w": 44,
+     "h": 24,
+     "name": "Number R",
+     "value": "$right",
+     "color": "@white"
+    }
+   ],
+   "areas": []
+  },
+  {
+   "id": "heading-tape",
+   "name": "Strip of numbers (heading)",
+   "group": "Gauges",
+   "width": 300,
+   "height": 56,
+   "fields": [
+    {
+     "id": "value",
+     "name": "Value",
+     "kind": "value",
+     "value": "[HEADING INDICATOR, degrees]"
+    },
+    {
+     "id": "span",
+     "name": "Shows at a time",
+     "kind": "number",
+     "value": "80"
+    },
+    {
+     "id": "major",
+     "name": "A number each",
+     "kind": "number",
+     "value": "10"
+    },
+    {
+     "id": "minor",
+     "name": "A mark each",
+     "kind": "number",
+     "value": "5"
+    },
+    {
+     "id": "wrap",
+     "name": "Starts again after (0: never)",
+     "kind": "number",
+     "value": "360"
+    },
+    {
+     "id": "pad",
+     "name": "Digits, at least",
+     "kind": "number",
+     "value": "3"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "strip",
+     "x": 1,
+     "y": 1,
+     "w": 298,
+     "h": 54,
+     "name": "Strip",
+     "value": "$value",
+     "span": "$span",
+     "major": "$major",
+     "minor": "$minor",
+     "wrap": "$wrap",
+     "pad": "$pad",
+     "size": 18
+    }
+   ],
+   "areas": []
+  },
+  {
+   "id": "light-switches",
+   "name": "Panel of light switches",
+   "group": "Panels",
+   "width": 510,
+   "height": 180,
+   "fields": [
+    {
+     "id": "title",
+     "name": "Name of the panel",
+     "kind": "text",
+     "value": "LIGHTS"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "plate",
+     "x": 0,
+     "y": 0,
+     "w": 510,
+     "h": 180,
+     "name": "Plate",
+     "title": "$title",
+     "screws": true
+    },
+    {
+     "type": "group",
+     "x": 5,
+     "y": 26,
+     "w": 100,
+     "h": 150,
+     "name": "Switch",
+     "width": 100,
+     "height": 150,
+     "fields": [
+      {
+       "id": "label",
+       "name": "Name",
+       "kind": "text",
+       "value": "BEACON"
+      },
+      {
+       "id": "control",
+       "name": "Control in the cockpit",
+       "kind": "control",
+       "value": "B:LIGHTING_BEACON_1"
+      },
+      {
+       "id": "off",
+       "name": "Value when off",
+       "kind": "number",
+       "value": "0"
+      },
+      {
+       "id": "on",
+       "name": "Value when on",
+       "kind": "number",
+       "value": "1"
+      }
+     ],
+     "parts": [
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 13,
+       "y": 5,
+       "w": 74,
+       "h": 18,
+       "name": "Name",
+       "text": "$label"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 26,
+       "w": 60,
+       "h": 12,
+       "text": "ON",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 134,
+       "w": 60,
+       "h": 12,
+       "text": "OFF",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "toggle",
+       "x": 18,
+       "y": 40,
+       "w": 64,
+       "h": 92,
+       "name": "Switch",
+       "value": "abs([$control] - $on) < abs([$control] - $off)"
+      }
+     ],
+     "areas": [
+      {
+       "type": "choose",
+       "x": 0,
+       "y": 24,
+       "w": 100,
+       "h": 126,
+       "value": "[$control]",
+       "tap": "next",
+       "positions": [
+        {
+         "value": "$off",
+         "events": [
+          "$control:$off"
+         ],
+         "name": "Off"
+        },
+        {
+         "value": "$on",
+         "events": [
+          "$control:$on"
+         ],
+         "name": "On"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "group",
+     "x": 105,
+     "y": 26,
+     "w": 100,
+     "h": 150,
+     "name": "Switch",
+     "width": 100,
+     "height": 150,
+     "fields": [
+      {
+       "id": "label",
+       "name": "Name",
+       "kind": "text",
+       "value": "LAND"
+      },
+      {
+       "id": "control",
+       "name": "Control in the cockpit",
+       "kind": "control",
+       "value": "B:LIGHTING_LANDING_1"
+      },
+      {
+       "id": "off",
+       "name": "Value when off",
+       "kind": "number",
+       "value": "0"
+      },
+      {
+       "id": "on",
+       "name": "Value when on",
+       "kind": "number",
+       "value": "1"
+      }
+     ],
+     "parts": [
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 13,
+       "y": 5,
+       "w": 74,
+       "h": 18,
+       "name": "Name",
+       "text": "$label"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 26,
+       "w": 60,
+       "h": 12,
+       "text": "ON",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 134,
+       "w": 60,
+       "h": 12,
+       "text": "OFF",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "toggle",
+       "x": 18,
+       "y": 40,
+       "w": 64,
+       "h": 92,
+       "name": "Switch",
+       "value": "abs([$control] - $on) < abs([$control] - $off)"
+      }
+     ],
+     "areas": [
+      {
+       "type": "choose",
+       "x": 0,
+       "y": 24,
+       "w": 100,
+       "h": 126,
+       "value": "[$control]",
+       "tap": "next",
+       "positions": [
+        {
+         "value": "$off",
+         "events": [
+          "$control:$off"
+         ],
+         "name": "Off"
+        },
+        {
+         "value": "$on",
+         "events": [
+          "$control:$on"
+         ],
+         "name": "On"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "group",
+     "x": 205,
+     "y": 26,
+     "w": 100,
+     "h": 150,
+     "name": "Switch",
+     "width": 100,
+     "height": 150,
+     "fields": [
+      {
+       "id": "label",
+       "name": "Name",
+       "kind": "text",
+       "value": "TAXI"
+      },
+      {
+       "id": "control",
+       "name": "Control in the cockpit",
+       "kind": "control",
+       "value": "B:LIGHTING_TAXI_1"
+      },
+      {
+       "id": "off",
+       "name": "Value when off",
+       "kind": "number",
+       "value": "0"
+      },
+      {
+       "id": "on",
+       "name": "Value when on",
+       "kind": "number",
+       "value": "1"
+      }
+     ],
+     "parts": [
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 13,
+       "y": 5,
+       "w": 74,
+       "h": 18,
+       "name": "Name",
+       "text": "$label"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 26,
+       "w": 60,
+       "h": 12,
+       "text": "ON",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 134,
+       "w": 60,
+       "h": 12,
+       "text": "OFF",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "toggle",
+       "x": 18,
+       "y": 40,
+       "w": 64,
+       "h": 92,
+       "name": "Switch",
+       "value": "abs([$control] - $on) < abs([$control] - $off)"
+      }
+     ],
+     "areas": [
+      {
+       "type": "choose",
+       "x": 0,
+       "y": 24,
+       "w": 100,
+       "h": 126,
+       "value": "[$control]",
+       "tap": "next",
+       "positions": [
+        {
+         "value": "$off",
+         "events": [
+          "$control:$off"
+         ],
+         "name": "Off"
+        },
+        {
+         "value": "$on",
+         "events": [
+          "$control:$on"
+         ],
+         "name": "On"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "group",
+     "x": 305,
+     "y": 26,
+     "w": 100,
+     "h": 150,
+     "name": "Switch",
+     "width": 100,
+     "height": 150,
+     "fields": [
+      {
+       "id": "label",
+       "name": "Name",
+       "kind": "text",
+       "value": "NAV"
+      },
+      {
+       "id": "control",
+       "name": "Control in the cockpit",
+       "kind": "control",
+       "value": "B:LIGHTING_NAV_0"
+      },
+      {
+       "id": "off",
+       "name": "Value when off",
+       "kind": "number",
+       "value": "0"
+      },
+      {
+       "id": "on",
+       "name": "Value when on",
+       "kind": "number",
+       "value": "1"
+      }
+     ],
+     "parts": [
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 13,
+       "y": 5,
+       "w": 74,
+       "h": 18,
+       "name": "Name",
+       "text": "$label"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 26,
+       "w": 60,
+       "h": 12,
+       "text": "ON",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 134,
+       "w": 60,
+       "h": 12,
+       "text": "OFF",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "toggle",
+       "x": 18,
+       "y": 40,
+       "w": 64,
+       "h": 92,
+       "name": "Switch",
+       "value": "abs([$control] - $on) < abs([$control] - $off)"
+      }
+     ],
+     "areas": [
+      {
+       "type": "choose",
+       "x": 0,
+       "y": 24,
+       "w": 100,
+       "h": 126,
+       "value": "[$control]",
+       "tap": "next",
+       "positions": [
+        {
+         "value": "$off",
+         "events": [
+          "$control:$off"
+         ],
+         "name": "Off"
+        },
+        {
+         "value": "$on",
+         "events": [
+          "$control:$on"
+         ],
+         "name": "On"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "group",
+     "x": 405,
+     "y": 26,
+     "w": 100,
+     "h": 150,
+     "name": "Switch",
+     "width": 100,
+     "height": 150,
+     "fields": [
+      {
+       "id": "label",
+       "name": "Name",
+       "kind": "text",
+       "value": "STROBE"
+      },
+      {
+       "id": "control",
+       "name": "Control in the cockpit",
+       "kind": "control",
+       "value": "B:LIGHTING_STROBE_0"
+      },
+      {
+       "id": "off",
+       "name": "Value when off",
+       "kind": "number",
+       "value": "0"
+      },
+      {
+       "id": "on",
+       "name": "Value when on",
+       "kind": "number",
+       "value": "1"
+      }
+     ],
+     "parts": [
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 13,
+       "y": 5,
+       "w": 74,
+       "h": 18,
+       "name": "Name",
+       "text": "$label"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 26,
+       "w": 60,
+       "h": 12,
+       "text": "ON",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "label",
+       "x": 20,
+       "y": 134,
+       "w": 60,
+       "h": 12,
+       "text": "OFF",
+       "level": "small"
+      },
+      {
+       "type": "kit",
+       "kit": "toggle",
+       "x": 18,
+       "y": 40,
+       "w": 64,
+       "h": 92,
+       "name": "Switch",
+       "value": "abs([$control] - $on) < abs([$control] - $off)"
+      }
+     ],
+     "areas": [
+      {
+       "type": "choose",
+       "x": 0,
+       "y": 24,
+       "w": 100,
+       "h": 126,
+       "value": "[$control]",
+       "tap": "next",
+       "positions": [
+        {
+         "value": "$off",
+         "events": [
+          "$control:$off"
+         ],
+         "name": "Off"
+        },
+        {
+         "value": "$on",
+         "events": [
+          "$control:$on"
+         ],
+         "name": "On"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "areas": []
+  }
+ ]
+}

@@ -156,7 +156,12 @@ String unsubscribeMessage(String display) => jsonEncode({'type': 'unsubscribe', 
 
 /// A layout button was pressed: the host passes the cockpit event on, if control is on and this device
 /// is allowed (it answers with "pressRefused" otherwise).
-String pressMessage(String event) => jsonEncode({'type': 'press', 'event': event});
+String pressMessage(List<String> events) => jsonEncode({'type': 'press', if (events.length == 1) 'event': events.single else 'events': events});
+
+/// A control on a component is held down; [up] is what lets go of it. The host lets go itself when this device
+/// is gone or may not press any more.
+String holdMessage(String id, List<String> down, List<String> up) => jsonEncode({'type': 'hold', 'id': id, 'down': down, 'up': up});
+String releaseMessage(String id) => jsonEncode({'type': 'release', 'id': id});
 
 /// A finger on a display that takes touches. kind: down, move, up or cancel; x and y: 0-1 within the display.
 String pointerMessage(String display, String kind, double x, double y) => jsonEncode({'type': 'pointer', 'display': display, 'kind': kind, 'x': x, 'y': y});
@@ -166,7 +171,8 @@ String zoomMessage(String display, int steps, double x, double y) => jsonEncode(
 
 // ---- gauge layouts and screens ----
 
-String subscribeDataMessage(int maxHz) => jsonEncode({'type': 'subscribeData', 'maxHz': maxHz});
+/// [vars]: formulas of sim values that components on screen show; the host sends them after the gauges' values.
+String subscribeDataMessage(int maxHz, [List<String> vars = const []]) => jsonEncode({'type': 'subscribeData', 'maxHz': maxHz, if (vars.isNotEmpty) 'vars': vars});
 String unsubscribeDataMessage() => jsonEncode({'type': 'unsubscribeData'});
 String saveLayoutMessage(GaugeLayout l) => jsonEncode({'type': 'saveLayout', 'layout': l.toJson()});
 String deleteLayoutMessage(String id) => jsonEncode({'type': 'deleteLayout', 'id': id});

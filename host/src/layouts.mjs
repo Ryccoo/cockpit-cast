@@ -1,14 +1,15 @@
 // Gauge layouts, shared by all clients. Stored in %LOCALAPPDATA%\CockpitCast\layouts.json; the
 // defaults in host/defaults/layouts.json are used until the user saves their own.
 //
-// Layout: { id, name, width, height, gauges: [ { id, type, x, y, w, h, options } ] }
+// Layout: { id, name, width, height, theme?, gauges: [ { id, type, x, y, w, h, options } ] }
 // Items are steam gauges (drawn by the client from sim data) or 'glass': a captured display, or part of
 // one, with options { display, crop?: { x, y, w, h } as fractions of the picture, fit?: contain|cover|fill };
-// or controls that press cockpit controls (control.mjs; event names: H-events or K:<key event>):
+// or controls that press cockpit controls (event names: public/cockpit-events.js):
 //   'button'  options { label (a line break puts a small first line over a big second, e.g. NOSE / UP), event,
 //             round?, icon?: 'swap' | 'direct' | 'up' (a softkey's triangle) }
 //   'knob'    options { label?, outer: { inc, dec }, inner?: { inc, dec }, push? }: a single or dual
 //             concentric knob (tap switches ring, drag turns it, long press pushes)
+// or 'component': one people built themselves (components.mjs), with options { component: id, values: { field: value } };
 // or parts of a bezel's look: 'panel' options { style: 'bezel' | 'frame' | 'recess' } (drawn first: the
 // plate, a raised frame section of it, and the opening a glass item sits in) and 'label' options { text, size (layout units), align: left | center | right }.
 // Coordinates are in the layout's own units (e.g. 1200 x 800); clients scale the whole layout to fit
@@ -20,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLog } from './log.mjs';
-import { EVENT_NAME } from './control.mjs';
+import { parseEvent } from './control.mjs';
 
 const log = makeLog('layouts');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'layouts.json');
@@ -29,18 +30,21 @@ const FIRST_DEFAULTS = ['six-pack', 'engine-radios'];
 // A fingerprint of a default layout as it was delivered: a saved copy with the same fingerprint was never
 // edited, so a newer version of that default may replace it.
 const fingerprint = (l) => crypto.createHash('sha1').update(JSON.stringify(l)).digest('hex');
-const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label']);
+const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label', 'component']);
 
+/// Also the store of components (components.mjs): what: its name in messages, key: the list's name in the file,
+/// first: the defaults of versions that did not write down which ones a PC had.
 export class LayoutStore extends EventEmitter {
-  constructor(dataDir) {
+  constructor(dataDir, { file = 'layouts.json', key = 'layouts', what = 'layout', defaults = DEFAULTS, first = FIRST_DEFAULTS, validate: check = validate } = {}) {
     super();
-    this.file = path.join(dataDir, 'layouts.json');
+    Object.assign(this, { key, what, defaultsFile: defaults, first, validate: check });
+    this.file = path.join(dataDir, file);
     this.defaultsSeen = {}; // default layout id -> fingerprint as delivered (null: unknown)
     this.layouts = this.load();
   }
 
   defaults() {
-    return JSON.parse(fs.readFileSync(DEFAULTS, 'utf8')).layouts;
+    return JSON.parse(fs.readFileSync(this.defaultsFile, 'utf8'))[this.key];
   }
 
   // Saved layouts, updated with the default layouts of a newer version: a default this PC has not had yet
@@ -51,12 +55,13 @@ export class LayoutStore extends EventEmitter {
     try {
       if (fs.existsSync(this.file)) {
         const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-        if (Array.isArray(j.layouts)) {
+        if (!Array.isArray(j?.[this.key])) throw new Error(`there is no list of ${this.what}s in it`);
+        {
           // Older files: a list of ids (whether a copy was edited is unknown), or nothing at all.
           const seen = Array.isArray(j.defaultsSeen) ? Object.fromEntries(j.defaultsSeen.map((id) => [id, null]))
             : j.defaultsSeen && typeof j.defaultsSeen === 'object' ? { ...j.defaultsSeen }
-            : Object.fromEntries(FIRST_DEFAULTS.map((id) => [id, null]));
-          const layouts = [...j.layouts];
+            : Object.fromEntries(this.first.map((id) => [id, null]));
+          const layouts = [...j[this.key]];
           const added = [], updated = [];
           for (const d of defaults) {
             const now = fingerprint(d);
@@ -78,16 +83,19 @@ export class LayoutStore extends EventEmitter {
             try {
               this.persist();
             } catch (e) {
-              log.warn(`cannot write ${this.file} (${e.message}); the layouts are kept and written on the next change`);
+              log.warn(`cannot write ${this.file} (${e.message}); the ${this.what}s are kept and written on the next change`);
             }
-            if (added.length) log.info(`added new default layouts: ${added.join(', ')}`);
-            if (updated.length) log.info(`updated default layouts to a newer version: ${updated.join(', ')}`);
+            if (added.length) log.info(`added new default ${this.what}s: ${added.join(', ')}`);
+            if (updated.length) log.info(`updated default ${this.what}s to a newer version: ${updated.join(', ')}`);
           }
           return layouts;
         }
       }
     } catch (e) {
-      log.warn(`cannot read ${this.file} (${e.message}); using the default layouts`);
+      // The next save would write over it: it is kept under another name.
+      const kept = this.file.replace(/\.json$/, `.unreadable-${Date.now()}.json`);
+      try { fs.renameSync(this.file, kept); } catch {}
+      log.warn(`cannot read ${this.file} (${e.message}); it is kept as ${path.basename(kept)}, and the default ${this.what}s are used`);
     }
     this.defaultsSeen = Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
     return defaults;
@@ -96,7 +104,7 @@ export class LayoutStore extends EventEmitter {
   persist() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ layouts: this.layouts, defaultsSeen: this.defaultsSeen }, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify({ [this.key]: this.layouts, defaultsSeen: this.defaultsSeen }, null, 2));
     fs.renameSync(tmp, this.file);
     this.emit('change', this.layouts);
   }
@@ -107,28 +115,71 @@ export class LayoutStore extends EventEmitter {
 
   /// Add or replace a layout (by id). Throws with a readable message if it is not valid.
   save(layout) {
-    const clean = validate(layout);
-    const i = this.layouts.findIndex((l) => l.id === clean.id);
-    if (i >= 0) this.layouts[i] = clean;
-    else this.layouts.push(clean);
+    return this.saveAll([layout])[0];
+  }
+
+  /// More of them at once: all or none, written and told once.
+  saveAll(layouts) {
+    const all = layouts.map((l) => this.validate(l));
+    if (!all.length) return all;
+    for (const clean of all) {
+      const i = this.layouts.findIndex((l) => l.id === clean.id);
+      if (i >= 0) this.layouts[i] = clean;
+      else this.layouts.push(clean);
+    }
     this.persist();
-    log.info(`saved layout "${clean.name}" (${clean.gauges.length} gauges)`);
-    return clean;
+    for (const clean of all) log.info(`saved ${this.what} "${clean.name}" (${(clean.gauges ?? clean.parts).length} ${clean.gauges ? 'gauges' : 'parts'})`);
+    return all;
+  }
+
+  /// Fields of a component have other short names now, { old: new }: the layouts keep what they said for them.
+  renameFields(component, renamed) {
+    const names = new Map(Object.entries(renamed ?? {}).filter(([a, b]) => FIELD.test(a) && FIELD.test(b) && a !== b)), fresh = new Set(names.values());
+    let changed = false;
+    if (names.size) for (const { options } of this.layouts.flatMap((l) => l.gauges)) {
+      if (options?.component !== component || !Object.keys(options.values).some((k) => names.has(k))) continue;
+      options.values = Object.fromEntries(Object.entries(options.values).filter(([k]) => names.has(k) || !fresh.has(k)).map(([k, v]) => [names.get(k) ?? k, v]));
+      changed = true;
+    }
+    if (changed) this.persist();
   }
 
   delete(id) {
     const before = this.layouts.length;
     this.layouts = this.layouts.filter((l) => l.id !== id);
-    if (this.layouts.length === before) throw new Error(`no layout '${id}'`);
+    if (this.layouts.length === before) throw new Error(`no ${this.what} '${id}'`);
     this.persist();
-    log.info(`deleted layout ${id}`);
+    log.info(`deleted ${this.what} ${id}`);
+  }
+
+  /// What came with CockpitCast, by id: 'same' as it came, 'changed' or 'deleted' here.
+  readyMade() {
+    return Object.fromEntries(this.defaults().map((d) => { const l = this.layouts.find((x) => x.id === d.id); return [d.id, !l ? 'deleted' : fingerprint(l) === fingerprint(d) ? 'same' : 'changed']; }));
+  }
+
+  /// Puts these back as they came.
+  restore(ids) {
+    for (const d of this.defaults().filter((x) => ids.includes(x.id))) {
+      const i = this.layouts.findIndex((l) => l.id === d.id);
+      if (i >= 0) this.layouts[i] = d; else this.layouts.push(d);
+      this.defaultsSeen[d.id] = fingerprint(d);
+    }
+    this.persist();
+  }
+
+  /// This id, or the first free one after it: my-panel, my-panel-2, ...
+  /// taken: ids that are about to be used too.
+  freeId(id, taken = new Set()) {
+    let free = id;
+    for (let n = 2; taken.has(free) || this.layouts.some((l) => l.id === free); n++) free = `${id.slice(0, 58)}-${n}`;
+    return free;
   }
 
   resetDefaults() {
     this.layouts = this.defaults();
     this.defaultsSeen = Object.fromEntries(this.layouts.map((d) => [d.id, fingerprint(d)]));
     this.persist();
-    log.info('layouts reset to defaults');
+    log.info(`${this.what}s reset to defaults`);
   }
 }
 
@@ -147,7 +198,7 @@ function glassOptions(o, i) {
 
 function buttonOptions(o, i) {
   const event = String(o?.event ?? '');
-  if (!EVENT_NAME.test(event)) throw new Error(`item ${i + 1}: a button needs a cockpit event name (letters, digits, _ : . # -)`);
+  if (!parseEvent(event)) throw new Error(`item ${i + 1}: a button needs a cockpit event name (letters, digits, _ : . # -)`);
   const out = { label: String(o.label ?? '').slice(0, 24), event };
   if (o.round === true) out.round = true;
   if (['swap', 'direct', 'up'].includes(o.icon)) out.icon = o.icon;
@@ -157,7 +208,7 @@ function buttonOptions(o, i) {
 function knobOptions(o, i) {
   const ev = (v, what) => {
     const e = String(v ?? '');
-    if (!EVENT_NAME.test(e)) throw new Error(`item ${i + 1}: the knob's ${what} needs a cockpit event name`);
+    if (!parseEvent(e)) throw new Error(`item ${i + 1}: the knob's ${what} needs a cockpit event name`);
     return e;
   };
   const ring = (r, name) => ({ inc: ev(r?.inc, `${name} ring (turn right)`), dec: ev(r?.dec, `${name} ring (turn left)`) });
@@ -180,7 +231,32 @@ function labelOptions(o) {
   };
 }
 
-const OPTIONS = { glass: glassOptions, button: buttonOptions, knob: knobOptions, panel: panelOptions, label: labelOptions };
+// The settings of an instrument (public/gauges.js): numbers, words, switches, pairs of numbers and coloured arcs.
+// Layouts come from other people too: nothing else gets in.
+const NUMERIC = new Set(['min', 'max', 'majorStep', 'minorStep', 'labelScale', 'decimals', 'vne', 'nav', 'from', 'to']);
+function gaugeOptions(o, _i, inner = false) {
+  const out = {}, isNumber = (v) => v !== '' && v !== null && typeof v !== 'boolean' && Number.isFinite(Number(v));
+  for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 32)) {
+    if (!/^[a-z]\w{0,31}$/i.test(k)) continue;
+    if (NUMERIC.has(k)) { if (!Array.isArray(v) && isNumber(v)) out[k] = Number(v); }
+    else if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) out[k] = v;
+    else if (typeof v === 'string') out[k] = v.slice(0, 80);
+    else if (k === 'arcs' && !inner && Array.isArray(v)) out.arcs = v.slice(0, 24).map((a) => gaugeOptions(a, 0, true));
+    else if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))) out[k] = [...v];
+  }
+  return out;
+}
+
+const FIELD = /^[a-z][a-z0-9_]{0,31}$/; // the short name of a component's field
+function componentOptions(o, i) {
+  const component = String(o?.component ?? '').slice(0, 64);
+  if (!component) throw new Error(`item ${i + 1}: which component?`);
+  const values = {};
+  for (const [k, v] of Object.entries(o.values ?? {}).slice(0, 24)) if (FIELD.test(k)) values[k] = String(v ?? '').slice(0, 400);
+  return { component, values };
+}
+
+const OPTIONS = { glass: glassOptions, button: buttonOptions, knob: knobOptions, panel: panelOptions, label: labelOptions, component: componentOptions };
 
 function validate(l) {
   if (!l || typeof l !== 'object') throw new Error('layout must be an object');
@@ -203,8 +279,10 @@ function validate(l) {
       y: num(g.y, `gauge ${i + 1} y`, -height, height * 2),
       w: num(g.w, `gauge ${i + 1} w`, 10, width * 2),
       h: num(g.h, `gauge ${i + 1} h`, 10, height * 2),
-      options: OPTIONS[g.type] ? OPTIONS[g.type](g.options, i) : g.options && typeof g.options === 'object' ? g.options : {},
+      options: (OPTIONS[g.type] ?? gaugeOptions)(g.options, i),
     };
   });
-  return { id, name: String(l.name ?? id).slice(0, 80), width, height, gauges };
+  // theme: the plate its components sit on (public/kit.js); left out: the usual one.
+  const theme = typeof l.theme === 'string' && Object.hasOwn(globalThis.CockpitKit.THEMES, l.theme) && l.theme !== 'graphite' ? { theme: l.theme } : {};
+  return { id, name: String(l.name ?? id).slice(0, 80), width, height, ...theme, gauges };
 }

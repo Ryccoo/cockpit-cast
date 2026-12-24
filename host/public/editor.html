@@ -41,6 +41,71 @@
   }
   main { display: grid; grid-template-columns: 260px 1fr 320px; flex: 1; min-height: 0; }
   body:not([data-tab=layouts]) main { display: none; }
+  /* Components: people's own instruments (designer.js) */
+  #componentsPage { display: none; grid-template-columns: 250px minmax(0, 1fr) 340px; flex: 1; min-height: 0; }
+  body[data-tab=components] #componentsPage { display: grid; }
+  #componentsPage.library { grid-template-columns: minmax(0, 1fr); } #componentsPage.library > :not(#dzHome), #componentsPage:not(.library) > #dzHome { display: none; }
+  #dzHome { display: flex; flex-direction: column; min-height: 0; min-width: 0; } #dzHome > .body { overflow: auto; padding: 8px 16px 24px; } #dzSearch { width: 260px; }
+  .dzcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .dzcard { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 8px; font-size: 13px; } .dzcard:hover:not(:disabled) { border-color: var(--accent); }
+  .dzcard canvas { width: 100%; height: 120px; background: #0a0b0c; border-radius: 4px; }
+  #dzBack { width: 100%; text-align: left; margin-bottom: 4px; }
+  .dzview { display: flex; gap: 16px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; } .dzview label { display: flex; gap: 6px; align-items: center; } .dzview select { width: auto; padding: 3px 6px; } .dzview input { width: auto; }
+  #dzTitle { font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stage.trying .area { position: absolute; cursor: pointer; touch-action: none; }
+  .dzempty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--ink, #d8dade); pointer-events: none; }
+  #dzFollows { border-top: 1px solid var(--line); flex: none; } #dzFollows > summary { padding: 7px 12px; cursor: pointer; color: var(--muted); font-size: 13px; }
+  #dzNote.good { color: #84e0a4; }
+  #componentsPage .center { min-height: 0; }
+  #dzStage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden; background: #26282c; }
+  #dzStage .stage { background-color: #0a0b0c; }
+  #dzCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .dzbox { position: absolute; cursor: grab; touch-action: none; border-radius: 1px; }
+  .dzbox:hover { outline: 1px solid #ffffff60; }
+  .dzbox.area { outline: 1px dashed #4aa8ffb0; } .dzbox.area:hover, .dzbox.area.sel { background: #4aa8ff1c; }
+  #dzSide { display: flex; margin-bottom: 10px; } #dzSide button { flex: 1; } #dzAdd[hidden] { display: none; }
+  .dzbox.sel { outline: 2px solid var(--sel); z-index: 2; }
+  .dzbox .handle { position: absolute; right: -7px; bottom: -7px; width: 13px; height: 13px; background: var(--sel); border-radius: 3px; cursor: nwse-resize; }
+  .dzbox .dot, .dzbox .pivot, .dzbox .spot { position: absolute; transform: translate(-50%, -50%); cursor: move; }
+  .dzbox .dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid #111; }
+  .dzbox .pivot { width: 16px; height: 16px; border-radius: 50%; border: 3px solid #ff5ec4; background: #ff5ec455; }
+  .dzbox .spot { background: #4aa8ff; color: #08121c; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; white-space: nowrap; }
+  #dzValues { padding: 0 12px 8px; max-height: 24vh; overflow: auto; }
+  #dzValues code { flex: 1; overflow-wrap: anywhere; font-size: 12px; }
+  #dzValues input { width: 90px; }
+  #dzProblems, #dzNote { padding: 0 12px; color: #ffb4ae; font-size: 13px; }
+  .kit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .kit .dzcard canvas { width: 78px; height: 66px; background: none; }
+  .kit button { display: flex; text-align: center; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 11px; line-height: 1.2; background: #0f1012; }
+  .kit canvas { width: 78px; height: 54px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 3px; } .swatches button { width: 17px; height: 17px; padding: 0; border-radius: 4px; } .swatches button.on { outline: 2px solid var(--sel); }
+  .dzgroup { color: var(--muted); font-size: 12px; margin: 8px 0 2px; }
+  #componentsPage aside { display: flex; flex-direction: column; } #componentsPage aside > * { flex: none; }
+  .dzpart small { font-size: 11px; } .dzpart { padding: 5px 10px; } .dzpart > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dzmove { display: none; flex: none; } .dzpart:hover .dzmove, .dzpart.active .dzmove { display: inline-flex; gap: 2px; }
+  .dzmove button { padding: 0 5px; font-size: 10px; }
+  .dzbind { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+  .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .row.tight { flex-wrap: nowrap; margin-top: 0; min-width: 0; } .row.tight > button { flex: none; }
+  button.small { font-size: 12px; padding: 3px 8px; }
+  input.swatch { width: 34px; flex: none; padding: 1px; height: 30px; }
+  input.wrong { border-color: var(--danger); }
+  .live { white-space: nowrap; } .live.bad { white-space: normal; color: #ffb4ae; }
+  .muted { color: var(--muted); }
+  #componentsPage details.grp, #props details.grp { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; padding: 4px 8px; }
+  #componentsPage details.grp > summary { cursor: pointer; }
+  #componentsPage summary small { color: var(--muted); }
+  #find { position: fixed; inset: 0; background: #000000b8; display: none; z-index: 30; align-items: center; justify-content: center; padding: 24px; }
+  #find.open { display: flex; }
+  #find .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(760px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+  #find .bar { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  #find .bar h1 { font-size: 16px; margin: 0; font-weight: 600; white-space: nowrap; }
+  #findList { overflow: auto; padding: 12px 16px 16px; }
+  .findnow { border: 1px solid var(--accent); background: #18261d; border-radius: 8px; padding: 10px 12px; }
+  .findgap { height: 8px; }
+  .findrow { display: flex; gap: 10px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  .findrow > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .findrow b { font-weight: 500; display: block; } .findrow small { color: var(--muted); }
+  .findrow.click { cursor: pointer; } .findrow.click:hover { background: var(--panel2); }
   /* Status, Help, Settings */
   .page { display: none; flex: 1; min-height: 0; min-width: 0; flex-direction: column; }
   body[data-tab=status] #statusPage, body[data-tab=devices] #devicesPage, body[data-tab=help] #helpPage, body[data-tab=settings] #settingsPage { display: flex; }
@@ -212,7 +277,7 @@
   #insert details.grp.now { border-color: var(--accent); }
   .insertbtn { width: 100%; padding: 10px; font-weight: 600; }
   #cropCv { width: 100%; display: block; background: #000; border-radius: 4px; cursor: crosshair; touch-action: none; margin: 6px 0; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; flex: none; } aside { border: 0; } .stagewrap { height: 60vh; } }
+  @media (max-width: 900px) { main, #componentsPage { grid-template-columns: 1fr !important; flex: none; } #dzStage { min-height: 50vh; } aside { border: 0; } .stagewrap { height: 60vh; } }
 </style>
 </head>
 <body>
@@ -222,6 +287,7 @@
   <button class="nav" data-tab="screens">Screens</button>
   <button class="nav" data-tab="devices">Devices</button>
   <button class="nav" data-tab="layouts">Layouts</button>
+  <button class="nav" data-tab="components">Components</button>
   <button class="nav" data-tab="addon">Sim add-on <span id="navAddonDot" class="navdot"></span></button>
   <button class="nav" data-tab="help">Help</button>
   <button class="nav" data-tab="settings">Settings <span id="navSettingsDot" class="navdot"></span></button>
@@ -260,6 +326,7 @@
       <button id="btnDup">Duplicate</button>
       <button id="btnDel" class="danger">Delete</button>
     </div>
+    <div class="row"><button id="btnImport" title="Take in a layout or component somebody gave you">Import…</button><button id="btnExport" title="A file with this layout and its components and pictures, to give to other people">Export</button></div>
     <div class="row"><button id="btnReset" class="danger">Reset all to defaults</button></div>
 
     <div class="hint" style="margin-top:14px">Which screen shows which layout: <a href="#screens" data-go="screens" style="color:inherit">Screens</a>.</div>
@@ -281,11 +348,61 @@
 
   <aside class="right">
     <h2>Add</h2>
-    <button id="btnInsert" class="primary insertbtn">Insert gauge or display…</button>
-    <div class="hint">Steam gauges and glass displays (or part of one) can sit side by side in a layout.</div>
+    <button id="btnInsert" class="primary insertbtn">Insert gauge, display or component…</button>
+    <div class="hint">Steam gauges, glass displays (or part of one) and components can sit side by side in a layout.</div>
     <div id="props"></div>
   </aside>
 </main>
+
+<section id="componentsPage" class="library">
+  <section id="dzHome">
+    <div class="toolbar">
+      <button id="dzNew" class="primary">New panel</button>
+      <button id="dzImport" title="Take in a component somebody gave you">Import…</button>
+      <span class="grow"></span>
+      <input id="dzSearch" type="search" placeholder="Search: switch, fuel, gear..." spellcheck="false">
+    </div>
+    <div class="body">
+      <div class="hint" style="max-width:860px;font-size:13px">Your own switches, levers, lights and gauges, for any aircraft. <b>1.</b> Click one to use or change it, or make a new panel and put several on it. <b>2.</b> Choose the control of your aircraft that each one works: move it in the cockpit, and it is found. <b>3.</b> Put it on a layout.</div>
+      <div id="dzLibrary"></div>
+    </div>
+  </section>
+  <aside>
+    <button id="dzBack">← All components</button>
+    <div id="dzParts"></div>
+  </aside>
+  <section class="center">
+    <div class="toolbar">
+      <b id="dzTitle"></b>
+      <button id="dzSave" class="primary" disabled>Save</button><button id="dzRevert" disabled>Revert</button>
+      <button id="dzUndo" class="icon" title="Undo (Ctrl+Z)" disabled>↶</button><button id="dzRedo" class="icon" title="Redo (Ctrl+Y)" disabled>↷</button>
+      <select id="dzPut" style="width:165px" title="Puts it on a layout, for your screens"></select>
+      <span id="dzDirty" class="dirty"></span>
+      <span class="grow"></span>
+      <span class="seg" id="dzTry"><button data-try="0" title="Move and change what is on it">Edit</button><button data-try="1" title="The mouse is a finger on a screen">Try it</button></span>
+      <span class="seg" title="Where the values come from"><button data-mode="live">Live data</button><button data-mode="demo">Demo</button></span>
+    </div>
+    <div id="dzNote"></div><div id="dzProblems"></div>
+    <div id="dzStage"></div>
+    <div class="dzview">
+      <label title="Only to look at it here. A layout has its own choice.">Plate <select id="dzTheme"></select></label>
+      <label title="What you drag goes in steps of this">Grid <select id="dzGrid"><option value="0">off</option><option value="1">1</option><option value="2">2</option><option value="5" selected>5</option><option value="10">10</option></select></label>
+      <label title="The dashed blue frames: where a finger acts"><input type="checkbox" id="dzAreas" checked> show touch areas</label>
+    </div>
+    <details id="dzFollows"><summary></summary><div id="dzValues"></div></details>
+  </section>
+  <aside class="right">
+    <div class="seg" id="dzSide"><button data-side="add">Add</button><button data-side="part">Selected</button><button data-side="whole">Component</button></div>
+    <div id="dzForm"></div>
+    <div id="dzAdd">
+      <h2>Ready to use</h2><div class="hint">Click one: it works as soon as you choose a control of the cockpit for it.</div><div id="dzAddReady"></div>
+      <h2>For your own design</h2>
+      <details class="grp"><summary>Parts <small>in the same look</small></summary><div class="hint">Only the look, to put together as you like. They follow values of the cockpit, and take the colours of the layout.</div><div id="dzAddKit"></div></details>
+      <details class="grp"><summary>Touch areas <small>where a finger acts</small></summary><div class="hint">Lay one over what you built: a press, a choice of positions, a turn or a slide.</div><div id="dzAddAreas" class="row"></div></details>
+      <details class="grp"><summary>Shapes and pictures <small>draw anything</small></summary><div class="hint">For what has no ready-made part. The first colours of each colour box are those of the ready-made parts.</div><div id="dzAddParts" class="row"></div></details>
+    </div>
+  </aside>
+</section>
 
 <section id="screensPage">
   <div class="toolbar">
@@ -467,6 +584,9 @@
       <h2>Glass displays</h2>
       <div class="hint">Every display seen on this computer, by aircraft (a display can be in several). Displays in the loaded cockpit refresh every 5 seconds; the others show the last picture saved. After inserting, pick a part of the display in the properties (e.g. just the ADF frequency).</div>
       <div id="insGlass"></div>
+      <h2>Components</h2>
+      <div class="hint">Switches, levers, lights and gauges made of parts. Change them or build your own in <a href="#components" data-go="components">Components</a>.</div>
+      <div class="cards" id="insComponents"></div>
       <h2>Flight instruments</h2>
       <div class="cards" id="insSteam"></div>
       <h2>Engine and system dials</h2>
@@ -478,8 +598,20 @@
   </div>
 </div>
 
+<div id="find">
+  <div class="box">
+    <div class="bar"><h1 id="findTitle">Find</h1><input id="findText" type="search" placeholder="Search: fuel, light, gear..." spellcheck="false"><button id="findClose">Close</button></div>
+    <div id="findList"></div>
+  </div>
+</div>
 <script src="/gauges.js"></script>
 <script src="/events.js"></script>
+<script src="/cockpit-events.js"></script>
+<script src="/values.js"></script>
+<script src="/kit.js"></script>
+<script src="/components.js"></script>
+<script src="/touch.js"></script>
+<script src="/designer.js"></script>
 <script>
 'use strict';
 // ---- gauge catalogue ----
@@ -569,11 +701,12 @@ const V = {
 };
 function setDataMode(m) {
   dataMode = m;
-  for (const b of document.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.mode === m);
+  for (const b of document.querySelectorAll('.seg [data-mode]')) b.classList.toggle('on', b.dataset.mode === m);
+  if (document.body.dataset.tab === 'components') Designer.shownNow();
   $('previewHint').textContent = m === 'demo' ? 'Demo: a synthetic flight, generated in this page.' : 'Live: values from the sim (or the host\'s test data).';
   try { localStorage.setItem('clEditorData', m); } catch {}
 }
-for (const b of document.querySelectorAll('.seg button')) b.onclick = () => setDataMode(b.dataset.mode);
+for (const b of document.querySelectorAll('.seg [data-mode]')) b.onclick = () => setDataMode(b.dataset.mode);
 
 // ---- drawing: every gauge canvas on the page is redrawn ~30 times a second ----
 let drawList = [];           // [{canvas, g}] for the editor stage
@@ -597,13 +730,16 @@ function drawLoop(now) {
     if (now - lastSlow > 500) { lastSlow = now; drawAll(insertList); updateSubs(); }
     return;
   }
+  if (document.body.dataset.tab === 'components') { Designer.frame(); return; }
   drawAll(previewShown() ? previewList : drawList);
   drawCrop();
   updateLive();
-  if (now - lastSlow > 1000) { lastSlow = now; updateSubs(); }
+  if (now - lastSlow > 1000) { lastSlow = now; updateSubs(); Designer.askForValues(); }
 }
+// The components on what is shown now: their values are asked of the host.
+Designer.shown = () => [...drawList, ...previewList].filter(({ g }) => g.type === 'component').map(({ g, theme }) => ({ options: g.options, theme }));
 function drawAll(list) {
-  for (const { canvas, g } of list) {
+  for (const { canvas, g, theme } of list) {
     if (!canvas.isConnected || !canvas.clientWidth) continue; // e.g. in a closed aircraft group
     const dpr = sizeCanvas(canvas);
     const ctx = canvas.getContext('2d');
@@ -612,6 +748,7 @@ function drawAll(list) {
     else if (g.type === 'button') CockpitGauges.drawButton(ctx, canvas.clientWidth, canvas.clientHeight, g.options, { pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0) });
     else if (g.type === 'knob') CockpitGauges.drawKnob(ctx, canvas.clientWidth, canvas.clientHeight, g.options, knobState[g.id] || {});
     else if (g.type === 'panel') CockpitGauges.drawPanel(ctx, canvas.clientWidth, canvas.clientHeight, g.options);
+    else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, theme);
     else if (g.type === 'label') CockpitGauges.drawLabel(ctx, canvas.clientWidth, canvas.clientHeight, g.options, canvas.clientWidth / g.w);
     else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
   }
@@ -742,6 +879,7 @@ function captionOf(g) {
   if (g.type === 'knob') return `Knob ${o.label || ''}`;
   if (g.type === 'panel') return o.style === 'recess' ? 'Screen recess' : 'Bezel plate';
   if (g.type === 'label') return `Label ${o.text || ''}`;
+  if (g.type === 'component') return Designer.list().find((c) => c.id === o.component)?.name ?? o.component;
   return TYPES[g.type] || g.type;
 }
 
@@ -754,7 +892,7 @@ function connect() {
     connected = true;
     setConn();
     send({ type: 'hello', client: 'Layout editor', protocol: 1 });
-    send({ type: 'subscribeData', maxHz: 30 });
+    Designer.connected();
     if (!document.hidden) send({ type: 'subscribeCatalog' });
     appsSub = false;
     updateAppsSub();
@@ -789,15 +927,19 @@ function connect() {
       if (document.body.dataset.tab === 'screens') renderScreens(); // the aircraft's display lists
     }
     else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
-    else if (m.type === 'dataVars') { varInfo = m.info || m.vars.map((k) => ({ key: k, name: k, unit: '' })); varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i])); renderProps(); }
+    else if (m.type === 'dataVars') { const hadVars = varInfo.length > 0; if (latest) latest = m.vars.map((k) => latest[varIndex[k]] ?? 0); varInfo = m.info || m.vars.map((k) => ({ key: k, name: k, unit: '' })); varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i])); if (!hadVars) renderProps(); }
+    else if (m.type === 'dataErrors') Designer.onErrors(m.errors);
+    else if (m.type === 'components') Designer.onComponents(m.components, m.readyMade);
+    else if (m.type === 'recorded') Designer.onRecorded(m);
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
-    else if (m.type === 'pressRefused') showErr(m.message);
-    else if (m.type === 'error') showErr(m.message);
+    else if (m.type === 'pressRefused' || m.type === 'error') { showErr(m.message); Designer.onError(m.message); }
     else if (m.type === 'layoutSaved') showErr('');
+    else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
 }
-function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+/// Returns whether there is a connection to send it on.
+function send(o) { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; }
 function setConn() {
   if (typeof renderShell === 'function') renderShell(); // the status bar
   if (!connected && previewShown()) renderPreview();
@@ -806,9 +948,13 @@ function showErr(t) { $('err').textContent = t || ''; }
 
 function onLayouts(list) {
   layouts = list;
+  // Screens get each component itself with the layout; here it comes from the library (designer.js).
+  for (const l of layouts) for (const g of l.gauges) if (g.type === 'component') delete g.options.def;
   if (pendingSelect && layouts.some((l) => l.id === pendingSelect)) { currentId = pendingSelect; pendingSelect = null; draft = null; }
   if (!currentId || !layouts.some((l) => l.id === currentId)) { currentId = layouts[0]?.id ?? null; draft = null; }
-  if (!dirty || !draft) loadDraft();
+  // (The same as it was, e.g. another layout was saved: a choice under way for something on it still finds it.)
+  if (!draft || (!dirty && JSON.stringify(draft) !== JSON.stringify(layouts.find((l) => l.id === currentId)))) loadDraft();
+  Designer.bar();
   renderLayouts();
   renderScreens();
   if (previewShown()) renderPreview();
@@ -817,6 +963,7 @@ function loadDraft() {
   const l = layouts.find((x) => x.id === currentId);
   draft = l ? clone(l) : null;
   dirty = false;
+  disarm(); // "Delete?" was asked about another one
   if (!draft?.gauges.some((g) => g.id === selId)) selId = null;
   renderAll();
 }
@@ -870,17 +1017,19 @@ $('btnDup').onclick = () => {
   dirty = false;
   send({ type: 'saveLayout', layout: l });
 };
-armButton($('btnDel'), 'Delete?', () => { if (draft) { send({ type: 'deleteLayout', id: draft.id }); currentId = null; dirty = false; } });
+const disarm = armButton($('btnDel'), 'Delete?', () => { if (draft) { send({ type: 'deleteLayout', id: draft.id }); currentId = null; dirty = false; } });
 armButton($('btnReset'), 'Really reset?', () => { dirty = false; currentId = null; send({ type: 'resetLayouts' }); });
 
 function armButton(btn, armedText, action) {
   const text = btn.textContent;
   let timer = null;
+  const off = () => { clearTimeout(timer); btn.classList.remove('armed'); btn.textContent = text; };
   btn.onclick = () => {
-    if (btn.classList.contains('armed')) { clearTimeout(timer); btn.classList.remove('armed'); btn.textContent = text; action(); return; }
+    if (btn.classList.contains('armed')) { off(); action(); return; }
     btn.classList.add('armed'); btn.textContent = armedText;
-    timer = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = text; }, 3000);
+    timer = setTimeout(off, 3000);
   };
+  return off;
 }
 
 // ---- screens tab ----
@@ -1220,14 +1369,16 @@ $('btnHookReinstall').onclick = async () => {
 };
 
 // ---- tabs ----
-const TABS = ['status', 'screens', 'devices', 'layouts', 'addon', 'help', 'settings'];
+const TABS = ['status', 'screens', 'devices', 'layouts', 'components', 'addon', 'help', 'settings'];
 function setTab(tab) {
   if (!TABS.includes(tab)) tab = 'status';
   document.body.dataset.tab = tab;
+  closeInsert(); // a link in it may lead to another section
   for (const b of document.querySelectorAll('#side .nav')) b.classList.toggle('on', b.dataset.tab === tab);
   history.replaceState(null, '', `${location.pathname}${location.search}#${tab}`);
   if (tab === 'screens') renderScreens(true);
   else if (tab === 'layouts') renderStage();
+  else if (tab === 'components') Designer.shownNow();
   else if (tab === 'status') renderPreview();
   clearInterval(hookTimer);
   if (tab === 'addon') { loadHookStatus(); hookTimer = setInterval(() => { if (!document.hidden) loadHookStatus(); }, 5000); }
@@ -1270,12 +1421,12 @@ function buildLayout(container, layout, scale, editable, list) {
   for (const g of layout.gauges) {
     const el = document.createElement('div');
     // Buttons, knobs and bezel parts show what they are themselves: their name only when selected.
-    el.className = 'g' + (editable && g.id === selId ? ' sel' : '') + (['button', 'knob', 'panel', 'label'].includes(g.type) ? ' quiet' : '');
+    el.className = 'g' + (editable && g.id === selId ? ' sel' : '') + (['button', 'knob', 'panel', 'label', 'component'].includes(g.type) ? ' quiet' : '');
     Object.assign(el.style, { left: g.x * scale + 'px', top: g.y * scale + 'px', width: g.w * scale + 'px', height: g.h * scale + 'px' });
     el.innerHTML = `<div class="cap"><span>${esc(captionOf(g))}</span></div><canvas></canvas>${editable ? '<div class="handle"></div>' : ''}`;
     if (editable) el.onpointerdown = (e) => startDrag(e, g, e.target.classList.contains('handle') ? 'resize' : 'move');
     container.appendChild(el);
-    list.push({ canvas: el.querySelector('canvas'), g });
+    list.push({ canvas: el.querySelector('canvas'), g, theme: layout.theme });
   }
 }
 function renderStage() {
@@ -1313,7 +1464,7 @@ function startDrag(e, g, mode) {
       g.y = clamp(snap(start.gy + dy), 0, draft.height - g.h);
     } else {
       let w = Math.max(16, snap(start.gw + dx)), h = Math.max(16, snap(start.gh + dy));
-      const round = $('square').checked && !['glass', 'button', 'panel', 'label'].includes(g.type);
+      const round = $('square').checked && !['glass', 'button', 'panel', 'label', 'component'].includes(g.type);
       if (round) w = h = Math.max(w, h);
       g.w = Math.min(w, draft.width - g.x);
       g.h = Math.min(h, draft.height - g.y);
@@ -1416,7 +1567,7 @@ let insertKey = '';            // what renderInsert last drew, to skip identical
 $('insFilter').oninput = () => renderInsert();
 function renderInsert() {
   const filter = $('insFilter').value.trim().toLowerCase();
-  const key = JSON.stringify([catalog, Object.values(displayInfo).map((d) => [d.id, d.live, d.width, d.height]), filter, dataMode]);
+  const key = JSON.stringify([catalog, Object.values(displayInfo).map((d) => [d.id, d.live, d.width, d.height]), filter, dataMode, Designer.list()]);
   if (key === insertKey && insertList.length) return;
   insertKey = key;
   insertList = [];
@@ -1429,8 +1580,12 @@ function renderInsert() {
     el.innerHTML = `<canvas></canvas><span class="n">${esc(label)}</span>${sub ? `<span class="s ${onOff ? 'on' : ''}">${esc(sub)}</span>` : ''}`;
     el.onclick = () => { closeInsert(); addGauge(g.type, clone(g.options)); };
     container.appendChild(el);
-    insertList.push({ canvas: el.querySelector('canvas'), g });
+    insertList.push({ canvas: el.querySelector('canvas'), g, theme: draft?.theme });
   };
+  const componentBox = $('insComponents');
+  componentBox.innerHTML = '';
+  for (const c of Designer.list()) if (hit(c.name, c.group, 'component')) card(componentBox, c.name, c.group || 'My components', { type: 'component', options: { component: c.id, values: {} } });
+  if (!componentBox.children.length) componentBox.innerHTML = '<div class="hint">None match.</div>';
   const glassBox = $('insGlass'), steamBox = $('insSteam'), dialBox = $('insDials'), buttonBox = $('insButtons');
   glassBox.innerHTML = steamBox.innerHTML = dialBox.innerHTML = buttonBox.innerHTML = '';
   renderGlassCatalog(glassBox, card, hit, filter);
@@ -1513,6 +1668,7 @@ function addGauge(type, options) {
   if (type === 'button') { w = 96; h = 42; }
   if (type === 'knob') w = h = options?.inner ? 130 : 100;
   if (type === 'label') { w = 140; h = 32; }
+  if (type === 'component') { const c = Designer.list().find((x) => x.id === options.component); w = c?.width ?? 100; h = c?.height ?? 100; const k = Math.min(1, draft.width / w, draft.height / h); w = Math.round(w * k); h = Math.round(h * k); }
   if (type === 'panel') { w = options?.style === 'recess' ? 400 : draft.width; h = options?.style === 'recess' ? 300 : draft.height; }
   if (type === 'glass') {
     const [pw, ph] = pictureSize(options?.display);
@@ -1543,16 +1699,18 @@ function renderProps() {
   let h = `<h2>Layout</h2>
     <label class="f">Name <input id="lName" value="${esc(draft.name)}"></label>
     <label class="f">Size <span class="row" style="flex-wrap:nowrap"><input id="lW" type="number" value="${draft.width}" min="100" max="10000"> × <input id="lH" type="number" value="${draft.height}" min="100" max="10000"></span></label>
-    <div class="hint">The whole layout is scaled to fit each screen, keeping this shape. 1200 × 800 suits a 3:2 screen; use 1280 × 720 for 16:9 or 1024 × 768 for 4:3.</div>`;
+    <div class="hint">The whole layout is scaled to fit each screen, keeping this shape. 1200 × 800 suits a 3:2 screen; use 1280 × 720 for 16:9 or 1024 × 768 for 4:3.</div>
+    ${draft.gauges.some((x) => x.type === 'component') ? `<label class="f">Components <select id="lTheme">${Object.entries(CockpitKit.THEMES).map(([k, t]) => `<option value="${k}" ${k === (draft.theme || 'graphite') ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}`;
   if (!g) {
     h += `<h2>Gauge</h2><div class="hint">Click a gauge to edit it, drag to move, drag the corner to resize. Arrow keys nudge, Delete removes, Ctrl+S saves.</div>`;
   } else {
     const o = g.options || (g.options = {});
-    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Bezel part', label: 'Label' };
+    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Bezel part', label: 'Label', component: `Component: ${esc(captionOf(g))}` };
     h += `<h2>${heads[g.type] || `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
       <label class="f">Position <span class="row" style="flex-wrap:nowrap"><input data-g="x" type="number" value="${g.x}"><input data-g="y" type="number" value="${g.y}"></span></label>
       <label class="f">Size <span class="row" style="flex-wrap:nowrap"><input data-g="w" type="number" value="${g.w}"><input data-g="h" type="number" value="${g.h}"></span></label>`;
     if (g.type === 'glass') h += glassProps(o);
+    else if (g.type === 'component') h += '<div id="compFields"></div>';
     else if (g.type === 'button') h += buttonProps(o);
     else if (g.type === 'knob') h += knobProps(o);
     else if (g.type === 'panel') h += `<label class="f">Look <select data-o="style"><option value="bezel" ${o.style !== 'recess' ? 'selected' : ''}>Bezel plate</option><option value="recess" ${o.style === 'recess' ? 'selected' : ''}>Screen recess</option></select></label><div class="hint">Drawn under the other items (it is first in the list). Put a glass display on a recess, a little inside it.</div>`;
@@ -1572,6 +1730,7 @@ function renderProps() {
   $('lName').oninput = (e) => { draft.name = e.target.value.slice(0, 80) || draft.id; markDirty(); };
   $('lW').onchange = (e) => { draft.width = clamp(+e.target.value || 1200, 100, 10000); markDirty(); renderStage(); };
   $('lH').onchange = (e) => { draft.height = clamp(+e.target.value || 800, 100, 10000); markDirty(); renderStage(); };
+  if ($('lTheme')) $('lTheme').onchange = (e) => { draft.theme = e.target.value; markDirty(); renderStage(); };
   if (!g) return;
   for (const el of p.querySelectorAll('[data-g]')) el.onchange = () => { g[el.dataset.g] = Math.max(el.dataset.g === 'w' || el.dataset.g === 'h' ? 10 : -10000, +el.value || 0); markDirty(); renderStage(); };
   for (const el of p.querySelectorAll('[data-o]')) {
@@ -1591,6 +1750,10 @@ function renderProps() {
     };
   }
   if (g.type === 'glass') wireGlassProps(g);
+  if (g.type === 'component') {
+    const it = () => draft?.gauges.find((x) => x.id === g.id && x.type === 'component') ?? g;
+    Designer.layoutForm($('compFields'), () => it().options, (values) => { const { options } = it(); options.values = { ...options.values, ...values }; markDirty(); renderStage(); });
+  }
   for (const b of p.querySelectorAll('[data-test]')) b.onclick = () => {
     showErr('');
     const [ring, dir] = b.dataset.test.split(':');
@@ -1663,11 +1826,11 @@ function knobProps(o) {
     <div class="hint">Cockpit events: what turning that ring in the cockpit sends. Display keys are H-events (e.g. <code>AS1000_PFD_FMS_Upper_INC</code>); sim key events start with <code>K:</code>, optionally with a value (<code>K:AP_ALT_VAR_INC:1000</code>). On a screen: a tap selects the knob (its ring turns green; tap again to switch rings), then a drag up or down (or left and right) turns it, also anywhere but on a key or another knob; a long press pushes.</div>`;
 }
 function numField(k, label, v, placeholder) {
-  return `<label class="f">${esc(label)} <input data-o="${k}" data-num="1" type="number" step="any" value="${v ?? ''}" placeholder="${esc(placeholder ?? '')}"></label>`;
+  return `<label class="f">${esc(label)} <input data-o="${k}" data-num="1" type="number" step="any" value="${esc(v ?? '')}" placeholder="${esc(placeholder ?? '')}"></label>`;
 }
 function textField(k, label, v) { return `<label class="f">${esc(label)} <input data-o="${k}" value="${esc(v ?? '')}"></label>`; }
 function rangeField(k, label, v) {
-  return `<label class="f">${esc(label)} <span class="row" style="flex-wrap:nowrap"><input data-range="${k}" type="number" step="any" value="${v?.[0] ?? ''}" placeholder="from sim"><input data-range="${k}" type="number" step="any" value="${v?.[1] ?? ''}" placeholder="from sim"></span></label>`;
+  return `<label class="f">${esc(label)} <span class="row" style="flex-wrap:nowrap"><input data-range="${k}" type="number" step="any" value="${esc(v?.[0] ?? '')}" placeholder="from sim"><input data-range="${k}" type="number" step="any" value="${esc(v?.[1] ?? '')}" placeholder="from sim"></span></label>`;
 }
 function varOptions(selected, allowNone) {
   const opts = (allowNone ? [{ key: '', name: '(none)', unit: '' }] : []).concat(varInfo.length ? varInfo : [{ key: selected || '', name: selected || '', unit: '' }]);
@@ -1675,8 +1838,8 @@ function varOptions(selected, allowNone) {
 }
 function dialProps(o) {
   const arcs = (o.arcs || []).map((a, i) => `<div class="arc">
-      <input data-arc="${i}:from" type="number" step="any" value="${a.from}">
-      <input data-arc="${i}:to" type="number" step="any" value="${a.to}">
+      <input data-arc="${i}:from" type="number" step="any" value="${esc(a.from ?? '')}">
+      <input data-arc="${i}:to" type="number" step="any" value="${esc(a.to ?? '')}">
       <select data-arc="${i}:color">${COLORS.map((c) => `<option ${c === a.color ? 'selected' : ''}>${c}</option>`).join('')}</select>
       <button data-arcdel="${i}" title="Remove arc">×</button></div>`).join('');
   return `<label class="f">Preset <select id="preset"><option value="">(choose to fill in)</option>${Object.keys(PRESETS).map((n) => `<option>${esc(n)}</option>`).join('')}</select></label>
@@ -1779,10 +1942,29 @@ function updateLive() {
   el.textContent = V.live ? `${(+V.get(g.options.var)).toFixed(2)} (${dataMode === 'demo' ? 'demo' : 'live'})` : 'no data (sim not running? try Demo)';
 }
 
+// ---- components (designer.js) ----
+$('btnImport').onclick = () => Designer.upload();
+$('btnExport').onclick = () => { if (dirty) showErr('Save it first.'); else if (draft) Designer.download({ layouts: [draft.id] }, draft.id); };
+/// Puts a component on a layout ('': a new one) and goes there.
+function putOnLayout(id, component) {
+  if (dirty && id !== currentId) return Designer.note(`The layout "${draft?.name}" has changes that are not saved. Save it in Layouts first.`);
+  if (!id) {
+    const c = Designer.list().find((x) => x.id === component), k = Math.min(3, 1200 / c.width, 800 / c.height), w = Math.round(c.width * k), h = Math.round(c.height * k);
+    pendingSelect = uniqueId(c.name);
+    send({ type: 'saveLayout', layout: { id: pendingSelect, name: c.name, width: 1200, height: 800, gauges: [{ id: 'component1', type: 'component', x: Math.round((1200 - w) / 2), y: Math.round((800 - h) / 2), w, h, options: { component, values: {} } }] } });
+    selId = 'component1';
+    return setTab('layouts');
+  }
+  if (id !== currentId) { currentId = id; loadDraft(); }
+  setTab('layouts');
+  addGauge('component', { component, values: {} });
+}
+window.addEventListener('componentschanged', () => { if (document.body.dataset.tab === 'layouts') { renderStage(); renderProps(); } if ($('insert').classList.contains('open')) renderInsert(); });
+
 // ---- keyboard ----
 window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (document.body.dataset.tab === 'screens') { if (screensDirty) $('btnScreens').click(); } else if (document.body.dataset.tab === 'layouts') save(); return; }
-  if (document.body.dataset.tab !== 'layouts') return;
+  if (document.body.dataset.tab !== 'layouts' || $('find').classList.contains('open') || $('insert').classList.contains('open')) return;
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
   const g = draft?.gauges.find((x) => x.id === selId);
   if (!g) return;
@@ -1798,7 +1980,7 @@ window.addEventListener('keydown', (e) => {
     draft.gauges = draft.gauges.filter((x) => x !== g); selId = null; markDirty(); renderStage(); renderProps();
   }
 });
-window.addEventListener('beforeunload', (e) => { if (dirty || screensDirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (dirty || screensDirty || Designer.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 let saved = 'demo';
 try { saved = localStorage.getItem('clEditorData') || 'demo'; } catch {}

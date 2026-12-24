@@ -3,7 +3,7 @@
 // fewer: LayoutView.redrawsPerSecond);
 // while nothing changes (parked, paused, steady cruise) nothing is redrawn and no frames are asked for.
 // Glass items show a captured display (or part of one) from the host, next to the steam gauges. Button
-// items press a cockpit control.
+// items press a cockpit control. Components (components.dart) are what people built themselves.
 
 import 'dart:async';
 import 'dart:convert';
@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'bezel.dart';
+import 'components.dart';
 import 'display_view.dart';
 import 'log.dart';
 import 'gauges/gauge_base.dart';
@@ -24,7 +25,7 @@ import 'protocol.dart';
 import 'touch_area.dart';
 
 class LayoutView extends StatefulWidget {
-  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.canPress = false, this.takesTouch, this.onTouch, this.onZoom, this.knobs = const KnobOptions(), this.redrawsPerSecond = 60});
+  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.onHold, this.onRelease, this.pictures, this.drops = 0, this.canPress = false, this.takesTouch, this.onTouch, this.onZoom, this.knobs = const KnobOptions(), this.redrawsPerSecond = 60});
   final GaugeLayout layout;
   final GaugeValues values;
 
@@ -37,7 +38,16 @@ class LayoutView extends StatefulWidget {
   final String? Function(String id)? nameFor;
 
   /// Button items: send this cockpit event (null: buttons do nothing).
-  final void Function(String event)? onPress;
+  /// A key, knob or component was touched: the events of one touch.
+  final void Function(List<String> events)? onPress;
+
+  /// Components: a control held down (its id, the events that press it, the ones that let go), and let go.
+  final void Function(String id, List<String> down, List<String> up)? onHold;
+  final void Function(String id)? onRelease;
+  final ComponentPictures? pictures;
+
+  /// Changes when the connection to the host was lost: what a finger holds on a component ends then.
+  final int drops;
 
   /// Glass items: does this display take a finger, and where its touches go.
   final bool Function(String display)? takesTouch;
@@ -63,7 +73,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   // Runs only while gauges change: started by new data ([_wake]), stopped once nothing has changed for
   // a few frames. Each frame it redraws just the gauges that are stale.
   late final Ticker _ticker;
-  final Map<String, GaugePainter> _painters = {};
+  final Map<String, LivePainter> _painters = {};
   final Map<String, _Redraw> _redraws = {};
   final _clock = Stopwatch()..start();
   Duration? _lastRedraw;
@@ -77,12 +87,14 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   int _rounds = 0;
   Duration _roundsSince = Duration.zero;
   late final _knobs = KnobSelection(widget.knobs); // the knob drags anywhere on the layout turn
+  int _changes = 0; // of the layout: components start again, so nothing stays held on one
 
   @override
   void initState() {
     super.initState();
     _ticker = createTicker(_onFrame);
     widget.values.addListener(_wake);
+    widget.pictures?.addListener(_wake);
     _check = Timer.periodic(const Duration(milliseconds: 500), (_) => _wake());
   }
 
@@ -149,12 +161,17 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
       old.values.removeListener(_wake);
       widget.values.addListener(_wake);
     }
+    if (old.pictures != widget.pictures) {
+      old.pictures?.removeListener(_wake);
+      widget.pictures?.addListener(_wake);
+    }
     // The host sends all layouts again when any one is saved: only a change to this one counts.
     if (!_sameLayout(old.layout, widget.layout)) {
       for (final p in _painters.values) {
         p.dispose();
       }
       _painters.clear(); // options may have changed (new painters draw on their first build)
+      _changes++;
       _knobs.clear(null, false); // knobs may have moved or gone (like local screens); they are rebuilt now
     }
     if (old.knobs != widget.knobs) {
@@ -166,6 +183,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   @override
   void dispose() {
     widget.values.removeListener(_wake);
+    widget.pictures?.removeListener(_wake);
     _check?.cancel();
     _resume?.cancel();
     _ticker.dispose();
@@ -179,9 +197,10 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  GaugePainter? _painterFor(LayoutGauge g) {
-    final key = '${g.id}|${g.type}';
+  LivePainter _painterFor(LayoutGauge g, String itemKey) {
+    final key = '$itemKey|${g.type}';
     final redraw = _redraws[key] ??= _Redraw();
+    if (g.type == 'component') return _painters[key] ??= componentPainter(g.options, widget.values, widget.pictures, redraw);
     return _painters[key] ??= makeGauge(g.type, widget.values, g.options, redraw) ?? _UnknownGauge(widget.values, g.type, redraw);
   }
 
@@ -207,7 +226,8 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
               // Drawn only: touches go through to keys under them (labels overlap some keys).
               'panel' => IgnorePointer(child: CustomPaint(painter: PanelPainter(g.options))),
               'label' => IgnorePointer(child: CustomPaint(painter: LabelPainter(g.options, scale))),
-              _ => IgnorePointer(child: CustomPaint(painter: _painterFor(g))),
+              'component' => ComponentItem(key: ValueKey(_changes), id: key.value, options: g.options, painter: _painterFor(g, key.value), values: widget.values, onPress: widget.onPress, onHold: widget.onHold, onRelease: widget.onRelease, drops: widget.drops, selection: _knobs),
+              _ => IgnorePointer(child: CustomPaint(painter: _painterFor(g, key.value))),
             }),
           ),
       ]));
@@ -217,7 +237,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
   static bool _sameLayout(GaugeLayout a, GaugeLayout b) => identical(a, b) || jsonEncode(a.toJson()) == jsonEncode(b.toJson());
 
   /// Each item with a key from its id (ids are not checked to be unique: a repeated one gets "#2", "#3").
-  static List<(LayoutGauge, Key)> _keyed(List<LayoutGauge> gauges) {
+  static List<(LayoutGauge, ValueKey<String>)> _keyed(List<LayoutGauge> gauges) {
     final seen = <String, int>{};
     return [
       for (final g in gauges)
@@ -241,7 +261,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
 class ButtonItem extends StatefulWidget {
   const ButtonItem({super.key, required this.options, this.onPress, this.dim = false});
   final Map<String, dynamic> options;
-  final void Function(String event)? onPress;
+  final void Function(List<String> events)? onPress;
   final bool dim;
 
   @override
@@ -262,7 +282,7 @@ class _ButtonItemState extends State<ButtonItem> {
     ControlTouches.take(e); // pressing it twice fast is not the screen's double tap
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return; // right-click: the overlay, not the key
     final event = '${widget.options['event'] ?? ''}';
-    if (event.isNotEmpty) widget.onPress?.call(event);
+    if (event.isNotEmpty) widget.onPress?.call([event]);
     _release?.cancel();
     setState(() => _pressed = true);
     _release = Timer(const Duration(milliseconds: 150), () => mounted ? setState(() => _pressed = false) : null);

@@ -13,13 +13,14 @@ done is under [How we work](#how-we-work); how to drive the real sim yourself is
   window or screen capture, not even as a fallback. One exception: the sim's tablet (EFB), whose texture
   in the cockpit is too small, may be popped out when the user switches that on (`host/src/efb.mjs`, off by
   default). Its picture still comes from the sim's texture, never from the window.
-- **The sim only changes when a person presses a control on a CockpitCast screen.** Layout buttons send
-  cockpit events (H-event names, never code or calculator expressions), and a finger on a display that takes
+- **The sim only changes when a person presses a control on a CockpitCast screen.** Layout buttons and components
+  send cockpit events (`host/public/cockpit-events.js`: H-events, key events, a control of the aircraft or one of its
+  variables set to a number; never code or calculator expressions), and a finger on a display that takes
   the mouse in the cockpit (touch controllers, the EFB) is passed to its page as the mouse (two fingers that
-  zoom: as its wheel; one that moves along a list: scrolls it). Both go through the Community hook, only while Settings › Cockpit controls is on (off
-  by default) and, for a device other than the sim PC, once that device is allowed there
-  (`host/src/control.mjs`). Nothing else is sent to MSFS: no SimConnect
-  writes, no changed rendering. capture.dll only copies textures. (The EFB page alone is popped
+  zoom: as its wheel; one that moves along a list: scrolls it). Events go through the Community hook or SimConnect,
+  fingers through the hook, only while Settings › Cockpit controls is on (off by default) and, for a device other than the sim PC, once that device is allowed there
+  (`host/src/control.mjs`). Nothing else is sent to MSFS: no other SimConnect
+  writes, no changed rendering. What is held down is let go when the screen is gone. capture.dll only copies textures. (The EFB page alone is popped
   out while a screen shows it, when that setting is on.)
 - **All code is our own; dependencies have open licences** compatible with GPL-3.0 (list new ones in
   `installer/THIRD-PARTY-NOTICES.txt`). Do not copy code, files, names or references from other
@@ -137,7 +138,8 @@ is also passed on after cockpit controls were switched off, or a button stays pr
 Code for fingers and the mouse exists three times (`host/public/screen.html`, `client/lib/touch_area.dart`,
 `screens/src/screens.cpp`), and so do the rules for two fingers (`host/public/two-fingers.js`,
 `client/lib/two_fingers.dart`, `screens/src/two_fingers.h`). They must feel the same
-everywhere. A bug in one is probably in the others too: check all three, and test each one that can be tested
+everywhere. Knobs and components are drawn and touched twice (`host/public/touch.js` and `components.js`,
+`client/lib/bezel.dart` and `components.dart`; local screens show the web page). A bug in one is probably in the others too: check all three, and test each one that can be tested
 automatically.
 
 C++ and anything inside the sim (capture, injection, the hook in a real cockpit) are tested by hand
@@ -226,6 +228,8 @@ Aircraft that show the different cases:
 - After a restart of the host in a flight, the sim's pages take up to a minute to connect again. Until the log
   says "page holds …", displays take no touches and buttons do nothing.
 - A still display sends one picture and then nothing until it changes. That is right.
+- **A control that goes back at once is held by hardware**: a lever or knob on the desk that sends its position all the
+  time (flaps, for example). Look at what the sim gets before you search in CockpitCast.
 - Presses from the sim PC itself are always allowed (while cockpit controls are on); test other devices over
   the LAN address.
 - A program of ours that ends with 3221225477 (0xC0000005) crashed:
