@@ -1,29 +1,51 @@
-# Contributor License Agreement (CLA.md): asks first-time contributors to sign by commenting on their pull
-# request. Signatures are stored in signatures/cla.json on the "cla-signatures" branch.
+# Contributor License Agreement (CLA.md): a pull request passes when its author and the authors of its commits
+# have signed. Signing is one comment on the pull request. Signatures: signatures/cla.json on the
+# "cla-signatures" branch. The work is done by .github/cla.mjs.
+#
+# Two events, because GitHub gives a pull request from a fork no write access (and pull_request_target, which
+# would, is blocked by default as unsafe): the pull request only reads the list; the comment, which runs the
+# files of main, writes it and starts the failed check again.
 name: CLA
 
 on:
+  pull_request:
+    types: [opened, reopened, synchronize]
   issue_comment:
     types: [created]
-  pull_request_target:
-    types: [opened, closed, synchronize]
 
-permissions:
-  actions: write
-  contents: write
-  pull-requests: write
-  statuses: write
+permissions: {}
 
 jobs:
   cla:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') || github.event_name == 'pull_request_target'
-        uses: contributor-assistant/github-action@v2.6.1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@v7
         with:
-          path-to-signatures: 'signatures/cla.json'
-          path-to-document: 'https://github.com/Ryccoo/cockpit-cast/blob/main/CLA.md'
-          branch: 'cla-signatures'
-          allowlist: 'Ryccoo,bot*'
+          sparse-checkout: .github
+          persist-credentials: false
+      - run: node .github/cla.mjs check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  sign:
+    if: github.event_name == 'issue_comment' && github.event.issue.pull_request && (contains(github.event.comment.body, 'I have read the CLA Document') || contains(github.event.comment.body, 'recheck'))
+    runs-on: ubuntu-latest
+    # One at a time: two signatures at once would write the same file.
+    concurrency:
+      group: cla-sign
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - run: node .github/cla.mjs sign
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

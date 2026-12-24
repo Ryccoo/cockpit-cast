@@ -5,7 +5,7 @@ keeping two promises: CockpitCast stays free software under the GPL-3.0, and the
 it under a commercial licence (for example to a company building it into a closed product), which helps
 fund its development. You keep the copyright in your work.
 
-By signing (the CLA bot asks you to on your first pull request), you agree to the following for every
+By signing (the CLA check asks you to on your first pull request), you agree to the following for every
 contribution you submit to the CockpitCast project, now or later.
 
 ## 1. Definitions

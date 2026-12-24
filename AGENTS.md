@@ -255,4 +255,4 @@ say so, and start the installed CockpitCast again when the user wants to fly.
 - Do not push, tag or publish a release unless the maintainer asked for it.
 - No links to private sessions or chats, and no advertising lines of a coding tool, in commits, pull
   requests, issues or files.
-- First-time contributors sign the [CLA](CLA.md) (a bot asks on the pull request).
+- First-time contributors sign the [CLA](CLA.md) (the CLA check on the pull request says how; `.github/cla.mjs`).
