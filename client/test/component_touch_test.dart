@@ -242,9 +242,10 @@ void main() {
       final p = await show(tester, [area('choose', {'positions': positions, 'value': 'sel', 'tap': 'next'})]);
       p.values
         ..setVars(['sel'])
-        ..push([0])
-        ..push([1]); // drawn as 0 still: it glides
-      expect(p.values.peek('sel'), lessThan(0.5));
+        ..push([0]);
+      await tester.runAsync(() => Future<void>.delayed(ms * 250));
+      p.values.push([1]); // drawn between 0 and 1 for the next 250 ms
+      expect(p.values.between('sel').from, 0);
       await tester.tapAt(p.at(50, 50));
       expect(p.take(), ['SET_2']);
       // Again before the sim told: from the one asked for.

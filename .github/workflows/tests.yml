@@ -33,7 +33,7 @@ jobs:
           node-version: 24
       - name: Install
         working-directory: host
-        run: npm ci --omit=dev
+        run: npm ci # with the dev package that draws: one test compares pictures
       - name: Test
         working-directory: host
         run: npm test

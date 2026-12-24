@@ -97,7 +97,7 @@ say how you tested it by hand). A bug fix starts with a test that fails without 
 
 | Part | Run | Where |
 |---|---|---|
-| Host | `cd host && npm test` | `host/test/*.test.mjs` (Node's built-in runner, no extra dependencies) |
+| Host | `cd host && npm test` | `host/test/*.test.mjs` (Node's built-in runner; one test draws with the dev package `@napi-rs/canvas`, so install with plain `npm ci`) |
 | Display app | `cd client && flutter analyze && flutter test` | `client/test/` |
 
 - Unit tests use small fakes (see `host/test/screens.test.mjs`) rather than mocking libraries.
