@@ -1,5 +1,6 @@
 // HTTP + WebSocket server for client apps. See docs/protocol.md section 2.
 
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,10 +20,13 @@ const MAX_BUFFERED = 1024 * 1024;
 const VIDEO_MAX_BUFFERED = 256 * 1024;
 // The CockpitCast window (editor.html + shell.js); /editor and the former monitor page lead to it too.
 // /screen: one screen's layout, full window, for the local screen viewer (localScreens.mjs).
+// A device with a finger down in the cockpit is asked this often whether it is still there, and its finger
+// comes off after this long without a word from it: the button must not stay pressed when Wi-Fi drops.
+const TOUCH_PING_MS = 1500, TOUCH_SILENT_MS = 4000;
 const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html', '/webrtc-test': 'webrtc-test.html', '/view': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
-  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, webrtc = null, control = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
+  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, webrtc = null, control = null, efb = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
     // Paused apps (by device and window): they get nothing, so nothing is captured for them. Kept on disk.
     this.pausedFile = dataDir ? path.join(dataDir, 'paused-apps.json') : null;
     this.paused = new Set();
@@ -45,11 +49,25 @@ export class ClientServer {
         } catch {}
       }
     }, 30_000);
+    this.touchTimer = setInterval(() => {
+      for (const c of this.control?.holders() ?? []) {
+        if (!c.ws) continue; // a local screen
+        if (Date.now() - c.heardAt > TOUCH_SILENT_MS) {
+          log.info(`client #${c.id}${c.name ? ` "${c.name}"` : ''} is silent with a finger down; letting go`);
+          this.control.left(c);
+        } else {
+          try {
+            c.ws.ping();
+          } catch {}
+        }
+      }
+    }, TOUCH_PING_MS);
     this.onInstallUpdate = onInstallUpdate;
     this.onSetUpdateBeta = onSetUpdateBeta;
     this.onCheckUpdate = onCheckUpdate;
     this.onSetLocalScreens = onSetLocalScreens;
     this.control = control;
+    this.efb = efb;
     this.video = video;
     this.webrtc = webrtc; // WebRTC viewers in browsers (webrtc.mjs)
     this.layouts = layouts;
@@ -143,7 +161,7 @@ export class ClientServer {
     if (req.method === 'POST' && (url.pathname === '/webrtc/offer' || url.pathname === '/webrtc/answer' || url.pathname === '/webrtc/stats') && this.webrtc) {
       if (!sameOrigin(req)) return void res.writeHead(403).end('not from another site');
       readBody(req)
-        .then((body) => (url.pathname === '/webrtc/offer' ? this.webrtc.offer(body, req.socket.remoteAddress ?? '') : url.pathname === '/webrtc/answer' ? this.webrtc.answer(body) : this.webrtc.stats(body)))
+        .then((body) => (url.pathname === '/webrtc/offer' ? this.webrtcOffer(body, req.socket.remoteAddress ?? '') : url.pathname === '/webrtc/answer' ? this.webrtc.answer(body) : this.webrtc.stats(body)))
         .then((out) => {
           res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
           res.end(JSON.stringify(out));
@@ -204,13 +222,18 @@ export class ClientServer {
     c.local = isLoopback(c.addr);
     this.clients.add(c);
     log.info(`client #${c.id} connected from ${c.addr}`);
-    this.send(c, { type: 'welcome', protocol: PROTOCOL_VERSION, host: os.hostname(), version: this.version });
+    c.pageKey = randomUUID(); // names this connection when the page asks for video over HTTP
+    this.send(c, { type: 'welcome', protocol: PROTOCOL_VERSION, host: os.hostname(), version: this.version, page: c.pageKey });
     this.send(c, { type: 'displays', displays: this.hub.list() });
     this.send(c, { type: 'status', ...this.getStatus() });
     if (this.layouts) this.send(c, { type: 'layouts', layouts: this.layouts.list() });
     if (this.screens) this.send(c, { type: 'screens', screens: this.screens.list(), ...this.screens.extra() });
 
-    ws.on('pong', () => (c.alive = true));
+    c.heardAt = Date.now();
+    ws.on('pong', () => {
+      c.alive = true;
+      c.heardAt = Date.now();
+    });
     // Every app and page says hello first. A connection that does not within 10 s is a leftover (e.g. an
     // older display app's abandoned connection attempt that got through late): close it.
     c.helloTimer = setTimeout(() => {
@@ -219,6 +242,7 @@ export class ClientServer {
       ws.terminate();
     }, 10_000);
     ws.on('message', (data, isBinary) => {
+      c.heardAt = Date.now();
       if (isBinary) return;
       let msg;
       try {
@@ -232,6 +256,8 @@ export class ClientServer {
       clearTimeout(c.helloTimer);
       for (const s of c.subs.values()) clearTimeout(s.timer);
       this.clients.delete(c);
+      this.control?.left(c);
+      this.webrtc?.left(c);
       this.appsChanged();
       if (c.catalog) this.catalogViewersChanged();
       this.wantedChanged();
@@ -239,6 +265,14 @@ export class ClientServer {
       log.info(`client #${c.id}${c.name ? ` "${c.name}"` : ''} disconnected (sent ${c.sent}, skipped ${c.skipped})`);
     });
     ws.on('error', () => {});
+  }
+
+  /// A page asks for a display as WebRTC video. With its connection's key the video ends with the connection;
+  /// without one (the test page) it lasts until the video itself fails.
+  async webrtcOffer(body, addr) {
+    const owner = body.page === undefined ? null : [...this.clients].find((c) => c.pageKey === body.page);
+    if (owner === undefined) throw Object.assign(new Error('this page is not connected any more'), { status: 410 });
+    return this.webrtc.offer(body, addr, owner);
   }
 
   onMessage(c, msg) {
@@ -254,6 +288,7 @@ export class ClientServer {
         c.platform = str(msg.platform, 16);
         // A random id the app keeps (display apps): the device's permission to press cockpit controls.
         c.deviceId = typeof msg.deviceId === 'string' && DEVICE_ID.test(msg.deviceId) ? msg.deviceId : null;
+        c.tab = str(msg.tab, 32); // two tabs of one browser are two people's fingers
         // 'local': a local screen's layout page (public/screen.html), part of CockpitCast itself: not listed
         // as a display app, not counted as an open window.
         c.kind = c.name === 'Layout editor' ? 'editor' : c.name === 'Debug monitor' ? 'monitor' : msg.role === 'settings' ? 'settings' : msg.role === 'local' ? 'local' : 'app';
@@ -390,6 +425,19 @@ export class ClientServer {
         if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: String(msg.event ?? '').slice(0, 80), message: why });
         break;
       }
+      case 'stopVideo': // a WebRTC video this page shows no longer
+        this.webrtc?.stop(c, msg.id);
+        break;
+      case 'pointer': { // a finger on a display that takes touches: { display, kind: 'down' | 'move' | 'up' | 'cancel', x, y }
+        const why = this.control ? this.control.pointer(c, msg) : 'pressing cockpit controls is not available';
+        if (why && why !== 'too many presses' && msg.kind === 'down') this.send(c, { type: 'pressRefused', event: 'touch', message: why });
+        break;
+      }
+      case 'zoom': { // two fingers there, moved apart or together: { display, steps, x, y }
+        const why = this.control ? this.control.zoom(c, msg) : 'pressing cockpit controls is not available';
+        if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: 'zoom', message: why });
+        break;
+      }
       case 'setControl': // Settings' "Press cockpit controls from CockpitCast screens"; pages on this PC only
         if (!c.local) this.send(c, { type: 'error', message: 'pressing cockpit controls can be switched on only on the sim PC' });
         else this.control?.setEnabled(!!msg.on);
@@ -397,6 +445,10 @@ export class ClientServer {
       case 'setControlAllowAll': // Settings' "Allow all devices"; pages on this PC only
         if (!c.local) this.send(c, { type: 'error', message: 'devices can be allowed to press cockpit controls only on the sim PC' });
         else this.control?.setAllowAll(!!msg.on);
+        break;
+      case 'setEfbPopOut': // Settings' "Pop out the EFB automatically"; pages on this PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'the EFB pop-out can be changed only on the sim PC' });
+        else this.efb?.setPopOut(!!msg.on);
         break;
       case 'setScreens':
         try {
@@ -655,8 +707,15 @@ export class ClientServer {
   }
 
   wantedChanged() {
-    this.onWanted(this.wanted());
+    this.onWanted(this.wanted(), this.deviceDisplays());
     this.video?.setWanted(this.videoWanted());
+  }
+
+  /// Displays shown as pictures by devices and local screens: not the editor's pages.
+  deviceDisplays() {
+    const out = new Set();
+    for (const c of this.clients) if (!c.paused && (c.kind === 'app' || c.kind === 'local')) for (const id of c.subs.keys()) out.add(id);
+    return out;
   }
 
   /// Whether this connection's presses would go through (apps grey their buttons out when not).
@@ -706,6 +765,7 @@ export class ClientServer {
   close() {
     clearInterval(this.appsTimer);
     clearInterval(this.pingTimer);
+    clearInterval(this.touchTimer);
     clearTimeout(this.appsSoon);
     for (const c of this.clients) c.ws.terminate();
     this.wss?.close();

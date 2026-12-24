@@ -143,3 +143,108 @@ test('allow all devices: off by default; new devices may press, a device stopped
   again.setAllowAll(false);
   assert.equal(again.allowed(remote()), false);
 });
+
+test('a touch: only on a display that takes touches, with the same permission as a press', (t) => {
+  const sent = [];
+  const hook = { touchable: (id) => id === 'efb-tablet-ui', sendPointer: (d, p) => sent.push([d, p.kind]) };
+  const control = new Control({ dataDir: null, hook });
+  const pc = { local: true }, tab = { local: false, kind: 'app', deviceId: 'tablet-1234' };
+  const down = { display: 'efb-tablet-ui', kind: 'down', x: 0.5, y: 0.5 };
+  assert.match(control.pointer(pc, down), /is off/);
+  control.setEnabled(true);
+  assert.equal(control.pointer(pc, down), null);
+  assert.match(control.pointer(tab, down), /Allow it/);
+  assert.match(control.pointer(pc, { ...down, display: 'pfd' }), /does not take touches/);
+  for (const bad of [{ x: 2 }, { y: '0.5' }, { kind: 'click' }, { x: NaN }, { display: 1 }]) assert.equal(control.pointer(pc, { ...down, ...bad }), 'not a touch');
+  // Moves are limited; lifting the finger always gets through.
+  for (let i = 0; i < 200; i++) control.pointer(pc, { ...down, kind: 'move' });
+  assert.equal(control.pointer(pc, { ...down, kind: 'move' }), 'too many presses');
+  assert.equal(control.pointer(pc, { ...down, kind: 'up' }), null);
+  assert.deepEqual(sent.at(-1), ['efb-tablet-ui', 'up']);
+});
+
+test('a zoom: the same permission as a touch, whole steps only, not over another finger, and limited', () => {
+  const sent = [], hook = { touchable: (id) => id === 'efb', sendPointer: () => true, sendZoom: (d, z) => sent.push(z.steps) };
+  const control = new Control({ dataDir: null, hook });
+  const pc = { local: true }, other = { local: true }, tab = { local: false, kind: 'app', deviceId: 'tablet-1234' };
+  const z = { display: 'efb', steps: 1, x: 0.5, y: 0.5 };
+  assert.match(control.zoom(pc, z), /is off/);
+  control.setEnabled(true);
+  assert.match(control.zoom(tab, z), /Allow it/);
+  assert.match(control.zoom(pc, { ...z, display: 'pfd' }), /does not take touches/);
+  for (const bad of [{ steps: 0 }, { steps: 0.5 }, { steps: 11 }, { steps: '1' }, { x: 2 }, { y: NaN }, { display: 1 }]) assert.equal(control.zoom(pc, { ...z, ...bad }), 'not a zoom');
+  control.pointer(other, { display: 'efb', kind: 'down', x: 0, y: 0 });
+  assert.equal(control.zoom(pc, z), 'too many presses');
+  control.pointer(other, { display: 'efb', kind: 'up', x: 0, y: 0 });
+  assert.equal(control.zoom(pc, { ...z, steps: -3 }), null);
+  assert.deepEqual(sent, [-3]);
+  for (let i = 0; i < 200; i++) control.zoom(pc, z);
+  assert.ok(sent.length <= 90, `${sent.length}`);
+});
+
+test('a touch: one finger per display at a time, and it comes off when its device goes', (t) => {
+  const sent = [];
+  const hook = { touchable: (id) => id === 'gtc' || id === 'gtc2', sendPointer: (d, p) => sent.push(`${d} ${p.kind}`) };
+  const control = new Control({ dataDir: null, hook });
+  control.setEnabled(true);
+  const a = { local: true }, b = { local: true };
+  const at = (kind, display = 'gtc') => ({ display, kind, x: 0.5, y: 0.5 });
+  control.pointer(a, at('move')); // no finger down: nothing
+  control.pointer(a, at('up'));
+  control.pointer(a, at('down'));
+  control.pointer(b, at('down')); // held by a
+  control.pointer(b, at('up'));
+  control.pointer(b, at('down', 'gtc2'));
+  assert.deepEqual(sent, ['gtc down', 'gtc2 down']);
+  control.pointer(a, at('up'));
+  control.left(b);
+  control.left(b);
+  assert.deepEqual(sent.slice(2), ['gtc up', 'gtc2 cancel']);
+});
+
+test('a touch: permission withdrawn while the finger is down ends it at once, without a click', () => {
+  const sent = [], ID = 'device-one';
+  const hook = { touchable: () => true, sendPointer: (d, p) => sent.push(p.kind) };
+  const at = (kind) => ({ display: 'gtc', kind, x: 0.5, y: 0.5 });
+  const withdraw = {
+    off: (c) => c.setEnabled(false),
+    device: (c) => c.setAllowed(ID, 'Tablet', false),
+    all: (c) => c.setAllowAll(false),
+  };
+  for (const [name, end] of Object.entries(withdraw)) {
+    sent.length = 0;
+    const control = new Control({ dataDir: null, hook });
+    control.setEnabled(true);
+    control.setAllowAll(true);
+    const tablet = { local: false, kind: 'app', deviceId: ID };
+    control.pointer(tablet, at('down'));
+    end(control);
+    control.pointer(tablet, at('up'));
+    assert.deepEqual(sent, ['down', 'cancel'], name);
+    assert.equal(control.holders().size, 0);
+  }
+});
+
+test('a touch: the same device on a new connection takes over, another device does not', () => {
+  const sent = [];
+  const control = new Control({ dataDir: null, hook: { touchable: () => true, sendPointer: (d, p) => sent.push(p.kind) } });
+  control.setEnabled(true);
+  control.setAllowAll(true);
+  const conn = (deviceId) => ({ local: false, kind: 'app', deviceId, key: `web|${deviceId}` });
+  const at = (kind) => ({ display: 'gtc', kind, x: 0.5, y: 0.5 });
+  const before = conn('device-one');
+  control.pointer(before, at('down'));
+  control.pointer(conn('device-two'), at('down'));
+  assert.deepEqual(sent, ['down']);
+  const after = conn('device-one');
+  assert.equal(control.pointer(after, at('down')), null);
+  control.left(before); // the old connection closes at last: nothing of the new one ends
+  control.pointer(after, at('up'));
+  assert.deepEqual(sent, ['down', 'cancel', 'down', 'up']);
+  sent.length = 0; // two tabs of one browser: two fingers, the second one waits
+  control.pointer({ ...conn('device-one'), tab: 'a' }, at('down'));
+  control.pointer({ ...conn('device-one'), tab: 'b' }, at('down'));
+  assert.deepEqual(sent, ['down']);
+  control.pointer({ ...conn('device-one'), tab: 'a' }, at('down')); // the first tab on a new connection
+  assert.deepEqual(sent, ['down', 'cancel', 'down']);
+});

@@ -169,6 +169,12 @@ export class Injector extends EventEmitter {
     }
   }
 
+  /// The sim's EFB pop-out window (efb.mjs): resize and minimize it, or close it.
+  window(args) {
+    if (!this.proc) return Promise.resolve({ ok: false, error: 'the sim is not running' });
+    return this.run(['window', '--pid', String(this.proc.pid), ...args]);
+  }
+
   run(args) {
     return new Promise((resolve) => {
       execFile(this.cfg.injectorPath, args, { timeout: 30000, windowsHide: true }, (err, stdout) => {

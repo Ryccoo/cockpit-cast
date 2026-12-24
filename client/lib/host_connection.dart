@@ -358,6 +358,9 @@ class HostConnection extends ChangeNotifier {
 
   void saveLayout(GaugeLayout l) => _send(saveLayoutMessage(l));
   void press(String event) => _send(pressMessage(event));
+  void touch(String display, String kind, Offset at) => _send(pointerMessage(display, kind, at.dx, at.dy));
+  void zoom(String display, int steps, Offset at) => _send(zoomMessage(display, steps, at.dx, at.dy));
+  bool takesTouch(String id) => displays.any((d) => d.id == id && d.touch);
   void deleteLayout(String id) => _send(deleteLayoutMessage(id));
 
   void setMaxFps(int fps) {

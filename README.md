@@ -278,8 +278,8 @@ page:
    cockpit, the steam layouts otherwise.
 3. **Startup.** Turn on *Start when I sign in* and *Open the windows straight away* for a box without a
    keyboard.
-4. Press **Save and start**. Double-tap or right-click a display (anywhere but on a key or knob) to get
-   back to Settings.
+4. Press **Save and start**. Tap the screen with two fingers, or right-click it, to get back to
+   Settings.
 
 ## Client app
 
@@ -408,7 +408,8 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   - **Buttons and knobs:** a button or knob presses a cockpit control, like a click on it in the
     cockpit: pick its events from the list (G1000 NXi keys and knobs, autopilot) or type one, and
     **Test** presses it in the sim. On a screen, tap a knob to select it (its ring turns green); then
-    drag up or down (or left and right) anywhere but on a key or another knob to turn it, so a knob at the screen's edge
+    drag up or down (or left and right) anywhere but on a key or another knob to turn it (on a touchscreen
+    display too: until the knob is deselected only taps go to the cockpit), so a knob at the screen's edge
     has room. Tap it again to switch a dual knob's rings, and hold it to push. Settings › Knobs (in the
     display app, and in CockpitCast for screens on the sim PC) sets how long a knob stays selected and
     whether dragging anywhere turns it. **Bezel plate**, **screen recess** and **label** items give a
@@ -460,8 +461,8 @@ textures, with no JPEG, no network and no second app on the graphics card's busy
   `/screen` page in a built-in browser view (Microsoft Edge WebView2, part of Windows 11). Glass parts of
   a layout come as pictures, as in the editor; whole glass screens keep the direct GPU path. A screen
   switches between the two by itself (glass aircraft, steam aircraft).
-- **Right-click** or **double-tap** a local screen (anywhere but on a key or knob): *Turn local screens
-  off* or *Open CockpitCast*. In the Screens tab,
+- **Right-click** a local screen, or tap it with **two fingers**: *Turn local screens off* or
+  *Open CockpitCast*. In the Screens tab,
   *Local screens: always on top* (covers the taskbar, not in Alt+Tab) or *normal windows*.
 - The monitors must be on the same graphics card as the sim. Tip: turn off "Show my taskbar on all
   displays" (Windows Settings > Personalization > Taskbar) so the taskbar does not cover a cockpit
@@ -474,8 +475,8 @@ with nothing to install. In the CockpitCast window, **Screens** shows each scree
 with a **Copy** button, for example `http://192.168.1.54:8800/view?screen=1`. Open it on the device.
 Tried on Android so far; not yet on an iPhone or iPad.
 
-- `/view` without a screen asks which screen the device shows, and remembers it. **Double-tap** (or
-  right-click) the screen for *Full screen* and *Choose another screen*. On an iPhone or iPad, *Add to
+- `/view` without a screen asks which screen the device shows, and remembers it. Tap the screen
+  with **two fingers** (or right-click it) for *Full screen* and *Choose another screen*. On an iPhone or iPad, *Add to
   Home Screen* opens it full screen.
 - Steam gauges, buttons and knobs are drawn by the browser from the sim data, like in the display app.
   Glass displays (and glass parts of layouts) play as **WebRTC video** (H.264) from the sim PC's hardware
@@ -487,6 +488,34 @@ Tried on Android so far; not yet on an iPhone or iPad.
 - The sim PC's firewall must let Node.js in on private networks, the same as for the display app (the
   video uses UDP, which that permission covers). Nothing is sent outside your network: the host offers
   only its local addresses and asks no outside server.
+
+### Touchscreens
+
+Displays that take the mouse in the cockpit take a finger on your screens too: the touch controllers of the
+G3000 and G5000, an aircraft's own tablet, displays with a cursor and menus. It works in a web browser, in
+the display app and, with the mouse or a touch monitor, on local screens. The sim says which displays these
+are, so there is nothing to set up for an aircraft. A display you cannot click in the cockpit does not react
+here either: use its knobs and keys.
+
+It needs the same permission as cockpit controls (Settings › Cockpit controls, and *Allow control* for the
+device). One finger taps, holds and drags in the cockpit, and scrolls the lists of the sim's tablet. Two
+fingers that move zoom, where the sim zooms with the mouse wheel. A short tap with two fingers opens the
+CockpitCast menu, as on every screen. Some aircraft let every display take the mouse, also those that do
+nothing with it.
+
+### The sim's tablet (EFB)
+
+The sim's own tablet (map, flight plan, checklists, weight and balance) is a display too: choose *EFB
+Tablet UI* for a screen, and open that screen on a real tablet.
+
+- **Touch:** a finger on the picture works like the mouse on the tablet in the sim (see Touchscreens above).
+  Move two fingers apart or together to zoom the map or a chart. Typing text does not work yet.
+- **Without a window (the default):** you see the picture of the tablet in the cockpit, scaled up. The sim draws
+  it small (468x696 in the Cessna 172), so small text is not sharp. It moves at up to 30 pictures a second.
+- **Settings › Pop out the EFB automatically** (off by default) is much sharper: 1536x2048, up
+  to about 25 pictures a second. While a screen or device shows the EFB in a flight, the sim opens it in its own
+  window, which CockpitCast minimizes, and closes when no screen shows it any more.
+- Pop it out by hand and CockpitCast uses that picture, at the size you give the window.
 
 ## Other aircraft and displays
 

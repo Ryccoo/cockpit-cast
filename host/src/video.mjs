@@ -130,8 +130,16 @@ export class VideoEncoders extends EventEmitter {
       e.healthy = setTimeout(() => { e.crashes = 0; }, HEALTHY_MS);
       if (Number.isInteger(info.index)) this.encoderIndex = info.index;
       this.setState(id, e, 'running');
+      const early = e.early ?? [];
+      e.early = null;
+      for (const p of early) this.onMessage(id, e, 2, p);
     } else if (type === 2 && payload.length > 5) {
-      if (e.state !== 'running') return;
+      if (e.state !== 'running') {
+        // The first frame comes just before the info, and it is the keyframe: without it the next ones are
+        // drawn over the old picture.
+        if ((e.early ??= []).length < 8) e.early.push(Buffer.from(payload));
+        return;
+      }
       const key = (payload[0] & 1) === 1;
       const number = payload.readUInt32LE(1);
       this.emit('frame', id, { key, number, width: e.width, height: e.height, data: payload.subarray(5) });

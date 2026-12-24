@@ -7,7 +7,10 @@
 //    fits. At most 48 tracked; textures not drawn into for 5 s are let go.
 // 3. Probe: copy the 2 marker pixels at each display's read point from every tracked texture into
 //    one small readback buffer; on a later frame (never waiting on the GPU) compare with the marker
-//    colours. That maps display -> texture. Re-probed every 2 s and after any mismatch.
+//    colours. That maps display -> texture. Re-probed every 2 s and after any mismatch. A display that
+//    changes size (the EFB: tablet, on the main screen, popped out) gets another texture, while the old
+//    one can keep its marker for seconds: it is let go at once, and only one of the new size that was
+//    drawn into since is taken. Screens keep the last good picture meanwhile.
 // 4. Capture: for each display a client is watching, at its fps, copy just the display's area into a
 //    readback buffer (3 per display). When the GPU is done (checked, never waited for), the encoder
 //    pool checks the marker again, skips unchanged pictures and sends JPEGs to the host.
@@ -42,6 +45,7 @@ const uint64_t kFreeIdleMs = 5000;     // readback buffers of unwatched displays
 const uint64_t kSizeTrustMs = 10000;   // a watched display not found by size this long: track all sizes
 const uint64_t kReprobeMs = 2000;   // watched displays not found yet: look again this often
 const uint64_t kRecheckMs = 10000;  // watched displays already found: confirm the texture this often
+const uint64_t kResizeMs = 3000;    // after a display changed size: look often, and only for the new size
 const uint64_t kQueuePickMs = 1000;
 
 // ---------------- queue selection ----------------
@@ -135,7 +139,8 @@ struct Display {
     uint64_t submitted = 0;
     bool loggedNoMatch = false;
     bool wasEnabled = false;  // watched in the previous CONFIG
-    uint64_t watchedSinceMs = 0;  // when it started being watched
+    uint64_t watchedSinceMs = 0;  // when it started being watched, or changed size
+    uint64_t resizedMs = 0;       // when it last changed size
     uint64_t idleSinceMs = 0;     // when it stopped being watched (0: watched)
     // Local screens (localshare.h): shared textures, the entry in the shared block, next copy time.
     struct ShareSlot {
@@ -292,7 +297,10 @@ Display* FindDisplay(const std::string& id) {
     return nullptr;
 }
 
+bool g_noEntry = false;         // a watched display found no entry: try again
+uint64_t g_nextEntryTryMs = 0;
 void ApplyConfig(const CaptureConfig& c) {
+    g_noEntry = false;
     for (auto& d : g_displays) {
         d->wasEnabled = Active(d->cfg);
         d->cfg.enabled = false;
@@ -321,7 +329,10 @@ void ApplyConfig(const CaptureConfig& c) {
                 g_forceProbe = true;
                 break;
             }
-            if (!d) continue;
+            if (!d) {
+                g_noEntry = g_noEntry || Active(dc);
+                continue;
+            }
         }
         if (!d) {
             g_displays.push_back(std::make_unique<Display>());
@@ -331,9 +342,11 @@ void ApplyConfig(const CaptureConfig& c) {
         bool moved = d->cfg.readX != dc.readX || d->cfg.readY != dc.readY || memcmp(d->cfg.marker, dc.marker, sizeof dc.marker) != 0;
         // Unwatched displays are not probed, so their mapping may be stale: look again when watched.
         bool woke = Active(dc) && !d->wasEnabled;
-        if (woke) d->watchedSinceMs = NowMs();
+        bool resized = dc.texW > 0 && dc.texH > 0 && d->cfg.texW > 0 && (d->cfg.texW != dc.texW || d->cfg.texH != dc.texH);
+        if (woke || resized) d->watchedSinceMs = NowMs();
+        if (resized) d->resizedMs = NowMs();
         d->cfg = dc;
-        if (moved || woke) {
+        if (moved || woke || resized) {
             d->mapped = nullptr;
             g_forceProbe = true;
         }
@@ -352,6 +365,8 @@ const Tracked* FindTracked(ID3D12Resource* r) {
         if (t.res == r) return &t;
     return nullptr;
 }
+
+bool JustResized(const Display& d, uint64_t now) { return d.resizedMs && now - d.resizedMs < kResizeMs; }
 
 bool IsMapped(ID3D12Resource* r) {
     for (auto& d : g_displays)
@@ -484,14 +499,20 @@ void EvaluateProbe(uint64_t now) {
         if (di >= g_probed.size() || !g_probed[di]) continue;  // not looked for in this probe: keep as is
         Display& d = *g_displays[di];
         ID3D12Resource* pick = nullptr;
-        uint64_t bestLast = 0;
-        bool bestSize = false;
+        uint64_t bestLast = 0, mappedLast = 0;
+        bool bestSize = false, mappedFound = false, mappedSize = false;
         for (ID3D12Resource* r : found[di]) {
             const Tracked* t = FindTracked(r);
             if (!t) continue;
             bool sizeOk = d.cfg.texW && t->desc.Width == uint64_t(d.cfg.texW) && t->desc.Height == UINT(d.cfg.texH);
             auto it = g_seen.find(r);
             uint64_t last = it != g_seen.end() ? it->second.lastMs : 0;
+            if (JustResized(d, now) && (!sizeOk || last + 500 < d.resizedMs)) continue;  // from before
+            if (r == d.mapped) {
+                mappedFound = true;
+                mappedSize = sizeOk;
+                mappedLast = last;
+            }
             // Prefer the texture whose size the hook reported, then the one drawn into most recently.
             if (!pick || (sizeOk && !bestSize) || (sizeOk == bestSize && last > bestLast)) {
                 pick = r;
@@ -499,6 +520,8 @@ void EvaluateProbe(uint64_t now) {
                 bestSize = sizeOk;
             }
         }
+        // Two that are both drawn into: no switching back and forth.
+        if (mappedFound && mappedSize == bestSize && bestLast <= mappedLast + 500) pick = d.mapped;
         if (pick != d.mapped) {
             if (pick) {
                 const Tracked* t = FindTracked(pick);
@@ -974,7 +997,10 @@ void RunFrame() {
     }
 
     CaptureConfig cfg = GetConfig();
-    if (cfg.generation != g_cfg.generation) ApplyConfig(cfg);
+    if (cfg.generation != g_cfg.generation || (g_noEntry && now >= g_nextEntryTryMs)) {
+        ApplyConfig(cfg);
+        g_nextEntryTryMs = now + 1000;
+    }
     UpdateTrackRules(now);
     FreeIdleBuffers(now);
 
@@ -1010,14 +1036,16 @@ void RunFrame() {
 
     UpdateTracked(now, completed);
 
-    bool anyMissing = false, anyFound = false;
+    bool anyMissing = false, anyFound = false, resizing = false;
     for (auto& d : g_displays) {
+        resizing = resizing || (Active(d->cfg) && JustResized(*d, now));
         anyMissing = anyMissing || WantsProbe(*d, false);
         anyFound = anyFound || (WantsProbe(*d, true) && d->mapped);
     }
-    bool recheck = anyFound && now - g_lastRecheckMs >= kRecheckMs;
+    bool recheck = anyFound && now - g_lastRecheckMs >= (resizing ? 500 : kRecheckMs);
+    uint64_t probeEvery = resizing ? 50 : g_forceProbe ? 250 : kReprobeMs;
     bool wantProbe = !g_probePending && !g_tracked.empty() &&
-                     ((anyMissing && (g_forceProbe ? now - g_lastProbeMs >= 250 : now - g_lastProbeMs >= kReprobeMs)) || recheck);
+                     ((anyMissing && now - g_lastProbeMs >= probeEvery) || recheck);
     bool anyDue = false;
     for (auto& d : g_displays) {
         if (d->cfg.enabled && d->mapped && nowSec >= d->nextCaptureSec) anyDue = true;

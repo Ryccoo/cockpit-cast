@@ -93,13 +93,17 @@ Client to host:
 { "type": "hello", "client": "Cockpit Pi left", "protocol": 1,
   "device": "Cockpit Pi left", "window": "Window 1", "role": "display", "shows": "screen 1: Six-pack",
   "version": "0.2.1", "platform": "linux",
-  "deviceId": "q3J9xY0b2LmN4pQ7rS1tUw" }   // all but client and protocol: optional (the monitor's app list)
+  "deviceId": "q3J9xY0b2LmN4pQ7rS1tUw", "tab": "k3f9x0" }   // all but client and protocol: optional (the monitor's app list)
+                                          // tab: random for each page of a browser: two tabs are two fingers
                                           // deviceId: random, kept by the device (8-64 of A-Z a-z 0-9 _ -); its permission to press cockpit controls
 { "type": "shows", "shows": "screen 1: PFD" }   // what this window shows changed
 { "type": "subscribe", "display": "pfd", "maxFps": 30 }
 { "type": "unsubscribe", "display": "pfd" }
 { "type": "installUpdate" }   // update banner in the editor or monitor; accepted from the sim PC only
 { "type": "press", "event": "AS1000_PFD_SOFTKEYS_3" }   // a layout button: press this cockpit control
+{ "type": "pointer", "display": "wtg3000-gtc-1", "kind": "down", "x": 0.31, "y": 0.97 }   // a finger on a display with "touch": down, move, up or cancel; x and y are fractions of the picture
+{ "type": "zoom", "display": "efb-tablet-ui", "steps": 1, "x": 0.5, "y": 0.4 }   // two fingers there moved apart (steps 1 to 10: zoom in) or together (-1 to -10)
+{ "type": "setEfbPopOut", "on": true }   // Settings' "Pop out the EFB automatically"; accepted from the sim PC only
 { "type": "setControl", "on": true }   // Settings' "Cockpit controls"; accepted from the sim PC only
 { "type": "setControlAllowAll", "on": true }   // Settings' "Allow all devices"; accepted from the sim PC only
 ```
@@ -107,8 +111,8 @@ Client to host:
 Host to client:
 
 ```json
-{ "type": "welcome", "protocol": 1, "host": "SIM-PC", "version": "0.1.0" }
-{ "type": "displays", "displays": [ { "id": "pfd", "name": "PFD", "width": 1024, "height": 768, "live": true, "fps": 24.8, "brightness": 0.64 } ] }
+{ "type": "welcome", "protocol": 1, "host": "SIM-PC", "version": "0.1.0", "page": "<key>" }   // page: random, for this connection: see "Web browsers"
+{ "type": "displays", "displays": [ { "id": "pfd", "name": "PFD", "width": 1024, "height": 768, "live": true, "fps": 24.8, "brightness": 0.64, "touch": false } ] }   // touch: takes a finger (see "pointer")
 { "type": "status",
   "sim": { "connected": true, "inFlight": true, "paused": false, "aircraft": "...", "liveForSec": 42 },
   "capture": { "connected": true, "source": "capture.dll", "pid": 42164, "injector": "connected" },
@@ -129,7 +133,8 @@ Host to client:
   level to the cockpit's setting, `sqrt(level / full)`, and keeps screens readable: `0.4 + 0.6 * setting`).
 - `status` is sent on connect and whenever it changes. `capture.injector` is the host's injection state: `waiting-sim`, `waiting-simconnect`, `waiting-flight`, `stabilizing`, `injecting`, `loaded`, `connected`, `failed`, `manual`, `no-dll`, `no-injector`, `error`.
 - `status.update` (host/src/updater.mjs): `state` is `idle`, `available`, `downloading`, `installing` or `error`; `canInstall` is false for copies not installed with the Setup program. The pages show a banner from it; client apps ignore it and act on `update` (client/lib/updater.dart).
-- **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button.
+- **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button or
+  touches a display ("Touches" below).
   A `press` goes to the cockpit (hook link, `hEvent`) only if Settings' switch is on (`status.control.enabled`,
   off by default) and the connection is on the sim PC or its `deviceId` may press: allowed there one by one
   (`appAction` `allowControl`), or, when it was never set one by one, "Allow all devices" is on
@@ -286,6 +291,41 @@ The hook hands it to every instrument under `#panel` as `onInteractionEvent([nam
 whose `url` says `noEvent`: the same call the sim makes for a click on that control in the cockpit. A
 `kEvent` is fired with `SimVar.SetSimVarValue('K:<name>', 'number', value)`, as instrument code does.
 
+**Touches** go to displays whose instrument takes the mouse in the cockpit (its `isInteractive`: the G3000's
+touch controllers, for example) and to the EFB. The hook reports `"touch": true` for them in `layout`, the
+host passes it on in `displays`, and apps and pages send a `pointer` only for those. It needs the same
+permission as a cockpit control. One finger at a time per display: others are ignored until it is up.
+The host sends `cancel` (the press ends without a click) when the connection closes or is silent for about
+5 s, and when the permission is withdrawn. When two pages hold a display, one of them gets the touches. The
+hook gives it to the element at that point as mouse events:
+
+```json
+{ "type": "pointer", "display": "wtg3000-gtc-1", "kind": "down", "x": 0.31, "y": 0.97 }
+{ "type": "zoom", "display": "efb-tablet-ui", "steps": 1, "x": 0.5, "y": 0.4 }
+```
+
+A finger that moves along a list that scrolls (`overflow: auto`, more content than fits) scrolls it instead, and a
+scroll ends without a click. For that, a press on a list or on an EFB page waits until the finger lifts, stays 150 ms
+or moves another way: some EFB buttons act on `mousedown`. Maps, sliders and charts (`onmousemove`, `onwheel`,
+`canvas`, class `slider`, a large `img`) are no list: there the press waits until the finger moves or lifts.
+
+`zoom` becomes one `wheel` event a step (up: zoom in), which the EFB's maps and charts zoom with. It needs the
+same permission, and is dropped while another connection has a finger on the display.
+
+Two fingers mean the same on every kind of screen (`host/public/two-fingers.js`, `client/lib/two_fingers.dart`,
+`screens/src/two_fingers.h`): both down within 350 ms and up again within a second without moving is a tap, which
+opens the menu; moved, they are a pinch, a step for each 1.4 times the distance. The first finger's press is
+cancelled when the second comes down. On a key or knob each finger counts for itself.
+
+**The EFB** (the sim's tablet; display keys starting with `efb-tablet:`). Its page alone acts on these:
+
+```json
+{ "type": "efb", "popOut": true }   // after the page's first layout, and on change (host/src/efb.mjs)
+```
+
+- `popOut`: a screen or device shows the EFB (the editor's previews do not count) and the setting is on. True only for a page that holds the EFB display shown (one page, when several hold it): open the page's pop-out window, once each time this becomes true.
+- The page reports `{ "type": "efb", "external": true, "popped": true, "w": 1104, "h": 1470 }`: popped out or not, whether by CockpitCast (`popped`), and the size of its view.
+
 Hook to host:
 
 ```json
@@ -297,7 +337,7 @@ Hook to host:
                      "detail": "{\"href\":\"...\",\"panel\":\"VCockpit01\"}", "w": 1024, "h": 768 } ] }
 { "type": "layout", "displays": [
   { "id": "pfd", "tag": "wtg1000-pfd#1",
-    "read": { "x": 0, "y": 0 }, "crop": { "w": 1024, "h": 768 }, "texture": { "w": 1024, "h": 768 } } ] }
+    "read": { "x": 0, "y": 0 }, "crop": { "w": 1024, "h": 768 }, "texture": { "w": 1024, "h": 768 }, "touch": true } ] }   // touch: left out when it takes none
 ```
 
 - `brightness`: `{ "type": "brightness", "displays": { "pfd": 0.758 } }`, the raw value of each table display's
@@ -328,9 +368,12 @@ display app (`hello` with `"window": "browser"`, `"platform": "web"` and a `devi
 storage), so it is listed in Devices and can be paused, identified and allowed to press controls. Gauges are
 drawn in the browser; glass displays come as WebRTC video (`host/src/webrtc.mjs`, with werift):
 
-- `POST /webrtc/offer` `{ "display": "pfd", "maxFps": 30 }` → `{ "id": "<viewer id>", "sdp": "<offer>" }`.
+- `POST /webrtc/offer` `{ "display": "pfd", "maxFps": 30, "page": "<key>" }` → `{ "id": "<viewer id>", "sdp": "<offer>" }`.
   The host makes the offer with all its ICE candidates in it (no trickle), H.264 only (Main `4d001f`,
   then High and Constrained Baseline as fall-backs, `packetization-mode=1`; NACK and PLI).
+- `page` is the key from this connection's `welcome`. The host ends the video when that connection closes, or
+  when the page sends `{ "type": "stopVideo", "id": "<viewer id>" }`; without `page` it lasts until the video
+  connection itself fails, about half a minute after the browser left. A key that is not connected gets 410.
 - `POST /webrtc/answer` `{ "id", "sdp" }` → `{ "ok": true }`. The browser's answer, with its candidates.
 - `POST /webrtc/stats` (test page only): a short report written to the host log.
 - Same-origin requests only, bodies up to 64 KB, at most 16 viewers; a viewer not connected within 20 s is

@@ -10,7 +10,8 @@
 //
 // The host (host/src/video.mjs) runs one per display that devices watch as video:
 //   stdout: messages [u32 length, little-endian][u8 type][payload]; length counts type + payload.
-//     1 info   JSON: {"width":1024,"height":768,"encoder":"..."}, once the encoder works
+//     1 info   JSON: {"width":1024,"height":768,"encoder":"..."}, once the encoder works: right after the
+//              first video message, which is the keyframe the rest builds on
 //     2 video  u8 flags (1 = keyframe), u32 frame number, then one H.264 access unit (Annex B)
 //   stdin: lines. "key": make the next frame a keyframe (a device joined or lost frames). End of input:
 //     stop.

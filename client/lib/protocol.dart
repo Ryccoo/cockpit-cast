@@ -20,7 +20,7 @@ class Frame {
 
 /// A display the host offers.
 class DisplayInfo {
-  DisplayInfo({required this.id, required this.name, required this.width, required this.height, required this.live, required this.fps, this.brightness = 1});
+  DisplayInfo({required this.id, required this.name, required this.width, required this.height, required this.live, required this.fps, this.brightness = 1, this.touch = false});
 
   factory DisplayInfo.fromJson(Map<String, dynamic> j) => DisplayInfo(
         id: j['id'] as String,
@@ -30,6 +30,7 @@ class DisplayInfo {
         live: j['live'] == true,
         fps: (j['fps'] as num?)?.toDouble() ?? 0,
         brightness: ((j['brightness'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
+        touch: j['touch'] == true,
       );
 
   final String id;
@@ -41,6 +42,9 @@ class DisplayInfo {
 
   /// How bright the cockpit shows this display now (its backlight setting), 0-1: pictures are dimmed by it.
   final double brightness;
+
+  /// It takes a finger (it takes the mouse in the cockpit): touches on its picture go to the host.
+  final bool touch;
 }
 
 /// Sim and capture state as reported by the host.
@@ -153,6 +157,12 @@ String unsubscribeMessage(String display) => jsonEncode({'type': 'unsubscribe', 
 /// A layout button was pressed: the host passes the cockpit event on, if control is on and this device
 /// is allowed (it answers with "pressRefused" otherwise).
 String pressMessage(String event) => jsonEncode({'type': 'press', 'event': event});
+
+/// A finger on a display that takes touches. kind: down, move, up or cancel; x and y: 0-1 within the display.
+String pointerMessage(String display, String kind, double x, double y) => jsonEncode({'type': 'pointer', 'display': display, 'kind': kind, 'x': x, 'y': y});
+
+/// Two fingers there, moved apart (steps > 0: zoom in) or together, like a mouse wheel at that place.
+String zoomMessage(String display, int steps, double x, double y) => jsonEncode({'type': 'zoom', 'display': display, 'steps': steps, 'x': x, 'y': y});
 
 // ---- gauge layouts and screens ----
 

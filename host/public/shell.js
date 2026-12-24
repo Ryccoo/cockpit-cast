@@ -315,6 +315,8 @@ function renderSettings() {
   $('setControl').disabled = !isLocalPage || !connected;
   $('setAllowAll').checked = !!shell.status?.control?.allowAll;
   $('setAllowAll').disabled = !isLocalPage || !connected;
+  $('setEfbPopOut').checked = !!shell.status?.efb?.popOut;
+  $('setEfbPopOut').disabled = !isLocalPage || !connected;
   const k = localKnobs ?? { holdSeconds: 5, dragAnywhere: true, tapDeselects: true };
   $('setKnobHold').value = String(k.holdSeconds);
   $('setKnobAnywhere').checked = k.dragAnywhere;
@@ -332,6 +334,7 @@ $('btnInstallUpdate').onclick = () => { $('btnInstallUpdate').disabled = true; s
 $('setBeta').onchange = (e) => send({ type: 'setUpdateBeta', on: e.target.checked });
 $('setControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });
 $('setAllowAll').onchange = (e) => send({ type: 'setControlAllowAll', on: e.target.checked });
+$('setEfbPopOut').onchange = (e) => send({ type: 'setEfbPopOut', on: e.target.checked });
 const sendKnobs = (knobs) => send({ type: 'setLocalScreens', knobs });
 $('setKnobHold').onchange = (e) => sendKnobs({ holdSeconds: Number(e.target.value) });
 $('setKnobAnywhere').onchange = (e) => sendKnobs({ dragAnywhere: e.target.checked });

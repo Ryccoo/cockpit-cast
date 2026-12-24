@@ -7,6 +7,12 @@
 //       {"ok":true,"pid":123,"module":"C:\\path\\cockpitcast-capture.dll"}
 //       {"ok":true,"pid":123,"already":true,"module":"..."}
 //       {"ok":false,"error":"...","code":5}
+//   cockpitcast-injector window --pid 123 --size 1104x1470 --to 1536x2048
+//       {"ok":true,"window":5678}   the sim's window with that inside size gets the new size and is minimized
+//   cockpitcast-injector window --pid 123 --size 1536x2048 [--window 5678] --close
+//       {"ok":true,"window":5678}   (--window: that one, whatever its size now)
+//                     (the EFB's pop-out only: host/src/efb.mjs. Found by its size, which the page inside
+//                      reports, because its title depends on the sim's language)
 //
 // Injection is the standard LoadLibraryW remote thread: write the DLL path into the target,
 // start a thread at LoadLibraryW with that path as its argument, wait, check the module loaded.
@@ -179,6 +185,68 @@ int Inject(DWORD pid, const std::wstring& dllArg) {
     return rc;
 }
 
+struct Size { int w = 0, h = 0; };
+bool ParseSize(const wchar_t* s, Size& out) { return s && swscanf_s(s, L"%dx%d", &out.w, &out.h) == 2 && out.w >= 64 && out.h >= 64 && out.w <= 8192 && out.h <= 8192; }
+
+struct FindWindowBySize {
+    DWORD pid;
+    Size size;
+    HWND found = nullptr;
+    int count = 0;
+};
+
+BOOL CALLBACK OnWindow(HWND h, LPARAM p) {
+    auto& f = *reinterpret_cast<FindWindowBySize*>(p);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != f.pid || !IsWindowVisible(h)) return TRUE;
+    RECT r{};
+    if (IsIconic(h)) {
+        // Minimized: its inside size is 0; what it will be restored to, minus the frame.
+        WINDOWPLACEMENT wp{sizeof wp};
+        if (!GetWindowPlacement(h, &wp)) return TRUE;
+        RECT frame{};
+        AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(h, GWL_STYLE)) & ~WS_MINIMIZE, FALSE, DWORD(GetWindowLongPtrW(h, GWL_EXSTYLE)), GetDpiForWindow(h));
+        r = {0, 0, wp.rcNormalPosition.right - wp.rcNormalPosition.left - (frame.right - frame.left),
+             wp.rcNormalPosition.bottom - wp.rcNormalPosition.top - (frame.bottom - frame.top)};
+    } else if (!GetClientRect(h, &r)) {
+        return TRUE;
+    }
+    if (std::abs(int(r.right) - f.size.w) > 2 || std::abs(int(r.bottom) - f.size.h) > 2) return TRUE;
+    f.found = h;
+    ++f.count;
+    return TRUE;
+}
+
+int Window(DWORD pid, Size size, HWND known, const Size* to) {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);  // real pixels, as the page reports
+    FindWindowBySize f{pid, size};
+    DWORD owner = 0;
+    if (known && GetWindowThreadProcessId(known, &owner) && owner == pid) {
+        f.found = known;
+        f.count = 1;
+    } else {
+        EnumWindows(OnWindow, reinterpret_cast<LPARAM>(&f));
+    }
+    if (f.count != 1) return Fail(f.count ? L"more than one window of the sim has that size" : L"no window of the sim has that size");
+    if (!to) {
+        if (!PostMessageW(f.found, WM_CLOSE, 0, 0)) return Fail(L"cannot close the window", GetLastError());
+    } else {
+        RECT outer{}, inner{};
+        GetWindowRect(f.found, &outer);
+        GetClientRect(f.found, &inner);
+        int w = to->w + (outer.right - outer.left) - inner.right, h = to->h + (outer.bottom - outer.top) - inner.bottom;
+        // The sim's main window owns it, so its place in the window order is left alone: the sim would move too.
+        if (!SetWindowPos(f.found, nullptr, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)) return Fail(L"cannot size the window", GetLastError());
+        // In front: SW_MINIMIZE hands the keyboard to the window behind it, the sim. Else nobody loses it.
+        ShowWindow(f.found, GetForegroundWindow() == f.found ? SW_MINIMIZE : SW_SHOWMINNOACTIVE);
+        // An owned window has no taskbar button: minimized, it is a small title bar on the screen. Off it.
+        SetWindowPos(f.found, nullptr, -32000, -32000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    printf("{\"ok\":true,\"window\":%lu}\n", HandleToULong(f.found));
+    return 0;
+}
+
 const wchar_t* Arg(int argc, wchar_t** argv, const wchar_t* name) {
     for (int i = 1; i + 1 < argc; ++i)
         if (_wcsicmp(argv[i], name) == 0) return argv[i + 1];
@@ -198,5 +266,16 @@ int wmain(int argc, wchar_t** argv) {
         if (!pid || !dll) return Fail(L"usage: inject --pid <pid> --dll <path>");
         return Inject((DWORD)wcstoul(pid, nullptr, 10), dll);
     }
-    return Fail(L"usage: cockpitcast-injector status --exe <name.exe> | inject --pid <pid> --dll <path>");
+    if (argc >= 2 && _wcsicmp(argv[1], L"window") == 0) {
+        const wchar_t* pid = Arg(argc, argv, L"--pid");
+        const wchar_t* to = Arg(argc, argv, L"--to");
+        const wchar_t* known = Arg(argc, argv, L"--window");
+        Size size, target;
+        bool close = false;
+        for (int i = 2; i < argc; ++i) close = close || _wcsicmp(argv[i], L"--close") == 0;
+        if (!pid || !ParseSize(Arg(argc, argv, L"--size"), size) || close == (to != nullptr) || (to && !ParseSize(to, target)))
+            return Fail(L"usage: window --pid <pid> --size <w>x<h> (--to <w>x<h> | --close)");
+        return Window((DWORD)wcstoul(pid, nullptr, 10), size, known ? (HWND)ULongToHandle(wcstoul(known, nullptr, 10)) : nullptr, to ? &target : nullptr);
+    }
+    return Fail(L"usage: cockpitcast-injector status --exe <name.exe> | inject --pid <pid> --dll <path> | window --pid <pid> --size <w>x<h> (--to <w>x<h> | --close)");
 }

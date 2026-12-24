@@ -39,6 +39,37 @@ test('refused: no encoder (503), unknown display (400), too many from one device
   await rtc.offer({ display: 'mfd' }, '192.168.1.31'); // another device still may
 });
 
+test('a page that leaves takes its videos with it; it stops only its own', async (t) => {
+  const { rtc } = setup(t);
+  const one = {}, two = {};
+  const a = await rtc.offer({ display: 'pfd' }, '192.168.1.40', one);
+  await rtc.offer({ display: 'mfd' }, '192.168.1.40', one);
+  const c = await rtc.offer({ display: 'mfd' }, '192.168.1.40', two); // another tab on the same device
+  await rtc.offer({ display: 'mfd' }, '192.168.1.41'); // the test page: no connection of its own
+  rtc.stop(two, a.id); // not its own
+  rtc.stop(null, a.id);
+  rtc.stop(one, undefined);
+  assert.equal(rtc.viewers.size, 4);
+  rtc.stop(one, a.id); // another screen chosen
+  assert.deepEqual([...rtc.wanted().keys()], ['mfd']);
+  rtc.left(one);
+  rtc.left(null);
+  assert.deepEqual([...rtc.viewers.values()].map((v) => v.owner), [two, null]);
+  rtc.left(two);
+  rtc.left(two); // twice: nothing more
+  assert.equal(rtc.viewers.size, 1);
+  await assert.rejects(rtc.answer({ id: c.id, sdp: 'v=0' }), (e) => e.status === 404); // an answer that comes late
+});
+
+test('a page that leaves while its offer is being made: refused, nothing stays behind', async (t) => {
+  const { rtc } = setup(t);
+  const page = {}, offer = rtc.offer({ display: 'pfd' }, '192.168.1.42', page);
+  assert.equal(rtc.viewers.size, 1);
+  rtc.left(page);
+  await assert.rejects(offer);
+  assert.equal(rtc.wanted().size, 0);
+});
+
 test('answers: unknown viewer 404; a bad answer 400 and the viewer is dropped', async (t) => {
   const { rtc } = setup(t);
   await assert.rejects(rtc.answer({ id: 'x', sdp: '' }), (e) => e.status === 404);
@@ -52,6 +83,27 @@ test('stats: limited in rate; control characters cannot start lines of their own
   assert.deepEqual(rtc.stats({ ua: 'x\nINFO [control] fake', lines: ['a\r\nb'] }), { ok: true });
   assert.deepEqual(rtc.stats({ ua: 'x', lines: ['again'] }), { ok: false });
   assert.deepEqual(rtc.stats({ ua: 'x' }), { ok: false });
+});
+
+test('a display that changes size: nothing of the new stream before its keyframe', async (t) => {
+  const { rtc, video } = setup(t);
+  const { id } = await rtc.offer({ display: 'pfd' });
+  const v = rtc.viewers.get(id), sent = [];
+  v.connected = true;
+  v.packetizer = { packetize: (data) => [data] };
+  v.track = { writeRtp: (p) => sent.push(p.at(-1)) };
+  const frame = (key, n) => video.emit('frame', 'pfd', { key, data: Buffer.from([0, 0, 0, 1, key ? 5 : 1, n]) });
+  frame(true, 1);
+  frame(false, 2);
+  video.emit('state', 'mfd', 'starting'); // another display: goes on
+  frame(false, 3);
+  video.emit('state', 'pfd', 'starting');
+  video.emit('state', 'pfd', 'running');
+  frame(false, 4);
+  assert.deepEqual([sent, video.keys], [[1, 2, 3], ['pfd']]); // asks for one instead
+  frame(true, 5);
+  frame(false, 6);
+  assert.deepEqual(sent, [1, 2, 3, 5, 6]);
 });
 
 test('a display whose encoder failed: its viewers are dropped, and asking again gets 503 (JPEG instead)', async (t) => {
