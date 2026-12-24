@@ -3,28 +3,54 @@
 Read this before changing anything in CockpitCast. It applies to every coding agent (and to people:
 [CONTRIBUTING.md](CONTRIBUTING.md) points here). Start with the [README](README.md) for what the parts are,
 [docs/protocol.md](docs/protocol.md) for the links between them, and
-[docs/development.md](docs/development.md) for testing without the sim.
+[docs/development.md](docs/development.md) for testing without the sim. How a change goes from request to
+done is under [How we work](#how-we-work); how to drive the real sim yourself is under
+[Testing in the real sim](#testing-in-the-real-sim).
 
 ## Rules that are never broken
 
 - **Glass displays come from the sim's DirectX 12 textures** (capture.dll). No pop-out windows and no
-  window or screen capture, not even as a fallback.
+  window or screen capture, not even as a fallback. One exception: the sim's tablet (EFB), whose texture
+  in the cockpit is too small, may be popped out when the user switches that on (`host/src/efb.mjs`, off by
+  default). Its picture still comes from the sim's texture, never from the window.
 - **The sim only changes when a person presses a control on a CockpitCast screen.** Layout buttons send
-  cockpit events (H-event names, never code or calculator expressions) through the Community hook, and
-  only while Settings › Cockpit controls is on (off by default) and, for a device other than the sim PC,
-  once that device is allowed there (`host/src/control.mjs`). Nothing else is sent to MSFS: no SimConnect
-  writes, no changed rendering. capture.dll only copies textures.
+  cockpit events (H-event names, never code or calculator expressions), and a finger on a display that takes
+  the mouse in the cockpit (touch controllers, the EFB) is passed to its page as the mouse (two fingers that
+  zoom: as its wheel; one that moves along a list: scrolls it). Both go through the Community hook, only while Settings › Cockpit controls is on (off
+  by default) and, for a device other than the sim PC, once that device is allowed there
+  (`host/src/control.mjs`). Nothing else is sent to MSFS: no SimConnect
+  writes, no changed rendering. capture.dll only copies textures. (The EFB page alone is popped
+  out while a screen shows it, when that setting is on.)
 - **All code is our own; dependencies have open licences** compatible with GPL-3.0 (list new ones in
   `installer/THIRD-PARTY-NOTICES.txt`). Do not copy code, files, names or references from other
   products, add-ons or projects into the repository.
 - **Never change security settings on a user's PC** (antivirus, Smart App Control, firewall rules,
   permissions) from code or installers. Explain what the user can do instead.
-- **Tests never touch a real sim or a real setup.** A test host runs isolated (`COCKPITCAST_ISOLATED=1`,
+- **Automatic tests never touch a real sim or a real setup.** A test host runs isolated (`COCKPITCAST_ISOLATED=1`,
   a free port, `LOCALAPPDATA`/`APPDATA`/`ProgramData` pointed at a scratch folder). Never connect a test
   to a running MSFS or to the user's CockpitCast, and never write to the real
-  `%LOCALAPPDATA%\CockpitCast`.
+  `%LOCALAPPDATA%\CockpitCast`. Checks by hand in the real sim are something else: only on the PC of the
+  person who asked for them, and everything is put back afterwards
+  ([Testing in the real sim](#testing-in-the-real-sim)).
 - **No secrets or personal data** in code, logs, tests, commits or issues (keys, passwords, e-mail
   addresses, user names in paths).
+
+## How we work
+
+1. **Understand.** A question or a bug report gets an explanation of the cause and a proposal, no code yet.
+   Change code when the maintainer asks for it.
+2. **Change** it on a branch, never on `main`, with tests ([Tests](#tests)) and the documents that belong
+   to it ([Keep in sync](#keep-in-sync)).
+3. **Test it yourself**, also in the real sim when the change can be seen there. Do not ask the maintainer
+   to try something you can try. Test every kind of screen the change reaches: browser, display app and
+   local screens behave differently (three separate programs).
+4. **Review** larger changes with a fresh reviewer (a separate agent that gets the code and the goal, not
+   your conclusions). Check each finding, fix the real ones, run all tests, and test in the sim again:
+   fixes bring bugs too (the crash in the local screens' two-finger menu came with a fix, and only the test
+   in the sim showed it). Then review once more with another fresh reviewer.
+5. **Report** what was tested and how, and say plainly what was not (a real tablet, an aircraft nobody here
+   owns).
+6. **Commit, push, pull request, merge, release, answers on issues:** each only when the maintainer asks.
 
 ## Before you change code
 
@@ -82,8 +108,136 @@ say how you tested it by hand). A bug fix starts with a test that fails without 
 - GitHub runs all of them on every push and pull request (`.github/workflows/tests.yml`), and a
   release is only built when they pass.
 
+### Edge cases to test
+
+A test of the normal case alone is not enough. Most bugs that reviews found here were in something that
+starts and ends (a press, a drag, a connection, a pop-out, a menu) and was interrupted in between. Before you
+write the code, go through this list. Write a test for each line that can happen to your change:
+
+- **Lost:** the connection drops, or the device goes silent, between the start and the end. Nothing may stay
+  pressed or open.
+- **Replaced:** the same device connects again before its old connection is gone.
+- **Withdrawn:** the permission or the setting is switched off in between.
+- **Changed:** the display, layout, aircraft or picture size changes in between. Look at the change itself, not
+  only at the picture before and after it: record it (the EFB with Tab, popped out and back).
+- **Closed:** the page, window or program ends in between, and starts again. Does the other side still have the
+  old state?
+- **More than one:** a second and a third finger, two devices on one display, one display twice in a layout, two
+  sim pages with the same display. Also the first finger that lifts before the second.
+- **Late, twice or out of order:** an answer that arrives after the next question, an end without a start, a
+  start without an end.
+- **Beside it:** the black bars, the edge of the picture, no picture yet.
+- **Refused or failed:** the other side says no, or does not answer. Is there a retry, a limit and a message?
+- **Threads and messages (C++):** a message number that is already used, data that is freed while a message about
+  it still waits.
+
+A test must check what the rules above and `docs/protocol.md` say, not what the code does now. For example, "up"
+is also passed on after cockpit controls were switched off, or a button stays pressed.
+
+Code for fingers and the mouse exists three times (`host/public/screen.html`, `client/lib/touch_area.dart`,
+`screens/src/screens.cpp`), and so do the rules for two fingers (`host/public/two-fingers.js`,
+`client/lib/two_fingers.dart`, `screens/src/two_fingers.h`). They must feel the same
+everywhere. A bug in one is probably in the others too: check all three, and test each one that can be tested
+automatically.
+
 C++ and anything inside the sim (capture, injection, the hook in a real cockpit) are tested by hand
-with the tools in `docs/development.md` (`panel-sim.exe`, `fake-sim.exe`, `fake-capture.mjs`).
+with the tools in `docs/development.md` (`panel-sim.exe`, `fake-sim.exe`, `fake-capture.mjs`), then in the
+real sim.
+
+## Testing in the real sim
+
+An agent on a PC with MSFS 2024 can do all of this alone: start the sim, choose an aircraft, fly, touch the
+screens and read in the sim's own pages what happened. The tools are in `tools/sim/`; they are for
+development only and are not in the installer.
+
+Only when the person at that PC asked for a test. The tools move the mouse, type and take pictures of the
+screen, so nobody can use the PC meanwhile.
+
+### Get ready
+
+1. Quit the installed CockpitCast (tray icon). Its host and yours cannot run together: capture.dll has one
+   pipe to the host.
+2. Close the sim (`Stop-Sim`) when the hook or capture.dll changed: it loads both only at its start.
+3. Build what changed, with the host stopped (it keeps `cockpitcast-screens.exe` open, and the link step
+   then fails while the old program stays; check the build's output for errors):
+
+   | Part | Build |
+   |---|---|
+   | Hook | `node hook/build-hook.mjs`, then `node hook/install-hook.mjs` |
+   | capture, screens, injector | `cmake --build <part>/build --config Release` (cmake is in the Visual Studio Build Tools) |
+   | Display app | `cd client && flutter build windows --release` |
+
+4. Start the host from the source: `cd host && node src/index.mjs`. It uses the user's real settings and
+   port 8800. The log is `%LOCALAPPDATA%\CockpitCast\logs\host.log`.
+
+### Drive the sim (PowerShell)
+
+```powershell
+. .\tools\sim\sim.ps1            # in every new shell
+Start-Sim                         # to the main menu, about 3 minutes
+Start-Flight -Aircraft 'TBM' -Airport 'KSEA'   # into the cockpit, about 2 minutes
+Stop-Flight                       # back to the main menu, for another aircraft
+Stop-Sim
+Save-Screen now                   # a picture of the main monitor
+Send-SimClick 800 450             # for anything else; places are in that picture
+```
+
+The menus have no API. These functions click at fixed places (English menus, 16:9 monitor) and save a
+picture at each step in `%TEMP%\cockpitcast-sim-test`. **Look at the pictures**: a sim update or a message
+box moves things, and an aircraft that is not owned leaves the old one selected. If a place is wrong, fix it
+in `sim.ps1`.
+
+### See what the sim did
+
+The sim's displays are HTML pages with an open debugger. Compare the page before and after a press: that
+proves the press arrived, a picture on our side does not.
+
+```
+node tools/sim/page.mjs list                                  # VCockpit pages are the cockpit's displays
+node tools/sim/page.mjs buttons WTG3000_GTC_1                 # what a touch controller shows now
+node tools/sim/page.mjs eval WTG3000_GTC_1 "document.title"   # any JavaScript: read only
+```
+
+### Test each kind of screen
+
+| Screen | How |
+|---|---|
+| Browser | `node tools/sim/tablet.mjs wtg3000-gtc-1 WTG3000_GTC_1 tap:Timers tap:Back two close drag:0.5,0.7,0.5,0.3`; `pinch:0.5,0.5,2` on the EFB's map. With `--base http://<this PC's LAN address>:8800` it is a device without permission: nothing may change in the sim, and the refusal shows |
+| Local screen | `node tools/sim/local-screen.mjs on wtg3000-gtc-1 1` (monitor 1), then in PowerShell `$w = Get-Viewer`, `Test-Tap $w WTG3000_GTC_1 Timers` (mouse), `… -Finger` (touch monitor), `… -Finger -Hold 1500`, `Test-TwoFingers $w WTG3000_GTC_1`, `Send-Pinch $w 0.5 0.5 2`. Then **always** `node tools/sim/local-screen.mjs off`: it puts the user's screens back |
+| Display app | `$a = Start-App wtg3000-gtc-1; $w = [SimWin]::Find($a.Id)`, the same tests, then `Stop-Process -Id $a.Id` |
+| Any, picture only | `node tools/sim/picture.mjs efb-tablet-ui --seconds 8`: sizes and frame rates that arrive; `--as editor` as the layout editor; `--pop-out on`/`off` for the EFB's pop-out (put it back) |
+
+Aircraft that show the different cases:
+
+| Aircraft | Tests |
+|---|---|
+| Cessna 172 (G1000) | Keys and knobs on layouts; PFD and MFD take no touches; the EFB |
+| TBM 930, Vision Jet (G3000) | Touch controllers `wtg3000-gtc-1`, `-2` (`-3`); PFD and MFD take no touches |
+| iniBuilds A330 | Displays drawn by WASM code (`WasmInstrument`): the page only holds a canvas, so check the picture, not the buttons |
+
+### Know these before you search for a bug
+
+- The sim takes clicks and keys only while it is in front.
+- **`page.mjs` takes the first page that matches.** Use the full name: `WTG3000_GTC_1`, not `GTC`.
+- **Tab** (the EFB on the main screen) does not reach the sim from `Send-SimKeys`: it needs a key press with a
+  scan code (`keybd_event`).
+- **Escape pauses the sim**, also when it was meant for one of our menus. In the pause view the cockpit is not
+  drawn, so our screens say "Waiting for …". Press Escape again.
+- After a restart of the host in a flight, the sim's pages take up to a minute to connect again. Until the log
+  says "page holds …", displays take no touches and buttons do nothing.
+- A still display sends one picture and then nothing until it changes. That is right.
+- Presses from the sim PC itself are always allowed (while cockpit controls are on); test other devices over
+  the LAN address.
+- A program of ours that ends with 3221225477 (0xC0000005) crashed:
+  `python tools/sim/crash-stack.py <process id> screens/build/Release`, then repeat the steps; it prints the
+  function and the line.
+- `node --test` alone also runs the tools and reaches the live host. Use `npm test`.
+
+### Put everything back
+
+End the flight and close the sim, or leave them as you found them. Run `local-screen.mjs off`. Stop your host.
+Put changed settings back (pop-out, permissions). The test hook stays installed until the next install:
+say so, and start the installed CockpitCast again when the user wants to fly.
 
 ## Keep in sync
 
@@ -97,5 +251,8 @@ with the tools in `docs/development.md` (`panel-sim.exe`, `fake-sim.exe`, `fake-
 
 - One topic per commit. The message says what changed and why, in plain sentences.
 - Run the tests before committing. Do not commit build output, logs, `node_modules` or local settings.
+- `main` is protected: every change goes through a branch and a pull request.
 - Do not push, tag or publish a release unless the maintainer asked for it.
+- No links to private sessions or chats, and no advertising lines of a coding tool, in commits, pull
+  requests, issues or files.
 - First-time contributors sign the [CLA](CLA.md) (a bot asks on the pull request).

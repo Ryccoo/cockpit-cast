@@ -1,7 +1,8 @@
 # Development and testing
 
-Everything here can run without the sim. See
-`docs/protocol.md` for the three links (capture pipe, client WebSocket, hook WebSocket).
+Everything here can run without the sim; driving the real sim is in
+[AGENTS.md](../AGENTS.md#testing-in-the-real-sim). See `docs/protocol.md` for the three links (capture
+pipe, client WebSocket, hook WebSocket).
 
 ## Automatic tests
 
@@ -23,6 +24,7 @@ They need no sim and are safe while MSFS and CockpitCast run: the smoke test's h
 | `host/tools/test-client.mjs` | Command-line client: `node tools/test-client.mjs --seconds 5` prints frame rates per display |
 | `injector/build/Release/fake-sim.exe` | A process to inject into, plus a test DLL (`injector/build/test/Release/cockpitcast-capture.dll`) that connects to the host and logs the CONFIG it receives |
 | `capture/build/Release/panel-sim.exe` | D3D12 stand-in for the sim: renders fake PFD/MFD panels with marker pixels, plus decoys. The real capture.dll can be injected into it |
+| `tools/sim/` | For the real sim: starts it, flies an aircraft, touches every kind of screen, reads the sim's pages ([AGENTS.md](../AGENTS.md#testing-in-the-real-sim)) |
 | `client/tool/discover.dart` | `dart run tool/discover.dart`: lists the hosts found on the network |
 
 Host environment switches for testing:
