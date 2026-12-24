@@ -1,11 +1,13 @@
 // SimConnect monitor: is the sim running, is a flight loaded, is it paused, which aircraft.
 // Drives DLL injection (via liveSince) and supplies gauge data: while setDataWanted(true), the
 // variables in simvars.mjs are read every visual frame and emitted as 'data' (array in SIMVARS order).
+// Any other value, and what a press sets: simValues.mjs (this.values).
 // The autopilot's vertical mode is always followed (apMode()): the NOSE UP / NOSE DN keys depend on it.
 
 import { EventEmitter } from 'node:events';
 import { open, Protocol, SimConnectConstants, SimConnectDataType, SimConnectPeriod, DataRequestFlag } from 'node-simconnect';
 import { SIMVARS } from './simvars.mjs';
+import { SimValues } from './simValues.mjs';
 import { aircraftProfile } from './aircraft.mjs';
 import { makeLog } from './log.mjs';
 
@@ -40,6 +42,7 @@ export class SimMonitor extends EventEmitter {
     this.defSendIds = new Map(); // SimConnect send id -> simvar, to name bad variables in exceptions
     this.dataCount = 0;
     this.ap = null; // { vs, flc, pitch } while connected
+    this.values = new SimValues();
   }
 
   /// The autopilot's active vertical mode: { vs, flc, pitch } (booleans), or null when not known.
@@ -66,6 +69,7 @@ export class SimMonitor extends EventEmitter {
       });
       handle.on('systemState', (s) => this.onSystemState(s));
       handle.on('exception', (ex) => {
+        if (this.values.onException(ex)) return;
         const v = this.defSendIds.get(ex.sendId);
         log.warn(`SimConnect exception ${ex.exception} (send ${ex.sendId})${v ? ` for ${v.name} [${v.unit}]` : ''}`);
       });
@@ -81,7 +85,7 @@ export class SimMonitor extends EventEmitter {
           this.ap = ap;
           return;
         }
-        if (d.requestID !== REQ_GAUGES) return;
+        if (this.values.onData(d) || d.requestID !== REQ_GAUGES) return;
         const values = new Array(SIMVARS.length);
         for (let i = 0; i < SIMVARS.length; i++) values[i] = d.data.readFloat64();
         this.dataCount++;
@@ -109,6 +113,7 @@ export class SimMonitor extends EventEmitter {
       }
       this.dataRequested = false;
       this.updateDataRequest();
+      this.values.attach(handle);
     } catch (err) {
       const msg = err?.message || err?.code || 'MSFS is not running';
       if (msg !== this.lastError) log.info(`sim not reachable (${msg}); retrying every ${RETRY_MS / 1000}s`);
@@ -144,6 +149,7 @@ export class SimMonitor extends EventEmitter {
 
   setAircraft(aircraft) {
     if (aircraft !== this.state.aircraft) this.set({ aircraft, title: null });
+    this.values.aircraftChanged(aircraft);
     this.requestTitle();
   }
 
@@ -181,6 +187,7 @@ export class SimMonitor extends EventEmitter {
     if (!this.state.connected) return;
     log.info(`disconnected (${why})`);
     this.handle = null;
+    this.values.detach();
     this.dataRequested = false;
     this.ap = null;
     this.set({ connected: false, inFlight: false, paused: false, liveSince: null });

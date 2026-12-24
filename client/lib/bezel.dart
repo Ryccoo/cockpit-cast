@@ -26,6 +26,9 @@ const _knobLight = Color(0xFF6A6D73), _knobDark = Color(0xFF151618), _knobPushed
 // A condensed font, like the print on a real bezel (Android's own; elsewhere the default font).
 const _font = 'sans-serif-condensed';
 
+/// The events of a control: one, or a list of them (components).
+List<String> eventsOf(Object? events) => [for (final e in events is List ? events : [events]) if (e is String && e.isNotEmpty) e];
+
 /// Pixels of drag per knob click.
 const double knobStep = 18;
 const _longPress = Duration(milliseconds: 500);
@@ -448,12 +451,16 @@ class _KnobDragAreaState extends State<KnobDragArea> {
 
 /// A knob item: sends its rings' events when turned and its push event on a long press.
 class KnobItem extends StatefulWidget {
-  const KnobItem({super.key, required this.options, this.onPress, this.selection});
+  const KnobItem({super.key, required this.options, this.onPress, this.selection, this.face});
   final Map<String, dynamic> options;
-  final void Function(String event)? onPress;
+  /// The events of one click or push.
+  final void Function(List<String> events)? onPress;
 
   /// In a layout: a tap selects the knob, and drags anywhere on the layout turn it (null: tap switches rings).
   final KnobSelection? selection;
+
+  /// Drawn in place of the bezel knob: a component draws its own.
+  final CustomPainter Function({required bool pushed, required bool selected})? face;
 
   @override
   State<KnobItem> createState() => _KnobItemState();
@@ -498,6 +505,8 @@ class _KnobItemState extends State<KnobItem> {
     widget.selection?.removeListener(_selectionChanged);
     widget.selection?.clear(this, false); // no other knob looks different: none needs telling
     if (_pointer != null) widget.selection?.knobTouches--;
+    _pointer = null; // the finger still on it turns nothing more: its moves and its "up" still come here
+    _drag = null;
     super.dispose();
   }
 
@@ -507,14 +516,15 @@ class _KnobItemState extends State<KnobItem> {
 
   bool get _selected => widget.selection?.isSelected(this) ?? false;
 
-  void _send(String? event) {
-    if (event != null && event.isNotEmpty) widget.onPress?.call(event);
+  void _send(Object? events) {
+    final list = eventsOf(events);
+    if (list.isNotEmpty) widget.onPress?.call(list);
   }
 
   void _turn(int dir) {
     final inner = _ring == 'inner' && _dual;
     final r = (inner ? _o['inner'] : _o['outer']) as Map?;
-    _send(r?[dir > 0 ? 'inc' : 'dec'] as String?);
+    _send(r?[dir > 0 ? 'inc' : 'dec']);
     setState(() => inner ? _inner += dir * math.pi / 12 : _outer += dir * math.pi / 12);
   }
 
@@ -528,8 +538,8 @@ class _KnobItemState extends State<KnobItem> {
     _didPush = false;
     _hold?.cancel();
     _hold = Timer(_longPress, () {
-      final push = _o['push'] as String?;
-      if (drag.moved || push == null || push.isEmpty || !mounted) return;
+      final push = eventsOf(_o['push']);
+      if (drag.moved || push.isEmpty || !mounted) return;
       _didPush = true;
       _send(push);
       setState(() => _pushed = true);
@@ -604,7 +614,7 @@ class _KnobItemState extends State<KnobItem> {
         onTap: () {},
         onVerticalDragStart: (_) {},
         onHorizontalDragStart: (_) {},
-        child: CustomPaint(painter: KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed, selected: _selected), size: Size.infinite),
+        child: CustomPaint(painter: widget.face?.call(pushed: _pushed, selected: _selected) ?? KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed, selected: _selected), size: Size.infinite),
       ),
     );
   }

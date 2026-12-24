@@ -20,6 +20,8 @@ import { ClientServer } from './clientServer.mjs';
 import { SimMonitor } from './sim.mjs';
 import { FakeData } from './fakeData.mjs';
 import { LayoutStore } from './layouts.mjs';
+import { ComponentStore, MAX_ASSET, problems, validate as validateComponent } from './components.mjs';
+import { COMMON_VARS } from './commonVars.mjs';
 import { Screens } from './screens.mjs';
 import { InstrumentLog } from './instruments.mjs';
 import { DisplayRegistry } from './displayRegistry.mjs';
@@ -48,7 +50,8 @@ const hub = new FrameHub(registry.all());
 const hook = new HookServer({ registry });
 // Buttons on CockpitCast screens press cockpit controls: off until switched on in Settings.
 const sim = new SimMonitor();
-const control = new Control({ dataDir: cfg.dataDir, hook, apMode: () => sim.apMode() });
+const dataSource = cfg.fakeData ? new FakeData() : sim;
+const control = new Control({ dataDir: cfg.dataDir, hook, apMode: () => sim.apMode(), cockpit: dataSource.values });
 const captureConfig = new CaptureConfig(cfg, { registry, present: () => hook.present() });
 // Video for devices that can play it: H.264 from the graphics card (encoder/), fed from shared textures.
 const video = new VideoEncoders({ cfg, captureConfig });
@@ -60,6 +63,7 @@ const injector = new Injector({ cfg, sim, capture });
 let deviceDisplays = new Set();
 const efb = new Efb({ dataDir: cfg.dataDir, hook, sim, captureConfig, devices: () => deviceDisplays, windowTool: (args) => injector.window(args) });
 const layouts = new LayoutStore(cfg.dataDir);
+const components = new ComponentStore(cfg.dataDir); // built by people, from parts
 const instruments = new InstrumentLog({ dataDir: cfg.dataDir, sim, hook, registry });
 const screens = new Screens({ cfg, sim, hook, registry, instruments });
 // Screens set to "On this PC": borderless windows of the local screen viewer, fed straight from the GPU.
@@ -117,7 +121,6 @@ function pushWanted() {
   captureConfig.setWanted(w);
 }
 catalog.on('wanted', pushWanted);
-const dataSource = cfg.fakeData ? new FakeData() : sim;
 
 // Sent to client apps (keep small: it is broadcast on every change).
 const updater = new Updater({ cfg, version });
@@ -153,6 +156,8 @@ const clients = new ClientServer({
   getDetail,
   version,
   layouts,
+  components,
+  simValues: dataSource.values,
   screens,
   catalog,
   control,
@@ -182,7 +187,7 @@ dataSource.on('data', (values) => {
   latestGauge = values;
   clients.pushData(values);
 });
-layouts.on('change', (l) => clients.broadcastLayouts(l));
+layouts.on('change', () => clients.broadcastLayouts());
 screens.on('change', (s) => clients.broadcastScreens(s));
 localScreens.on('monitors', () => clients.broadcastScreens(screens.list()));
 localScreens.on('state', () => clients.broadcastScreens(screens.list()));
@@ -259,24 +264,40 @@ clients.addApi('POST', '/api/capture/shutdown', () => {
   capture.shutdownSources();
   return { ok: true };
 });
+// The component editor: what can be shown and moved in the cockpit loaded now, what is wrong in a component,
+// pictures, and files to give to other people.
+clients.addApi('GET', '/api/cockpit-values', () => ({ aircraft: sim.status().title ?? sim.status().aircraft, controls: dataSource.values.controls(), common: COMMON_VARS }));
+clients.addApi('POST', '/api/check-component', async (req) => {
+  const { component, values } = await readJson(req, 1024 * 1024);
+  return { problems: problems(validateComponent(component), values) };
+});
+clients.addApi('POST', '/api/asset', async (req) => ({ asset: components.addAsset(await readBytes(req, MAX_ASSET)) }));
+clients.addApi('POST', '/api/export', async (req) => {
+  const b = await readJson(req);
+  return components.exportFile({ components: b.components, layouts: layouts.list().filter((l) => b.layouts?.includes(l.id)) });
+});
+clients.addApi('POST', '/api/import', async (req) => components.importFile(await readJson(req, 64 * 1024 * 1024), layouts));
 hook.on('layouts', (l) => captureConfig.setLayouts(l));
 
-function readJson(req) {
+function readBytes(req, max) {
   return new Promise((resolve, reject) => {
-    let text = '';
+    const parts = [];
+    let size = 0;
     req.on('data', (c) => {
-      text += c;
-      if (text.length > 65536) req.destroy();
+      if ((size += c.length) <= max) parts.push(c); // the rest is read and dropped: the answer can say why
     });
-    req.on('end', () => {
-      try {
-        resolve(text ? JSON.parse(text) : {});
-      } catch {
-        reject(new Error('body must be JSON'));
-      }
-    });
+    req.on('end', () => (size > max ? reject(new Error(`too large: at most ${Math.round(max / 1024)} KB`)) : resolve(Buffer.concat(parts))));
     req.on('error', reject);
   });
+}
+
+async function readJson(req, max = 65536) {
+  const text = (await readBytes(req, max)).toString('utf8');
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error('body must be JSON');
+  }
 }
 
 let lastStatus = '';
@@ -378,6 +399,7 @@ function appsLine({ apps, paused }) {
 
 async function shutdown() {
   log.info('shutting down');
+  control.close(); // while the sim can still be told
   updater.close();
   localScreens.close();
   webrtc.close();

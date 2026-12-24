@@ -18,8 +18,19 @@ import 'gauge_values.dart';
 const double kR = 200; // half the gauge box, in gauge units
 const double kFaceR = 186; // visible face radius inside the bezel ring
 
-abstract class GaugePainter extends CustomPainter {
-  GaugePainter(this.values, this.options, Listenable repaint) : super(repaint: repaint);
+/// Something in a layout that shows values, and is drawn again only when what it shows has changed.
+abstract class LivePainter extends CustomPainter {
+  LivePainter(Listenable repaint) : super(repaint: repaint);
+
+  /// True when it would look different now than at its last paint (or was never painted).
+  bool get stale;
+
+  /// Frees its images (it is no longer shown).
+  void dispose();
+}
+
+abstract class GaugePainter extends LivePainter {
+  GaugePainter(this.values, this.options, super.repaint);
 
   final GaugeValues values;
   final Map<String, dynamic> options;
@@ -45,6 +56,7 @@ abstract class GaugePainter extends CustomPainter {
 
   /// True when a value this gauge drew has changed since its last paint (or it was never painted):
   /// only then does it need drawing again.
+  @override
   bool get stale {
     final drawn = _drawn;
     if (drawn == null || _drawnLive != values.live || _drawnGeneration != values.generation) return true;
@@ -56,7 +68,7 @@ abstract class GaugePainter extends CustomPainter {
     return false;
   }
 
-  /// Frees the images (the gauge is no longer shown).
+  @override
   void dispose() {
     _face?.dispose();
     _face = null;
@@ -310,7 +322,14 @@ void drawArc(Canvas c, double r, double a1, double a2, double width, Color color
 final Map<String, TextPainter> _texts = {};
 
 void drawText(Canvas c, String s, Offset at, double size, {Color color = kWhite, FontWeight weight = FontWeight.w700, double spacing = 0}) {
-  final key = '$s|$size|${color.toARGB32()}|${weight.value}|$spacing';
+  final tp = laidOut(s, size, color: color, weight: weight, spacing: spacing);
+  tp.paint(c, at - Offset(tp.width / 2, tp.height / 2));
+}
+
+/// One line of text, ready to draw. Use it at once: it is kept only until many others were asked for.
+/// [blur]: drawn out of focus by this sigma: the light around words that glow.
+TextPainter laidOut(String s, double size, {required Color color, FontWeight weight = FontWeight.w700, double spacing = 0, bool mono = false, double blur = 0}) {
+  final key = '$s|$size|${color.toARGB32()}|${weight.value}|$spacing|$mono|$blur';
   var tp = _texts[key];
   if (tp == null) {
     if (_texts.length >= 512) {
@@ -320,12 +339,12 @@ void drawText(Canvas c, String s, Offset at, double size, {Color color = kWhite,
       _texts.clear();
     }
     tp = _texts[key] = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size, fontWeight: weight, height: 1.0, letterSpacing: spacing)),
+      text: TextSpan(text: s, style: TextStyle(color: blur > 0 ? null : color, foreground: blur > 0 ? (Paint()..color = color..maskFilter = MaskFilter.blur(BlurStyle.normal, blur)) : null, fontSize: size, fontWeight: weight, height: 1.0, letterSpacing: spacing, fontFamily: mono ? 'Consolas' : null, fontFamilyFallback: mono ? const ['Roboto Mono', 'monospace'] : null)),
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.center,
     )..layout();
   }
-  tp.paint(c, at - Offset(tp.width / 2, tp.height / 2));
+  return tp;
 }
 
 /// A soft shadow without a live blur: the shape drawn three times, each wider and fainter, so its edge

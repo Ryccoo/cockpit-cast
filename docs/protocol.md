@@ -100,7 +100,11 @@ Client to host:
 { "type": "subscribe", "display": "pfd", "maxFps": 30 }
 { "type": "unsubscribe", "display": "pfd" }
 { "type": "installUpdate" }   // update banner in the editor or monitor; accepted from the sim PC only
-{ "type": "press", "event": "AS1000_PFD_SOFTKEYS_3" }   // a layout button: press this cockpit control
+{ "type": "press", "event": "AS1000_PFD_SOFTKEYS_3" }   // a layout button: press this cockpit control.
+                                          // Several events of one touch: "events": [...] instead (at most 8; one press).
+                                          // At most 60 presses a second per connection; more are dropped
+{ "type": "hold", "id": "a1", "down": ["K:SET_STARTER1_HELD:1"], "up": ["K:SET_STARTER1_HELD:0"] }   // a control held down: "down" is sent now, "up" when it is let go
+{ "type": "release", "id": "a1" }   // let go; the host does it too when the connection is lost or loses its permission
 { "type": "pointer", "display": "wtg3000-gtc-1", "kind": "down", "x": 0.31, "y": 0.97 }   // a finger on a display with "touch": down, move, up or cancel; x and y are fractions of the picture
 { "type": "zoom", "display": "efb-tablet-ui", "steps": 1, "x": 0.5, "y": 0.4 }   // two fingers there moved apart (steps 1 to 10: zoom in) or together (-1 to -10)
 { "type": "setEfbPopOut", "on": true }   // Settings' "Pop out the EFB automatically"; accepted from the sim PC only
@@ -138,11 +142,15 @@ Host to client:
   A `press` goes to the cockpit (hook link, `hEvent`) only if Settings' switch is on (`status.control.enabled`,
   off by default) and the connection is on the sim PC or its `deviceId` may press: allowed there one by one
   (`appAction` `allowControl`), or, when it was never set one by one, "Allow all devices" is on
-  (`status.control.allowAll`, off by default; `stopControl` keeps a device out either way). `event` is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`) or a sim key event
-  `K:<NAME>` with an optional whole-number value (`K:AP_ALT_VAR_INC:1000`), never code or a calculator
-  expression, or one of CockpitCast's own actions: `CC:NOSE_UP` / `CC:NOSE_DN` act like the G1000's NOSE
+  (`status.control.allowAll`, off by default; `stopControl` keeps a device out either way). `event` (`host/public/cockpit-events.js`) is an H-event name (`^[A-Za-z0-9_:.#-]{1,80}$`), a sim key event
+  `K:<NAME>` with up to five whole numbers (`K:AP_ALT_VAR_INC:1000`), never code or a calculator
+  expression, a control of the loaded aircraft (an input event: `B:<NAME>:<position>`, `:+=<n>`, `:-=<n>`, or `:!` to
+  switch between 0 and 1) or a variable of the aircraft (`L:<NAME>:` with the same endings), or one of CockpitCast's own actions: `CC:NOSE_UP` / `CC:NOSE_DN` act like the G1000's NOSE
   UP / NOSE DN keys, a key event picked by the autopilot's active vertical mode (read over SimConnect): VS
-  `AP_VS_VAR_INC`/`_DEC`, FLC `AP_SPD_VAR_DEC`/`_INC` (nose up = slower), else `AP_PITCH_REF_INC_UP`/`_DN`. At most 30 presses a second per connection; more are dropped silently. Any other refusal is
+  `AP_VS_VAR_INC`/`_DEC`, FLC `AP_SPD_VAR_DEC`/`_INC` (nose up = slower), else `AP_PITCH_REF_INC_UP`/`_DN`. H-events and key events with at most one number go
+  through the hook; `B:`, `L:` and the other key events, and key events in a cockpit without a page of ours, go over
+  SimConnect (`host/src/simValues.mjs`). At most 60 presses a second per connection; more are dropped silently.
+  A connection holds at most 10 controls (`hold`). Any other refusal is
   answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
   would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
 - `maxFps` is 0.2-60 (0.2: one picture every 5 s, for previews); the host never sends a display faster than that to that client. Default 30. Subscriptions also drive capture: a display nobody subscribes to is not captured.
@@ -152,7 +160,7 @@ Host to client:
 Client to host:
 
 ```json
-{ "type": "subscribeData", "maxHz": 60 }
+{ "type": "subscribeData", "maxHz": 60, "vars": ["[GEAR HANDLE POSITION, bool]"] }   // vars: optional, what components show ("Components")
 { "type": "unsubscribeData" }
 { "type": "saveLayout", "layout": { "id": "six-pack", "name": "Six-pack", "width": 1200, "height": 800, "gauges": [ { "id": "asi", "type": "asi", "x": 0, "y": 0, "w": 400, "h": 400, "options": {} } ] } }
 { "type": "deleteLayout", "id": "my-layout" }
@@ -169,6 +177,8 @@ Client to host:
 // "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }
 // crop is a fraction of the picture (omitted = all of it); fit is contain | cover | fill. Clients subscribe
 // to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).
+// "component": something people built themselves (see "Components"); values: its fields on this layout.
+// { "type": "component", "options": { "component": "toggle-switch", "values": { "label": "PITOT" } } }
 { "type": "resetLayouts" }
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
 { "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no picture grabs
@@ -382,7 +392,49 @@ drawn in the browser; glass displays come as WebRTC video (`host/src/webrtc.mjs`
   the encoder for a keyframe. A display watched only by browsers is captured and encoded like any other.
 - Without a hardware encoder `/webrtc/offer` answers 503, and the page subscribes for JPEG frames instead.
 
+### Components
+
+Instruments and controls people build themselves ([components.md](components.md)).
+
+Client to host:
+
+```json
+{ "type": "subscribeComponents" }   // the editor: the components themselves, now and on change
+// The next three: accepted from the sim PC only (a component says what a touch does in the cockpit).
+{ "type": "saveComponent", "component": { "id": "my-switch", "name": "My switch", "width": 100, "height": 150, "fields": [], "parts": [], "areas": [] }, "renamed": { "old_name": "new_name" } }   // renamed: optional; fields with a new short name, so that layouts keep what they say for them (also one that is saved later with the old names)
+{ "type": "deleteComponent", "id": "my-switch" }   // refused while a layout uses it
+{ "type": "restoreComponents", "ids": ["knob"] }   // put these back as they came with CockpitCast
+{ "type": "recordControls", "on": true }   // the editor's "Find": tell which switches move in the cockpit; sim PC only
+```
+
+Host to client:
+
+```json
+{ "type": "components", "components": [], "readyMade": { "knob": "same" } }   // readyMade: those that came with CockpitCast: same, changed or deleted here
+{ "type": "componentSaved", "id": "my-switch" }
+{ "type": "dataErrors", "errors": { "[NO SUCH NAME, bool]": "the sim does not know this value (check the name and the unit)" } }   // after the first dataVars, and on change (also when there are none any more). Where a control stands is not known then: a slider does not move, and a tap to the next position does nothing
+{ "type": "recorded", "kind": "control", "name": "FUEL_SELECTOR_1", "key": "[B:FUEL_SELECTOR_1]", "value": 2, "was": 1 }   // kind "value": one of the common sim variables
+```
+
+- **In a layout.** Connections get each component item with `options.def`: the component with its fields filled in, and only
+  simple parts (`rect`, `ellipse`, `path`, `text`, `image`, `arc`, `scale`, `tape`) and plain colours. Screens draw that and
+  need to know nothing else. `def` is missing when the component is deleted: the screen says so. A layout's optional
+  `theme` (`black`, `grey`, `blue`, `brown`), or the component's own, is already in those colours.
+- **Values.** Where a part has a value it is a formula of sim values (`host/public/values.js`), for example
+  `[GEAR HANDLE POSITION, bool]`. The screen puts the formulas of its layout in `subscribeData`'s `vars` (at most 1024),
+  and sends the message again when they change. `dataVars` then lists the gauges' values followed by those formulas; `data`
+  has their results in the same order. A formula that cannot be used is left out and is in `dataErrors`. For
+  all screens together the host reads at most 800 different sim values; formulas that need more are in `dataErrors` too.
+  No result is larger than 10¹⁵.
+- **Touch areas** (`def.areas`): `press` (`events`; with `release` it is a `hold`; `repeat` in ms), `choose` (`value`,
+  `positions` with a `value`, a place and `events`; `tap`: `nearest`, `next` or `updown`; `cover`: in the first position
+  one tap opens the cover, the next one within 5 s counts), `turn` (`inc`, `dec`, `incInner`,
+  `decInner`, `push`: like a layout's knob) and `slide` (`value`, `min`, `max`, `step`, `events` with `{}` for the
+  position). The events of one touch go out as one `press` (`events`), which counts as one.
+- When `data` stops for 2 s, a component that shows any value is dark and says NO DATA.
+
 ## HTTP
+
 
 - `GET /api/instruments`: instruments in the loaded cockpit (largest first, with `capturedAs`) and everything seen per aircraft.
 - `GET /api/displays`: all displays (built-in and learned) and those present in the loaded cockpit.
@@ -392,6 +444,10 @@ drawn in the browser; glass displays come as WebRTC video (`host/src/webrtc.mjs`
 - `GET /screen?screen=<id>`: one screen's layout, full window (steam gauges with live data; glass parts as
   pictures). The local screen viewer shows it for screens set to "On this PC" while they show a layout. It
   connects like a client with `hello` `role: "local"`: such connections are not listed as display apps.
+- `GET /asset/<sha1>.(png|jpg|webp)`: a picture of a component (any client). The name is the hash of its content.
+- For the component editor (sim PC only): `GET /api/cockpit-values` (common sim variables, and the controls of the loaded
+  aircraft with their positions), `POST /api/check-component` (what in it cannot work), `POST /api/asset` (a picture; answers
+  its name), `POST /api/export` and `POST /api/import` (components and layouts as one file).
 - `POST /api/inject` (localhost only): inject capture.dll now, skipping the wait for a live flight.
 - `POST /api/capture/shutdown` (localhost only): send SHUTDOWN to every capture source.
 - `GET /view?screen=<id>`: a screen in a web browser (above). `GET /webrtc-test`: a test page that plays one

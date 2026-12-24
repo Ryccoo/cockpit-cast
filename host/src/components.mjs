@@ -1,0 +1,353 @@
+// People's own components (public/components.js, docs/components.md): instruments, switches and panels built from
+// simple parts. Kept in %LOCALAPPDATA%\CockpitCast\components.json, their pictures in assets\. The defaults
+// (defaults/components.json) are made with the same builder: a place to start, to change or to delete.
+//
+// A layout holds { type: 'component', options: { component: id, values: { field: value } } }. Screens get it with
+// options.def, the component with its fields filled in, so they need to know nothing else (expand()).
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import '../public/kit.js';
+import '../public/components.js';
+import { LayoutStore } from './layouts.mjs';
+import { compile } from './values.mjs';
+import { parseEvent } from './control.mjs';
+import { makeLog } from './log.mjs';
+
+const { resolve, formulas, eventWith } = globalThis.CockpitComponents;
+const KIT = globalThis.CockpitKit;
+const log = makeLog('components');
+const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'components.json');
+const MAX_BYTES = 256 * 1024; // one component
+const MAX_DRAWN = 1024 * 1024; // one component as screens get it, its fields filled in
+const MAX_LAYOUT = 8 * MAX_DRAWN; // all of a layout
+const MAX_DEPTH = 4;          // components inside components
+export const MAX_ASSET = 4 * 1024 * 1024;
+export const ASSET = /^[0-9a-f]{40}\.(png|jpg|webp)$/;
+
+const FIELD_ID = /^[a-z][a-z0-9_]{0,31}$/;
+const COLOR = /^(?:none|#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$/;
+// control: a control or variable of the aircraft (B:NAME, L:NAME), shown as [$field] and set as $field:1.
+export const FIELD_KINDS = ['text', 'number', 'control', 'value', 'event', 'color'];
+const PARTS = ['group', 'kit', 'rect', 'ellipse', 'path', 'text', 'image', 'arc', 'scale', 'tape'];
+const AREAS = ['press', 'choose', 'turn', 'slide'];
+const BINDS = ['rotate', 'x', 'y', 'opacity', 'show', 'reveal', 'fill', 'stroke', 'color'];
+
+const colorName = (v) => typeof v === 'string' && v[0] === '@' && Object.hasOwn(KIT.COLORS, v.slice(1));
+
+// Each check returns the clean value, undefined to leave it out, or throws with a message for people.
+const holdsField = (v) => typeof v === 'string' && /\$/.test(v);
+const number = (lo, hi) => (v, where) => {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (holdsField(v)) return v.slice(0, 60);
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${where} must be a number from ${lo} to ${hi}`);
+  return n;
+};
+// What the editor calls them.
+const CALLED = { x: 'position', y: 'position', w: 'width', h: 'height' };
+const place = number(-10000, 10000), any = number(-1e9, 1e9);
+const string = (max) => (v) => (v === undefined || v === null ? undefined : String(v).slice(0, max));
+const flag = (v) => (v === undefined ? undefined : v === true);
+const one = (...all) => (v) => (all.includes(v) ? v : undefined);
+const color = (v, where) => {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || (!COLOR.test(v) && !colorName(v) && !holdsField(v))) throw new Error(`${where} must be a colour like #20c060`);
+  return v.slice(0, 40);
+};
+const formula = (v, where) => {
+  if (v === undefined || v === null || String(v).trim() === '') return undefined;
+  const s = String(v).trim();
+  if (s.length > 400) throw new Error(`${where} is longer than 400 characters`);
+  return s;
+};
+const list = (max, what, item) => (v, where) => {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v) || v.length > max) throw new Error(`${where}: at most ${max} ${what}`);
+  return v.map((x, i) => item(x, `${where} ${i + 1}`));
+};
+const events = list(8, 'events', (e, where) => {
+  const s = String(e ?? '').trim();
+  if (!s || s.length > 160) throw new Error(`${where}: an event name is missing or too long`);
+  return s;
+});
+const table = (out) => list(64, 'rows', (row, where) => {
+  if (!Array.isArray(row) || row.length !== 2) throw new Error(`${where}: a row needs a value and a result`);
+  return [any(row[0], where) ?? 0, out(row[1], where)];
+});
+const result = (v, where) => (typeof v === 'string' && (COLOR.test(v) || colorName(v)) ? v : any(v, where) ?? 0);
+
+function clean(o, checks, where) {
+  const out = {};
+  for (const [k, check] of Object.entries(checks)) {
+    const v = check(o?.[k], `${where}: ${CALLED[k] ?? k}`);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+const bind = (b, where) => {
+  if (!b || typeof b !== 'object') return undefined;
+  const out = {};
+  for (const k of BINDS) {
+    const one = b[k] && clean(b[k], k === 'show' ? { v: formula } : { v: formula, map: table(result), step: flag }, `${where} ${k}`);
+    if (one?.v) out[k] = one;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+const point = (p, where) => {
+  if (!Array.isArray(p) || p.length !== 2) throw new Error(`${where}: a point needs two numbers`);
+  return p.map((v) => place(v, where) ?? 0);
+};
+const BOX = { x: place, y: place, w: number(0, 10000), h: number(0, 10000), name: string(40) };
+const SHAPE = { fill: color, stroke: color, line: number(0, 1000), shade: one('flat', 'soft', 'raised', 'sunken', 'round', 'dome', 'metal', 'tube', 'ridge', 'drum'), bevel: number(0, 100), shadow: number(0, 200), glow: number(0, 200) };
+const NUMBERS = { names: table((v) => String(v ?? '').slice(0, 40)), factor: any, decimals: number(0, 6), pad: number(0, 12) };
+const PART = {
+  rect: { ...SHAPE, radius: number(0, 5000) },
+  ellipse: SHAPE,
+  path: { ...SHAPE, points: list(200, 'points', point), closed: flag },
+  text: { text: string(200), value: formula, ...NUMBERS, size: number(1, 2000), color, glow: number(0, 200), align: one('left', 'center', 'right'), bold: flag, font: one('sans', 'mono') },
+  image: { asset: (v, where) => { if (v && !ASSET.test(v)) throw new Error(`${where}: not a picture of this library`); return v || undefined; }, fit: one('contain', 'fill') },
+  arc: { from: any, to: any, min: any, max: any, start: any, end: any, line: number(0, 1000), color },
+  scale: { from: any, to: any, min: any, max: any, major: any, minor: any, ...NUMBERS, size: number(1, 2000), color, line: number(0, 1000), mark: number(0, 5000), labels: one('inside', 'outside', 'none') },
+  tape: { value: formula, span: any, min: any, max: any, major: any, minor: any, wrap: any, ...NUMBERS, size: number(1, 2000), color, line: number(0, 1000), side: one('start', 'end') },
+};
+// The settings of a ready-made part, as kit.js lists them.
+const KIT_KINDS = { num: any, text: string(200), value: formula, color, check: flag, names: NUMBERS.names };
+const KIT_CHECKS = Object.fromEntries(Object.entries(KIT.PARTS).map(([kit, { fields }]) => [kit, Object.fromEntries(fields.map(([k, , kind, extra]) => [k, kind === 'pick' ? one(...extra.map(([v]) => v)) : KIT_KINDS[kind]]))]));
+const ALL_PARTS = { rotate: any, pivot: (v, where) => (v ? point(v, where) : undefined), opacity: number(0, 1), revealFrom: one('bottom', 'top', 'left', 'right'), bind };
+const AREA = {
+  press: { events, release: events, repeat: number(0, 10000) },
+  choose: { value: formula, tap: one('nearest', 'next', 'updown'), cover: flag, positions: list(32, 'positions', (p, where) => clean(p, { value: (v, w) => any(v, w) ?? 0, x: place, y: place, events, name: string(40) }, where)) },
+  turn: { inc: events, dec: events, incInner: events, decInner: events, push: events },
+  slide: { value: formula, min: any, max: any, step: number(0, 1e9), events },
+};
+
+/// What a component and a group (a component inside it) have: size, fields, parts, touch areas.
+function body(c, depth = 1) {
+  if (depth > MAX_DEPTH) throw new Error(`a component inside a component: at most ${MAX_DEPTH} deep`);
+  const size = (v, what) => { const n = number(10, 5000)(v, what); return typeof n === 'number' ? n : 100; };
+  const ofType = (types, checks, common, what) => (p, at) => {
+    const where = p?.name ? `${at} (${String(p.name).slice(0, 40)})` : at;
+    if (!types.includes(p?.type)) throw new Error(`${where}: unknown ${what} "${p?.type}"`);
+    if (p.type === 'group') return { type: 'group', x: 0, y: 0, w: 10, h: 10, ...clean(p, BOX, where), ...body(p, depth + 1) };
+    const kit = p.type === 'kit' ? { kit: p.kit } : {};
+    if (p.type === 'kit' && !Object.hasOwn(KIT_CHECKS, p.kit)) throw new Error(`${where}: unknown ready-made part "${p.kit}"`);
+    const needs = p.type === 'path' ? { points: [] } : p.type === 'choose' ? { positions: [] } : {}; // the builder and the screens count on these
+    return { type: p.type, ...kit, ...needs, x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, ...common, ...(kit.kit ? KIT_CHECKS[kit.kit] : checks[p.type]) }, where) };
+  };
+  const out = {
+    width: size(c.width, 'width'),
+    height: size(c.height, 'height'),
+    fields: list(24, 'fields', (f, where) => {
+      if (!FIELD_ID.test(f?.id ?? '')) throw new Error(`${where}: a field's short name is a letter, then letters, digits or _`);
+      const former = (Array.isArray(f.former) ? f.former : []).filter((n) => typeof n === 'string' && FIELD_ID.test(n)).slice(0, 8); // short names it had before (renames())
+      return { id: f.id, name: String(f.name ?? f.id).slice(0, 60), kind: FIELD_KINDS.includes(f.kind) ? f.kind : 'text', value: String(f.value ?? '').slice(0, 400), ...(former.length ? { former } : {}) };
+    })(c.fields ?? [], 'field'),
+    parts: list(200, 'parts', ofType(PARTS, PART, ALL_PARTS, 'part'))(c.parts ?? [], 'part'),
+    areas: list(40, 'touch areas', ofType(AREAS, AREA, {}, 'touch area'))(c.areas ?? [], 'touch area'),
+  };
+  if (new Set(out.fields.map((f) => f.id)).size !== out.fields.length) throw new Error('two fields have the same short name');
+  return out;
+}
+
+/// A component checked and with nothing in it that is not known. Throws with a message for people.
+export function validate(c) {
+  if (!c || typeof c !== 'object') throw new Error('a component must be an object');
+  const id = String(c.id ?? '').trim();
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) throw new Error('component id must be 1-64 characters: a-z, 0-9, - or _');
+  const theme = one(...Object.keys(KIT.THEMES))(c.theme); // its own plate, whatever the layout's
+  const out = { id, name: String(c.name ?? id).slice(0, 80), group: String(c.group ?? '').slice(0, 40), ...(theme ? { theme } : {}), ...body(c) };
+  if (JSON.stringify(out).length > MAX_BYTES) throw new Error('the component is too large');
+  if (JSON.stringify(resolve(out)).length > MAX_DRAWN) throw new Error('the component is too large with its fields filled in');
+  return out;
+}
+
+/// What is wrong in a component with its fields filled in: formulas and events that will not work, as [message].
+export function problems(component, values = {}) {
+  const def = resolve(component, values), out = [];
+  for (const f of formulas(def)) {
+    try { compile(f); } catch (e) { out.push(`"${f}": ${e.message}`); }
+  }
+  const lists = def.areas.flatMap((a) => [a.events, a.release, a.inc, a.dec, a.incInner, a.decInner, a.push, ...(a.positions ?? []).map((p) => p.events)]);
+  for (const e of lists.flat()) if (e !== undefined && !parseEvent(eventWith(e, 1))) out.push(`"${e}" is not an event the sim can take`);
+  return [...new Set(out)];
+}
+
+/// The pictures a component uses, also inside its groups.
+const picturesOf = (c) => c.parts.flatMap((p) => (p.type === 'group' ? picturesOf(p) : p.asset ? [p.asset] : []));
+
+/// Has all the lists the host and the builder count on, also in its groups. (A file changed by hand may not.)
+const complete = (c) => [c.fields, c.parts, c.areas].every(Array.isArray) && c.parts.every((p) => (p.type === 'group' ? complete(p) : p.type !== 'path' || Array.isArray(p.points))) && c.areas.every((a) => a.type !== 'choose' || Array.isArray(a.positions));
+/// One from the file: as it is, with what it lacks, or null.
+const whole = (c) => { try { const checked = validate(c); return complete(c) ? c : checked; } catch { return null; } };
+
+export class ComponentStore extends LayoutStore {
+  constructor(dataDir) {
+    super(dataDir, { file: 'components.json', key: 'components', what: 'component', defaults: DEFAULTS, first: [], validate, whole, comesBack: false }); // (a layout may count on what people made of it)
+    this.assets = path.join(dataDir, 'assets');
+    this.changedNames = new Map(); // since the start: 'component field' -> the short name it got
+    this.drawn = new WeakMap(); // component -> Map(field values and theme -> { def, size }), as screens get it
+  }
+
+  get(id) {
+    return this.list().find((c) => c.id === id) ?? null;
+  }
+
+  /// This component is about to take the place of the one here. told: { short name of a field: its new one }, from who
+  /// changed it. Returns the component, its fields with the names they had before (former), and renamed: what layouts
+  /// must change for it. An older copy that comes back (another window, "as it came") has the older names again.
+  renames(c, told) {
+    this.ready();
+    const component = validate(c), was = new Map((this.get(component.id)?.fields ?? []).map((f) => [f.id, f])), now = new Set(component.fields.map((f) => f.id));
+    const renamed = new Map(Object.entries(told ?? {}).filter(([a, b]) => FIELD_ID.test(a) && now.has(b) && a !== b));
+    for (const [id, f] of was) {
+      if (now.has(id) || renamed.has(id)) continue;
+      // (Or two windows gave it other names, one after the other.)
+      const back = f.former?.find((n) => now.has(n) && !was.has(n)) ?? f.former?.map((n) => renamed.get(n)).find(Boolean);
+      if (back) renamed.set(id, back);
+    }
+    for (const f of component.fields) {
+      const from = [...renamed].filter(([, b]) => b === f.id).map(([a]) => a), former = new Set([...from, ...[...from, f.id].flatMap((n) => was.get(n)?.former ?? [])].filter((n) => !now.has(n)));
+      delete f.former;
+      if (former.size) f.former = [...former].slice(0, 8);
+    }
+    for (const [a, b] of renamed) this.changedNames.set(`${component.id} ${a}`, b);
+    for (const id of now) this.changedNames.delete(`${component.id} ${id}`); // it means this one again
+    return { component, renamed: Object.fromEntries(renamed) };
+  }
+
+  /// A layout made while a field still had its former short name: with the name it has now.
+  named(layout) {
+    return { ...layout, gauges: layout.gauges.map((g) => {
+      const fields = g.type === 'component' ? this.get(g.options.component)?.fields ?? [] : [], ids = new Set(fields.map((f) => f.id));
+      const now = (k) => (ids.has(k) ? k : [fields.find((f) => f.former?.includes(k))?.id, this.changedNames.get(`${g.options.component} ${k}`)].find((n) => ids.has(n) && !Object.hasOwn(g.options.values, n)) ?? k);
+      return fields.length ? { ...g, options: { ...g.options, values: Object.fromEntries(Object.entries(g.options.values).map(([k, v]) => [now(k), v])) } } : g;
+    }) };
+  }
+
+  /// Layouts as screens get them: each component item with the component itself, its fields filled in.
+  expand(layouts) {
+    return layouts.map((as) => {
+      if (!as.gauges.some((g) => g.type === 'component')) return as;
+      const l = this.named(as); // (the layouts could not be written when a field got another name)
+      let left = MAX_LAYOUT;
+      return { ...l, gauges: l.gauges.map((g) => {
+        if (g.type !== 'component') return g;
+        const { def, size } = this.drawnAs(g.options, l.theme);
+        left -= size;
+        return { ...g, options: { ...g.options, def: left < 0 ? null : def } };
+      }) };
+    });
+  }
+
+  /// A component with these field values, or def: null when there is none (or it cannot be made: one bad item must
+  /// not take the layouts from every screen). While the file cannot be read there is none: the one that was delivered may
+  /// work another control than the one people made of it.
+  drawnAs({ component, values }, theme) {
+    const c = this.held ? null : this.get(component);
+    if (!c) return { def: null, size: 0 };
+    if (!this.drawn.has(c)) this.drawn.set(c, new Map());
+    const known = this.drawn.get(c), key = JSON.stringify([values, theme]);
+    let d = known.get(key);
+    if (!d) {
+      try {
+        const def = resolve(c, values, theme), size = JSON.stringify(def).length;
+        d = size > MAX_DRAWN ? { def: null, size: 0 } : { def, size };
+      } catch (e) {
+        d = { def: null, size: 0 };
+      }
+      if (!d.def) log.warn(`component "${c.name}" cannot be shown: too large with its fields filled in`);
+      if (known.size > 300) known.clear();
+      known.set(key, d);
+    }
+    return d;
+  }
+
+  // ---- pictures ----
+
+  /// Keeps a picture (PNG, JPEG or WebP, told by its content) and returns its name.
+  addAsset(data) {
+    const name = this.assetName(data);
+    fs.mkdirSync(this.assets, { recursive: true });
+    const file = path.join(this.assets, name);
+    if (fs.statSync(file, { throwIfNoEntry: false })?.size !== data.length) fs.writeFileSync(file, data); // (one cut short is written again)
+    return name;
+  }
+
+  /// What a picture is called here, from its content. Throws when it is not one.
+  assetName(data) {
+    if (data.length > MAX_ASSET) throw new Error('the picture is larger than 4 MB');
+    const type = data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'png'
+      : data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff ? 'jpg'
+      : data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : null;
+    if (!type) throw new Error('only PNG, JPEG and WebP pictures');
+    return `${crypto.createHash('sha1').update(data).digest('hex')}.${type}`;
+  }
+
+  assetFile(name) {
+    return ASSET.test(name) ? path.join(this.assets, name) : null;
+  }
+
+  // ---- files to give to other people ----
+
+  /// Components and layouts with all they need: { cockpitcast: 1, components, layouts, assets: { name: base64 } }.
+  exportFile({ components = [], layouts = [] }) {
+    const ids = new Set([...components, ...layouts.flatMap((l) => l.gauges.filter((g) => g.type === 'component').map((g) => g.options.component))]);
+    const all = [...ids].map((id) => this.get(id)).filter(Boolean), assets = {};
+    for (const name of new Set(all.flatMap(picturesOf))) {
+      try { assets[name] = fs.readFileSync(this.assetFile(name)).toString('base64'); } catch {}
+    }
+    return { cockpitcast: 1, components: all, layouts, assets };
+  }
+
+  /// Takes such a file in. What is here already stays as it is: a component or layout that has the same id but
+  /// is not the same gets a new one, and another name. layouts: the LayoutStore. Returns { components, layouts } (ids), added:
+  /// how many of them were not here, and missing: how many pictures the file does not have and this PC neither.
+  importFile(file, layouts) {
+    if (file?.cockpitcast !== 1) throw new Error('this is not a CockpitCast component or layout file');
+    // All of it is checked before any of it is kept.
+    const cs = (Array.isArray(file.components) ? file.components : []).map(validate);
+    const ls = (Array.isArray(file.layouts) ? file.layouts : []).map((l) => layouts.validate(l));
+    if (!cs.length && !ls.length) throw new Error('there is no component or layout in this file');
+    this.ready(true);
+    if (ls.length) layouts.ready(true);
+    const before = [this.layouts, this.defaultsSeen];
+    const names = new Set(cs.flatMap(picturesOf));
+    const pictures = Object.entries(file.assets ?? {}).filter(([name]) => names.has(name)).map(([name, data]) => [name, Buffer.from(String(data), 'base64')]);
+    for (const [name, data] of pictures) if (this.assetName(data) !== name) throw new Error('a picture in this file is damaged');
+    for (const [, data] of pictures) this.addAsset(data);
+    const renamed = new Map();
+    // All under their new names, then each store written and told once.
+    let added = 0;
+    // As it is after the check: a layout that came with CockpitCast may be written in another order.
+    const text = (store, o) => { try { return JSON.stringify(store.validate(o)); } catch { return ''; } };
+    const add = (store, list) => {
+      const taken = new Set(), fresh = [], names = new Set(store.list().map((o) => o.name));
+      const ids = list.map((x) => {
+        const same = store.list().find((o) => o.id === x.id);
+        if (same && text(store, same) === JSON.stringify(x)) return x.id;
+        const id = store.freeId(x.id, taken);
+        taken.add(id);
+        let { name } = x;
+        for (let n = 2; names.has(name); n++) name = `${x.name.slice(0, 74)} (${n})`;
+        names.add(name);
+        added++;
+        fresh.push({ ...x, id, name });
+        return id;
+      });
+      store.saveAll(fresh);
+      return ids;
+    };
+    const components = add(this, cs);
+    cs.forEach((c, i) => renamed.set(c.id, components[i]));
+    for (const l of ls) for (const g of l.gauges) if (renamed.has(g.options?.component)) g.options.component = renamed.get(g.options.component);
+    let put;
+    try { put = add(layouts, ls); } catch (e) {
+      if (this.layouts !== before[0]) try { this.persist(...before); } catch (x) { log.warn(`the components of a file whose layouts could not be saved stay here: ${x.message}`); }
+      throw e;
+    }
+    return { components, layouts: put, added, missing: [...names].filter((n) => !fs.existsSync(path.join(this.assets, n))).length };
+  }
+}

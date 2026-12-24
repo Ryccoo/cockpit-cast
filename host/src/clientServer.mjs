@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { PROTOCOL_VERSION, encodeClientVideo } from './protocol.mjs';
 import { SIMVARS, SIMVAR_KEYS } from './simvars.mjs';
+import { ValueHub } from './valueHub.mjs';
 import { DEVICE_ID } from './control.mjs';
 import { makeLog } from './log.mjs';
 
@@ -26,7 +27,7 @@ const TOUCH_PING_MS = 1500, TOUCH_SILENT_MS = 4000;
 const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html', '/webrtc-test': 'webrtc-test.html', '/view': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
-  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, webrtc = null, control = null, efb = null, layouts = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
+  constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, webrtc = null, control = null, efb = null, layouts = null, components = null, simValues = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
     // Paused apps (by device and window): they get nothing, so nothing is captured for them. Kept on disk.
     this.pausedFile = dataDir ? path.join(dataDir, 'paused-apps.json') : null;
     this.paused = new Set();
@@ -71,6 +72,9 @@ export class ClientServer {
     this.video = video;
     this.webrtc = webrtc; // WebRTC viewers in browsers (webrtc.mjs)
     this.layouts = layouts;
+    this.components = components;
+    this.simValues = simValues; // any value of the sim (simValues.mjs)
+    this.values = simValues && new ValueHub(simValues); // what components show
     this.catalog = catalog;
     this.screens = screens;
     this.onDataWanted = onDataWanted;
@@ -125,6 +129,16 @@ export class ClientServer {
     this.control?.on('change', () => {
       for (const c of this.clients) this.sendControl(c);
       this.sendApps();
+    });
+    this.components?.on('change', () => {
+      this.broadcastLayouts();
+      for (const c of this.clients) if (c.components) this.sendComponents(c);
+    });
+    this.simValues?.on('errors', () => {
+      for (const c of this.clients) if (c.data) this.sendValueErrors(c);
+    });
+    this.simValues?.on('recorded', (change) => {
+      for (const c of this.clients) if (c.recording) this.send(c, { type: 'recorded', ...change });
     });
     this.catalog?.on('change', () => {
       const msg = { type: 'catalog', ...this.catalog.build() };
@@ -189,6 +203,19 @@ export class ClientServer {
       });
       return;
     }
+    // Pictures of people's own components. The name is made from the content: it never changes.
+    const picture = /^\/asset\/([^/]+)$/.exec(url.pathname);
+    if (picture) {
+      const file = this.components?.assetFile(picture[1]);
+      if (!file) return void res.writeHead(404).end('not found');
+      fs.readFile(file, (err, data) => {
+        if (err) return void res.writeHead(404).end('not found');
+        const type = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }[file.split('.').at(-1)];
+        res.writeHead(200, { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'max-age=31536000, immutable' });
+        res.end(data);
+      });
+      return;
+    }
     // Static scripts and pictures for the pages (e.g. /gauges.js, /logo.svg).
     const asset = /^\/([a-z0-9-]+\.(js|svg))$/.exec(url.pathname);
     if (asset) {
@@ -226,7 +253,7 @@ export class ClientServer {
     this.send(c, { type: 'welcome', protocol: PROTOCOL_VERSION, host: os.hostname(), version: this.version, page: c.pageKey });
     this.send(c, { type: 'displays', displays: this.hub.list() });
     this.send(c, { type: 'status', ...this.getStatus() });
-    if (this.layouts) this.send(c, { type: 'layouts', layouts: this.layouts.list() });
+    if (this.layouts) this.send(c, this.layoutsMessage());
     if (this.screens) this.send(c, { type: 'screens', screens: this.screens.list(), ...this.screens.extra() });
 
     c.heardAt = Date.now();
@@ -250,7 +277,13 @@ export class ClientServer {
       } catch {
         return this.send(c, { type: 'error', message: 'invalid JSON' });
       }
-      this.onMessage(c, msg);
+      try {
+        this.onMessage(c, msg);
+      } catch (e) {
+        // One message that is not what it should be never ends the host.
+        log.warn(`client #${c.id}: message "${eventName(msg?.type)}" failed: ${e.stack}`);
+        this.send(c, { type: 'error', message: 'this message could not be handled' });
+      }
     });
     ws.on('close', () => {
       clearTimeout(c.helloTimer);
@@ -260,6 +293,8 @@ export class ClientServer {
       this.webrtc?.left(c);
       this.appsChanged();
       if (c.catalog) this.catalogViewersChanged();
+      this.values?.drop(c);
+      this.recordingChanged();
       this.wantedChanged();
       this.dataWantedChanged();
       log.info(`client #${c.id}${c.name ? ` "${c.name}"` : ''} disconnected (sent ${c.sent}, skipped ${c.skipped})`);
@@ -363,9 +398,12 @@ export class ClientServer {
       }
       case 'subscribeData': {
         const maxHz = clamp(Number(msg.maxHz) || 30, 1, this.maxDataHz);
-        c.data = { maxHz, lastAt: 0 };
-        this.send(c, { type: 'dataVars', vars: SIMVAR_KEYS, info: SIMVARS.map(({ key, name, unit }) => ({ key, name, unit })) });
-        log.info(`client #${c.id} subscribed to gauge data @ ${maxHz} Hz`);
+        // vars: formulas of sim values (values.mjs) after the gauges' own ones, for components.
+        const { vars, errors } = this.values?.want(c, msg.vars) ?? { vars: [], errors: {} };
+        if (!c.data) log.info(`client #${c.id} subscribed to gauge data @ ${maxHz} Hz`);
+        c.data = { maxHz, lastAt: 0, vars, errors };
+        this.send(c, { type: 'dataVars', vars: [...SIMVAR_KEYS, ...vars], info: SIMVARS.map(({ key, name, unit }) => ({ key, name, unit })) });
+        this.sendValueErrors(c);
         this.dataWantedChanged();
         break;
       }
@@ -380,14 +418,59 @@ export class ClientServer {
         c.catalog = false;
         this.catalogViewersChanged();
         break;
+      case 'subscribeComponents': // the editor: the components themselves, now and on every change
+        if (!this.components) return this.send(c, { type: 'error', message: 'components not available' });
+        c.components = true;
+        this.sendComponents(c);
+        break;
+      // Components are made on the sim PC only. (Layouts can be changed from other devices too, with what their
+      // buttons and components press: whether a press goes through is up to the device that is pressed on, control.mjs.)
+      case 'saveComponent':
+        if (!c.local) return this.send(c, { type: 'error', message: COMPONENTS_HERE });
+        try {
+          // renamed: { field: its new short name }, so that what layouts say for it is kept.
+          const { component, renamed } = this.components.renames(msg.component, msg.renamed);
+          this.withLayouts([{ id: component.id, renamed }], () => this.components.save(component));
+          this.send(c, { type: 'componentSaved', id: component.id });
+        } catch (e) {
+          this.send(c, { type: 'error', message: `component not saved: ${e.message}` });
+        }
+        break;
+      case 'deleteComponent':
+        if (!c.local) return this.send(c, { type: 'error', message: COMPONENTS_HERE });
+        try {
+          this.layouts?.ready(true); // where it is used must be known
+          const id = String(msg.id ?? ''), users = this.layouts?.list().filter((l) => l.gauges.some((g) => g.type === 'component' && g.options.component === id)) ?? [];
+          if (users.length) throw new Error(`this component is on ${users.map((l) => `"${l.name}"`).join(', ')}: take it off there first`);
+          this.components.delete(id);
+        } catch (e) {
+          this.send(c, { type: 'error', message: e.message });
+        }
+        break;
+      case 'restoreComponents': // the editor: those that came with CockpitCast, as they came. ids: which
+        if (!c.local) return this.send(c, { type: 'error', message: COMPONENTS_HERE });
+        try {
+          const ids = [].concat(msg.ids ?? []);
+          const all = this.components.defaults().filter((d) => ids.includes(d.id)).map((d) => ({ id: d.id, renamed: this.components.renames(d).renamed }));
+          this.withLayouts(all, () => this.components.restore(ids));
+        } catch (e) {
+          this.send(c, { type: 'error', message: e.message });
+        }
+        break;
+      case 'recordControls': // the editor: tell which switches move in the cockpit
+        if (!c.local) return this.send(c, { type: 'error', message: 'switches can be found this way only on the sim PC' });
+        c.recording = !!msg.on;
+        this.recordingChanged();
+        break;
       case 'unsubscribeData':
         c.data = null;
+        this.values?.drop(c);
         this.dataWantedChanged();
         break;
       case 'saveLayout':
         if (!this.layouts) return this.send(c, { type: 'error', message: 'layouts not available' });
         try {
-          const saved = this.layouts.save(msg.layout);
+          const layout = this.layouts.validate(msg.layout), saved = this.layouts.save(this.components?.named(layout) ?? layout);
           this.send(c, { type: 'layoutSaved', id: saved.id });
         } catch (e) {
           this.send(c, { type: 'error', message: `layout not saved: ${e.message}` });
@@ -401,7 +484,11 @@ export class ClientServer {
         }
         break;
       case 'resetLayouts':
-        this.layouts?.resetDefaults();
+        try {
+          this.layouts?.resetDefaults();
+        } catch (e) {
+          this.send(c, { type: 'error', message: `layouts not reset: ${e.message}` });
+        }
         break;
       case 'installUpdate': // the update banner in the editor or monitor; pages on this PC only
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'updates can be installed only from the sim PC' });
@@ -419,12 +506,20 @@ export class ClientServer {
         if (!isLoopback(c.addr)) this.send(c, { type: 'error', message: 'beta versions can be switched only on the sim PC' });
         else this.onSetUpdateBeta?.(!!msg.on);
         break;
-      case 'press': { // a button on a CockpitCast screen: { event: 'AS1000_PFD_SOFTKEYS_3' }
-        const why = this.control ? this.control.press(c, msg.event) : 'pressing cockpit controls is not available';
+      case 'press': { // a button on a CockpitCast screen: { event: 'AS1000_PFD_SOFTKEYS_3' }, or { events: [...] } of one touch
+        const why = this.control ? this.control.press(c, msg.events ?? msg.event) : 'pressing cockpit controls is not available';
         // Quietly dropped when pressed too fast (a knob turned quickly): the next press gets through.
-        if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: String(msg.event ?? '').slice(0, 80), message: why });
+        if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: eventName(msg.events?.[0] ?? msg.event), message: why });
         break;
       }
+      case 'hold': { // a control held down on a component: { id, down: [events], up: [events] }
+        const why = this.control ? this.control.hold(c, msg) : 'pressing cockpit controls is not available';
+        if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: eventName(msg.down?.[0]), message: why });
+        break;
+      }
+      case 'release': // and let go
+        this.control?.release(c, msg);
+        break;
       case 'stopVideo': // a WebRTC video this page shows no longer
         this.webrtc?.stop(c, msg.id);
         break;
@@ -458,7 +553,7 @@ export class ClientServer {
         }
         break;
       default:
-        this.send(c, { type: 'error', message: `unknown message type '${msg.type}'` });
+        this.send(c, { type: 'error', message: `unknown message type '${eventName(msg.type)}'` });
     }
   }
 
@@ -663,6 +758,8 @@ export class ClientServer {
 
   // Gauge data: is any client subscribed? Drives the SimConnect data request.
   dataWantedChanged() {
+    this.values?.update((c) => c.data && !c.paused);
+    for (const c of this.clients) if (c.data) this.sendValueErrors(c);
     const wanted = [...this.clients].some((c) => c.data && !c.paused);
     if (wanted === this.dataWanted) return;
     this.dataWanted = wanted;
@@ -673,18 +770,54 @@ export class ClientServer {
   pushData(values) {
     let text = null;
     const now = Date.now();
+    this.values?.frame(values);
     for (const c of this.clients) {
       if (!c.data || c.paused || c.ws.readyState !== 1) continue;
       if (now - c.data.lastAt < (0.8 * 1000) / c.data.maxHz) continue;
       if (c.ws.bufferedAmount > 256 * 1024) continue; // backed up: skip, the next sample replaces it
-      text ??= JSON.stringify({ type: 'data', t: now, v: values.map(round3) });
-      c.ws.send(text);
+      if (c.data.vars.length) c.ws.send(JSON.stringify({ type: 'data', t: now, v: [...values.map(round3), ...c.data.vars.map((f) => round5(this.values.get(f)))] }));
+      else c.ws.send((text ??= JSON.stringify({ type: 'data', t: now, v: values.map(round3) })));
       c.data.lastAt = now;
     }
   }
 
-  broadcastLayouts(layouts) {
-    this.broadcast({ type: 'layouts', layouts });
+  broadcastLayouts() {
+    this.broadcast(this.layoutsMessage());
+  }
+
+  layoutsMessage() {
+    const layouts = this.layouts?.list() ?? [];
+    return { type: 'layouts', layouts: this.components?.expand(layouts) ?? layouts };
+  }
+
+  /// Changes components (change()) whose fields get other short names, [{ id, renamed }], and what the layouts say for
+  /// them: both, or nothing. The components first: they know the names of before, so layouts that are not written after
+  /// all still say it for the right field (ComponentStore.named).
+  withLayouts(list, change) {
+    const { components } = this, before = [components.list(), components.defaultsSeen];
+    if (list.some(({ renamed }) => Object.keys(renamed).length)) this.layouts?.ready(true);
+    change();
+    try { this.layouts?.renameFields(list); } catch (e) {
+      try { components.persist(...before); } catch (x) { log.warn(`a component could not be put back: ${x.message}`); }
+      throw e;
+    }
+  }
+
+  sendComponents(c) {
+    this.send(c, { type: 'components', components: this.components.list(), readyMade: this.components.readyMade() });
+  }
+
+  /// Which of a screen's values do not work, and why: a wrong formula, or a name the sim does not know. Told when it is
+  /// not what the screen was told last, also when there are none any more.
+  sendValueErrors(c) {
+    const errors = { ...this.values?.errors(c), ...c.data.errors }, text = JSON.stringify(errors);
+    if (text === c.sentErrors) return;
+    c.sentErrors = text;
+    this.send(c, { type: 'dataErrors', errors });
+  }
+
+  recordingChanged() {
+    this.simValues?.setRecording([...this.clients].some((c) => c.recording));
   }
 
   broadcastScreens(screens) {
@@ -827,6 +960,9 @@ function isLoopback(addr = '') {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
+const eventName = (v) => (typeof v === 'string' ? v.slice(0, 80) : '');
+const COMPONENTS_HERE = 'components can be changed only on the sim PC';
+const round5 = (v) => Math.round(v * 1e5) / 1e5;
 function round3(v) {
   return Math.round(v * 1000) / 1000;
 }

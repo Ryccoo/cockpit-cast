@@ -3,6 +3,7 @@
 // descending turns, with engine, fuel and radio values that move a little.
 
 import { EventEmitter } from 'node:events';
+import { FakeValues } from './fakeValues.mjs';
 import { SIMVARS } from './simvars.mjs';
 import { makeLog } from './log.mjs';
 
@@ -18,6 +19,7 @@ export class FakeData extends EventEmitter {
     this.fuelL = 24;
     this.fuelR = 23.5;
     this.lastT = 0;
+    this.values = new FakeValues();
   }
 
   setDataWanted(wanted) {

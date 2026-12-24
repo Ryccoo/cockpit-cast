@@ -2,14 +2,15 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show ProcessInfo;
+import 'dart:io' show HttpClient, HttpException, HttpStatus, ProcessInfo;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show consolidateHttpClientResponseBytes, listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'components.dart';
 import 'gauges/gauge_values.dart';
 import 'log.dart';
 import 'protocol.dart';
@@ -257,7 +258,15 @@ class HostConnection extends ChangeNotifier {
   /// Gauge data (smoothed); filled while [wantData] is on.
   final GaugeValues gaugeValues = GaugeValues();
   bool _wantData = false;
+  List<String> _formulas = const []; // the ones asked for with it, for components
   int dataHz = 60;
+
+  /// Pictures in components, from the host.
+  late final ComponentPictures pictures = ComponentPictures(_fetchPicture);
+
+  /// Counts lost connections: what a finger holds on a component ends with the connection.
+  int get drops => _drops;
+  int _drops = 0;
 
   final Map<String, DisplayFeed> _feeds = {};
   /// Displays whose video this device could not play: JPEG frames for them until the time here, then
@@ -335,11 +344,25 @@ class HostConnection extends ChangeNotifier {
     return videoSupported && (until == null || !DateTime.now().isBefore(until));
   }
 
-  /// Turn the gauge data stream on or off.
-  void wantData(bool on) {
-    if (on == _wantData) return;
+  /// Turn the gauge data stream on or off. [formulas]: what components show, besides the gauges' values.
+  void wantData(bool on, [Iterable<String> formulas = const []]) {
+    final next = on ? (formulas.toSet().toList()..sort()) : const <String>[];
+    if (on == _wantData && listEquals(next, _formulas)) return;
     _wantData = on;
-    _send(on ? subscribeDataMessage(dataHz) : unsubscribeDataMessage());
+    _formulas = next;
+    _send(on ? subscribeDataMessage(dataHz, next) : unsubscribeDataMessage());
+  }
+
+  Future<Uint8List> _fetchPicture(String name) async {
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final request = await http.getUrl(Uri(scheme: 'http', host: host, port: port, pathSegments: ['asset', name]));
+      final response = await request.close();
+      if (response.statusCode != HttpStatus.ok) throw HttpException('status ${response.statusCode}');
+      return await consolidateHttpClientResponseBytes(response);
+    } finally {
+      http.close(force: true);
+    }
   }
 
   GaugeLayout? layout(String id) {
@@ -357,7 +380,9 @@ class HostConnection extends ChangeNotifier {
   }
 
   void saveLayout(GaugeLayout l) => _send(saveLayoutMessage(l));
-  void press(String event) => _send(pressMessage(event));
+  void press(List<String> events) => _send(pressMessage(events));
+  void hold(String id, List<String> down, List<String> up) => _send(holdMessage(id, down, up));
+  void release(String id) => _send(releaseMessage(id));
   void touch(String display, String kind, Offset at) => _send(pointerMessage(display, kind, at.dx, at.dy));
   void zoom(String display, int steps, Offset at) => _send(zoomMessage(display, steps, at.dx, at.dy));
   bool takesTouch(String id) => displays.any((d) => d.id == id && d.touch);
@@ -415,7 +440,7 @@ class HostConnection extends ChangeNotifier {
     for (final id in _wanted) {
       _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
-    if (_wantData) _send(subscribeDataMessage(dataHz));
+    if (_wantData) _send(subscribeDataMessage(dataHz, _formulas));
   }
 
   void _onMessage(dynamic data) {
@@ -479,6 +504,9 @@ class HostConnection extends ChangeNotifier {
       case 'dataVars':
         gaugeValues.setVars([for (final v in (msg['vars'] as List? ?? const [])) '$v']);
         return;
+      case 'dataErrors':
+        gaugeValues.unknown = {for (final k in (msg['errors'] as Map? ?? const {}).keys) '$k'};
+        return;
       case 'data':
         gaugeValues.push([for (final v in (msg['v'] as List? ?? const [])) (v as num).toDouble()]);
         return; // gauges repaint on their own ticker; no rebuild needed
@@ -499,6 +527,7 @@ class HostConnection extends ChangeNotifier {
     _channel = null;
     if (old != null) _closeChannel(old);
     if (_closed) return;
+    if (state == LinkState.connected) _drops++;
     // Once per outage (retries repeat the same reason every few seconds).
     if (!_downLogged) AppLog.warn('link', '$why; retrying');
     _downLogged = true;
@@ -539,6 +568,7 @@ class HostConnection extends ChangeNotifier {
       f.dispose();
     }
     gaugeValues.dispose();
+    pictures.dispose();
     super.dispose();
   }
 }

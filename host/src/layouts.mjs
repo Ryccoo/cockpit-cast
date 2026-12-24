@@ -1,14 +1,15 @@
 // Gauge layouts, shared by all clients. Stored in %LOCALAPPDATA%\CockpitCast\layouts.json; the
 // defaults in host/defaults/layouts.json are used until the user saves their own.
 //
-// Layout: { id, name, width, height, gauges: [ { id, type, x, y, w, h, options } ] }
+// Layout: { id, name, width, height, theme?, gauges: [ { id, type, x, y, w, h, options } ] }
 // Items are steam gauges (drawn by the client from sim data) or 'glass': a captured display, or part of
 // one, with options { display, crop?: { x, y, w, h } as fractions of the picture, fit?: contain|cover|fill };
-// or controls that press cockpit controls (control.mjs; event names: H-events or K:<key event>):
+// or controls that press cockpit controls (event names: public/cockpit-events.js):
 //   'button'  options { label (a line break puts a small first line over a big second, e.g. NOSE / UP), event,
 //             round?, icon?: 'swap' | 'direct' | 'up' (a softkey's triangle) }
 //   'knob'    options { label?, outer: { inc, dec }, inner?: { inc, dec }, push? }: a single or dual
 //             concentric knob (tap switches ring, drag turns it, long press pushes)
+// or 'component': one people built themselves (components.mjs), with options { component: id, values: { field: value } };
 // or parts of a bezel's look: 'panel' options { style: 'bezel' | 'frame' | 'recess' } (drawn first: the
 // plate, a raised frame section of it, and the opening a glass item sits in) and 'label' options { text, size (layout units), align: left | center | right }.
 // Coordinates are in the layout's own units (e.g. 1200 x 800); clients scale the whole layout to fit
@@ -20,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLog } from './log.mjs';
-import { EVENT_NAME } from './control.mjs';
+import { parseEvent } from './control.mjs';
 
 const log = makeLog('layouts');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'layouts.json');
@@ -29,34 +30,66 @@ const FIRST_DEFAULTS = ['six-pack', 'engine-radios'];
 // A fingerprint of a default layout as it was delivered: a saved copy with the same fingerprint was never
 // edited, so a newer version of that default may replace it.
 const fingerprint = (l) => crypto.createHash('sha1').update(JSON.stringify(l)).digest('hex');
-const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label']);
+const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label', 'component']);
 
+const seenNow = (defaults) => Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
+/// The list with these in it, each in the place of the one with its id.
+const withThese = (list, these) => [...list.map((l) => these.findLast((x) => x.id === l.id) ?? l), ...these.filter((x, i) => !list.some((l) => l.id === x.id) && these.findLastIndex((y) => y.id === x.id) === i)];
+/// Another program has the file open.
+const IN_USE = ['EBUSY', 'EPERM', 'EACCES'];
+/// Does this, and again for a moment while another program (a backup, a virus scanner) has the file open.
+const patiently = (tries, f) => {
+  for (let n = 1; ; n++) {
+    try { return f(); } catch (e) {
+      if (n >= tries || !IN_USE.includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+};
+/// What the rest of the host relies on; a file changed by hand may not have it.
+const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+const wholeLayout = (l) => (typeof l?.id === 'string' && Array.isArray(l.gauges) && l.gauges.every((g) => isObject(g) && (g.type !== 'component' || isObject(g.options?.values))) ? l : null);
+
+/// Also the store of components (components.mjs): what: its name in messages, key: the list's name in the file,
+/// first: the defaults of versions that did not write down which ones a PC had, whole: an entry of the file as the host
+/// can use it, or null when it is damaged, comesBack: a damaged default is replaced by the one that was delivered.
 export class LayoutStore extends EventEmitter {
-  constructor(dataDir) {
+  constructor(dataDir, { file = 'layouts.json', key = 'layouts', what = 'layout', defaults = DEFAULTS, first = FIRST_DEFAULTS, validate: check = validate, whole = wholeLayout, comesBack = true } = {}) {
     super();
-    this.file = path.join(dataDir, 'layouts.json');
+    Object.assign(this, { key, what, delivered: fs.readFileSync(defaults, 'utf8'), first, validate: check, whole, comesBack });
+    this.held = false; // the file could be neither read nor set aside: nothing may be written over it
+    this.file = path.join(dataDir, file);
     this.defaultsSeen = {}; // default layout id -> fingerprint as delivered (null: unknown)
     this.layouts = this.load();
+    this.lookAgain();
   }
 
   defaults() {
-    return JSON.parse(fs.readFileSync(DEFAULTS, 'utf8')).layouts;
+    return JSON.parse(this.delivered)[this.key];
   }
 
   // Saved layouts, updated with the default layouts of a newer version: a default this PC has not had yet
   // is added (one the user deleted stays deleted), and an unedited copy of an older default is replaced
   // by the newer one (an edited copy is kept as it is).
-  load() {
-    const defaults = this.defaults();
+  load(tries = 10) {
+    const defaults = this.defaults(), aside = this.file.replace(/\.json$/, `.unreadable-${Date.now()}.json`);
+    this.held = false;
     try {
       if (fs.existsSync(this.file)) {
-        const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-        if (Array.isArray(j.layouts)) {
+        const j = JSON.parse(patiently(tries, () => fs.readFileSync(this.file, 'utf8')));
+        if (!Array.isArray(j?.[this.key])) throw new Error(`there is no list of ${this.what}s in it`);
+        const checked = j[this.key].map(this.whole), whole = checked.filter(Boolean), broken = checked.length - whole.length;
+        if (broken) {
+          fs.copyFileSync(this.file, aside);
+          log.warn(`${broken} ${this.what}(s) in ${this.file} are damaged and left out; the file as it was is kept as ${path.basename(aside)}`);
+        }
+        {
           // Older files: a list of ids (whether a copy was edited is unknown), or nothing at all.
           const seen = Array.isArray(j.defaultsSeen) ? Object.fromEntries(j.defaultsSeen.map((id) => [id, null]))
             : j.defaultsSeen && typeof j.defaultsSeen === 'object' ? { ...j.defaultsSeen }
-            : Object.fromEntries(FIRST_DEFAULTS.map((id) => [id, null]));
-          const layouts = [...j.layouts];
+            : Object.fromEntries(this.first.map((id) => [id, null]));
+          if (this.comesBack) j[this.key].forEach((l, i) => { if (!checked[i]) delete seen[l?.id]; });
+          const layouts = whole;
           const added = [], updated = [];
           for (const d of defaults) {
             const now = fingerprint(d);
@@ -73,31 +106,62 @@ export class LayoutStore extends EventEmitter {
           }
           this.layouts = layouts;
           this.defaultsSeen = seen;
-          if (added.length || updated.length || JSON.stringify(seen) !== JSON.stringify(j.defaultsSeen)) {
+          if (broken || added.length || updated.length || JSON.stringify(seen) !== JSON.stringify(j.defaultsSeen)) {
             // A failed write must not lose the layouts just read: keep them, and write on the next save.
             try {
               this.persist();
             } catch (e) {
-              log.warn(`cannot write ${this.file} (${e.message}); the layouts are kept and written on the next change`);
+              log.warn(`cannot write ${this.file} (${e.message}); the ${this.what}s are kept and written on the next change`);
             }
-            if (added.length) log.info(`added new default layouts: ${added.join(', ')}`);
-            if (updated.length) log.info(`updated default layouts to a newer version: ${updated.join(', ')}`);
+            if (added.length) log.info(`added new default ${this.what}s: ${added.join(', ')}`);
+            if (updated.length) log.info(`updated default ${this.what}s to a newer version: ${updated.join(', ')}`);
           }
           return layouts;
         }
       }
     } catch (e) {
-      log.warn(`cannot read ${this.file} (${e.message}); using the default layouts`);
+      // The next save would write over it: it is kept under another name. (One that is only in use stays where it is.)
+      this.held = IN_USE.includes(e.code);
+      if (!this.held) try { fs.renameSync(this.file, aside); } catch { this.held = true; }
+      if (tries > 1 || !this.held) log.warn(`cannot read ${this.file} (${e.message}); the default ${this.what}s are used, and ${this.held ? 'nothing is saved until it can be read' : `it is kept as ${path.basename(aside)}`}`);
     }
-    this.defaultsSeen = Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
+    this.defaultsSeen = seenNow(defaults);
     return defaults;
   }
 
-  persist() {
+  /// Before a change: a file that could not be read is read now, or the change is refused. People saw the defaults until
+  /// now, so a change they made on those is refused too, once: it could take the place of something of their own.
+  /// fits: it is right whatever the file has.
+  ready(fits = false) {
+    if (!this.held) return;
+    this.layouts = this.load(1);
+    if (this.held) throw new Error(`another program is using ${path.basename(this.file)}, so nothing can be saved: close it and try again`);
+    log.info(`${this.file} can be read again`);
+    this.emit('change', this.layouts); // the screens showed the defaults
+    if (!fits) throw new Error(`your ${this.what}s could not be read before, and now they can: look at what is there, then do it again`);
+  }
+
+  /// While the file cannot be read: tries again, so that people see their own layouts as soon as it can.
+  lookAgain(every = 3000) {
+    if (!this.held) return;
+    const timer = setInterval(() => {
+      try { this.ready(true); } catch { return; }
+      clearInterval(timer);
+    }, every);
+    timer.unref();
+  }
+
+  /// Writes these, and only then they are the ones that count.
+  persist(layouts = this.layouts, defaultsSeen = this.defaultsSeen) {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ layouts: this.layouts, defaultsSeen: this.defaultsSeen }, null, 2));
-    fs.renameSync(tmp, this.file);
+    const text = JSON.stringify({ [this.key]: layouts, defaultsSeen }, null, 2);
+    try {
+      patiently(5, () => { fs.writeFileSync(tmp, text, { flush: true }); fs.renameSync(tmp, this.file); });
+    } catch (e) {
+      throw IN_USE.includes(e.code) ? new Error(`${path.basename(this.file)} cannot be written, probably because another program is using it: close it and try again`) : e;
+    }
+    Object.assign(this, { layouts, defaultsSeen });
     this.emit('change', this.layouts);
   }
 
@@ -107,28 +171,67 @@ export class LayoutStore extends EventEmitter {
 
   /// Add or replace a layout (by id). Throws with a readable message if it is not valid.
   save(layout) {
-    const clean = validate(layout);
-    const i = this.layouts.findIndex((l) => l.id === clean.id);
-    if (i >= 0) this.layouts[i] = clean;
-    else this.layouts.push(clean);
-    this.persist();
-    log.info(`saved layout "${clean.name}" (${clean.gauges.length} gauges)`);
-    return clean;
+    return this.saveAll([layout])[0];
+  }
+
+  /// More of them at once: all or none, written and told once.
+  saveAll(layouts) {
+    const all = layouts.map((l) => this.validate(l));
+    if (!all.length) return all;
+    this.ready();
+    this.persist(withThese(this.layouts, all));
+    for (const clean of all) log.info(`saved ${this.what} "${clean.name}" (${(clean.gauges ?? clean.parts).length} ${clean.gauges ? 'gauges' : 'parts'})`);
+    return all;
+  }
+
+  /// Fields of components have other short names now, [{ id, renamed: { old: new } }]: the layouts keep what they said for them.
+  renameFields(list) {
+    const all = new Map(list.map(({ id, renamed }) => [id, new Map(Object.entries(renamed ?? {}).filter(([a, b]) => FIELD.test(a) && FIELD.test(b) && a !== b))]).filter(([, names]) => names.size));
+    if (!all.size) return;
+    this.ready(true);
+    let changed = false;
+    const layouts = this.layouts.map((l) => ({ ...l, gauges: l.gauges.map((g) => {
+      const { options } = g, names = g.type === 'component' && all.get(options.component);
+      if (!names || !Object.keys(options.values).some((k) => names.has(k))) return g;
+      const fresh = new Set(names.values());
+      changed = true;
+      return { ...g, options: { ...options, values: Object.fromEntries(Object.entries(options.values).filter(([k]) => names.has(k) || !fresh.has(k)).map(([k, v]) => [names.get(k) ?? k, v])) } };
+    }) }));
+    if (changed) this.persist(layouts);
   }
 
   delete(id) {
-    const before = this.layouts.length;
-    this.layouts = this.layouts.filter((l) => l.id !== id);
-    if (this.layouts.length === before) throw new Error(`no layout '${id}'`);
-    this.persist();
-    log.info(`deleted layout ${id}`);
+    this.ready();
+    if (!this.layouts.some((l) => l.id === id)) throw new Error(`no ${this.what} '${id}'`);
+    this.persist(this.layouts.filter((l) => l.id !== id));
+    log.info(`deleted ${this.what} ${id}`);
+  }
+
+  /// What came with CockpitCast, by id: 'same' as it came, 'changed' or 'deleted' here.
+  readyMade() {
+    return Object.fromEntries(this.defaults().map((d) => { const l = this.layouts.find((x) => x.id === d.id); return [d.id, !l ? 'deleted' : fingerprint(l) === fingerprint(d) ? 'same' : 'changed']; }));
+  }
+
+  /// Puts these back as they came.
+  restore(ids) {
+    this.ready();
+    const all = this.defaults().filter((x) => ids.includes(x.id));
+    this.persist(withThese(this.layouts, all), { ...this.defaultsSeen, ...seenNow(all) });
+  }
+
+  /// This id, or the first free one after it: my-panel, my-panel-2, ...
+  /// taken: ids that are about to be used too.
+  freeId(id, taken = new Set()) {
+    let free = id;
+    for (let n = 2; taken.has(free) || this.layouts.some((l) => l.id === free); n++) free = `${id.slice(0, 58)}-${n}`;
+    return free;
   }
 
   resetDefaults() {
-    this.layouts = this.defaults();
-    this.defaultsSeen = Object.fromEntries(this.layouts.map((d) => [d.id, fingerprint(d)]));
-    this.persist();
-    log.info('layouts reset to defaults');
+    this.ready();
+    const all = this.defaults();
+    this.persist(all, seenNow(all));
+    log.info(`${this.what}s reset to defaults`);
   }
 }
 
@@ -147,7 +250,7 @@ function glassOptions(o, i) {
 
 function buttonOptions(o, i) {
   const event = String(o?.event ?? '');
-  if (!EVENT_NAME.test(event)) throw new Error(`item ${i + 1}: a button needs a cockpit event name (letters, digits, _ : . # -)`);
+  if (!parseEvent(event)) throw new Error(`item ${i + 1}: a button needs a cockpit event name (letters, digits, _ : . # -)`);
   const out = { label: String(o.label ?? '').slice(0, 24), event };
   if (o.round === true) out.round = true;
   if (['swap', 'direct', 'up'].includes(o.icon)) out.icon = o.icon;
@@ -157,7 +260,7 @@ function buttonOptions(o, i) {
 function knobOptions(o, i) {
   const ev = (v, what) => {
     const e = String(v ?? '');
-    if (!EVENT_NAME.test(e)) throw new Error(`item ${i + 1}: the knob's ${what} needs a cockpit event name`);
+    if (!parseEvent(e)) throw new Error(`item ${i + 1}: the knob's ${what} needs a cockpit event name`);
     return e;
   };
   const ring = (r, name) => ({ inc: ev(r?.inc, `${name} ring (turn right)`), dec: ev(r?.dec, `${name} ring (turn left)`) });
@@ -180,7 +283,32 @@ function labelOptions(o) {
   };
 }
 
-const OPTIONS = { glass: glassOptions, button: buttonOptions, knob: knobOptions, panel: panelOptions, label: labelOptions };
+// The settings of an instrument (public/gauges.js): numbers, words, switches, pairs of numbers and coloured arcs.
+// Layouts come from other people too: nothing else gets in.
+const NUMERIC = new Set(['min', 'max', 'majorStep', 'minorStep', 'labelScale', 'decimals', 'vne', 'nav', 'from', 'to']);
+function gaugeOptions(o, _i, inner = false) {
+  const out = {}, isNumber = (v) => v !== '' && v !== null && typeof v !== 'boolean' && Number.isFinite(Number(v));
+  for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 32)) {
+    if (!/^[a-z]\w{0,31}$/i.test(k)) continue;
+    if (NUMERIC.has(k)) { if (!Array.isArray(v) && isNumber(v)) out[k] = Number(v); }
+    else if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) out[k] = v;
+    else if (typeof v === 'string') out[k] = v.slice(0, 80);
+    else if (k === 'arcs' && !inner && Array.isArray(v)) out.arcs = v.slice(0, 24).map((a) => gaugeOptions(a, 0, true));
+    else if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))) out[k] = [...v];
+  }
+  return out;
+}
+
+const FIELD = /^[a-z][a-z0-9_]{0,31}$/; // the short name of a component's field
+function componentOptions(o, i) {
+  const component = String(o?.component ?? '').slice(0, 64);
+  if (!component) throw new Error(`item ${i + 1}: which component?`);
+  const values = {};
+  for (const [k, v] of Object.entries(o.values ?? {}).slice(0, 24)) if (FIELD.test(k)) values[k] = String(v ?? '').slice(0, 400);
+  return { component, values };
+}
+
+const OPTIONS = { glass: glassOptions, button: buttonOptions, knob: knobOptions, panel: panelOptions, label: labelOptions, component: componentOptions };
 
 function validate(l) {
   if (!l || typeof l !== 'object') throw new Error('layout must be an object');
@@ -203,8 +331,10 @@ function validate(l) {
       y: num(g.y, `gauge ${i + 1} y`, -height, height * 2),
       w: num(g.w, `gauge ${i + 1} w`, 10, width * 2),
       h: num(g.h, `gauge ${i + 1} h`, 10, height * 2),
-      options: OPTIONS[g.type] ? OPTIONS[g.type](g.options, i) : g.options && typeof g.options === 'object' ? g.options : {},
+      options: (OPTIONS[g.type] ?? gaugeOptions)(g.options, i),
     };
   });
-  return { id, name: String(l.name ?? id).slice(0, 80), width, height, gauges };
+  // theme: the plate its components sit on (public/kit.js); left out: the usual one.
+  const theme = typeof l.theme === 'string' && Object.hasOwn(globalThis.CockpitKit.THEMES, l.theme) && l.theme !== 'graphite' ? { theme: l.theme } : {};
+  return { id, name: String(l.name ?? id).slice(0, 80), width, height, ...theme, gauges };
 }

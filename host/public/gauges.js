@@ -209,9 +209,10 @@
     const red = typeof o.redlineVar === 'string' && o.redlineVar ? V.get(o.redlineVar) : 0;
     if (red > 0) tick(c, a(red), 146, 184, 7, C.red);
     const major = opt(o, 'majorStep', (max - min) / 5), minor = opt(o, 'minorStep', 0), scale = opt(o, 'labelScale', 1);
-    if (minor > 0) for (let v = min; v <= max + 1e-6; v += minor) tick(c, a(v), 170, 184, 2.5);
+    const marks = (max - min) / minor <= 400, numbers = (max - min) / major <= 100; // more are only a black ring, and take for ever
+    if (minor > 0 && marks) for (let v = min; v <= max + 1e-6; v += minor) tick(c, a(v), 170, 184, 2.5);
     const ld = (major * scale) % 1 === 0 ? 0 : 1;
-    if (major > 0) for (let v = min; v <= max + 1e-6; v += major) { tick(c, a(v), 152, 184, 5); text(c, fmt(v * scale, ld), ...polar(120, a(v)), 30); }
+    if (major > 0 && numbers) for (let v = min; v <= max + 1e-6; v += major) { tick(c, a(v), 152, 184, 5); text(c, fmt(v * scale, ld), ...polar(120, a(v)), 30); }
     text(c, o.label || '', 0, -66, 26); text(c, o.sublabel || '', 0, -38, 20, C.grey);
     const v = V.get(o.var || '');
     if (o.showValue !== false) {

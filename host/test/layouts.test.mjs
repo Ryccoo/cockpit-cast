@@ -110,3 +110,97 @@ test('a failed write while updating the saved file keeps the layouts that were r
   const store = new LayoutStore(dir);
   assert.ok(store.list().some((l) => l.id === 'test' && l.gauges[0].options.label === 'MINE'), 'my layout is still there');
 });
+
+test('a file that cannot be read is kept under another name, not written over', (t) => {
+  for (const text of ['{"layouts": [{"id": "mine"', '{"other": 1}', 'null']) {
+    const dir = scratch(t), file = path.join(dir, 'layouts.json');
+    fs.writeFileSync(file, text);
+    const store = new LayoutStore(dir);
+    assert.ok(store.list().length, 'the defaults meanwhile');
+    store.save(layout([]));
+    const kept = fs.readdirSync(dir).filter((f) => f.startsWith('layouts.unreadable-'));
+    assert.equal(kept.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), text);
+  }
+});
+
+test('a file that another program has open is never written over, and is read as soon as that ends', (t) => {
+  const dir = scratch(t), file = path.join(dir, 'layouts.json'), mine = JSON.stringify({ layouts: [{ ...layout([]), id: 'mine', name: 'Mine' }], defaultsSeen: {} });
+  fs.writeFileSync(file, mine);
+  let locked = true;
+  const read = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (f, ...a) => { if (f === file && locked) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return read(f, ...a); });
+  const store = new LayoutStore(dir);
+  assert.ok(store.list().length, 'the defaults meanwhile');
+  for (const change of [() => store.save(layout([])), () => store.delete('six-pack'), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /another program is using layouts\.json/);
+  assert.equal(read(file, 'utf8'), mine);
+  locked = false;
+  assert.throws(() => store.save(layout([])), /look at what is there/); // made on the defaults: refused once
+  store.save(layout([]));
+  const now = JSON.parse(read(file, 'utf8')).layouts.map((l) => l.id);
+  assert.ok(now.includes('mine') && now.includes('test'));
+  assert.deepEqual(fs.readdirSync(dir), ['layouts.json'], 'nothing had to be set aside');
+});
+
+test('a file that can be neither read nor set aside is not written over either', (t) => {
+  const dir = scratch(t), file = path.join(dir, 'layouts.json');
+  fs.writeFileSync(file, '{"layouts": [');
+  t.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+  const store = new LayoutStore(dir);
+  assert.throws(() => store.save(layout([])), /nothing can be saved/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"layouts": [');
+});
+
+test('what could not be written does not count', (t) => {
+  const store = new LayoutStore(scratch(t)), before = store.list(), seen = store.defaultsSeen;
+  store.save({ ...layout([{ id: 'c', type: 'component', x: 0, y: 0, w: 90, h: 90, options: { component: 'x', values: { a: '1' } } }]) });
+  const saved = JSON.stringify(store.list());
+  assert.notEqual(store.list(), before, 'a list that was given out stays as it was');
+  let told = 0;
+  store.on('change', () => told++);
+  t.mock.method(fs, 'writeFileSync', () => { throw new Error('ENOSPC'); });
+  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /ENOSPC/);
+  assert.equal(JSON.stringify(store.list()), saved);
+  assert.deepEqual(store.defaultsSeen, seen);
+  assert.equal(told, 0);
+});
+
+test('a damaged layout in the file is left out, and the file as it was is kept', (t) => {
+  const dir = scratch(t), bad = [null, 'x', { id: 'a' }, { id: 'b', gauges: [null] }, { id: 'c', gauges: [{ type: 'component' }] }, { id: 'd', gauges: [{ type: 'component', options: { component: 'x' } }] }, { id: 'six-pack', gauges: 'broken' }];
+  const text = JSON.stringify({ layouts: [...bad, { ...layout([]), id: 'good' }], defaultsSeen: {} });
+  fs.writeFileSync(path.join(dir, 'layouts.json'), text);
+  const ids = new LayoutStore(dir).list().map((l) => l.id);
+  assert.ok(ids.includes('six-pack'), 'one that came with CockpitCast comes back');
+  assert.ok(ids.includes('good') && !ids.some((id) => ['a', 'b', 'c', 'd'].includes(id)));
+  const kept = fs.readdirSync(dir).filter((f) => f.startsWith('layouts.unreadable-'));
+  assert.equal(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), text);
+  new LayoutStore(dir);
+  assert.equal(fs.readdirSync(dir).length, 2, 'once');
+});
+
+test("an instrument's settings: numbers are numbers, and nothing else gets in; those of the default layouts stay as they are", (t) => {
+  const store = new LayoutStore(scratch(t)), html = '"><img src=x onerror=alert(1)>';
+  const saved = (type, options) => store.save(layout([{ id: 'g', type, x: 0, y: 0, w: 100, h: 100, options }])).gauges[0].options;
+  assert.deepEqual(saved('dial', { min: html, max: '50', majorStep: null, minorStep: [1], var: 'rpm', label: html.repeat(9), showValue: false, other: { a: 1 }, 'x y': 1, arcs: [{ from: html, to: 5, color: 'green' }, null], redlineVar: '' }), { max: 50, var: 'rpm', label: html.repeat(9).slice(0, 80), showValue: false, arcs: [{ to: 5, color: 'green' }, {}], redlineVar: '' });
+  assert.deepEqual(saved('asi', { white: [40, 85], green: [html, 1], yellow: [1, 2, 3], vne: 163 }), { white: [40, 85], vne: 163 });
+  assert.deepEqual(saved('vsi', 'x'), {});
+  for (const l of store.defaults()) assert.deepEqual(store.save(l), l, l.id);
+});
+
+test('a field of a component gets another short name: every layout keeps what it says for it', (t) => {
+  const store = new LayoutStore(scratch(t));
+  const item = (id, component, values) => ({ id, type: 'component', x: 0, y: 0, w: 100, h: 100, options: { component, values } });
+  store.save(layout([item('a', 'switch', { control: 'B:PITOT', label: 'PITOT', old: '1' }), item('b', 'knob', { control: 'B:X' }), item('c', 'switch', {})]));
+  const values = () => store.list().find((l) => l.id === 'test').gauges.map((g) => g.options.values);
+  let told = 0;
+  store.on('change', () => told++);
+  // "old" was removed from the component, and another field has its name now.
+  const rename = (renamed) => store.renameFields([{ id: 'switch', renamed }]);
+  rename({ control: 'switch_name', label: 'old' });
+  assert.deepEqual(values(), [{ switch_name: 'B:PITOT', old: 'PITOT' }, { control: 'B:X' }, {}]);
+  rename({ switch_name: 'old', old: 'switch_name' });
+  assert.deepEqual(values()[0], { old: 'B:PITOT', switch_name: 'PITOT' }, 'two that swap');
+  assert.equal(told, 2);
+  for (const none of [undefined, null, {}, { nothere: 'x' }, { old: 'Not a name' }, { old: '__proto__' }, 'x', [1]]) rename(none);
+  assert.equal(told, 2, 'nothing to change: nothing is told');
+});
