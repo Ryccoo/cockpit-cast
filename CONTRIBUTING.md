@@ -9,7 +9,7 @@ Thanks for helping. Issues and pull requests are welcome.
   test every part without the sim.
 - **Before you open a pull request:** `cd host && npm test`, and for the display app
   `cd client && flutter analyze && flutter test`. GitHub runs the same checks on every pull request.
-- **First pull request:** a bot asks you to sign the [Contributor License Agreement](CLA.md) with one comment.
+- **First pull request:** the CLA check asks you to sign the [Contributor License Agreement](CLA.md) with one comment (open the failed check to see it).
   You keep the copyright in your work.
 
 Ideas that need help: better primary-display guesses for more aircraft, more gauge types, and setup notes

@@ -594,7 +594,7 @@ keys. For example:
 | `encoder/` | `cockpitcast-encoder.exe` (C++): H.264 video of a display on the graphics card, for devices that play video |
 | `tray/` | `cockpitcast-tray.exe` (C++): the tray icon. `npm start` starts it; installed copies start the host from it (launcher, no console window) |
 | `site/` | The landing page (cockpitcast.ludvigh.dev), published by `.github/workflows/pages.yml` |
-| `.github/workflows/` | `tests.yml` (tests on every push and pull request), `release.yml` (runs the tests, then builds installers and clients on a version tag), `pages.yml` (website), `cla.yml` (CLA bot) |
+| `.github/workflows/` | `tests.yml` (tests on every push and pull request), `release.yml` (runs the tests, then builds installers and clients on a version tag), `pages.yml` (website), `cla.yml` with `cla.mjs` (CLA check) |
 | `installer/` | Inno Setup scripts and `build.ps1`: builds the host and client installers and the portable client zip |
 | `hook/` | Community hook source; build and install scripts |
 | `host/` | Host (Node.js): `src/` modules, `public/` the CockpitCast window, `test/` automatic tests, `tools/` test tools, `defaults/` layouts and aircraft profiles |
@@ -619,7 +619,7 @@ the project's rules, code style and tests, for people and coding agents alike; `
 explains how to test every part without the sim (`cd host && npm test`). Ideas that need help: better primary-display guesses for more aircraft, more gauge types, and client setup
 notes for specific devices.
 
-Before your first pull request is merged, a bot asks you to sign the [Contributor License Agreement](CLA.md)
+Before your first pull request is merged, the CLA check asks you to sign the [Contributor License Agreement](CLA.md)
 (one comment on the pull request). You keep the copyright in your work. The CLA lets the project also offer
 CockpitCast under a commercial licence (see below), and it promises that your contribution stays
 available under the GPL.
