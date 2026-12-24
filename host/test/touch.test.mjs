@@ -108,6 +108,8 @@ test('a slider: from where the control is, not too often, and always where the f
   const n = p.sent.length;
   p.tick(1000);
   assert.equal(p.sent.length, n, 'nothing after it');
+  // The handle at the end of its way can be taken at its outer half too: the area begins 4 units above (10 - 4 = 6).
+  assert.deepEqual([p.el.style.top, p.el.style.height], ['32px', '96px']);
   // Four sliders with two events each, moved together for a second: the host takes every one (60 presses a second).
   assert.ok(1000 / 60 * 3 < 60);
 });

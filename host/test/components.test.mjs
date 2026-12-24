@@ -25,6 +25,7 @@ test('the sums shared with the display app', () => {
   for (const c of cases.format) assert.equal(C.format(c.v, c.o), c.out, JSON.stringify(c));
   for (const c of cases.choose) assert.equal(C.choose(c.area, c.now, ...c.at), c.out, JSON.stringify(c));
   for (const c of cases.position) assert.equal(C.positionOf({ positions: c.values.map((value) => ({ value })) }, c.v), c.out, JSON.stringify(c));
+  for (const c of cases.touched) { const { x, y, w, h } = C.touched(c.area, ...c.size); assert.deepEqual([x, y, w, h], c.out, JSON.stringify(c)); }
   for (const c of cases.slide) assert.equal(C.slide(c.area, c.value, ...c.by), c.out, JSON.stringify(c));
   for (const c of cases.event) assert.equal(C.eventWith(c.event, c.v), c.out, JSON.stringify(c));
 });
@@ -270,6 +271,39 @@ test('a layout has one plate for all its components', (t) => {
   assert.equal(layouts.validate({ ...l, theme: 'constructor' }).theme, undefined);
 });
 
+test('a component with a plate of its own keeps it, whatever the layout has; an unknown one is left out', (t) => {
+  const plate = (theme) => validate({ id: 'p', width: 100, height: 100, parts: [{ type: 'kit', kit: 'plate', x: 0, y: 0, w: 100, h: 100 }], ...(theme === undefined ? {} : { theme }) });
+  const color = (c, layout) => C.resolve(c, {}, layout).parts[0].fill;
+  assert.equal(color(plate('grey'), 'black'), KIT.THEMES.grey.colors.plate);
+  assert.equal(color(plate('grey')), KIT.THEMES.grey.colors.plate);
+  assert.equal(color(plate(), 'black'), KIT.THEMES.black.colors.plate);
+  for (const bad of ['pink', '', 7, null, 'constructor', '__proto__']) assert.ok(!('theme' in plate(bad)), String(bad));
+  const s = new ComponentStore(scratch(t));
+  s.save(plate('grey'));
+  assert.equal(s.expand([{ theme: 'black', gauges: [{ type: 'component', options: { component: 'p' } }] }])[0].gauges[0].options.def.parts[0].fill, KIT.THEMES.grey.colors.plate, 'and so on screens');
+});
+
+test('a selector with any number of positions: nothing lost by the check, the knob and the taps at the same names', () => {
+  for (let n = 2; n <= KIT.MOST; n++) {
+    const made = KIT.selector({ label: 'X', control: 'B:SWITCH', positions: Array.from({ length: n }, (_x, i) => ({ name: `P${i}`, value: i * 10 })) }), c = validate({ id: 's', name: 's', ...made });
+    // The editor tells by this that its positions can still be a list.
+    assert.deepEqual(c.parts, made.parts, `${n} positions`);
+    assert.deepEqual(c.areas, made.areas);
+    assert.deepEqual(problems(c), []);
+    const def = C.resolve(c), [area] = def.areas, names = def.parts.filter((p) => /^P\d+$/.test(p.text));
+    assert.deepEqual(names.map((p) => p.text), area.positions.map((_p, i) => `P${i}`));
+    names.forEach((p, i) => {
+      assert.ok(p.x >= 0 && p.y >= 24 && p.x + p.w <= c.width && p.y + p.h <= c.height, `${n}: ${p.text} lies on it`);
+      assert.ok(!names.some((q, j) => j !== i && q.x < p.x + p.w - 0.5 && q.x + q.w > p.x + 0.5 && q.y < p.y + p.h - 0.5 && q.y + q.h > p.y + 0.5), `${n}: ${p.text} is not under another`);
+      const at = area.positions[i];
+      assert.deepEqual([at.value, at.events], [i * 10, [`B:SWITCH:${i * 10}`]]);
+      assert.equal(C.choose(area, (i + 1) % n, p.x + p.w / 2, p.y + p.h / 2), i, 'a tap on the name takes that position');
+    });
+  }
+  const it = defaults.find((c) => c.id === 'selector');
+  assert.deepEqual(it, validate({ id: 'selector', name: it.name, group: it.group, ...KIT.selector({ label: 'FUEL', control: 'B:FUEL_SELECTOR_1', positions: [['LEFT', 0], ['BOTH', 1], ['RIGHT', 2]].map(([name, value]) => ({ name, value })) }) }), 'the one that comes with CockpitCast is made with it');
+});
+
 test('a layout keeps which component and its field values; screens get the component itself with it', (t) => {
   const dir = scratch(t), layouts = new LayoutStore(dir), store = new ComponentStore(dir);
   store.save(lamp());
@@ -306,12 +340,13 @@ test('files: a layout goes to another PC with its components and pictures, and r
   const file = JSON.parse(JSON.stringify(a.components.exportFile({ layouts: a.layouts.list().filter((l) => l.id === 'p') })));
   const to = scratch(t), b = { layouts: new LayoutStore(to), components: new ComponentStore(to) };
   b.components.save(lamp()); // another "lamp"
-  assert.deepEqual(b.components.importFile(file, b.layouts), { components: ['lamp-2'], layouts: ['p'], missing: 0 });
+  assert.deepEqual(b.components.importFile(file, b.layouts), { components: ['lamp-2'], layouts: ['p'], added: 2, missing: 0 });
+  assert.equal(b.components.get('lamp-2').name, `${b.components.get('lamp').name} (2)`, 'two cards with one name would be hard to tell apart');
   assert.equal(b.layouts.list().find((l) => l.id === 'p').gauges[0].options.component, 'lamp-2');
   assert.equal(b.components.get('lamp').parts.length, 2, 'the one that was there stays');
   assert.deepEqual(fs.readFileSync(b.components.assetFile(asset)), PNG);
   assert.deepEqual(b.components.importFile(file, b.layouts).components, ['lamp-3']);
-  assert.deepEqual(a.components.importFile(file, a.layouts), { components: ['lamp'], layouts: ['p'], missing: 0 }, 'the same thing again: nothing new');
+  assert.deepEqual(a.components.importFile(file, a.layouts), { components: ['lamp'], layouts: ['p'], added: 0, missing: 0 }, 'the same thing again: nothing new');
   // A picture that is not what its name says: nothing of the file is kept, not even its other picture.
   const other = Buffer.concat([PNG, Buffer.from('x')]), second = a.components.addAsset(other);
   a.components.save({ ...lamp({ parts: [asset, second].map((x) => ({ type: 'image', x: 0, y: 0, w: 10, h: 10, asset: x })) }), id: 'two' });

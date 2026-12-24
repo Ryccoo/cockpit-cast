@@ -58,7 +58,7 @@
      "type": "kit",
      "kit": "label",
      "x": 20,
-     "y": 134,
+     "y": 135,
      "w": 60,
      "h": 12,
      "text": "OFF",
@@ -68,9 +68,9 @@
      "type": "kit",
      "kit": "toggle",
      "x": 18,
-     "y": 40,
+     "y": 39,
      "w": 64,
-     "h": 92,
+     "h": 90,
      "name": "Switch",
      "value": "abs([$control] - $on) < abs([$control] - $off)"
     }
@@ -161,7 +161,7 @@
      "type": "kit",
      "kit": "label",
      "x": 20,
-     "y": 134,
+     "y": 135,
      "w": 60,
      "h": 12,
      "text": "OFF",
@@ -704,11 +704,11 @@
    ]
   },
   {
-   "id": "fuel-selector",
-   "name": "Selector with three positions (fuel)",
+   "id": "selector",
+   "name": "Selector",
    "group": "Selectors and levers",
    "width": 200,
-   "height": 190,
+   "height": 200,
    "fields": [
     {
      "id": "label",
@@ -723,38 +723,38 @@
      "value": "B:FUEL_SELECTOR_1"
     },
     {
-     "id": "left",
-     "name": "Name, left",
+     "id": "n1",
+     "name": "Position 1: name",
      "kind": "text",
      "value": "LEFT"
     },
     {
-     "id": "both",
-     "name": "Name, middle",
-     "kind": "text",
-     "value": "BOTH"
-    },
-    {
-     "id": "right",
-     "name": "Name, right",
-     "kind": "text",
-     "value": "RIGHT"
-    },
-    {
-     "id": "v_left",
-     "name": "Value, left",
+     "id": "v1",
+     "name": "Position 1: value",
      "kind": "number",
      "value": "0"
     },
     {
-     "id": "v_both",
-     "name": "Value, middle",
+     "id": "n2",
+     "name": "Position 2: name",
+     "kind": "text",
+     "value": "BOTH"
+    },
+    {
+     "id": "v2",
+     "name": "Position 2: value",
      "kind": "number",
      "value": "1"
     },
     {
-     "id": "v_right",
-     "name": "Value, right",
+     "id": "n3",
+     "name": "Position 3: name",
+     "kind": "text",
+     "value": "RIGHT"
+    },
+    {
+     "id": "v3",
+     "name": "Position 3: value",
      "kind": "number",
      "value": "2"
     }
@@ -766,7 +766,7 @@
      "x": 0,
      "y": 0,
      "w": 200,
-     "h": 190,
+     "h": 200,
      "name": "Plate",
      "title": "$label",
      "screws": true
@@ -774,35 +774,35 @@
     {
      "type": "kit",
      "kit": "label",
-     "x": 10,
-     "y": 64,
-     "w": 46,
+     "x": 8.5,
+     "y": 70,
+     "w": 48,
      "h": 18,
-     "text": "$left"
+     "text": "$n1"
     },
     {
      "type": "kit",
      "kit": "label",
-     "x": 65,
-     "y": 28,
-     "w": 70,
+     "x": 76,
+     "y": 31,
+     "w": 48,
      "h": 18,
-     "text": "$both"
+     "text": "$n2"
     },
     {
      "type": "kit",
      "kit": "label",
-     "x": 144,
-     "y": 64,
-     "w": 46,
+     "x": 143.5,
+     "y": 70,
+     "w": 48,
      "h": 18,
-     "text": "$right"
+     "text": "$n3"
     },
     {
      "type": "kit",
      "kit": "knob",
      "x": 50,
-     "y": 62,
+     "y": 68,
      "w": 100,
      "h": 100,
      "name": "Selector",
@@ -810,9 +810,9 @@
       "rotate": {
        "v": "[$control]",
        "map": [
-        ["$v_left", -60],
-        ["$v_both", 0],
-        ["$v_right", 60]
+        ["$v1", -60],
+        ["$v2", 0],
+        ["$v3", 60]
        ]
       }
      },
@@ -825,35 +825,35 @@
      "x": 0,
      "y": 24,
      "w": 200,
-     "h": 166,
+     "h": 176,
      "value": "[$control]",
      "positions": [
       {
-       "value": "$v_left",
-       "x": 33,
-       "y": 73,
+       "value": "$v1",
+       "x": 32.5,
+       "y": 79,
        "events": [
-        "$control:$v_left"
+        "$control:$v1"
        ],
-       "name": "Left"
+       "name": "$n1"
       },
       {
-       "value": "$v_both",
+       "value": "$v2",
        "x": 100,
-       "y": 37,
+       "y": 40,
        "events": [
-        "$control:$v_both"
+        "$control:$v2"
        ],
-       "name": "Middle"
+       "name": "$n2"
       },
       {
-       "value": "$v_right",
-       "x": 167,
-       "y": 73,
+       "value": "$v3",
+       "x": 167.5,
+       "y": 79,
        "events": [
-        "$control:$v_right"
+        "$control:$v3"
        ],
-       "name": "Right"
+       "name": "$n3"
       }
      ]
     }
@@ -2265,7 +2265,7 @@
     {
      "type": "group",
      "x": 5,
-     "y": 26,
+     "y": 25,
      "w": 100,
      "h": 150,
      "name": "Switch",
@@ -2322,7 +2322,7 @@
        "type": "kit",
        "kit": "label",
        "x": 20,
-       "y": 134,
+       "y": 135,
        "w": 60,
        "h": 12,
        "text": "OFF",
@@ -2332,9 +2332,9 @@
        "type": "kit",
        "kit": "toggle",
        "x": 18,
-       "y": 40,
+       "y": 39,
        "w": 64,
-       "h": 92,
+       "h": 90,
        "name": "Switch",
        "value": "abs([$control] - $on) < abs([$control] - $off)"
       }
@@ -2370,7 +2370,7 @@
     {
      "type": "group",
      "x": 105,
-     "y": 26,
+     "y": 25,
      "w": 100,
      "h": 150,
      "name": "Switch",
@@ -2427,7 +2427,7 @@
        "type": "kit",
        "kit": "label",
        "x": 20,
-       "y": 134,
+       "y": 135,
        "w": 60,
        "h": 12,
        "text": "OFF",
@@ -2437,9 +2437,9 @@
        "type": "kit",
        "kit": "toggle",
        "x": 18,
-       "y": 40,
+       "y": 39,
        "w": 64,
-       "h": 92,
+       "h": 90,
        "name": "Switch",
        "value": "abs([$control] - $on) < abs([$control] - $off)"
       }
@@ -2475,7 +2475,7 @@
     {
      "type": "group",
      "x": 205,
-     "y": 26,
+     "y": 25,
      "w": 100,
      "h": 150,
      "name": "Switch",
@@ -2532,7 +2532,7 @@
        "type": "kit",
        "kit": "label",
        "x": 20,
-       "y": 134,
+       "y": 135,
        "w": 60,
        "h": 12,
        "text": "OFF",
@@ -2542,9 +2542,9 @@
        "type": "kit",
        "kit": "toggle",
        "x": 18,
-       "y": 40,
+       "y": 39,
        "w": 64,
-       "h": 92,
+       "h": 90,
        "name": "Switch",
        "value": "abs([$control] - $on) < abs([$control] - $off)"
       }
@@ -2580,7 +2580,7 @@
     {
      "type": "group",
      "x": 305,
-     "y": 26,
+     "y": 25,
      "w": 100,
      "h": 150,
      "name": "Switch",
@@ -2637,7 +2637,7 @@
        "type": "kit",
        "kit": "label",
        "x": 20,
-       "y": 134,
+       "y": 135,
        "w": 60,
        "h": 12,
        "text": "OFF",
@@ -2647,9 +2647,9 @@
        "type": "kit",
        "kit": "toggle",
        "x": 18,
-       "y": 40,
+       "y": 39,
        "w": 64,
-       "h": 92,
+       "h": 90,
        "name": "Switch",
        "value": "abs([$control] - $on) < abs([$control] - $off)"
       }
@@ -2685,7 +2685,7 @@
     {
      "type": "group",
      "x": 405,
-     "y": 26,
+     "y": 25,
      "w": 100,
      "h": 150,
      "name": "Switch",
@@ -2742,7 +2742,7 @@
        "type": "kit",
        "kit": "label",
        "x": 20,
-       "y": 134,
+       "y": 135,
        "w": 60,
        "h": 12,
        "text": "OFF",
@@ -2752,9 +2752,9 @@
        "type": "kit",
        "kit": "toggle",
        "x": 18,
-       "y": 40,
+       "y": 39,
        "w": 64,
-       "h": 92,
+       "h": 90,
        "name": "Switch",
        "value": "abs([$control] - $on) < abs([$control] - $off)"
       }

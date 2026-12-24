@@ -54,6 +54,10 @@ const Designer = (() => {
   };
   const picture = C.pictures();
   const short = (v) => String(+(+v).toFixed(3));
+  /// The plate it is looked at on: its own, else the first of those a layout can give it.
+  const theme = () => d?.theme ?? 'graphite';
+  /// Something to click that is more than a button: the keyboard reaches it too.
+  const clickable = (f) => ({ tabindex: 0, role: 'button', onclick: f, onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); f(e); } } });
 
   // ---- state ----
   let lib = [];              // every component, from the host
@@ -61,8 +65,10 @@ const Designer = (() => {
   let d = null;              // the one being edited (a copy)
   let filled = null;         // d with its fields filled in: the same parts as d has
   let drawn = null;          // that as it is drawn: ready-made parts turned into simple ones
-  let theme = 'graphite';    // the plate to look at it on
   let base = '';             // the host's copy it was made from, as text: another window may change it meanwhile
+  let origin = null;         // that copy itself
+  let fresh = false;         // a new one, not saved yet: the host does not know it
+  let told = false;          // the person knows that another window changed it too
   let dirty = false, undo = [], redo = [], waitFor = null;
   let replaced = null;       // a component the host was asked to delete or put back: what comes then takes the place of d
   let dragging = false;
@@ -70,14 +76,25 @@ const Designer = (() => {
   let tests = {};            // Demo: a value of the cockpit -> the number typed in to try it
   let side = 'add';          // what the right side shows: 'add' | 'part' | 'whole'
   let trying = null;         // "Try it": { lit, stop }, the touch areas as a screen has them; null while it is edited
-  let putOn = null;          // where to put it once it is saved: { layout }
+  let after = null;          // what to do once it is saved
+  let savedNow = false;      // the bar says so, until the next change
   let errors = {};           // formula -> why it does not work (from the host)
   let problems = [], checkTimer = null;
   let boxes = [];            // [{ el, item }]: the frames over the drawing
   let scale = 1;
 
   // ---- what can be added ----
-  const MID = () => ({ x: Math.round(d.width * 0.3), y: Math.round(d.height * 0.3) });
+  /// Where something new goes: what belongs on a round gauge lies over it, the rest at a free place, if there is one.
+  function newPlace(p) {
+    const body = [...d.parts].reverse().find((q) => q.kit === 'face'), round = body && (['dial', 'needle'].includes(p.kit) || ['scale', 'arc'].includes(p.type));
+    if (round) return { x: body.x, y: body.y, w: body.w, h: body.h };
+    const free = freePlace(p.w, p.h);
+    if (free) return free;
+    // (One beside the other, so that each can be seen.)
+    let x = Math.round(d.width * 0.3), y = Math.round(d.height * 0.3);
+    while ([...d.parts, ...d.areas].some((q) => q.x === x && q.y === y)) { x += 10; y += 10; }
+    return { x, y };
+  }
   const size = (w, hh = w) => ({ w: Math.round(Math.min(w, d.width)), h: Math.round(Math.min(hh, d.height)) });
   const SHAPES = {
     Triangle: [[0.5, 0], [1, 1], [0, 1]], Needle: [[0.5, 0], [0.72, 0.09], [0.66, 1], [0.34, 1], [0.28, 0.09]], Arrow: [[0.5, 0], [1, 0.45], [0.68, 0.45], [0.68, 1], [0.32, 1], [0.32, 0.45], [0, 0.45]],
@@ -136,25 +153,43 @@ const Designer = (() => {
 
   // ---- small inputs ----
   const label = (text, ...kids) => h('label', { class: 'f' }, text, ...kids);
-  /// A number, or a $field: empty leaves it out.
-  const numInput = (v, set, hint = '') => h('input', { value: v ?? '', placeholder: hint, onchange: (e) => {
-    const s = e.target.value.trim().replace(',', '.');
-    if (s !== '' && !/\$/.test(s) && !Number.isFinite(Number(s))) { e.target.value = v ?? ''; return; }
-    set(s === '' ? undefined : /\$/.test(s) ? s : Number(s));
+  /// Says at an input what is wrong with what was typed there.
+  function complain(input, text) {
+    input.classList.add('wrong');
+    const box = input.closest('label') ?? input.parentElement;
+    box.querySelector(':scope > .complaint')?.remove();
+    box.append(h('span', { class: 'complaint' }, text));
+  }
+  /// A number, or a $field: empty leaves it out, unless one is needed. least: no smaller than this.
+  const numInput = (v, set, hint = '', { need = false, least = -Infinity } = {}) => h('input', { value: v ?? '', placeholder: hint, onchange: (e) => {
+    const s = e.target.value.trim().replace(',', '.'), field = /\$/.test(s);
+    if (s === '' ? need : !field && !Number.isFinite(Number(s))) return complain(e.target, 'Type a number, for example 1.');
+    set(s === '' ? undefined : field ? s : Math.max(least, Number(s)));
   } });
   const colorInput = (v, set) => {
-    const seen = KIT.color(v, theme), hex = /^#[0-9a-f]{6}/i.test(seen ?? '') ? seen.slice(0, 7) : /^#[0-9a-f]{3}$/i.test(seen ?? '') ? `#${[...seen.slice(1)].map((c) => c + c).join('')}` : '#000000';
+    const seen = KIT.color(v, theme()), hex = /^#[0-9a-f]{6}/i.test(seen ?? '') ? seen.slice(0, 7) : /^#[0-9a-f]{3}$/i.test(seen ?? '') ? `#${[...seen.slice(1)].map((c) => c + c).join('')}` : '#000000';
     const text = h('input', { value: v ?? '', class: v && !/\$/.test(v) && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(seen ?? '') && v !== 'none' ? 'wrong' : '', title: 'One of the colours above, or #20c060', placeholder: 'usual', spellcheck: 'false', onchange: (e) => set(e.target.value.trim() || undefined) });
     // The colours of the design system first: they belong together, and follow the plate a layout has.
-    const known = h('span', { class: 'swatches' }, Object.entries(KIT.NAMES).map(([k, n]) => h('button', { type: 'button', class: v === `@${k}` ? 'on' : '', title: n, style: `background:${KIT.color(`@${k}`, theme)}`, onclick: () => set(`@${k}`) })));
+    const known = h('span', { class: 'swatches' }, Object.entries(KIT.NAMES).map(([k, n]) => h('button', { type: 'button', class: v === `@${k}` ? 'on' : '', title: n, style: `background:${KIT.color(`@${k}`, theme())}`, onclick: () => set(`@${k}`) })));
     return h('span', { class: 'col' }, known, h('span', { class: 'row tight' }, h('input', { type: 'color', value: hex, class: 'swatch', title: 'Any other colour', oninput: (e) => { e.target.nextElementSibling.value = e.target.value; }, onchange: (e) => set(e.target.value) }), text));
   };
   const pickInput = (v, options, set) => h('select', { onchange: (e) => set(e.target.value) }, options.map(([k, n]) => { const o = h('option', { value: k }, n); o.selected = k === (v ?? options[0][0]); return o; }));
   const live = (formula) => h('span', { class: 'live', 'data-now': formula ?? '' });
-  /// A formula of sim values, with the window to find one and what it is now.
-  const valueInput = (v, set, show = (x) => x) => h('span', { class: 'col' },
-    h('span', { class: 'row tight' }, h('input', { value: v ?? '', spellcheck: 'false', placeholder: '[LIGHT NAV, bool]', onchange: (e) => set(e.target.value.trim() || undefined) }), h('button', { type: 'button', class: 'small', title: 'Find a value of the cockpit', onclick: () => find('value', set) }, 'Find…')),
-    v ? live(show(v)) : null);
+  const VALUE = /\[[^\]]+\]|\{[^{}]+\}/g, ONE_VALUE = /^(?:\[[^\]]+\]|\{[^{}]+\})$/, COMPARED = /^\s*(\[[^\]]+\]|\{[^{}]+\})\s*(<=|>=|==|!=|<|>)\s*(-?\d+(?:\.\d+)?)\s*$/;
+  const COMPARE = [['', 'is on (not 0)'], ['<', 'is below'], ['>', 'is above'], ['==', 'is'], ['!=', 'is not'], ['<=', 'is at most'], ['>=', 'is at least']];
+  /// A formula of sim values, with the window to find one and what it is now. when: it says when something is so, often
+  /// one value compared with a number: that is three things to choose, not a formula to write.
+  function valueInput(v, set, show = (x) => x, when = false) {
+    const c = COMPARED.exec(v ?? ''), value = c ? c[1] : v ?? '';
+    const put = (x, op = c?.[2], n = c?.[3]) => set(!x ? undefined : op && ONE_VALUE.test(x) ? `${x} ${op} ${n}` : x);
+    // Another value found: it takes the place of the one in the formula, the rest stays.
+    const found = (x) => { const old = value.match(VALUE) ?? []; put(old.length === 1 && ONE_VALUE.test(x) ? value.replace(old[0], () => x) : x); };
+    return h('span', { class: 'col' },
+      h('span', { class: 'row tight' }, h('input', { value, title: value, spellcheck: 'false', placeholder: '[LIGHT NAV, bool]', onchange: (e) => put(e.target.value.trim()) }), h('button', { type: 'button', class: 'small', title: 'Find a value of the cockpit', onclick: () => find('value', found) }, 'Find…')),
+      c || (when && ONE_VALUE.test(value)) ? h('span', { class: 'row tight' }, pickInput(c?.[2] ?? '', COMPARE, (op) => put(value, op, c?.[3] ?? 0)), c ? numInput(+c[3], (n) => put(value, c[2], n), '', { need: true }) : null) : null,
+      value ? live(show(value)) : null);
+  }
+  const isWhen = (name) => /\bwhen$/i.test(name);
   const controlInput = (v, set, show = (x) => x) => h('span', { class: 'col' },
     h('span', { class: 'row tight' }, h('input', { value: v ?? '', spellcheck: 'false', placeholder: 'B:… or L:…', onchange: (e) => set(e.target.value.trim()) }), h('button', { type: 'button', class: 'small', title: 'Find it in the cockpit, by moving it', onclick: () => find('control', set) }, 'Find…')),
     v ? live(show(`[${v}]`)) : null);
@@ -178,10 +213,10 @@ const Designer = (() => {
     const stored = lib.find((c) => c.id === d?.id);
     if (waitFor && lib.some((c) => c.id === waitFor)) { const id = waitFor; waitFor = null; load(id); }
     else if (d && replaced === d.id) load(d.id, true);
-    else if (d && saving === null && (!stored || textOf(stored) !== base)) {
+    else if (d && !fresh && saving === null && (!stored || textOf(stored) !== base)) {
       // Another window did that. What is being made here stays.
       if (!dirty) { if (!finding && !dragging) load(d.id, true); }
-      else note(stored ? 'Another window changed this component too. Save keeps yours, Revert takes the other one.' : 'Another window deleted this component. Save puts yours back.');
+      else { told = true; note(stored ? 'Another window changed this component too. Save puts yours in its place, Revert shows the other one.' : 'Another window deleted this component. Save puts yours back.'); }
     }
     replaced = null;
     renderLibrary();
@@ -195,8 +230,9 @@ const Designer = (() => {
     d = clone(c);
     for (const f of d.fields) f.was = f.id;
     base = textOf(d);
+    origin = clone(d);
     sel = at.map(([area, i]) => (area ? d.areas : d.parts)[i]).filter(Boolean);
-    dirty = false;
+    dirty = told = false;
   }
   /// Opens a component to change it; one that is not there (null, or deleted): back to the library.
   function load(id, keep = false) {
@@ -204,7 +240,8 @@ const Designer = (() => {
     if (!keep) { side = c && !c.parts.some((p) => p.kit !== 'plate') ? 'add' : 'whole'; stopTrying(); }
     if (!keep || !c) { sel = []; d = null; dirty = false; }
     if (c) take(c);
-    saving = null;
+    fresh = savedNow = false;
+    saving = after = null;
     undo = []; redo = [];
     problems = []; // the check that changed() starts tells
     changed(false);
@@ -212,16 +249,40 @@ const Designer = (() => {
   }
   function open(id) {
     if (d && d.id === id) return;
-    if (dirty && !mayLeave()) return;
-    note('');
-    load(id);
+    leave(() => { note(''); load(id); });
   }
-  let leaveAt = 0;
-  function mayLeave() {
-    if (Date.now() - leaveAt < 3000) return true;
-    leaveAt = Date.now();
-    note('Unsaved changes: click again to discard them, or Save first.');
-    return false;
+  /// Does something that ends the work on this component, once its changes are saved or the person does not want them.
+  function leave(then) {
+    if (!dirty) return then();
+    ask(`Save your changes to "${d.name}"?`, [['Save', 'primary', () => { if (save()) after = then; }], ['Don’t save', '', () => { dirty = false; then(); }], ['Cancel', '', null]]);
+  }
+  function ask(question, answers) {
+    const box = byId('dzAsk');
+    box.replaceChildren(h('p', {}, question), h('div', { class: 'row' }, answers.map(([name, cls, f]) => h('button', { class: cls, onclick: () => { box.close(); f?.(); } }, name))));
+    box.showModal();
+  }
+  /// A new one, here only until it is saved.
+  function start(c) {
+    leave(() => {
+      load(null);
+      note('');
+      take(c);
+      fresh = true;
+      side = 'add';
+      changed(false);
+      render();
+    });
+  }
+  /// Back to what was saved. (A step like any other: Undo brings the changes back.)
+  function revert() {
+    const stored = fresh ? origin : lib.find((c) => c.id === d.id);
+    if (!stored) return load(null);
+    undo.push(last);
+    redo = [];
+    take(stored);
+    changed(false);
+    render();
+    note('This is what was saved. Undo brings your changes back.', true);
   }
   const freeId = (base) => {
     const id = base.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '').slice(0, 50) || 'component';
@@ -229,20 +290,21 @@ const Designer = (() => {
     for (let i = 2; lib.some((c) => c.id === n); i++) n = `${id}-${i}`;
     return n;
   };
+  /// The first of name, name 2, name 3 that no component has.
+  function freeName(name) { let s = name; for (let i = 2; lib.some((c) => c.name === s); i++) s = `${name.slice(0, 74)} ${i}`; return s; }
   function create(component) {
-    if (dirty && !mayLeave()) return;
-    if (!send({ type: 'saveComponent', component })) return note(AWAY);
-    waitFor = component.id;
+    leave(() => { if (send({ type: 'saveComponent', component })) waitFor = component.id; else note(AWAY); });
   }
   const AWAY = 'CockpitCast does not answer: nothing was saved. It connects again by itself; then try once more.';
   let saving = null;         // d as it was sent to the host: saved once the host says so
-  let sureAt = 0;
   /// Returns whether it is on its way.
   function save() {
-    if (!d || !dirty) return false;
+    if (!d || (!dirty && !fresh)) return false;
+    // A new one gets its short name from its name, now that it has one.
+    if (fresh) { d.id = freeId(d.name); last = JSON.stringify(d); }
     const stored = lib.find((c) => c.id === d.id);
-    if (stored && textOf(stored) !== base && Date.now() - sureAt > 5000) {
-      sureAt = Date.now();
+    if (stored && textOf(stored) !== base && !told) {
+      told = true;
       note('Another window changed this component since you opened it. Save again to put yours in its place, or Revert to see the other one.');
       return false;
     }
@@ -256,21 +318,26 @@ const Designer = (() => {
     const stored = lib.find((c) => c.id === id), asSent = last === saving;
     if (id !== d?.id || saving === null || !stored) return;
     saving = null;
+    fresh = told = false;
     // (Steps back to before a short name was changed would not fit the layouts any more.)
-    if (d.fields.some((f) => f.was && f.was !== f.id)) undo = redo = [];
-    if (!asSent) { base = textOf(stored); for (const f of d.fields) f.was = f.id; last = JSON.stringify(d); return; }
+    if (d.fields.some((f) => f.was && f.was !== f.id)) { undo = []; redo = []; }
+    if (!asSent) { after = null; base = textOf(stored); for (const f of d.fields) f.was = f.id; origin = clone(stored); last = JSON.stringify(d); return; }
     take(stored);
     changed(false);
+    savedNow = true;
     note('');
     render();
-    if (putOn) { const { layout } = putOn; putOn = null; putOnLayout(layout, d.id); }
+    const then = after;
+    after = null;
+    then?.();
   }
   /// The host refused something.
-  function onError(message) { waitFor = putOn = replaced = saving = null; note(message); }
+  function onError(message) { waitFor = after = replaced = saving = null; note(message); }
   /// To a layout, saved first if it must be; layout: its id, or '' for a new one.
   function put(layout) {
-    if (!dirty) return putOnLayout(layout, d.id);
-    if (save()) putOn = { layout };
+    const go = () => putOnLayout(layout, d.id);
+    if (!dirty && !fresh) return go();
+    if (save()) after = go;
   }
 
   // ---- changes ----
@@ -282,6 +349,7 @@ const Designer = (() => {
       if (undo.length > 200) undo.shift();
       redo = [];
       dirty = textOf(d) !== base;
+      savedNow = false;
     }
     last = now;
     fillIn();
@@ -289,7 +357,7 @@ const Designer = (() => {
     clearTimeout(checkTimer);
     checkTimer = setTimeout(check, 400);
   }
-  function fillIn() { filled = d && C.fill(d); drawn = d && C.plain(filled, theme); }
+  function fillIn() { filled = d && C.fill(d); drawn = d && C.plain(filled, theme()); }
   /// Another size; a plate that filled it fills it again.
   function resize(w, hh) {
     [w, hh] = [clamp(Math.round(w) || 100, 10, 5000), clamp(Math.round(hh) || 100, 10, 5000)];
@@ -300,10 +368,10 @@ const Designer = (() => {
   const edited = () => { changed(); render(); };
   function step(from, to) {
     if (!from.length) return;
-    const at = sel.map((p) => [isArea(p), (isArea(p) ? d.areas : d.parts).indexOf(p)]);
+    const at = sel.map((p) => [isArea(p), (isArea(p) ? d.areas : d.parts).indexOf(p)]), { id } = d;
     to.push(last);
-    last = from.pop();
-    d = JSON.parse(last);
+    d = { ...JSON.parse(from.pop()), id }; // (a new one got another id as it was saved)
+    last = JSON.stringify(d);
     sel = at.map(([area, i]) => (area ? d.areas : d.parts)[i]).filter(Boolean);
     dirty = textOf(d) !== base;
     changed(false);
@@ -318,7 +386,14 @@ const Designer = (() => {
     const all = [...new Set([...problems, ...(d ? C.formulas(drawn) : []).filter((f) => errors[f]).map((f) => `"${f}": ${errors[f]}`)])];
     byId('dzProblems').replaceChildren(...all.slice(0, 4).map((p) => h('div', {}, p)));
   }
-  const note = (text, good = false) => { byId('dzNote').textContent = text; byId('dzNote').classList.toggle('good', good); };
+  /// A line for the person, in the builder and over the library. act: [what a button beside it says, what it does].
+  function note(text, good = false, act = null) {
+    for (const id of ['dzNote', 'dzHomeNote']) {
+      const box = byId(id);
+      box.classList.toggle('good', good);
+      box.replaceChildren(text, ...(act && text ? [' ', h('button', { type: 'button', class: 'small', onclick: () => { note(''); act[1](); } }, act[0])] : []));
+    }
+  }
 
   // ---- drawing ----
   /// The values components show in this window: from the sim, or in Demo the ones typed in.
@@ -327,7 +402,9 @@ const Designer = (() => {
     if (!compiled.has(f)) { if (compiled.size > 1000) compiled.clear(); let c = null; try { c = CockpitValues.compile(f); } catch {} compiled.set(f, c); }
     return compiled.get(f);
   }
-  const values = { get: (f, fb = 0) => (dataMode === 'demo' ? formulaOf(f)?.eval((k) => tests[k] ?? (k[0] === '[' ? 0 : V.get(k, 0))) ?? fb : V.get(f, fb)) };
+  /// What a value of the cockpit is in Demo: the number typed in, else as on the cards: a flight where all is on.
+  const demo = (k) => tests[k] ?? (k[0] === '[' ? EXAMPLE(k) : V.get(k, 0));
+  const values = { get: (f, fb = 0) => (dataMode === 'demo' ? formulaOf(f)?.eval(demo) ?? fb : V.get(f, fb)) };
   /// The values of the cockpit in these formulas, each once: [{ key, formula }].
   const cockpitValues = (list) => [...new Map(list.flatMap((f) => formulaOf(f)?.refs ?? []).map((r) => [r.key, { key: r.key, formula: r.kind === 'gauge' ? `{${r.key}}` : r.key }])).values()];
   function frame() {
@@ -367,6 +444,12 @@ const Designer = (() => {
   // Pictures of components, on cards: drawn once, as in a flight where all is on. A picture (PNG) in one comes later.
   let thumbs = [];           // [{ cv, def, done }]
   const EXAMPLE = (key) => (/percent/i.test(key) ? 100 : /psi|celsius|knots|feet/i.test(key) ? 75 : /degrees/i.test(key) ? 45 : /gallons|pounds/i.test(key) ? 18 : key[0] === '[' ? 1 : 60);
+  /// The words on a component, for the search: what it is called, what is printed on it, what it works.
+  const printed = (c) => [...c.fields.map((f) => (['text', 'control'].includes(f.kind) ? f.value : '')), ...c.parts.flatMap((p) => (p.type === 'group' ? printed(p) : [p.text, p.title]))];
+  const wordsOf = (c) => withSynonyms([c.name, c.group || 'my components', ...printed(c)].filter(Boolean).join(' ').replace(/[$_]/g, ' ').toLowerCase());
+  // What people may call it otherwise: a word of the cockpit -> more words for the search.
+  const SYNONYMS = [[/lit words|light/, 'warning annunciator lamp'], [/magneto|ignition/, 'magnetos ignition key starter'], [/kohlsman|baro/, 'altimeter baro qnh pressure setting'], [/de-?ice|anti.?ice|pitot/, 'deice de-ice anti-ice pitot heat'], [/gear/, 'landing gear undercarriage wheels'], [/seat ?belt/, 'seatbelt sign'], [/light nav|nav light|position light/, 'navigation lights'], [/heading|hdg/, 'heading hdg'], [/altitude/, 'altitude alt'], [/battery|alternator|electrical|avionics/, 'electric power master'], [/flap/, 'flaps']];
+  const withSynonyms = (s) => `${s} ${SYNONYMS.filter(([k]) => k.test(s)).map(([, more]) => more).join(' ')}`;
   const example = { get: (f, fb = 0) => formulaOf(f)?.eval(EXAMPLE) ?? fb };
   function card(c, onclick, sub = null) {
     const cv = h('canvas');
@@ -394,10 +477,10 @@ const Designer = (() => {
   let libraryDrawn = '';
   function renderLibrary() {
     const words = byId('dzSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const list = lib.filter((c) => words.every((w) => `${c.name} ${c.group || 'my components'}`.toLowerCase().includes(w))), gone = Object.keys(readyMade).filter((id) => readyMade[id] === 'deleted'), key = JSON.stringify([list, words, gone]);
+    const list = lib.filter((c) => { const s = words.length && wordsOf(c); return words.every((w) => s.includes(w)); }), gone = Object.keys(readyMade).filter((id) => readyMade[id] === 'deleted'), key = JSON.stringify([list, words, gone]);
     if (!d && key !== libraryDrawn) {
       libraryDrawn = key;
-      byId('dzLibrary').replaceChildren(...groups(list).flatMap(([g, l]) => [h('h2', {}, g), h('div', { class: 'dzcards' }, l.map((c) => card(c, () => open(c.id))))]), ...(list.length ? [] : [h('div', { class: 'hint' }, 'None has that name.')]), ...(gone.length ? [h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { onclick: () => send({ type: 'restoreComponents', ids: gone }) }, `Bring back the ${gone.length} that came with CockpitCast and were deleted`))] : []));
+      byId('dzLibrary').replaceChildren(...groups(list).flatMap(([g, l]) => [h('h2', {}, g), h('div', { class: 'dzcards' }, l.map((c) => card(c, () => open(c.id))))]), ...(list.length ? [] : [h('div', { class: 'hint' }, 'Nothing found. You can make it yourself: New panel, or change one that is nearly right.')]), ...(gone.length ? [h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { onclick: () => send({ type: 'restoreComponents', ids: gone }) }, `Bring back the ${gone.length} that came with CockpitCast and were deleted`))] : []));
     }
     renderReady();
   }
@@ -410,22 +493,29 @@ const Designer = (() => {
     byId('dzAddReady').replaceChildren(...groups(lib.filter((c) => c.id !== d.id)).flatMap(([g, l]) => [h('div', { class: 'dzgroup' }, g), h('div', { class: 'kit' }, l.map((c) => card(c, () => addControl(c))))]));
   }
   function renderBar() {
-    byId('dzTitle').textContent = d?.name ?? '';
+    byId('dzTitle').replaceChildren(h('b', {}, d?.name ?? ''), h('small', { class: dirty ? 'dirty' : '' }, dirty ? 'Unsaved changes' : fresh ? 'New, not saved yet' : savedNow ? 'Saved' : ''));
     byId('dzPut').replaceChildren(h('option', { value: '' }, 'Put it on a layout…'), ...layouts.map((l) => h('option', { value: l.id }, l.name)), h('option', { value: '+' }, 'A new layout'));
     for (const b of document.querySelectorAll('#dzTry button')) b.classList.toggle('on', (b.dataset.try === '1') === !!trying);
-    byId('dzSave').disabled = byId('dzRevert').disabled = !dirty;
+    byId('dzSave').disabled = !dirty && !fresh;
+    byId('dzRevert').disabled = !dirty;
+    byId('dzTheme').value = d?.theme ?? '';
     byId('dzUndo').disabled = !undo.length;
     byId('dzRedo').disabled = !redo.length;
-    byId('dzDirty').textContent = dirty ? 'Unsaved changes' : '';
   }
   function renderParts() {
-    const row = (p, list) => h('div', { class: `item dzpart${sel.includes(p) ? ' active' : ''}`, onclick: (e) => select(p, e.shiftKey || e.ctrlKey) },
-      h('span', {}, nameOf(p), nameOf(p) === (p.name || kindOf(p)) ? null : h('small', {}, ` ${p.type === 'group' ? p.name : kindOf(p)}`)),
+    const row = (p, list) => h('div', { class: `item dzpart${sel.includes(p) ? ' active' : ''}`, ...clickable((e) => select(p, e.shiftKey || e.ctrlKey)) },
+      h('span', {}, nameOf(p), outside(p) ? h('small', { class: 'dirty' }, ' outside, not seen') : nameOf(p) === (p.name || kindOf(p)) ? null : h('small', {}, ` ${p.type === 'group' ? p.name : kindOf(p)}`)),
       h('span', { class: 'dzmove' }, h('button', { class: 'icon', title: 'Forward: over the others', onclick: (e) => { e.stopPropagation(); move(p, list, 1); } }, '▲'), h('button', { class: 'icon', title: 'Back: under the others', onclick: (e) => { e.stopPropagation(); move(p, list, -1); } }, '▼')));
-    byId('dzParts').replaceChildren(...(d ? [
+    patchKids(byId('dzParts'), (d ? [
       h('h2', {}, 'On it, front to back'), ...[...d.parts].reverse().map((p) => row(p, d.parts)), ...(d.parts.length ? [] : [h('div', { class: 'hint' }, 'Nothing yet.')]),
       ...(d.areas.length ? [h('h2', {}, 'Touch areas'), ...[...d.areas].reverse().map((p) => row(p, d.areas))] : [])] : []));
   }
+  /// The same part with its fields filled in.
+  const filledOf = (p) => (isArea(p) ? filled.areas : filled.parts)[(isArea(p) ? d.areas : d.parts).indexOf(p)];
+  /// Nothing of it lies on the component.
+  function outside(p) { const r = filledOf(p); return !p.bind && (r.x + r.w <= 0 || r.y + r.h <= 0 || r.x >= d.width || r.y >= d.height); }
+  /// The plate everything sits on.
+  const isBack = (p) => p.kit === 'plate' && !(p.x > 0 || p.y > 0) && p.w >= d.width && p.h >= d.height;
   function move(p, list, by) {
     const i = list.indexOf(p), j = i + by;
     if (j < 0 || j >= list.length) return;
@@ -446,12 +536,14 @@ const Designer = (() => {
     boxes = [];
     trying?.stop(); // a finger on it: what it holds is let go
     if (!d) return wrap.replaceChildren();
-    scale = Math.max(0.1, Math.min((wrap.clientWidth - 48) / d.width, (wrap.clientHeight - 48) / d.height, 5));
+    if (!dragging) scale = Math.max(0.1, Math.min((wrap.clientWidth - 48) / d.width, (wrap.clientHeight - 48) / d.height, 5));
     const grid = +byId('dzGrid').value, px = (v) => `${v * scale}px`;
-    const stage = h('div', { class: `stage edit${grid && grid * scale > 4 ? ' grid' : ''}`, style: `width:${px(d.width)};height:${px(d.height)};${grid ? `background-size:${px(grid)} ${px(grid)}` : ''}`, onpointerdown: (e) => { if (e.target === stage || e.target.id === 'dzCanvas') select(null); } }, h('canvas', { id: 'dzCanvas' }));
+    const stage = h('div', { class: `stage edit${grid && grid * scale > 4 ? ' grid' : ''}`, style: `width:${px(d.width)};height:${px(d.height)};${grid ? `background-size:${px(grid)} ${px(grid)}` : ''}`, onpointerdown: (e) => { if (e.target === stage) select(null); } }, h('canvas', { id: 'dzCanvas' }));
     if (tried) {
       stage.className = 'stage trying';
       trying = touch.areas(stage, drawn, { x: 0, y: 0, k: scale, key: 'try', states: knobs });
+      stage.addEventListener('pointerdown', () => { sentNow = false; }, true);
+      stage.onpointerup = () => { if (touch.selected && !sentNow) note('It is chosen (green): drag up or right for more, down or left for less.', true); };
       wrap.replaceChildren(stage);
       return frame();
     }
@@ -461,13 +553,14 @@ const Designer = (() => {
       list.forEach((p, i) => {
         if (area && !showAreas && !sel.includes(p)) return;
         const now = () => (area ? filled.areas : filled.parts)[i], r = now();
-        const el = h('div', { class: `dzbox${area ? ' area' : ''}${sel.includes(p) ? ' sel' : ''}`, title: nameOf(p), style: `left:${px(r.x)};top:${px(r.y)};width:${px(r.w)};height:${px(r.h)}`, onpointerdown: (e) => drag(e, p) });
+        const el = h('div', { class: `dzbox${area ? ' area' : ''}${sel.includes(p) ? ' sel' : ''}${isBack(p) ? ' back' : ''}`, title: nameOf(p), style: `left:${px(r.x)};top:${px(r.y)};width:${px(r.w)};height:${px(r.h)}`, onpointerdown: (e) => drag(e, p) });
         if (sel.length === 1 && sel[0] === p) {
           el.append(h('div', { class: 'handle', onpointerdown: (e) => drag(e, p, 'size') }));
           if (p.type === 'path') r.points.forEach(([x, y], n) => el.append(h('div', { class: 'dot', title: 'Drag this corner', style: `left:${x * 100}%;top:${y * 100}%`, onpointerdown: (e) => drag(e, p, 'point', n) })));
           if (p.pivot || p.bind?.rotate) { const [x, y] = C.pivotOf(r); el.append(h('div', { class: 'pivot', title: 'It turns around this point: drag it', style: `left:${px(x - r.x)};top:${px(y - r.y)}`, onpointerdown: (e) => drag(e, p, 'pivot') })); }
           if (p.type === 'choose') r.positions.forEach((q, n) => { if (p.tap === 'next' || p.tap === 'updown') return; el.append(h('div', { class: 'spot', title: 'A tap near here chooses this position: drag it', style: `left:${px((q.x ?? r.x + r.w / 2) - r.x)};top:${px((q.y ?? r.y + r.h / 2) - r.y)}`, onpointerdown: (e) => drag(e, p, 'spot', n) }, q.name || short(q.value))); });
         }
+        el.part = p;
         stage.append(el);
         if (!area) boxes.push({ el, filled: now });
       });
@@ -482,22 +575,28 @@ const Designer = (() => {
   const touch = CockpitTouch.create({ raw: (f) => values.get(f, 0), id: () => 'editor', send: (m) => {
     const events = m.type === 'press' ? m.events ?? [m.event] : m.type === 'hold' ? m.down : heldUp.get(m.id) ?? [];
     if (m.type === 'hold') heldUp.set(m.id, m.up);
-    note(events.length ? `${dataMode === 'demo' ? 'Demo, it would send' : 'Sent'}: ${events.join(', ')}` : '', true);
+    sentNow ||= events.length > 0;
+    const who = d.parts.find((p, i) => p.type === 'group' && filled.parts[i].areas.some((a) => eventsOf(a).includes(events[0])));
+    note(events.length ? (dataMode === 'demo' ? `Demo, nothing goes to the sim. ${who ? nameOf(who) : 'It'} would send ` : `${who ? `${nameOf(who)}: sent` : 'Sent'} to the cockpit: `) + events.join(', ') : '', true);
     if (dataMode === 'demo') events.forEach(pretend); else send(m);
   } });
+  let sentNow = false;       // something since the finger went down
   const heldUp = new Map(); // what is held -> what is sent when it is let go
+  const eventsOf = (a) => [a.events, a.release, a.inc, a.dec, a.incInner, a.decInner, a.push, ...(a.positions ?? []).map((p) => p.events)].flat().filter(Boolean);
   /// Demo: the values an event would change. A switch of ours tells which position it asked for; else the control itself.
   function pretend(event) {
     const e = CockpitEvents.parse(event);
     if (!e) return;
-    if (e.kind === 'B' || e.kind === 'L') { const k = `[${e.kind}:${e.name}]`, now = tests[k] ?? 0; tests[k] = e.op === 'toggle' ? (now ? 0 : 1) : e.op === 'add' ? now + e.value : e.value; }
+    if (e.kind === 'B' || e.kind === 'L') { const k = `[${e.kind}:${e.name}]`, now = demo(k); tests[k] = e.op === 'toggle' ? (now ? 0 : 1) : e.op === 'add' ? now + e.value : e.value; }
     for (const a of drawn.areas) {
       const at = a.type === 'choose' ? a.positions?.find((p) => p.events?.includes(event))?.value : a.type === 'slide' ? a.events?.map((x) => placed(x, event)).find((x) => x !== null) : undefined;
       if (at !== undefined && a.value) reach(a.value, at);
     }
-    // And what the common ones are known to do: K:GEAR_SET:1, K:AP_MASTER.
+    // And what the common ones are known to do: K:GEAR_SET:1, K:AP_MASTER, K:HEADING_BUG_INC.
+    const turned = /^(K:\w+)_(INC|DEC)$/.exec(event);
     for (const v of cockpit.common) {
-      const k = `[${v.name}, ${v.unit}]`, at = v.set === event ? (tests[k] ? 0 : 1) : placed(v.set ?? '', event);
+      const k = `[${v.name}, ${v.unit}]`, at = v.set === event ? (demo(k) ? 0 : 1) : placed(v.set ?? '', event);
+      if (turned && v.set === `${turned[1]}_SET:{}`) { const to = demo(k) + (turned[2] === 'INC' ? 1 : -1); tests[k] = v.unit === 'degrees' ? (to + 360) % 360 : to; }
       if (at !== null) tests[k] = at / (v.scale ?? 1);
     }
     renderValues(true);
@@ -520,10 +619,11 @@ const Designer = (() => {
   function tryIt(yes) {
     if (!d || yes === !!trying) return;
     if (yes) { sel = []; trying = { lit: [], stop() {} }; loadCockpit(); } else stopTrying();
-    note(!yes ? '' : dataMode === 'demo' ? 'Touch it with the mouse. This is a demo: nothing goes to the sim. With Live data it works your cockpit.' : 'Touch it with the mouse: it works your cockpit now, like a screen.', true);
+    note(!yes ? '' : dataMode === 'demo' ? 'Use the mouse as a finger. This is a demo: nothing goes to the sim. Choose Live data to work your cockpit.' : 'Use the mouse as a finger: it works your cockpit now, like a screen.', true);
     render();
   }
 
+  let lastClick = null;      // where, when it was a click and no drag
   // Drags a part (all the selected ones), its size, a corner, the point it turns around, or a position's place.
   function drag(e, p, what = 'move', n = 0) {
     if (e.button !== 0) return;
@@ -531,15 +631,17 @@ const Designer = (() => {
     e.stopPropagation();
     document.activeElement?.blur?.(); // what was typed counts
     if (![...d.parts, ...d.areas].includes(p)) return;
-    if (!sel.includes(p) || e.shiftKey || e.ctrlKey) { select(p, e.shiftKey || e.ctrlKey); if (!sel.includes(p)) return; }
+    const more = e.shiftKey || e.ctrlKey, had = sel.includes(p) && !more, back = isBack(p);
+    if (!had) { select(p, more); if (!sel.includes(p)) return; }
     const x0 = e.clientX, y0 = e.clientY, r = (isArea(p) ? filled.areas : filled.parts)[(isArea(p) ? d.areas : d.parts).indexOf(p)];
-    const from = sel.map((q) => ({ q, was: clone(q) })), at0 = C.pivotOf(r), spot0 = what === 'spot' ? [r.positions[n].x ?? r.x + r.w / 2, r.positions[n].y ?? r.y + r.h / 2] : null, point0 = what === 'point' ? r.points[n] : null;
+    const from = sel.filter((q) => what !== 'move' || !isBack(q)).map((q) => ({ q, was: clone(q) })), at0 = C.pivotOf(r), spot0 = what === 'spot' ? [r.positions[n].x ?? r.x + r.w / 2, r.positions[n].y ?? r.y + r.h / 2] : null, point0 = what === 'point' ? r.points[n] : null;
     // A turned part: corners and sizes follow its own directions.
     const turn = what === 'size' || what === 'point' || what === 'pivot' ? -(((r.rotate || 0) + (r.bind?.rotate?.v ? Number(C.mapValue(r.bind.rotate.map, values.get(r.bind.rotate.v, 0), !!r.bind.rotate.step)) || 0 : 0)) * Math.PI) / 180 : 0;
     let moved = false;
     const onMove = (ev) => {
       const sx = (ev.clientX - x0) / scale, sy = (ev.clientY - y0) / scale;
       if (!moved && Math.hypot(sx, sy) * scale < 3) return;
+      if (what === 'move' && back) return; // the plate under everything does not come along by accident
       moved = true;
       const dx = sx * Math.cos(turn) - sy * Math.sin(turn), dy = sx * Math.sin(turn) + sy * Math.cos(turn);
       if (what === 'move') {
@@ -548,26 +650,58 @@ const Designer = (() => {
         for (const { q, was } of from) {
           shift(q, mx, my, was);
         }
-      } else if (what === 'size') { p.w = Math.max(1, snap(r.w + dx)); p.h = ev.shiftKey ? round((p.w * r.h) / r.w) : Math.max(1, snap(r.h + dy)); }
+      } else if (what === 'size') { p.w = Math.max(LEAST, snap(r.w + dx)); p.h = ev.shiftKey ? round((p.w * r.h) / r.w) : Math.max(LEAST, snap(r.h + dy)); }
       else if (what === 'pivot') p.pivot = [snap(at0[0] + dx), snap(at0[1] + dy)];
       else if (what === 'spot') Object.assign(p.positions[n], { x: snap(spot0[0] + dx), y: snap(spot0[1] + dy) });
       else if (what === 'point') p.points = p.points.with(n, [Math.round((point0[0] + dx / r.w) * 1000) / 1000, Math.round((point0[1] + dy / r.h) * 1000) / 1000]);
       fillIn();
       renderStage();
+      renderForm();
     };
     dragging = true;
-    const done = () => {
+    const done = (ev) => {
       dragging = false;
       removeEventListener('pointermove', onMove);
       removeEventListener('pointerup', done);
       removeEventListener('pointercancel', done);
-      if (moved) edited(); else catchUp();
+      const same = lastClick && Math.hypot(ev.clientX - lastClick[0], ev.clientY - lastClick[1]) < 5;
+      lastClick = moved ? null : [ev.clientX, ev.clientY];
+      if (moved) {
+        // The plate made larger or smaller: the component goes with it.
+        if (back) Object.assign(d, { width: clamp(p.w, 10, 5000), height: clamp(p.h, 10, 5000) });
+        changed();
+        settle();
+        return render();
+      }
+      // A click, not a drag: what is on top under the mouse, and with the next click there what lies under that.
+      if (had && what === 'move' && ev.type === 'pointerup') {
+        const under = document.elementsFromPoint(ev.clientX, ev.clientY).map((x) => x.part).filter((q) => q && (!isBack(q) || q === p)), order = [...[...d.areas].reverse(), ...[...d.parts].reverse()].filter((q) => under.includes(q));
+        if (order.length) select(order[same && sel.length === 1 ? (order.indexOf(p) + 1) % order.length : 0]);
+      }
+      catchUp();
     };
     addEventListener('pointermove', onMove);
     addEventListener('pointerup', done);
     addEventListener('pointercancel', done);
   }
-  const round = (v) => Math.round(v * 10) / 10;
+  const round = (v) => Math.round(v * 10) / 10, LEAST = 4;
+  /// After a drag: what was put over the edge would be cut off there. For a control the component grows; a part of one's
+  /// own design may be meant so, the person is asked.
+  function settle() {
+    const over = (p) => { const r = filledOf(p); return typeof p.x === 'number' && !r.rotate && !p.bind && (r.x < 0 || r.y < 0 || r.x + r.w > d.width || r.y + r.h > d.height); };
+    const out = sel.filter(over);
+    if (!out.length) return;
+    if (out.some((p) => p.type === 'group')) { const { width, height } = d; grow(out); return note(d.width > width || d.height > height ? 'It is larger now, so that all of it shows.' : '', true); }
+    note(`${out.length > 1 ? 'Some parts are' : `"${nameOf(out[0])}" is`} partly outside: it is cut off there.`, false, ['Make it all larger', () => { grow(out.filter((p) => [...d.parts, ...d.areas].includes(p))); edited(); }]);
+  }
+  /// Makes the component large enough for these; to the left and up by moving everything the other way.
+  function grow(list) {
+    const M = 5, r = list.map(filledOf), dx = Math.max(0, ...r.map((q) => (q.x < 0 ? M - q.x : 0))), dy = Math.max(0, ...r.map((q) => (q.y < 0 ? M - q.y : 0)));
+    const right = Math.max(d.width + dx, ...r.map((q) => (q.x + q.w > d.width ? q.x + q.w + dx + M : 0))), below = Math.max(d.height + dy, ...r.map((q) => (q.y + q.h > d.height ? q.y + q.h + dy + M : 0)));
+    resize(right, below);
+    for (const p of [...d.parts, ...d.areas]) if (!isBack(p) && (dx || dy)) shift(p, dx, dy);
+    changed();
+  }
   /// Moves a part from where it was, and with it the point it turns around and the places of its positions.
   function shift(p, dx, dy, was = clone(p)) {
     const by = (v, n) => (typeof v === 'number' ? round(v + n) : v);
@@ -584,10 +718,10 @@ const Designer = (() => {
     if (key === valuesDrawn && !again) return;
     valuesDrawn = key;
     byId('dzFollows').hidden = !list.length;
-    byId('dzFollows').firstElementChild.textContent = `Values of the cockpit it follows (${list.length})`;
-    byId('dzValues').replaceChildren(h('div', { class: 'hint' }, dataMode === 'demo' ? 'Demo: type what the cockpit would say, and see what it does.' : 'What the cockpit says now.'),
+    byId('dzFollows').firstElementChild.textContent = dataMode === 'demo' ? `Try other values (${list.length})` : `Values of the cockpit it follows (${list.length})`;
+    byId('dzValues').replaceChildren(h('div', { class: 'hint' }, dataMode === 'demo' ? 'Type what the cockpit would say, and see what it does. Nothing goes to the sim.' : 'What the cockpit says now.'),
       ...list.map(({ key: k, formula }) => h('div', { class: 'row tight' }, h('code', {}, formula), dataMode === 'demo'
-        ? [0, 1].map((v) => h('button', { type: 'button', class: 'icon', onclick: (e) => { tests[k] = v; e.target.parentElement.querySelector('input').value = v; } }, v)).concat(h('input', { type: 'number', step: 'any', value: tests[k] ?? (k[0] === '[' ? 0 : ''), placeholder: 'moves', oninput: (e) => { if (e.target.value === '') delete tests[k]; else tests[k] = +e.target.value || 0; } })) : live(formula))));
+        ? [0, 1].map((v) => h('button', { type: 'button', class: 'icon', onclick: (e) => { tests[k] = v; e.target.parentElement.querySelector('input').value = v; } }, v)).concat(h('input', { type: 'number', step: 'any', value: tests[k] ?? (k[0] === '[' ? demo(k) : ''), placeholder: 'moves', oninput: (e) => { if (e.target.value === '') delete tests[k]; else tests[k] = +e.target.value || 0; } })) : live(formula))));
   }
 
   // ---- the form on the right ----
@@ -598,27 +732,37 @@ const Designer = (() => {
     for (const b of document.querySelectorAll('#dzSide button')) { b.classList.toggle('on', b.dataset.side === side); b.disabled = !d || (b.dataset.side === 'part' && !sel.length); }
     byId('dzAdd').hidden = side !== 'add';
     const one = sel[0], about = !d || side === 'add' ? '' : JSON.stringify([d.id, side, side === 'part' && sel.map((p) => [p.type, (isArea(p) ? d.areas : d.parts).indexOf(p)])]);
-    const list = !about ? [] : side === 'whole' ? componentForm() : sel.length > 1 ? [h('h2', {}, `${sel.length} selected`), h('div', { class: 'hint' }, 'Drag them together, or use the arrow keys.'), partButtons()] : partForm(one).flat().filter(Boolean);
+    const list = !about ? [] : side === 'whole' ? componentForm() : sel.length > 1 ? [h('h2', {}, `${sel.length} selected`), h('div', { class: 'hint' }, 'Drag them together, or use the arrow keys. Shift and a click takes one more, or one away.'), partButtons()] : partForm(one).flat().filter(Boolean);
     if (about === formAbout) patchKids(box, list); else box.replaceChildren(...list);
     formAbout = about;
   }
   let formAbout = '';       // what the form on the page is about
   const opened = new Set(); // the fields unfolded
+  /// The component's name or group. The title on the plate follows the name, until it is another one.
+  function rename(k, v) {
+    if (k === 'name' && !v) return renderForm();
+    const plate = d.parts.find((p) => p.kit === 'plate');
+    if (k === 'name' && plate?.title === d.name.toUpperCase()) plate.title = v.toUpperCase();
+    d[k] = v;
+    edited();
+  }
   function componentForm() {
-    const text = (k, name, max) => label(name, h('input', { value: d[k], maxlength: max, onchange: (e) => { d[k] = e.target.value.trim() || d[k]; edited(); } }));
+    const text = (k, name, max) => label(name, h('input', { value: d[k], maxlength: max, onchange: (e) => rename(k, e.target.value.trim()) }));
     const came = readyMade[d.id];
     const field = (f, i) => h('details', { class: 'grp', open: opened.has(f.id), ontoggle: (e) => { if (e.target.open) opened.add(f.id); else opened.delete(f.id); } }, h('summary', {}, f.name, h('small', {}, ` $${f.id}`)),
       label('Name', h('input', { value: f.name, onchange: (e) => { f.name = e.target.value; edited(); } })),
       label('Short name', h('input', { value: f.id, spellcheck: 'false', onchange: (e) => renameField(f, e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_')) })),
       label('Kind', pickInput(f.kind, [['text', 'Text'], ['number', 'Number'], ['control', 'Control in the cockpit'], ['value', 'Value'], ['event', 'Event'], ['color', 'Colour']], (v) => { f.kind = v; edited(); })),
-      label('Normally', fieldInput(f, f.value, (v) => { f.value = String(v ?? ''); edited(); }, fillAll)),
+      label('Starts with', fieldInput(f, f.value, (v) => { f.value = String(v ?? ''); edited(); }, fillAll)),
       h('button', { class: 'small danger', onclick: () => { d.fields.splice(i, 1); edited(); } }, 'Remove'));
-    return [h('h2', {}, 'Component'), text('name', 'Name', 80), text('group', 'Listed under', 40),
+    return [h('h2', {}, 'Component'), text('name', 'Name', 80), text('group', 'Group in the list', 40),
       label('Size', h('span', { class: 'row tight' }, numInput(d.width, (v) => { resize(+v, d.height); edited(); }), '×', numInput(d.height, (v) => { resize(d.width, +v); edited(); }))),
-      came ? h('div', { class: 'hint' }, 'This one came with CockpitCast. Change it as you like: you can always put it back as it came.', came === 'changed' ? h('div', { class: 'row', style: 'margin-top:6px' }, armed(h('button', { class: 'small' }, 'Put it back as it came'), 'Click again: your changes to it go', () => { if (send({ type: 'restoreComponents', ids: [d.id] })) replaced = d.id; else note(AWAY); })) : null) : null,
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: copy }, 'Duplicate'), h('button', { title: 'A file with this component and its pictures, to give to other people', onclick: () => (dirty ? note('Save it first.') : download({ components: [d.id] }, d.id)) }, 'Export'), armed(h('button', { class: 'danger' }, 'Delete'), 'Click again to delete', removeWhole)),
-      h('h2', {}, 'Settings'), h('div', { class: 'hint' }, 'What can be different each time it is used: its name, the switch it works, a colour. What stands here is what it starts with.'),
-      ...d.fields.map(field), h('div', { class: 'hint' }, 'For your own: write $ and the short name wherever the setting goes, also inside a longer text ($label).'), h('button', { class: 'small', onclick: () => { let n = 1; while (d.fields.some((f) => f.id === `field${n}`)) n++; opened.add(`field${n}`); d.fields.push({ id: `field${n}`, name: `Setting ${n}`, kind: 'text', value: '' }); edited(); } }, '+ Add a setting')].filter(Boolean);
+      ...positionsTable(d),
+      came ? h('div', { class: 'hint' }, 'This one came with CockpitCast. A change to it shows on every layout that has it (panels keep their own copy). For one of your own, make a copy first: Duplicate.', came === 'changed' ? h('div', { class: 'row', style: 'margin-top:6px' }, armed(h('button', { class: 'small' }, 'Put it back as it came'), 'Click again: your changes to it go', () => { if (send({ type: 'restoreComponents', ids: [d.id] })) replaced = d.id; else note(AWAY); })) : null) : null,
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: copy }, 'Duplicate'), h('button', { title: 'A file with this component and its pictures, to give to other people', onclick: () => (dirty || fresh ? note('Save it first.', false, ['Save', save]) : download({ components: [d.id] }, d.id)) }, 'Export'), armed(h('button', { class: 'danger' }, 'Delete'), 'Click again to delete', removeWhole)),
+      h('details', { class: 'grp', style: 'margin-top:16px' }, h('summary', {}, 'Settings of its own', h('small', {}, d.fields.length ? ` ${d.fields.length}` : ' for one design with many uses')),
+      h('div', { class: 'hint' }, 'What can be different each time it is used: its name, the switch it works, a colour. What stands here is what it starts with.'),
+      ...d.fields.map(field), h('div', { class: 'hint' }, 'For your own: write $ and the short name wherever the setting goes, also inside a longer text ($label).'), h('button', { class: 'small', onclick: () => { let n = 1; while (d.fields.some((f) => f.id === `field${n}`)) n++; opened.add(`field${n}`); d.fields.push({ id: `field${n}`, name: `Setting ${n}`, kind: 'text', value: '' }); edited(); } }, '+ Add a setting'))].filter(Boolean);
   }
   function renameField(f, id) {
     if (!/^[a-z][a-z0-9_]*$/.test(id) || id.length > 32 || d.fields.some((x) => x !== f && x.id === id)) { note('A short name starts with a letter and is used once.'); return renderForm(); }
@@ -637,22 +781,24 @@ const Designer = (() => {
   }
   /// The input for a field of this kind. fill: what a formula in it is with the fields filled in.
   function fieldInput(f, v, set, fill) {
-    if (f.kind === 'number') return numInput(v, set);
+    if (f.kind === 'number') return numInput(v, set, '', { need: true });
     if (f.kind === 'color') return colorInput(v, set);
     if (f.kind === 'control') return controlInput(v, set, fill);
-    if (f.kind === 'value') return valueInput(v, set, fill);
+    if (f.kind === 'value') return valueInput(v, set, fill, isWhen(f.name));
     if (f.kind === 'event') return eventInput(v, set, { fill });
     return h('input', { value: v ?? '', onchange: (e) => set(e.target.value) });
   }
-  /// A button that acts on the second click, within 3 s. (Drawn again for something else, it starts from the first.)
+  /// A button that acts on the second click, within 8 s, but not on a double click. (Drawn again for something else, it
+  /// starts from the first.)
   const armed = (b, text, action) => {
     const was = b.textContent, off = (e) => { if (e.dataset.sure) { delete e.dataset.sure; e.classList.remove('armed'); e.textContent = was; } };
     b.handlers = { onclick: ({ currentTarget: e }) => {
-      if (e.dataset.sure) { off(e); return action(); }
-      e.dataset.sure = '1';
+      if (e.dataset.sure) { if (Date.now() - e.dataset.sure < 500) return; off(e); return action(); }
+      e.dataset.sure = Date.now();
       e.classList.add('armed');
       e.textContent = text;
-      setTimeout(() => off(e), 3000);
+      const at = e.dataset.sure;
+      setTimeout(() => { if (e.dataset.sure === at) off(e); }, 8000);
     } };
     b.onclick = b.handlers.onclick;
     return b;
@@ -668,7 +814,7 @@ const Designer = (() => {
       if (kind === 'color') return label(name, colorInput(v, set(k)));
       if (kind === 'pick') return label(name, pickInput(v, extra, set(k)));
       if (kind === 'check') return label(name, h('span', {}, h('input', { type: 'checkbox', checked: v ?? extra, onchange: (e) => set(k)(e.target.checked) })));
-      if (kind === 'value') return label(name, valueInput(v, set(k), fillAll));
+      if (kind === 'value') return label(name, valueInput(v, set(k), fillAll, isWhen(name)));
       if (kind === 'events') return label(name, eventsInput(v, set(k), fillAll));
       if (kind === 'names') return label(name, tableRows(v ?? [], set(k), (w, put) => h('input', { value: w, onchange: (e) => put(e.target.value) }), (rows) => [(+rows.at(-1)?.[0] || 0) + (rows.length ? 1 : 0), 'WORD']));
       if (kind === 'points') return label(name, h('span', { class: 'col' }, pickInput('', [['', 'Drag the corners, or take one'], ...Object.keys(SHAPES).map((n) => [n, n])], (n) => { if (n) set(k)(SHAPES[n]); }),
@@ -677,9 +823,10 @@ const Designer = (() => {
       if (kind === 'positions') return positionsForm(p, set(k));
       return label(name, h('input', { value: v ?? '', placeholder: extra ?? '', onchange: (e) => set(k)(e.target.value || undefined) }));
     };
-    const at = (k) => numInput(p[k], (v) => set(k)(v ?? 0)), where = [label('Position', h('span', { class: 'row tight' }, at('x'), at('y'))), label('Size', h('span', { class: 'row tight' }, at('w'), at('h')))];
+    const at = (k) => numInput(p[k], (v) => set(k)(v ?? 0), '', 'wh'.includes(k) ? { least: LEAST, need: true } : {}), where = [label('Position', h('span', { class: 'row tight' }, at('x'), at('y'))), label('Size', h('span', { class: 'row tight' }, at('w'), at('h')))];
     if (p.type === 'group') return [h('h2', {}, p.name || kindOf(p)),
-      ...(p.fields.length ? p.fields.map((f) => fieldRow(f, fieldInput(f, f.value, (v, all) => { f.value = String(v ?? ''); if (f.kind === 'control') takeLearned(p, learned(p, f.id, all)); edited(); }, fillWith(p, {}, C.valuesOf(d))))) : [h('div', { class: 'hint' }, 'It has no settings.')]),
+      ...(p.fields.length ? fieldsShown(p).map((f) => fieldRow(f, fieldInput(f, f.value, (v, all) => { if (f.kind === 'control') chose(p, f, v, all); else f.value = String(v ?? ''); edited(); }, fillWith(p, {}, C.valuesOf(d))))) : [h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.')]),
+      ...positionsTable(p),
       h('h2', {}, 'Place'), ...where, partButtons(),
       h('div', { class: 'hint' }, 'To change how it looks or what a touch does: ', h('button', { class: 'small', title: 'It becomes parts and touch areas that you can change one by one. Its settings become what they are now.', onclick: () => breakUp(p) }, 'Take it apart'))];
     return [h('h2', {}, isArea(p) ? `Touch area: ${AREA_NAMES[p.type]}` : kindOf(p)),
@@ -688,10 +835,44 @@ const Designer = (() => {
       label('Name', h('input', { value: p.name ?? '', placeholder: String(nameOf(p) ?? ''), onchange: (e) => set('name')(e.target.value.trim() || undefined) })),
       ...where,
       ...(p.type === 'kit' ? KIT.PARTS[p.kit].fields : FORMS[p.type]).map(input),
-      ...(isArea(p) ? [] : [label('Turned by', numInput(p.rotate, set('rotate'), '0')), label('Opacity', numInput(p.opacity, set('opacity'), '1')), h('h2', {}, 'Follows a value'), ...bindForms(p)]),
+      ...(isArea(p) ? [] : [label('Angle', numInput(p.rotate, set('rotate'), '0')), label('Opacity', numInput(p.opacity, set('opacity'), '1')), h('h2', {}, 'Follows a value'), ...bindForms(p)]),
       partButtons(),
-      p.type === 'kit' ? h('div', { class: 'hint' }, 'Do you need another shape? ', h('button', { class: 'small', title: 'The part becomes shapes that you can change one by one. Settings it used ($name) become what they are now.', onclick: () => breakUp(p) }, 'Break it into shapes')) : null];
+      isBack(p) ? label('Colour', plateInput()) : null,
+      p.type === 'kit' ? h('div', { class: 'hint' }, 'Do you need another shape? ', h('button', { class: 'small', title: 'The part becomes shapes that you can change one by one. Settings it used ($name) become what they are now.', onclick: () => breakUp(p) }, 'Take it apart')) : null];
   }
+  /// The plate's colour: the layout's choice, or always this one.
+  const plateInput = () => pickInput(d.theme ?? '', [['', 'As the layout has it'], ...Object.entries(KIT.THEMES).map(([k, t]) => [k, t.name])], setTheme);
+  function setTheme(v) { if (v) d.theme = v; else delete d.theme; edited(); }
+
+  // A selector as KIT.selector() makes it, and nothing changed in it since: its positions are a list to add to and to
+  // take from; the names, the knob and the places to tap follow.
+  const nude = (parts) => parts.flatMap((p) => (p.kit !== 'plate' ? [p] : p.title ? [{ type: 'kit', kit: 'label', name: 'Name', x: p.x + 13, y: p.y + 5, w: p.w - 26, h: 18, text: p.title }] : []));
+  function selectorOf(c) {
+    const now = (id) => c.fields.find((f) => f.id === id)?.value ?? '', n = c.fields.filter((f) => /^n\d+$/.test(f.id)).length;
+    if (n < 2 || n > KIT.MOST) return null;
+    const positions = Array.from({ length: n }, (_x, i) => ({ name: now(`n${i + 1}`), value: now(`v${i + 1}`) })), made = KIT.selector({ positions });
+    const same = (parts) => textOf([c.width, c.height, c.parts, c.areas]) === textOf([made.width, made.height, parts, made.areas]);
+    return same(made.parts) || same(nude(made.parts)) ? positions : null;
+  }
+  function remake(c, positions) {
+    const now = (id) => c.fields.find((f) => f.id === id)?.value ?? '', made = KIT.selector({ label: now('label'), control: now('control'), positions }), k = c.type === 'group' ? c.w / c.width : 1;
+    if (!c.parts.some((p) => p.kit === 'plate')) made.parts = nude(made.parts);
+    if (c.type === 'group') Object.assign(c, { w: round(made.width * k), h: round(made.height * k) });
+    Object.assign(c, made);
+    if (c.type === 'group' && (c.x + c.w > d.width || c.y + c.h > d.height)) { fillIn(); grow([c]); }
+  }
+  /// The settings of a control that are not in its list of positions.
+  const fieldsShown = (c) => (selectorOf(c) ? c.fields.filter((f) => !/^[nv]\d+$/.test(f.id)) : c.fields);
+  function positionsTable(c) {
+    const list = selectorOf(c);
+    if (!list) return [];
+    const put = (l) => { remake(c, l); edited(); };
+    return [h('h2', {}, 'Positions'), h('div', { class: 'hint' }, 'They come by themselves when you find the control by moving it through all of them.'), h('div', { class: 'dzpos' }, h('small', {}, 'Name'), h('small', {}, 'Value'), h('span', {}),
+      list.flatMap((p, i) => [h('input', { value: p.name, title: 'What is written there', onchange: (e) => put(list.with(i, { ...p, name: e.target.value.trim() })) }), numInput(p.value, (v) => put(list.with(i, { ...p, value: v })), '', { need: true }),
+        h('button', { type: 'button', class: 'icon', title: 'Remove', disabled: list.length <= 2, onclick: () => put(list.filter((_x, j) => j !== i)) }, '×')])),
+      list.length < KIT.MOST ? h('button', { type: 'button', class: 'small', onclick: () => put([...list, { name: String(list.length), value: Math.max(...list.map((p) => +p.value || 0)) + 1 }]) }, '+ Add a position') : null].filter(Boolean);
+  }
+
   /// A ready-made part as the shapes it is made of, or a control as its parts and touch areas, for one's own design.
   function breakUp(p) {
     const i = d.parts.indexOf(p), f = filled.parts[i], own = (list) => JSON.parse(JSON.stringify(list.map((q) => C.resized(q, C.inGroup(f))))), areas = p.type === 'group' ? own(f.areas) : [];
@@ -706,8 +887,8 @@ const Designer = (() => {
     const put = (k, b) => { p.bind = { ...p.bind, [k]: b }; if (!b) delete p.bind[k]; if (!Object.keys(p.bind).length) delete p.bind; edited(); };
     return [...list.map(([k, b]) => h('div', { class: 'dzbind' },
       h('div', { class: 'row' }, h('b', {}, BINDS[k][0]), h('span', { style: 'flex:1' }), h('button', { class: 'icon', title: 'Remove', onclick: () => put(k, null) }, '×')),
-      valueInput(b.v, (v) => put(k, { ...b, v: v ?? '0' }), fillAll),
-      k === 'show' ? h('div', { class: 'hint' }, 'Hidden while this is 0. For example: [GEAR HANDLE POSITION, bool] == 1') : [
+      valueInput(b.v, (v) => put(k, { ...b, v: v ?? '0' }), fillAll, k === 'show'),
+      k === 'show' ? h('div', { class: 'hint' }, 'Hidden at other times.') : [
         h('div', { class: 'hint' }, `Value → ${BINDS[k][1]}`),
         tableRows(b.map ?? [], (rows) => put(k, { ...b, map: rows.length ? rows : undefined }), (v, set) => (COLOR_BINDS.includes(k) ? colorInput(v, set) : numInput(v, (x) => set(x ?? 0))), (rows) => [(+rows.at(-1)?.[0] || 0) + (rows.length ? 1 : 0), rows.at(-1)?.[1] ?? BINDS[k][2][0][1]]),
         COLOR_BINDS.includes(k) ? null : h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!b.step, onchange: (e) => put(k, { ...b, step: e.target.checked || undefined }) }), 'In steps: nothing between two rows')],
@@ -718,6 +899,7 @@ const Designer = (() => {
     const list = p.positions, near = !['next', 'updown'].includes(p.tap);
     return h('div', {}, h('h2', {}, 'Positions'),
       h('button', { class: 'primary', style: 'width:100%', onclick: () => learnPositions(p) }, 'Find them in the cockpit…'),
+      h('div', { class: 'hint' }, 'What is written there and how the knob turns are parts of your own: change them to fit. (The Selector under Add does all of it by itself.)'),
       ...list.map((q, i) => h('details', { class: 'grp', open: true }, h('summary', {}, q.name || `Position ${i + 1}`, h('small', {}, ` ${q.value}`)),
         label('Name', h('input', { value: q.name ?? '', onchange: (e) => set(list.with(i, { ...q, name: e.target.value })) })),
         label('Value', numInput(q.value, (v) => set(list.with(i, { ...q, value: v ?? 0 })))),
@@ -726,9 +908,10 @@ const Designer = (() => {
         h('button', { class: 'small danger', onclick: () => set(list.filter((_x, j) => j !== i)) }, 'Remove'))),
       h('button', { class: 'small', onclick: () => set(spread(p, [...list, { value: (+list.at(-1)?.value || 0) + (list.length ? 1 : 0), events: [] }])) }, '+ Add a position'));
   }
-  /// Positions without a place get one: in a row along the longer side.
+  /// Positions without a place get one: in a row along the longer side, or around the middle when it is nearly square.
   function spread(p, list) {
-    const n = list.length, tall = p.h >= p.w;
+    const n = list.length, tall = p.h >= p.w, square = n > 2 && Math.min(p.w, p.h) > 0.7 * Math.max(p.w, p.h), step = Math.min(60, 300 / (n - 1));
+    if (square) return list.map((q, i) => { const a = ((i - (n - 1) / 2) * step * Math.PI) / 180; return q.x !== undefined ? q : { ...q, x: round(+p.x + p.w / 2 + p.w * 0.4 * Math.sin(a)), y: round(+p.y + p.h / 2 - p.h * 0.4 * Math.cos(a)) }; });
     return list.map((q, i) => (q.x !== undefined ? q : { ...q, x: round(+p.x + (tall ? p.w / 2 : (p.w * (i + 0.5)) / n)), y: round(+p.y + (tall ? (p.h * (n - i - 0.5)) / n : p.h / 2)) }));
   }
   function partButtons() {
@@ -740,10 +923,17 @@ const Designer = (() => {
       for (const p of known) shift(p, at === 'x' ? by : 0, at === 'y' ? by : 0);
       edited();
     };
-    return h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { title: 'In the middle, left to right', onclick: middle('x', 'w', 'width') }, 'Middle ↔'), h('button', { title: 'In the middle, up and down', onclick: middle('y', 'h', 'height') }, 'Middle ↕'), h('button', { onclick: duplicate }, 'Duplicate'), h('button', { class: 'danger', onclick: remove }, 'Remove'));
+    return h('div', { class: 'row', style: 'margin-top:12px' }, sel.length > 1 ? [h('button', { title: 'All at the same height as the largest one', onclick: () => lineUp('y', 'h') }, 'In a row'), h('button', { title: 'All under each other, as the widest one', onclick: () => lineUp('x', 'w') }, 'In a column')] : null, h('button', { title: 'In the middle, left to right', onclick: middle('x', 'w', 'width') }, 'Middle ↔'), h('button', { title: 'In the middle, up and down', onclick: middle('y', 'h', 'height') }, 'Middle ↕'), h('button', { onclick: duplicate }, 'Duplicate'), h('button', { class: 'danger', onclick: remove }, 'Remove'));
+  }
+  /// The middles of all selected ones on one line with that of the largest.
+  function lineUp(at, len) {
+    const all = sel.filter((p) => typeof p[at] === 'number' && typeof p[len] === 'number' && !isBack(p)), first = all.reduce((a, b) => (b[len] > a[len] ? b : a), all[0]);
+    for (const p of all) { const by = round(first[at] + first[len] / 2 - p[at] - p[len] / 2); shift(p, at === 'x' ? by : 0, at === 'y' ? by : 0); }
+    edited();
   }
   function duplicate() {
-    sel = sel.map((p) => { const c = clone(p); shift(c, 5, 5); (isArea(p) ? d.areas : d.parts).push(c); return c; });
+    const one = sel.length === 1 && sel[0].type === 'group' ? sel[0] : null, to = one && room(one.w, one.h); // a control: beside the others, not on them
+    sel = sel.map((p) => { const c = clone(p); shift(c, one ? to.x - p.x : 10, one ? to.y - p.y : 10); (isArea(p) ? d.areas : d.parts).push(c); return c; });
     edited();
   }
   function remove() {
@@ -757,7 +947,7 @@ const Designer = (() => {
   function addControl(c) {
     stopTrying();
     const from = clone(c), plate = d.parts.some((p) => p.kit === 'plate');
-    const parts = !plate ? from.parts : from.parts.flatMap((p) => (p.kit !== 'plate' ? [p] : p.title ? [{ type: 'kit', kit: 'label', name: 'Name', x: p.x + 13, y: p.y + 5, w: p.w - 26, h: 18, text: p.title }] : []));
+    const parts = plate ? nude(from.parts) : from.parts;
     const g = { type: 'group', name: c.name.slice(0, 40), ...room(c.width, c.height), w: c.width, h: c.height, width: c.width, height: c.height, fields: from.fields, parts, areas: from.areas };
     d.parts.push(g);
     sel = [g];
@@ -766,25 +956,44 @@ const Designer = (() => {
     const f = g.fields.find((x) => x.kind === 'control');
     if (!f) return;
     find('control', (v, all) => {
-      f.value = v;
-      takeLearned(g, learned(g, f.id, all));
-      // Its name goes with it, until the person writes another: the field is ready for that.
-      const name = g.fields.find((x) => x.id === 'label');
-      if (name) name.value = shortName(v);
+      chose(g, f, v, all);
       edited();
-      const input = name && byId('dzForm').querySelector(`[data-field=${name.id}] input`);
+      // Its name goes with it; the field is ready for another.
+      const input = byId('dzForm').querySelector('[data-field=label] input');
       input?.focus();
       input?.select();
-    }, `Which control does this work: ${c.name}?`);
+    }, whichFor(c));
+  }
+  const whichFor = (c) => `${c.name}: which control of the cockpit does it move?`;
+  /// A control was chosen for the field f of c: its positions and its name go with it.
+  function chose(c, f, v, all) {
+    const list = selectorOf(c), seen = [...(all ?? [])].sort((a, b) => a - b), more = { ...learned(c, f.id, all), ...named(c, (id) => c.fields.find((x) => x.id === id)?.value ?? '', f, v) };
+    f.value = v;
+    for (const x of c.fields) if (x.id in more) x.value = more[x.id];
+    // A selector gets as many positions as the control was seen in.
+    if (list && seen.length > 1 && seen.length !== list.length && seen.length <= KIT.MOST) remake(c, seen.map((x) => ({ name: short(x), value: short(x) })));
+  }
+  /// The name written at a control goes with the control, unless a person wrote another. now(id): what a field is.
+  function named(c, now, f, v) {
+    const l = c.fields.find((x) => x.id === 'label' && x.kind === 'text');
+    return l && v && v !== now(f.id) && now('label') === shortName(now(f.id)) ? { label: shortName(v) } : {};
   }
   /// What to write at a control, from its name: B:LIGHTING_BEACON_1 is BEACON.
-  const shortName = (v) => v.replace(/^[BL]:/, '').replace(/^(LIGHTING|ELECTRICAL|AIRLINER|HANDLING|INSTRUMENT|LANDING_GEAR|XMLVAR|A\d+X?|\w{1,5}\d+NX?)_(?=[A-Z])/i, '').replace(/_\d+$/, '').replace(/_/g, ' ').trim().toUpperCase().slice(0, 24);
+  const shortName = (v) => ({ 'DEICE PITOT': 'PITOT HEAT', 'ENGINE MAGNETO': 'IGNITION', PARKINGBRAKE: 'PARK BRAKE' })[plainShort(v)] ?? plainShort(v).replace(/^DEICE (.+)/, '$1 DE-ICE').replace(/(.) SELECTOR$/, '$1');
+  const plainShort = (v) => v.replace(/^[BL]:/, '').replace(/^(LIGHTING|ELECTRICAL|AIRLINER|HANDLING|INSTRUMENT|LANDING_GEAR|XMLVAR|A\d+X?|\w{1,5}\d+NX?)_(?=[A-Z])/i, '').replace(/_\d+$/, '').replace(/_/g, ' ').trim().toUpperCase().slice(0, 24);
   /// The first free place for something this large, under the name on the plate; the component grows when it is full.
+  const M = 5, onPlate = () => [...filled.parts.filter((p) => p.kit !== 'plate'), ...filled.areas], topOf = () => (d.parts.some((p) => p.kit === 'plate' && p.title) ? 25 : M);
+  /// A free place on it as it is, or null.
+  function freePlace(w, hh) {
+    const taken = onPlate();
+    for (let y = topOf(); y + hh <= d.height - M; y += 5) for (let x = M; x + w <= d.width - M; x += 5) if (!taken.some((p) => x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + hh > p.y)) return { x, y };
+    return null;
+  }
   function room(w, hh) {
-    const top = d.parts.some((p) => p.kit === 'plate' && p.title) ? 26 : 5, M = 5;
-    const taken = [...filled.parts.filter((p) => p.kit !== 'plate'), ...filled.areas];
+    const top = topOf(), taken = onPlate();
     if (!taken.length) resize(Math.max(d.width, w + 2 * M), Math.max(d.height, top + hh + M));
-    for (let y = top; y + hh <= d.height - M; y += 5) for (let x = M; x + w <= d.width - M; x += 5) if (!taken.some((p) => x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + hh > p.y)) return { x, y };
+    const free = freePlace(w, hh);
+    if (free) return free;
     const right = Math.max(...taken.map((p) => p.x + p.w)), below = Math.max(...taken.map((p) => p.y + p.h));
     // To the right or below: what stays larger on a usual screen (3:2).
     const beside = [Math.max(d.width, right + w + M), Math.max(d.height, top + hh + M)], under = [Math.max(d.width, w + 2 * M), below + hh + M], fits = ([a, b]) => Math.min(3 / a, 2 / b);
@@ -800,11 +1009,10 @@ const Designer = (() => {
     if (all.length < 2 || all.length !== own.length || own.some((f) => !f)) return {};
     return Object.fromEntries(own.sort((a, b) => a.value - b.value).map((f, i) => [f.id, short(all[i])]));
   }
-  const takeLearned = (g, values) => { for (const f of g.fields) if (f.id in values) f.value = values[f.id]; };
   function add(p, area) {
     if (!d) return;
     stopTrying();
-    p = { type: p.type, ...MID(), ...p };
+    if (p.kit !== 'plate') p = { ...p, ...newPlace(p) };
     p.x = Math.max(0, Math.min(p.x, d.width - p.w));
     p.y = Math.max(0, Math.min(p.y, d.height - p.h));
     if (p.kit === 'plate') d.parts.unshift(p); else (area ? d.areas : d.parts).push(p);
@@ -830,13 +1038,16 @@ const Designer = (() => {
   let cockpit = { aircraft: null, controls: [], common: [] };
   let recorded = [];         // what moved in the cockpit while this window was open: { kind, name, key, value, was }
   let finding = null;        // { mode: 'value' | 'control' | 'event', done } or { learn: touch area }
-  let findTimer = null;
-  function find(mode, done, title = { value: 'Find a value', control: 'Find a control', event: 'Find what to send' }[mode]) {
+  let findTimer = null, cameFrom = null;
+  function find(mode, done, title = { value: 'Which value of the cockpit?', control: 'Which control of the cockpit does it move?', event: 'What does it send to the cockpit?' }[mode]) {
     finding = { mode, done };
     openFind(title);
   }
   function openFind(title) {
     recorded = [];
+    cameFrom = document.activeElement;
+    // (The keyboard stays in this window.)
+    for (const e of document.body.children) if (e !== byId('find')) e.inert = true;
     byId('findTitle').textContent = title;
     byId('findText').value = '';
     byId('find').classList.add('open');
@@ -853,6 +1064,8 @@ const Designer = (() => {
     finding = null;
     clearInterval(findTimer);
     byId('find').classList.remove('open');
+    for (const e of document.body.children) e.inert = false;
+    if (cameFrom?.isConnected) cameFrom.focus();
     send({ type: 'recordControls', on: false });
     setTimeout(catchUp);
   }
@@ -870,13 +1083,20 @@ const Designer = (() => {
   }
   /// Takes v; all: the positions it was seen in, when it was found by moving it.
   function use(v, all) { const { done } = finding; closeFind(); done(v, all); }
-  /// LIGHTING_BEACON_1 as people read it.
-  const plainName = (n) => { const s = n.replace(/_/g, ' ').trim().toLowerCase(); return s[0]?.toUpperCase() + s.slice(1); };
+  /// LIGHTING_BEACON_1 as people read it: Beacon light 1.
+  const plainName = (n) => {
+    const s = n.replace(/_/g, ' ').trim().toLowerCase().replace(/^lighting (.+?)(?: lights?)?( \d+)?$/, '$1 light$2').replace(/^handling /, '').replace(/^landing gear parking ?brake/, 'parking brake').replace(/^deice pitot/, 'pitot heat').replace(/^deice (.+?)( \d+)?$/, '$1 de-ice$2');
+    const once = s.split(' ').filter((w, i, all) => w !== all[i - 1] || /^\d+$/.test(w)).join(' ');
+    return once[0]?.toUpperCase() + once.slice(1);
+  };
   let findDrawn = '';
   function renderFind() {
     if (finding.learn) return renderLearn();
     const { mode } = finding, typed = byId('findText').value.trim(), words = typed.toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = (...t) => { const s = t.join(' ').toLowerCase().replace(/_/g, ' '); return words.every((w) => s.includes(w.replace(/_/g, ' '))); };
+    const asked = words.map((w) => w.replace(/_/g, ' '));
+    const hit = (...t) => { const s = withSynonyms(t.join(' ').toLowerCase().replace(/_/g, ' ')); return asked.every((w) => s.includes(w)); };
+    // Of the hits, first those that have the words themselves, at the start of a word.
+    const best = (list, name) => (asked.length ? list.map((x) => [` ${name(x).toLowerCase().replace(/[_:]/g, ' ')}`, x]).map(([s, x]) => [asked.filter((w) => s.includes(` ${w}`)).length, x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x) : list);
     const key = JSON.stringify([mode, words, recorded, cockpit]);
     if (key === findDrawn && byId('findList').children.length) return;
     findDrawn = key;
@@ -887,7 +1107,7 @@ const Designer = (() => {
       const own = h('input', { type: 'number', step: 'any', style: 'width:70px', placeholder: 'value', onclick: (e) => e.stopPropagation() });
       return h('span', { class: 'row tight' }, all.map((v) => btn(`Set to ${short(v)}`, `${name}:${short(v)}`)), btn('Switch over', `${name}:!`), own, h('button', { class: 'small', onclick: () => { if (own.value !== '') use(`${name}:${+own.value}`); } }, 'Set'));
     };
-    const row = (title, sub, now, v, extra, all) => h('div', { class: `findrow${v ? ' click' : ''}`, onclick: v ? () => use(v, all) : null }, h('div', {}, h('b', {}, title), h('small', {}, sub)), h('span', { class: 'live' }, now ?? ''), extra);
+    const row = (title, sub, now, v, extra, all) => h('div', { class: `findrow${v ? ' click' : ''}`, ...(v ? clickable(() => use(v, all)) : {}) }, h('div', {}, h('b', {}, title), h('small', {}, sub)), h('span', { class: 'live' }, now ?? ''), extra);
     const control = (name, now, all) => (mode === 'event' ? row(plainName(name), name, now, null, sends(`B:${name}`, all)) : row(plainName(name), name, now, mode === 'value' ? `[B:${name}]` : `B:${name}`, null, all));
     const value = (v, now, all = []) => {
       const formula = `[${v.name}, ${v.unit}]`;
@@ -901,8 +1121,8 @@ const Designer = (() => {
     byId('findList').replaceChildren(
       h('div', { class: 'findnow' }, ...(cockpit.aircraft || cockpit.controls.length || recorded.length ? [h('b', {}, 'Move it in the cockpit now. '), 'What moves comes up here: click it. Move a switch through all its positions.'] : [h('b', {}, 'No flight is loaded. '), 'With a flight you can move the control in the cockpit, and it comes up here. You can close this and choose it later.']), ...(moved.some(Boolean) ? [h('div', { class: 'findgap' }), ...moved.filter(Boolean)] : [])),
       ...(cockpit.failed ? [h('div', { class: 'hint' }, `The list of the cockpit did not come: ${cockpit.failed}`)] : []),
-      ...section(cockpit.aircraft ? `Controls of the ${cockpit.aircraft}` : 'Controls of the aircraft', cockpit.controls.filter((c) => hit(c.name)).map((c) => control(c.name, c.value === null ? '' : short(c.value), c.value === null ? [] : [c.value]))),
-      ...(mode === 'control' ? [] : section('Common to all aircraft', cockpit.common.filter((v) => hit(v.label, v.name, v.group)).map((v) => value(v)))),
+      ...section(cockpit.aircraft ? `Controls of the ${cockpit.aircraft}` : 'Controls of the aircraft', best(cockpit.controls.filter((c) => hit(c.name, plainName(c.name))), (c) => `${c.name} ${plainName(c.name)}`).map((c) => control(c.name, c.value === null ? '' : short(c.value), c.value === null ? [] : [c.value]))),
+      ...(mode === 'control' ? [] : section('Common to all aircraft', best(cockpit.common.filter((v) => hit(v.label, v.name, v.group)), (v) => `${v.label} ${v.name}`).map((v) => value(v)))),
       ...(mode === 'event' ? section('Keys of cockpit displays, and autopilot keys', Object.entries(window.COCKPIT_EVENTS || {}).flatMap(([n, list]) => list.filter((e) => hit(n, e)).map((e) => row(e, n, '', e)))) : []),
       ...section('What you typed', [typed && (mode === 'event' ? goodEvent(typed) : mode === 'control' ? /^[BL]:[^:[\]]+$/i.test(typed) : !!formulaOf(typed)) ? row(typed, mode === 'event' ? 'Send exactly this' : 'Use exactly this', '', typed) : null]),
       h('div', { class: 'hint' }, `Is it not here? Type its name above, for example ${{ event: 'L:MY_SWITCH:1', control: 'L:MY_SWITCH', value: '[L:MY_SWITCH] or [LIGHT NAV, bool]' }[mode]}. The guide of an add-on often has a list.`));
@@ -911,19 +1131,25 @@ const Designer = (() => {
   function learnPositions(p) {
     finding = { learn: p };
     findDrawn = '';
-    openFind('Find the positions');
+    openFind('Which switch or lever is it?');
   }
   function renderLearn() {
     const pick = (r) => {
       const p = finding.learn, isControl = r.kind === 'control', set = isControl ? `B:${r.name}:{}` : cockpit.common.find((v) => `[${v.name}, ${v.unit}]` === r.key)?.set;
-      const all = [...r.all].sort((a, b) => a - b);
+      const all = [...r.all].sort((a, b) => a - b), field = /^\[\$(\w+)\]$/.exec(p.value ?? '')?.[1], f = isControl && d.fields.find((x) => x.id === field && x.kind === 'control');
       closeFind();
-      p.value = r.key;
-      p.positions = spread(p, all.map((value) => ({ name: '', value: +short(value), events: set?.endsWith(':{}') ? [set.replace('{}', short(value))] : [] })));
+      if (f) {
+        // The area works whatever control its setting holds: that setting is what was found.
+        const held = selectorOf(d) || Object.keys(learned(d, f.id, all)).length;
+        chose(d, f, `B:${r.name}`, all);
+        if (held) { sel = d.areas.includes(p) ? [p] : d.areas.slice(0, 1); return edited(); }
+      } else p.value = r.key;
+      const to = f ? `$${f.id}:{}` : set, had = p.positions?.length === all.length ? [...p.positions].sort((a, b) => a.value - b.value) : [];
+      p.positions = spread(p, all.map((value, i) => ({ name: '', ...had[i], value: +short(value), events: to?.endsWith(':{}') ? [to.replace('{}', () => short(value))] : had[i]?.events ?? [] })));
       edited();
     };
     byId('findList').replaceChildren(h('div', { class: 'findnow' }, h('b', {}, 'Move the switch in the cockpit through all its positions. '), 'Then choose it here.'),
-      ...recorded.map((r) => h('div', { class: 'findrow click', onclick: () => pick(r) }, h('div', {}, h('b', {}, r.kind === 'control' ? plainName(r.name) : r.name), h('small', {}, r.kind === 'control' ? r.name : r.key)), h('span', { class: 'live' }, [...r.all].sort((a, b) => a - b).map(short).join(', ')), h('span', { class: 'muted' }, `${r.all.length} positions`))),
+      ...recorded.map((r) => h('div', { class: 'findrow click', ...clickable(() => pick(r)) }, h('div', {}, h('b', {}, r.kind === 'control' ? plainName(r.name) : r.name), h('small', {}, r.kind === 'control' ? r.name : r.key)), h('span', { class: 'live' }, [...r.all].sort((a, b) => a - b).map(short).join(', ')), h('span', { class: 'muted' }, `${r.all.length} positions`))),
       ...(cockpit.failed ? [h('div', { class: 'hint' }, cockpit.failed)] : []));
   }
 
@@ -940,14 +1166,18 @@ const Designer = (() => {
     const input = h('input', { type: 'file', accept: '.json,application/json', onchange: async () => {
       if (!input.files[0]) return;
       try {
+        let file = null;
+        try { file = JSON.parse(await input.files[0].text()); } catch {}
+        if (file?.cockpitcast !== 1) return say('This is not a CockpitCast file. Choose a file that ends in .cockpitcast.json.');
         const got = await api('/api/import', input.files[0]);
         if (got.components.length && document.body.dataset.tab === 'components' && !dirty) { waitFor = got.components[0]; onComponents(lib, readyMade); }
-        say(`Imported: ${[[got.components.length, 'component'], [got.layouts.length, 'layout']].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n > 1 ? 's' : ''}`).join(' and ')}.${got.missing ? ` ${got.missing === 1 ? 'One picture was' : `${got.missing} pictures were`} not in the file.` : ''}`);
+        const what = [[got.components.length, 'component'], [got.layouts.length, 'layout']].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n > 1 ? 's' : ''}`).join(' and ');
+        say(`${got.added ? `Imported: ${what}.` : `You have this already: ${what}. Nothing was added.`}${got.missing ? ` ${got.missing === 1 ? 'One picture was' : `${got.missing} pictures were`} not in the file.` : ''}`, !got.missing);
       } catch (e) { say(`Not imported: ${e.message}`); }
     } });
     input.click();
   }
-  const say = (t) => (document.body.dataset.tab === 'components' ? note(t) : showErr(t));
+  const say = (t, good = false) => (document.body.dataset.tab === 'components' ? note(t, good) : showErr(t, good));
 
   // ---- what the Layouts section uses ----
   const filledIn = new Map(); // component and values, as text -> filled in
@@ -963,14 +1193,27 @@ const Designer = (() => {
     if (def) C.draw(ctx, w, hh, def, values, { picture, dpr });
     else C.drawMissing(ctx, w, hh, options?.component ?? '');
   }
+  /// What a layout keeps when a control was chosen for the field f: the control, the values of its positions, its name.
+  function controlValues(c, options, f, v, all) {
+    const now = (id) => options().values?.[id] ?? c.fields.find((x) => x.id === id)?.value ?? '', positions = selectorOf(c);
+    if (positions && all?.length > 1 && all.length !== positions.length) showErr(`This control was seen in ${all.length} positions, but "${c.name}" has ${positions.length}. With "Change how it is built" you can give it more or fewer.`);
+    return { [f.id]: v ?? '', ...learned(c, f.id, all), ...named(c, now, f, v ?? '') };
+  }
+  /// A component that came with CockpitCast was just put on a layout: asks which control it moves. (One of the person's
+  /// own knows it already.)
+  function chooseControl(options, set) {
+    const c = lib.find((x) => x.id === options().component), f = readyMade[c?.id] === 'same' && c.fields.find((x) => x.kind === 'control');
+    if (f) find('control', (v, all) => set(controlValues(c, options, f, v, all)), whichFor(c));
+  }
   /// Shows the settings of a component on a layout in box. options(): what the layout says; set({ field: value, ... }).
   function layoutForm(box, options, set) {
     const c = lib.find((x) => x.id === options().component), put = (values) => { set(values); layoutForm(box, options, set); };
     if (!c) return patchKids(box, [h('div', { class: 'hint' }, 'This component is not here any more.')]);
     const { values } = options(), fill = fillWith(c, values);
-    patchKids(box, [...c.fields.map((f) => label(f.name, fieldInput(f, values?.[f.id] ?? f.value, (v, all) => put({ [f.id]: v === undefined ? '' : String(v), ...(f.kind === 'control' ? learned(c, f.id, all) : {}) }), fill))),
+    patchKids(box, [...c.fields.map((f) => label(f.name, fieldInput(f, values?.[f.id] ?? f.value, (v, all) => put(f.kind === 'control' ? controlValues(c, options, f, v, all) : { [f.id]: v === undefined ? '' : String(v) }), fill))),
+      c.fields.length ? null : h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.'),
       h('div', { class: 'live bad', 'data-wrong': JSON.stringify(C.formulas(defOf(options()))) }),
-      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { title: 'Changes it everywhere it is used', onclick: () => { setTab('components'); open(c.id); } }, 'Change how it is built…'))]);
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { title: 'Changes it everywhere it is used', onclick: () => { setTab('components'); open(c.id); } }, 'Change how it is built…'))].filter(Boolean));
     askForValues();
     showNow();
   }
@@ -988,8 +1231,8 @@ const Designer = (() => {
 
   // ---- wiring ----
   const on = (id, f) => { byId(id).onclick = f; };
-  on('dzNew', () => create({ id: freeId('my-panel'), name: 'My panel', group: '', width: 320, height: 200, fields: [], parts: [{ type: 'kit', kit: 'plate', x: 0, y: 0, w: 320, h: 200, title: 'MY PANEL', screws: true }], areas: [] }));
-  const copy = () => create({ ...JSON.parse(textOf(d)), id: freeId(`${d.id}-copy`), name: `${d.name} (copy)`.slice(0, 80), group: '' });
+  on('dzNew', () => { const name = freeName('My panel'); start({ id: freeId(name), name, group: '', width: 320, height: 200, fields: [], parts: [{ type: 'kit', kit: 'plate', x: 0, y: 0, w: 320, h: 200, title: name.toUpperCase(), screws: true }], areas: [] }); });
+  const copy = () => create({ ...JSON.parse(textOf(d)), id: freeId(`${d.id}-copy`), name: freeName(`${d.name.slice(0, 70)} (copy)`), group: '' });
   const removeWhole = () => { if (send({ type: 'deleteComponent', id: d.id })) replaced = d.id; else note(AWAY); };
   on('dzBack', () => open(null));
   on('dzImport', upload);
@@ -997,12 +1240,14 @@ const Designer = (() => {
   byId('dzSearch').oninput = renderLibrary;
   byId('dzPut').onchange = (e) => { const v = e.target.value; e.target.value = ''; if (v && d) put(v === '+' ? '' : v); };
   for (const b of document.querySelectorAll('#dzTry button')) b.onclick = () => tryIt(b.dataset.try === '1');
-  on('dzRevert', () => { load(d.id); note(''); });
+  on('dzRevert', revert);
   on('dzUndo', () => step(undo, redo));
   on('dzRedo', () => step(redo, undo));
   on('findClose', closeFind);
   byId('find').onpointerdown = (e) => { if (e.target === byId('find')) closeFind(); };
   byId('findText').oninput = () => { if (finding) renderFind(); };
+  // Enter takes the first of what was searched for.
+  byId('findText').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) [...byId('findList').querySelectorAll('.findrow.click')].find((r) => !r.closest('.findnow'))?.click(); };
   byId('dzGrid').onchange = byId('dzAreas').onchange = () => renderStage();
   // The ready-made parts, drawn as they are; then the plain shapes for one's own designs.
   byId('dzAddKit').append(...[...new Set(Object.values(KIT.PARTS).map((k) => k.group))].flatMap((g) => [h('div', { class: 'dzgroup' }, g), h('div', { class: 'kit' }, Object.entries(KIT.PARTS).filter(([, k]) => k.group === g).map(([kit, k]) => {
@@ -1010,8 +1255,8 @@ const Designer = (() => {
     C.draw(cv.getContext('2d'), 104, 72, C.resolve({ width: k.w + 8, height: k.h + 8, parts: [{ ...part, x: 4, y: 4 }] }), { get: (f) => formulaOf(f)?.eval(() => 50) ?? 0 });
     return h('button', { title: k.note, onclick: () => d && add({ ...part, ...(kit === 'plate' ? { x: 0, y: 0, w: d.width, h: d.height } : {}) }, false) }, cv, h('span', {}, k.name));
   }))]));
-  byId('dzTheme').append(...Object.entries(KIT.THEMES).map(([k, t]) => h('option', { value: k }, t.name)));
-  byId('dzTheme').onchange = (e) => { theme = e.target.value; fillIn(); render(); };
+  byId('dzTheme').append(h('option', { value: '' }, 'As the layout has it'), ...Object.entries(KIT.THEMES).map(([k, t]) => h('option', { value: k }, t.name)));
+  byId('dzTheme').onchange = (e) => { if (d) setTheme(e.target.value); };
   byId('dzAddParts').append(...Object.entries(ADD_PARTS).map(([n, make]) => h('button', { onclick: () => d && add(make(), false) }, n)), h('button', { onclick: () => d && choosePicture((asset, w, hh) => { const k = Math.min(1, (d.width * 0.8) / w, (d.height * 0.8) / hh); add({ type: 'image', w: round(w * k), h: round(hh * k), asset }, false); }) }, 'Picture…'));
   byId('dzAddAreas').append(...Object.entries(ADD_AREAS).map(([n, make]) => h('button', { onclick: () => d && add(make(), true) }, n)));
   for (const b of document.querySelectorAll('#dzSide button')) b.onclick = () => { side = b.dataset.side; renderForm(); };
@@ -1019,7 +1264,7 @@ const Designer = (() => {
   new ResizeObserver(() => { if (document.body.dataset.tab === 'components') renderStage(); }).observe(byId('dzStage'));
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && finding) return closeFind();
-    if (document.body.dataset.tab !== 'components' || finding || !d) return;
+    if (document.body.dataset.tab !== 'components' || finding || !d || byId('dzAsk').open) return;
     const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     if (ctrl && k === 's') { e.preventDefault(); document.activeElement?.blur?.(); return save(); }
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
@@ -1032,16 +1277,18 @@ const Designer = (() => {
     else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) remove();
     else if (arrows && sel.length) {
       const by = e.shiftKey ? 1 : +byId('dzGrid').value || 1;
-      for (const p of sel) shift(p, arrows[0] * by, arrows[1] * by);
+      for (const p of sel) if (!isBack(p)) shift(p, arrows[0] * by, arrows[1] * by);
       edited();
     } else return;
     e.preventDefault();
   });
 
   return {
-    onComponents, onSaved, onError, onErrors, onRecorded, open, bar: renderBar, frame, askForValues, defOf, drawItem, layoutForm, download, upload,
+    onComponents, onSaved, onError, onErrors, onRecorded, open, bar: renderBar, frame, askForValues, defOf, drawItem, layoutForm, chooseControl, download, upload,
     list: () => lib,
     get dirty() { return dirty; },
+    /// Of components: those people made or changed first.
+    own: (id) => readyMade[id] !== 'same',
     /// Which components the layouts shown now have: () => [{ options, theme }].
     set shown(f) { wantedBy = f; },
     /// The Components section comes up, or Live / Demo changed.

@@ -124,7 +124,8 @@
     return { ...def, parts: JSON.parse(JSON.stringify(parts)), areas: areasOf(def).map((a) => onIt(def, a)).filter((a) => a.w > 0 && a.h > 0) };
   }
   /// Both: the component as screens get it.
-  const resolve = (component, given, theme) => plain(fill(component, given), theme);
+  /// theme: the layout's plate; a component can have its own instead.
+  const resolve = (component, given, theme) => plain(fill(component, given), component.theme ?? theme);
 
   /// Every formula a filled-in component needs from the host.
   function formulas(def) {
@@ -455,6 +456,14 @@
     all.forEach((p, i) => { if (far(p) < far(all[best])) best = i; });
     return best;
   }
+  /// Where a finger can take hold of an area: a slider's reaches a little further than its way, so that the handle can
+  /// also be taken at its outer half when it stands at an end. Never beyond the component, width x height.
+  function touched(a, width = Infinity, height = Infinity) {
+    if (a.type !== 'slide') return a;
+    const more = Math.max(a.w, a.h) / 10, [x, y] = a.h >= a.w ? [0, more] : [more, 0];
+    const l = Math.max(Math.min(0, a.x), a.x - x), t = Math.max(Math.min(0, a.y), a.y - y);
+    return { ...a, x: l, y: t, w: Math.min(Math.max(width, a.x + a.w), a.x + a.w + x) - l, h: Math.min(Math.max(height, a.y + a.h), a.y + a.h + y) - t };
+  }
   /// A slider moved by (dx, dy) from where it stood at value.
   function slide(area, value, dx, dy) {
     const min = num(area.min), max = num(area.max, 100), upright = area.h >= area.w;
@@ -466,5 +475,5 @@
   /// An event with {} replaced by the number. Key events take whole numbers.
   const eventWith = (event, v) => event.replaceAll('{}', String(event.startsWith('K:') ? Math.round(v) : Number(v.toFixed(6))));
 
-  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, slide, eventWith };
+  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, touched, slide, eventWith };
 }

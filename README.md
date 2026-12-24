@@ -452,9 +452,9 @@ aircraft profiles in `host/defaults/aircraft.json` and are estimated when an air
 
 ![Components from the kit: switches, selectors, levers, lights and gauges](docs/images/components.png)
 
-The **Components** section of the CockpitCast window has switches, a fuel selector, an ignition key, a gear lever with
-lights, flaps, a parking brake, levers, lights, numbers and gauges to begin with, and a builder to put them on panels of
-your own, for any aircraft:
+The **Components** section of the CockpitCast window has switches, selectors with as many positions as you need, an
+ignition key, a gear lever with lights, flaps, a parking brake, levers, lights, numbers and gauges to begin with, and a
+builder to put them on panels of your own, for any aircraft:
 
 - **Click them together:** make a new panel, click the switches, levers and gauges you need, and drag them into place.
 - **Find a switch by moving it:** CockpitCast asks which control each one works. Move it in the cockpit and click it in

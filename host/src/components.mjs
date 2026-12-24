@@ -46,6 +46,8 @@ const number = (lo, hi) => (v, where) => {
   if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${where} must be a number from ${lo} to ${hi}`);
   return n;
 };
+// What the editor calls them.
+const CALLED = { x: 'position', y: 'position', w: 'width', h: 'height' };
 const place = number(-10000, 10000), any = number(-1e9, 1e9);
 const string = (max) => (v) => (v === undefined || v === null ? undefined : String(v).slice(0, max));
 const flag = (v) => (v === undefined ? undefined : v === true);
@@ -80,7 +82,7 @@ const result = (v, where) => (typeof v === 'string' && (COLOR.test(v) || colorNa
 function clean(o, checks, where) {
   const out = {};
   for (const [k, check] of Object.entries(checks)) {
-    const v = check(o?.[k], `${where}: ${k}`);
+    const v = check(o?.[k], `${where}: ${CALLED[k] ?? k}`);
     if (v !== undefined) out[k] = v;
   }
   return out;
@@ -126,12 +128,13 @@ const AREA = {
 function body(c, depth = 1) {
   if (depth > MAX_DEPTH) throw new Error(`a component inside a component: at most ${MAX_DEPTH} deep`);
   const size = (v, what) => { const n = number(10, 5000)(v, what); return typeof n === 'number' ? n : 100; };
-  const ofType = (types, checks, common, what) => (p, where) => {
+  const ofType = (types, checks, common, what) => (p, at) => {
+    const where = p?.name ? `${at} (${String(p.name).slice(0, 40)})` : at;
     if (!types.includes(p?.type)) throw new Error(`${where}: unknown ${what} "${p?.type}"`);
     if (p.type === 'group') return { type: 'group', x: 0, y: 0, w: 10, h: 10, ...clean(p, BOX, where), ...body(p, depth + 1) };
     const kit = p.type === 'kit' ? { kit: p.kit } : {};
     if (p.type === 'kit' && !Object.hasOwn(KIT_CHECKS, p.kit)) throw new Error(`${where}: unknown ready-made part "${p.kit}"`);
-    return { type: p.type, ...kit, x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, ...common, ...(kit.kit ? KIT_CHECKS[kit.kit] : checks[p.type]) }, p.name ? `${where} (${String(p.name).slice(0, 40)})` : where) };
+    return { type: p.type, ...kit, x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, ...common, ...(kit.kit ? KIT_CHECKS[kit.kit] : checks[p.type]) }, where) };
   };
   const out = {
     width: size(c.width, 'width'),
@@ -152,7 +155,8 @@ export function validate(c) {
   if (!c || typeof c !== 'object') throw new Error('a component must be an object');
   const id = String(c.id ?? '').trim();
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) throw new Error('component id must be 1-64 characters: a-z, 0-9, - or _');
-  const out = { id, name: String(c.name ?? id).slice(0, 80), group: String(c.group ?? '').slice(0, 40), ...body(c) };
+  const theme = one(...Object.keys(KIT.THEMES))(c.theme); // its own plate, whatever the layout's
+  const out = { id, name: String(c.name ?? id).slice(0, 80), group: String(c.group ?? '').slice(0, 40), ...(theme ? { theme } : {}), ...body(c) };
   if (JSON.stringify(out).length > MAX_BYTES) throw new Error('the component is too large');
   if (JSON.stringify(resolve(out)).length > MAX_DRAWN) throw new Error('the component is too large with its fields filled in');
   return out;
@@ -256,8 +260,8 @@ export class ComponentStore extends LayoutStore {
   }
 
   /// Takes such a file in. What is here already stays as it is: a component or layout that has the same id but
-  /// is not the same gets a new one. layouts: the LayoutStore. Returns { components, layouts } (ids) and missing: how
-  /// many pictures the file does not have and this PC neither.
+  /// is not the same gets a new one, and another name. layouts: the LayoutStore. Returns { components, layouts } (ids), added:
+  /// how many of them were not here, and missing: how many pictures the file does not have and this PC neither.
   importFile(file, layouts) {
     if (file?.cockpitcast !== 1) throw new Error('this is not a CockpitCast component or layout file');
     // All of it is checked before any of it is kept.
@@ -270,14 +274,19 @@ export class ComponentStore extends LayoutStore {
     for (const [, data] of pictures) this.addAsset(data);
     const renamed = new Map();
     // All under their new names, then each store written and told once.
+    let added = 0;
     const add = (store, list) => {
-      const taken = new Set(), fresh = [];
+      const taken = new Set(), fresh = [], names = new Set(store.list().map((o) => o.name));
       const ids = list.map((x) => {
         const same = store.list().find((o) => o.id === x.id);
         if (same && JSON.stringify(same) === JSON.stringify(x)) return x.id;
         const id = store.freeId(x.id, taken);
         taken.add(id);
-        fresh.push({ ...x, id });
+        let { name } = x;
+        for (let n = 2; names.has(name); n++) name = `${x.name.slice(0, 74)} (${n})`;
+        names.add(name);
+        added++;
+        fresh.push({ ...x, id, name });
         return id;
       });
       store.saveAll(fresh);
@@ -286,6 +295,6 @@ export class ComponentStore extends LayoutStore {
     const components = add(this, cs);
     cs.forEach((c, i) => renamed.set(c.id, components[i]));
     for (const l of ls) for (const g of l.gauges) if (renamed.has(g.options?.component)) g.options.component = renamed.get(g.options.component);
-    return { components, layouts: add(layouts, ls), missing: [...names].filter((n) => !fs.existsSync(path.join(this.assets, n))).length };
+    return { components, layouts: add(layouts, ls), added, missing: [...names].filter((n) => !fs.existsSync(path.join(this.assets, n))).length };
   }
 }

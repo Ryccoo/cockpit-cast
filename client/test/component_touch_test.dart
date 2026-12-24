@@ -311,6 +311,17 @@ void main() {
       expect(p.take(), isEmpty);
     });
 
+    testWidgets('can be taken a little beyond its way, where the handle stands at its end', (tester) async {
+      final p = await show(tester, [area('slide', {'events': ['K:SET:{}'], 'value': 'lever', 'min': 0, 'max': 100}, y: 20, w: 40, h: 60)]);
+      for (final (y, there) in [(13.0, false), (15.0, true), (85.0, true), (87.0, false)]) {
+        final g = await tester.startGesture(p.at(20, y));
+        await g.moveBy(const Offset(0, -60)); // 30 of 60 units
+        await g.up();
+        expect(p.take(), there ? ['K:SET:50'] : isEmpty, reason: '$y');
+        await tester.pump(ms * 100);
+      }
+    });
+
     testWidgets('a cancelled finger leaves it where it was, and so does a changed layout', (tester) async {
       final p = await show(tester, [slider]);
       final g = await tester.startGesture(p.at(50, 50));

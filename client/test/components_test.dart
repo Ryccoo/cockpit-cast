@@ -69,6 +69,11 @@ void main() {
       }
     });
     test('a slider', () {
+      for (final c in cases(all['touched'])) {
+        final [w, h] = c['size'] as List;
+        final r = touched({'width': w, 'height': h}, c['area'] as Map);
+        expect([r.left, r.top, r.width, r.height], c['out'], reason: '$c');
+      }
       for (final c in cases(all['slide'])) {
         final [dx, dy] = c['by'] as List;
         expect(slide(c['area'] as Map, number(c['value']), number(dx), number(dy)), c['out'], reason: '$c');

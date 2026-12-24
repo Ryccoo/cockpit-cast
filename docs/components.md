@@ -21,29 +21,35 @@ anti-ice panel of an airliner, a round gauge that CockpitCast does not have. You
 1. **Components › New panel.** You get an empty plate.
 2. At the right, under **Add › Ready to use**, click what you need: a switch, a selector, a gear lever, a knob, a
    light, a gauge.
-3. CockpitCast asks which control it works. **Move that control in the cockpit** and click it in the list. Move a
-   switch through all its positions: CockpitCast then knows their values too. (Without a flight, close the window and
-   choose it later with **Find…**.)
-4. Write its name, and drag it where you want it. The plate grows when it is full.
-5. **Try it:** the mouse is now a finger. With **Demo** nothing goes to the sim; with **Live data** it works your
-   cockpit.
-6. **Put it on a layout…** saves the panel and puts it on a new layout, or on one you have. Then choose that layout
-   for a screen in **Screens**.
+3. For a switch, CockpitCast asks which control of the cockpit it moves. **Move that control in the cockpit** and click
+   it in the list. Move a switch through all its positions: CockpitCast then knows their values too. (Without a flight,
+   close the window and choose it later with **Find…**.) A gear lever, a flap lever or a parking brake works at once: it
+   is the same in every aircraft.
+4. Write its name, and drag it where you want it. The panel grows when it is full, or when you put something over its
+   edge. **Selector** has a list of positions: add or remove some, and write what each is called.
+5. **Try it:** the mouse is now a finger. A knob is tapped first; then a drag up or to the right is more. With **Demo**
+   nothing goes to the sim; with **Live data** it works your cockpit.
+6. **Put it on a layout…** saves the panel and puts it on a new layout, or on one you have (drag it to its place there,
+   and save that layout). Then choose the layout for a screen in **Screens**.
 
 To touch it on a screen, switch on **Settings › Cockpit controls** and allow the device: the same rules as for buttons
 on layouts.
 
-Every ready-made component can be changed: open it from the list. **Component › Put it back as it came** undoes that,
-and at the end of the list you can bring back those you deleted.
+In the drawing, a click chooses what is on top; the next click at the same place chooses what is under it. **Revert** goes
+back to what was saved, and **Undo** takes back every step, also that one.
+
+Every ready-made component can be changed: open it from the list. The change shows on every layout that has it; what is
+on a panel is a copy and stays as it is. For one of your own, choose **Component › Duplicate** first. **Component › Put
+it back as it came** undoes your changes, and at the end of the list you can bring back those you deleted.
 
 ## Only one switch?
 
-Then you need no panel. In **Layouts**, choose **Insert gauge, display or component…** and take *Switch*. In its
-settings, write its name and choose **Find…** beside *Control in the cockpit*. The same component can be on a layout
-many times, each with its own name and control.
+Then you need no panel. In **Layouts**, choose **Insert gauge, display or component…** and take *Switch*. CockpitCast asks
+for its control, and writes the name of that control on it; both can be changed at the right. The same component can be on
+a layout many times, each with its own name and control.
 
-**Components** in a layout's settings gives all its components the same plate: graphite, black, light grey,
-blue grey or brown grey.
+**Colour of the plates** in a layout's settings gives all its components the same plate: graphite, black, light grey,
+blue grey or brown grey. **Plate colour**, below the drawing in the builder, gives one component its own.
 
 ## Parts and touch areas: your own design
 
@@ -65,13 +71,14 @@ large as you make it there.
 | Slide | Dragged: a throttle, a dimmer. `{}` in its event is the position |
 
 **Find them in the cockpit** makes the positions for you: move the switch in the cockpit through all its positions,
-choose it in the list, and each position has its value and its event.
+choose it in the list, and each position has its value and its event. What is written at the positions, and how far a knob
+turns, are parts of your own design. (The *Selector* does all of it by itself.)
 
 A part can **follow a value** in more ways than one: turn, move sideways or up and down, fade, show only sometimes,
 fill up, or change its colour. A table says what each value means. Between two rows it moves evenly; with *In steps*
 it jumps. The gear light is an example: 0 is dark, from 1 it is red, from 99 it is green.
 
-When something in a component cannot work (a wrong name, a missing bracket), the editor says so below the drawing.
+When something in a component cannot work (a wrong name, a missing bracket), the editor says so above the drawing.
 When the host gives no data any more, a component says **NO DATA**, as the gauges do.
 
 ## Values: what a part shows or follows
@@ -90,6 +97,9 @@ They can be put together: `+ - * / %`, `== != < <= > >=`, `&&` `||` `!`, `a ? b 
 [GEAR LEFT POSITION, percent] > 0 && [GEAR LEFT POSITION, percent] < 100       the wheel moves
 [FUEL TOTAL QUANTITY, gallons] < 10 ? 1 : 0                                    low fuel
 ```
+
+A setting such as *Lit when* often compares one value with a number. Choose the value with **Find…**, then *is below*,
+*is above* or another one, and the number. **Find…** later changes only the value; the rest of what you wrote stays.
 
 **Find…** lists common values by name, the controls of the loaded aircraft, and whatever moves in the cockpit while the
 list is open. A name that is not in it (from the guide of an add-on, for example) can be typed there.
@@ -121,7 +131,8 @@ sends its position again and again (often flaps) puts it back at once.
 ## Settings: one component for many switches
 
 *Pitot heat* and *Beacon* are the same component. What differs is a **setting**: a name and a kind (text, number,
-control, value, event or colour). You add settings to a component under **Component › Settings**. Each has a short
+control, value, event or colour). You add settings to a component under **Component ›
+Settings of its own**. Each has a short
 name: in a part, `$label` stands for the setting with the short name `label`. Each copy on a layout or on a panel has
 its own values for them, so one switch does for a whole overhead panel.
 
@@ -134,21 +145,21 @@ You can change a short name at any time: the component and your layouts follow.
 ## The look
 
 Everything is made from one kit (`host/public/kit.js`), so that components belong together: the same plates and
-screws, the same metal, one light from above, the same print and the same signal colours. When you build:
+screws, the same metal, one light from above, the same letters and the same signal colours. When you build:
 
 - **Take ready-made parts first.** *Add* shows them. They have few settings on purpose.
-- **Choose colours by name** (the swatches): Plate, Print, Keys, Knobs, Ivory, Green, Amber, Red… A named colour
+- **Choose colours by name** (the swatches): Plate, Label, Keys, Knobs, Ivory, Green, Amber, Red… A named colour
   changes with the layout's plate; a colour you type yourself stays.
 - **Green** means on or safe, **amber** look here, **red** danger or moving, **blue** switched on by hand.
-- Print is in capitals, on the plate, near what it names.
+- Labels are in capitals, on the plate, near what they name.
 
 For a special case there are **shapes**: rectangle, circle, lines and polygons, text, arc, marks, a strip of numbers, and
 **pictures** (PNG, JPEG or WebP, 4 MB at most: your own, or ones you may use). They have the same shading as the kit,
-so they fit beside it. **Break it into shapes** turns a ready-made part into shapes to change as you like.
+so they fit beside it. **Take it apart** turns a ready-made part into shapes to change as you like.
 
 | Group | Ready-made parts |
 |---|---|
-| Panel | Plate, print, dark window, slot, screw |
+| Panel | Plate, label, dark window, slot, screw |
 | Controls | Switch (lever or rocker), button (square or round), knob (ridged, smooth, pointer), lever handle (bar, wheel, ball, T), cover |
 | Lights and numbers | Light, lit words, number, bar, strip of numbers, pointer |
 | Round gauge | Gauge body, marks and numbers, needle |
@@ -156,16 +167,19 @@ so they fit beside it. **Break it into shapes** turns a ready-made part into sha
 ## Give it to other people
 
 **Export** saves a component, or a layout with all its components and pictures, as one file. **Import…** takes it in.
-What you have stays as it is: a component with the same name but different content gets a new one. A component is
+What you have stays as it is: something with the same name but different content gets a number after its name. A component is
 data, not a program: it can only show values, and send the events listed in it when somebody touches it.
 
 ## For developers
 
-- A component is `{ id, name, group, width, height, fields, parts, areas }`, checked by `host/src/components.mjs`
+- A component is `{ id, name, group, theme, width, height, fields, parts, areas }` (`theme` only when it has a plate of its
+  own), checked by `host/src/components.mjs`
   (what is not known is left out). They are kept in `%LOCALAPPDATA%\CockpitCast\components.json`, pictures in
   `assets\`, named after their content.
 - A part of the type `group` is a component inside this one, whole, with its own fields: that is what *Ready to use* puts
   on a panel. At most 4 deep.
+- `CockpitKit.selector()` in `kit.js` makes a selector from a list of positions. The builder shows that list as long as the
+  component is exactly what `selector()` makes; after *Take it apart* and a change it is parts like any other.
 - `resolve()` in `host/public/components.js` fills in the fields and turns groups, ready-made parts and named colours into
   simple parts. The host does it, so **screens only know the simple parts**: `rect`, `ellipse`, `path`, `text`,
   `image`, `arc`, `scale`, `tape`. A new ready-made part needs no change in the display app.

@@ -13,12 +13,12 @@
     well: '#0a0b0d', seam: '#08090a', iron: '#5a5e65', steel: '#b9bdc4', ivory: '#e8e4d8', off: '#43474e',
     white: '#f4f3ee', green: '#2bd468', amber: '#ffb01f', red: '#ff453a', blue: '#4da6ff', cyan: '#38d3ea', magenta: '#ea64e2',
   };
-  const NAMES = { plate: 'Plate', ink: 'Print', dim: 'Quiet print', key: 'Keys', knob: 'Knobs', well: 'Dark window', seam: 'Seam', iron: 'Dark metal', steel: 'Light metal', ivory: 'Ivory', off: 'Unlit', white: 'White', green: 'Green', amber: 'Amber', red: 'Red', blue: 'Blue', cyan: 'Cyan', magenta: 'Magenta' };
+  const NAMES = { plate: 'Plate', ink: 'Label', dim: 'Quiet label', key: 'Keys', knob: 'Knobs', well: 'Dark window', seam: 'Seam', iron: 'Dark metal', steel: 'Light metal', ivory: 'Ivory', off: 'Unlit', white: 'White', green: 'Green', amber: 'Amber', red: 'Red', blue: 'Blue', cyan: 'Cyan', magenta: 'Magenta' };
   // A layout can put all its components on another plate.
   const THEMES = {
     graphite: { name: 'Graphite', colors: {} },
     black: { name: 'Black', colors: { plate: '#17181a', key: '#2c2f34', knob: '#1f2124' } },
-    grey: { name: 'Light grey', colors: { plate: '#9b9d9c', ink: '#16181b', dim: '#3b3f45', key: '#4a4e54' } },
+    grey: { name: 'Light grey', colors: { plate: '#9b9d9c', ink: '#16181b', dim: '#2b2f35', key: '#4a4e54' } },
     blue: { name: 'Blue grey', colors: { plate: '#5d7382', dim: '#d0d8dd', key: '#39444c' } },
     brown: { name: 'Brown grey', colors: { plate: '#756a5d', dim: '#d9d2c6', key: '#3b3732' } },
   };
@@ -55,7 +55,7 @@
   const PARTS = {
     plate: {
       group: 'Panel', name: 'Plate', w: 100, h: 100, note: 'What everything sits on. Put it at the back.', set: { screws: true },
-      fields: [['title', 'Name on it', 'text'], ['screws', 'Screws', 'check', false]],
+      fields: [['title', 'Title', 'text'], ['screws', 'Screws', 'check', false]],
       make: (p) => {
         const s = 7, d = 4, out = [rect(p.x, p.y, p.w, p.h, { main: true, radius: 7, fill: '@plate', shade: 'soft', bevel: 1.4, stroke: '@seam', line: 1.2 })];
         if (p.screws) for (const [x, y, a] of [[p.x + d, p.y + d, 0.3], [p.x + p.w - d - s, p.y + d, 1.9], [p.x + d, p.y + p.h - d - s, 1.2], [p.x + p.w - d - s, p.y + p.h - d - s, 0.8]]) out.push(...screw(x, y, s, a));
@@ -64,7 +64,7 @@
       },
     },
     label: {
-      group: 'Panel', name: 'Print', w: 80, h: 16, note: 'Words printed on the plate.', set: { text: 'NAME' },
+      group: 'Panel', name: 'Label', w: 80, h: 16, note: 'Words printed on the plate.', set: { text: 'NAME' },
       fields: [['text', 'Words', 'text'], ['level', 'Size', 'pick', [['name', 'Normal'], ['title', 'Large'], ['small', 'Small, quiet']]], ['align', 'Side', 'pick', [['center', 'Middle'], ['left', 'Left'], ['right', 'Right']]], ['color', 'Colour', 'color']],
       make: (p) => [text(p.x, p.y, p.w, p.h, p.text ?? '', { title: 15, small: 9.5 }[p.level] ?? 12.5, { main: true, align: p.align, color: p.color ?? (p.level === 'small' ? '@dim' : '@ink') })],
     },
@@ -250,5 +250,24 @@
       rect(x, y + half - 0.6, w, 1.2, { fill: '#00000080' }), mark(true, '@white', { opacity: 0.9 })];
   }
 
-  globalThis.CockpitKit = { COLORS, NAMES, THEMES, PARTS, color };
+  // ---- a whole control ----
+  /// A selector with these positions ([{ name, value }], 2 to MOST): a knob that points at the names around it. The names
+  /// and values are its fields (n1, v1, ...). The editor's list of positions makes it again with more or fewer.
+  const MOST = 10;
+  function selector({ label = 'SELECTOR', control = '', positions }) {
+    const n = positions.length, step = n === 2 ? 90 : Math.min(60, 300 / (n - 1)), turn = positions.map((_p, i) => Math.round((i - (n - 1) / 2) * step * 10) / 10), last = turn[n - 1];
+    const width = last > 60 ? 220 : 200, cx = width / 2, cy = 118, far = 78, wide = n > 6 ? 38 : 48, r1 = (v) => Math.round(v * 10) / 10;
+    const height = Math.max(200, Math.ceil(cy - far * Math.cos((last * Math.PI) / 180) + 20)), id = (k, i) => `${k}${i + 1}`, field = (f, name, kind, value) => ({ id: f, name, kind, value: String(value) });
+    const at = turn.map((a) => [r1(cx + far * Math.sin((a * Math.PI) / 180)), r1(cy - far * Math.cos((a * Math.PI) / 180))]);
+    return {
+      width, height,
+      fields: [field('label', 'Name', 'text', label), field('control', 'Control in the cockpit', 'control', control), ...positions.flatMap((p, i) => [field(id('n', i), `Position ${i + 1}: name`, 'text', p.name), field(id('v', i), `Position ${i + 1}: value`, 'number', p.value)])],
+      parts: [{ type: 'kit', kit: 'plate', x: 0, y: 0, w: width, h: height, name: 'Plate', title: '$label', screws: true },
+        ...at.map(([x, y], i) => ({ type: 'kit', kit: 'label', x: r1(x - wide / 2), y: r1(y - 9), w: wide, h: 18, text: `$${id('n', i)}` })),
+        { type: 'kit', kit: 'knob', x: cx - 50, y: cy - 50, w: 100, h: 100, name: 'Selector', bind: { rotate: { v: '[$control]', map: turn.map((a, i) => [`$${id('v', i)}`, a]) } }, look: 'pointer' }],
+      areas: [{ type: 'choose', x: 0, y: 24, w: width, h: height - 24, value: '[$control]', positions: at.map(([x, y], i) => ({ value: `$${id('v', i)}`, x, y, events: [`$control:$${id('v', i)}`], name: `$${id('n', i)}` })) }],
+    };
+  }
+
+  globalThis.CockpitKit = { COLORS, NAMES, THEMES, PARTS, color, selector, MOST };
 }

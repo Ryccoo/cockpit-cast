@@ -190,6 +190,16 @@ int choose(Map area, int now, double x, double y) {
   return best;
 }
 
+/// Where a finger can take hold of an area: a slider's reaches a little further than its way, so that the handle can
+/// also be taken at its outer half when it stands at an end. Never beyond the component [def].
+Rect touched(Map def, Map area) {
+  final box = _box(area);
+  if (area['type'] != 'slide') return box;
+  final more = box.longestSide / 10, whole = (Offset.zero & Size(_num(def['width'], double.infinity), _num(def['height'], double.infinity))).expandToInclude(box);
+  final wide = box.height >= box.width ? Rect.fromLTRB(box.left, box.top - more, box.right, box.bottom + more) : Rect.fromLTRB(box.left - more, box.top, box.right + more, box.bottom);
+  return wide.intersect(whole);
+}
+
 /// A slider moved by (dx, dy) from where it stood at [value].
 double slide(Map area, double value, double dx, double dy) {
   final box = _box(area), min = _num(area['min']), max = _num(area['max'], 100), step = _num(area['step']);
@@ -704,7 +714,7 @@ class ComponentItem extends StatelessWidget {
         Positioned.fill(child: picture),
         for (final (i, a) in areas.indexed)
           Positioned.fromRect(
-            rect: at + _box(a).topLeft * k & _box(a).size * k,
+            rect: at + touched(def, a).topLeft * k & touched(def, a).size * k,
             child: a['type'] == 'turn' ? _turn(a) : _Area(item: this, area: a, id: '$id/$i', k: k),
           ),
       ]);

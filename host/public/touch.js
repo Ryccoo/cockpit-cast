@@ -122,10 +122,10 @@
     function areas(parent, def, { x, y, k, key, states }) {
       const lit = [], stops = [];
       def.areas.forEach((a, i) => {
-        const el = document.createElement('div');
+        const el = document.createElement('div'), box = CockpitComponents.touched(a, def.width, def.height);
         el.className = 'area';
         el.dataset.press = '1';
-        Object.assign(el.style, { left: x + a.x * k + 'px', top: y + a.y * k + 'px', width: a.w * k + 'px', height: a.h * k + 'px' });
+        Object.assign(el.style, { left: x + box.x * k + 'px', top: y + box.y * k + 'px', width: box.w * k + 'px', height: box.h * k + 'px' });
         parent.appendChild(el);
         const name = `${key}/${i}`;
         if (a.type === 'turn') {
@@ -138,7 +138,7 @@
         }
         // One finger at a time on an area; more areas can have one each.
         const st = { until: 0, down: null };
-        lit.push({ area: a, how: () => (st.down || performance.now() < st.until ? 'pressed' : null) });
+        lit.push({ area: box, how: () => (st.down || performance.now() < st.until ? 'pressed' : null) });
         const act = AREA[a.type]?.(a, `${id()}/${name}`);
         if (!act) return;
         el.addEventListener('pointerdown', (e) => {
@@ -147,7 +147,7 @@
           const b = el.getBoundingClientRect();
           st.down = { id: e.pointerId, x: e.clientX, y: e.clientY };
           st.until = performance.now() + 150;
-          act.down(a.x + (e.clientX - b.left) / k, a.y + (e.clientY - b.top) / k);
+          act.down(box.x + (e.clientX - b.left) / k, box.y + (e.clientY - b.top) / k);
         });
         el.addEventListener('pointermove', (e) => { if (st.down?.id === e.pointerId) act.move?.((e.clientX - st.down.x) / k, (e.clientY - st.down.y) / k); });
         const end = () => { if (st.down) { st.down = null; act.up?.(); } };

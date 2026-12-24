@@ -230,6 +230,9 @@ Aircraft that show the different cases:
 - A still display sends one picture and then nothing until it changes. That is right.
 - **A control that goes back at once is held by hardware**: a lever or knob on the desk that sends its position all the
   time (flaps, for example). Look at what the sim gets before you search in CockpitCast.
+- **The Cessna's ignition key goes to R by itself** the first time it is put to OFF after START. The sim's own key
+  event (`MAGNETO1_OFF`) does the same; the second time it stays at OFF.
+- A window of ours that was started from a script may be behind the sim: `Save-Window` then takes a picture of the sim.
 - Presses from the sim PC itself are always allowed (while cockpit controls are on); test other devices over
   the LAN address.
 - A program of ours that ends with 3221225477 (0xC0000005) crashed:

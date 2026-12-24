@@ -419,7 +419,7 @@ Host to client:
 - **In a layout.** Connections get each component item with `options.def`: the component with its fields filled in, and only
   simple parts (`rect`, `ellipse`, `path`, `text`, `image`, `arc`, `scale`, `tape`) and plain colours. Screens draw that and
   need to know nothing else. `def` is missing when the component is deleted: the screen says so. A layout's optional
-  `theme` (`black`, `grey`, `blue`, `brown`) is already in those colours.
+  `theme` (`black`, `grey`, `blue`, `brown`), or the component's own, is already in those colours.
 - **Values.** Where a part has a value it is a formula of sim values (`host/public/values.js`), for example
   `[GEAR HANDLE POSITION, bool]`. The screen puts the formulas of its layout in `subscribeData`'s `vars` (at most 1024),
   and sends the message again when they change. `dataVars` then lists the gauges' values followed by those formulas; `data`
