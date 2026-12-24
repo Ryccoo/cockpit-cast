@@ -1,7 +1,7 @@
 name: cockpitcast
 description: "CockpitCast client: shows MSFS cockpit displays and steam gauges streamed from the CockpitCast host."
 publish_to: 'none'
-version: 0.4.1+20
+version: 0.5.0+21
 
 environment:
   sdk: ^3.14.0
