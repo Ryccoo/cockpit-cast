@@ -9,7 +9,7 @@
   // ---- colours ----
   // plate: what everything sits on; ink, dim: print on it. The rest is the same on every plate.
   const COLORS = {
-    plate: '#303237', ink: '#efede6', dim: '#a9adb3', key: '#3d4147', knob: '#26282c',
+    plate: '#303237', ink: '#efede6', dim: '#cdd0d5', key: '#3d4147', knob: '#26282c',
     well: '#0a0b0d', seam: '#08090a', iron: '#5a5e65', steel: '#b9bdc4', ivory: '#e8e4d8', off: '#43474e',
     white: '#f4f3ee', green: '#2bd468', amber: '#ffb01f', red: '#ff453a', blue: '#4da6ff', cyan: '#38d3ea', magenta: '#ea64e2',
   };
@@ -66,7 +66,7 @@
     label: {
       group: 'Panel', name: 'Label', w: 80, h: 16, note: 'Words printed on the plate.', set: { text: 'NAME' },
       fields: [['text', 'Words', 'text'], ['level', 'Size', 'pick', [['name', 'Normal'], ['title', 'Large'], ['small', 'Small, quiet']]], ['align', 'Side', 'pick', [['center', 'Middle'], ['left', 'Left'], ['right', 'Right']]], ['color', 'Colour', 'color']],
-      make: (p) => [text(p.x, p.y, p.w, p.h, p.text ?? '', { title: 15, small: 9.5 }[p.level] ?? 12.5, { main: true, align: p.align, color: p.color ?? (p.level === 'small' ? '@dim' : '@ink') })],
+      make: (p) => [text(p.x, p.y, p.w, p.h, p.text ?? '', { title: 15, small: 11 }[p.level] ?? 12.5, { main: true, align: p.align, color: p.color ?? (p.level === 'small' ? '@dim' : '@ink') })],
     },
     well: {
       group: 'Panel', name: 'Dark window', w: 80, h: 40, note: 'A sunken dark field, for numbers and lights.',

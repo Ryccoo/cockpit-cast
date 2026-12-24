@@ -212,7 +212,8 @@ export class Control extends EventEmitter {
   /// Lets go of what was pressed. In another aircraft it was not pressed: its switches stay as they are.
   letUp(owed) {
     const { event, aircraft } = owed;
-    if ((event.kind === 'B' || event.kind === 'L') && aircraft !== this.cockpit?.aircraft) return;
+    // (Pressed before its name was known: it is this one.)
+    if ((event.kind === 'B' || event.kind === 'L') && aircraft && aircraft !== this.cockpit?.aircraft) return;
     if (this.fire(event) === NOT_READY) this.owed.push(owed);
   }
 

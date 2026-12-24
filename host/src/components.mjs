@@ -185,7 +185,7 @@ const whole = (c) => { try { const checked = validate(c); return complete(c) ? c
 
 export class ComponentStore extends LayoutStore {
   constructor(dataDir) {
-    super(dataDir, { file: 'components.json', key: 'components', what: 'component', defaults: DEFAULTS, first: [], validate, whole });
+    super(dataDir, { file: 'components.json', key: 'components', what: 'component', defaults: DEFAULTS, first: [], validate, whole, comesBack: false }); // (a layout may count on what people made of it)
     this.assets = path.join(dataDir, 'assets');
     this.changedNames = new Map(); // since the start: 'component field' -> the short name it got
     this.drawn = new WeakMap(); // component -> Map(field values and theme -> { def, size }), as screens get it
@@ -214,6 +214,7 @@ export class ComponentStore extends LayoutStore {
       if (former.size) f.former = [...former].slice(0, 8);
     }
     for (const [a, b] of renamed) this.changedNames.set(`${component.id} ${a}`, b);
+    for (const id of now) this.changedNames.delete(`${component.id} ${id}`); // it means this one again
     return { component, renamed: Object.fromEntries(renamed) };
   }
 
@@ -228,8 +229,9 @@ export class ComponentStore extends LayoutStore {
 
   /// Layouts as screens get them: each component item with the component itself, its fields filled in.
   expand(layouts) {
-    return layouts.map((l) => {
-      if (!l.gauges.some((g) => g.type === 'component')) return l;
+    return layouts.map((as) => {
+      if (!as.gauges.some((g) => g.type === 'component')) return as;
+      const l = this.named(as); // (the layouts could not be written when a field got another name)
       let left = MAX_LAYOUT;
       return { ...l, gauges: l.gauges.map((g) => {
         if (g.type !== 'component') return g;
@@ -241,9 +243,10 @@ export class ComponentStore extends LayoutStore {
   }
 
   /// A component with these field values, or def: null when there is none (or it cannot be made: one bad item must
-  /// not take the layouts from every screen).
+  /// not take the layouts from every screen). While the file cannot be read there is none: the one that was delivered may
+  /// work another control than the one people made of it.
   drawnAs({ component, values }, theme) {
-    const c = this.get(component);
+    const c = this.held ? null : this.get(component);
     if (!c) return { def: null, size: 0 };
     if (!this.drawn.has(c)) this.drawn.set(c, new Map());
     const known = this.drawn.get(c), key = JSON.stringify([values, theme]);
@@ -308,8 +311,9 @@ export class ComponentStore extends LayoutStore {
     const cs = (Array.isArray(file.components) ? file.components : []).map(validate);
     const ls = (Array.isArray(file.layouts) ? file.layouts : []).map((l) => layouts.validate(l));
     if (!cs.length && !ls.length) throw new Error('there is no component or layout in this file');
-    this.ready();
-    if (ls.length) layouts.ready();
+    this.ready(true);
+    if (ls.length) layouts.ready(true);
+    const before = [this.layouts, this.defaultsSeen];
     const names = new Set(cs.flatMap(picturesOf));
     const pictures = Object.entries(file.assets ?? {}).filter(([name]) => names.has(name)).map(([name, data]) => [name, Buffer.from(String(data), 'base64')]);
     for (const [name, data] of pictures) if (this.assetName(data) !== name) throw new Error('a picture in this file is damaged');
@@ -339,6 +343,11 @@ export class ComponentStore extends LayoutStore {
     const components = add(this, cs);
     cs.forEach((c, i) => renamed.set(c.id, components[i]));
     for (const l of ls) for (const g of l.gauges) if (renamed.has(g.options?.component)) g.options.component = renamed.get(g.options.component);
-    return { components, layouts: add(layouts, ls), added, missing: [...names].filter((n) => !fs.existsSync(path.join(this.assets, n))).length };
+    let put;
+    try { put = add(layouts, ls); } catch (e) {
+      if (this.layouts !== before[0]) try { this.persist(...before); } catch (x) { log.warn(`the components of a file whose layouts could not be saved stay here: ${x.message}`); }
+      throw e;
+    }
+    return { components, layouts: put, added, missing: [...names].filter((n) => !fs.existsSync(path.join(this.assets, n))).length };
   }
 }

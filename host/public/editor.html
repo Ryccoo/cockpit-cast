@@ -656,9 +656,15 @@ let refs = {};               // vfe/vno from the host's aircraft profile
 let currentId = null;        // selected layout id
 let draft = null;            // editable copy of the selected layout
 let dirty = false;
+let base = '';               // what the host had when draft was made from it (textOf)
+let sent = null;             // draft as it was sent to be saved, until the host says that it is
+let saving = false;          // ... and there is no answer yet
+let told = false;            // the person knows that Save takes the place of another one
+let leaving = null;          // the layout that is being deleted, or 'all'
 let selId = null;            // selected gauge id
 let putThere = null;         // the layout a component was just put on: once saved, it says what comes next
-let pendingSelect = null;    // layout id to select after the next 'layouts' message
+let pendingSelect = null;    // a new layout: selected once it is saved, if draft is still as it was then (pendingFrom)
+let pendingFrom = null;
 let dataMode = 'demo';       // 'live' (host data) or 'demo' (synthetic flight in this page)
 
 const $ = (id) => document.getElementById(id);
@@ -905,7 +911,7 @@ function connect() {
     appsSub = false;
     updateAppsSub();
   };
-  ws.onclose = () => { connected = false; appsSub = false; setConn(); setTimeout(connect, 2000); };
+  ws.onclose = () => { connected = false; appsSub = false; noAnswer(); setConn(); setTimeout(connect, 2000); };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
@@ -941,8 +947,9 @@ function connect() {
     else if (m.type === 'recorded') Designer.onRecorded(m);
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
-    else if (m.type === 'pressRefused' || m.type === 'error') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
-    else if (m.type === 'layoutSaved') { showErr(putThere && !screens.some((s) => s.steam === putThere) ? 'It is saved. Now choose this layout for a screen: Screens, at the left. For an aircraft with glass displays (G1000), choose it in the column of that aircraft.' : '', true); putThere = null; }
+    else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
+    else if (m.type === 'error') { noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
+    else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(putThere && !screens.some((s) => s.steam === putThere) ? 'It is saved. Now choose this layout for a screen: Screens, at the left. For an aircraft with glass displays (G1000), choose it in the column of that aircraft.' : '', true); putThere = null; }
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
 }
@@ -958,19 +965,62 @@ function onLayouts(list) {
   layouts = list;
   // Screens get each component itself with the layout; here it comes from the library (designer.js).
   for (const l of layouts) for (const g of l.gauges) if (g.type === 'component') delete g.options.def;
-  if (pendingSelect && layouts.some((l) => l.id === pendingSelect)) { currentId = pendingSelect; pendingSelect = null; draft = null; }
-  if (!currentId || !layouts.some((l) => l.id === currentId)) { currentId = layouts[0]?.id ?? null; draft = null; }
+  if (leaving === 'all' || (leaving && !layouts.some((l) => l.id === leaving))) { if (leaving === 'all' || leaving === currentId) { currentId = null; dirty = false; } leaving = null; }
+  // (One that another window deleted stays while there are changes to it.)
+  if (!layouts.some((l) => l.id === currentId) && !(draft && dirty)) { currentId = layouts[0]?.id ?? null; draft = null; }
   // (The same as it was, e.g. another layout was saved: a choice under way for something on it still finds it.)
-  if (!draft || (!dirty && JSON.stringify(draft) !== JSON.stringify(layouts.find((l) => l.id === currentId)))) loadDraft();
+  if (!draft || (!dirty && JSON.stringify(draft) !== JSON.stringify(stored()))) loadDraft();
+  else if (dirty && !saving) elsewhere();
   Designer.bar();
   renderLayouts();
   renderScreens();
   if (previewShown()) renderPreview();
 }
+/// The host's copy of the selected layout.
+const stored = () => layouts.find((l) => l.id === currentId);
+/// What a layout says, in whatever order.
+const textOf = (l) => (l ? JSON.stringify(l, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)) : '');
+/// There are changes here, and the host tells its layouts: is this one still what they were made on?
+function elsewhere() {
+  const text = textOf(stored());
+  // It was saved, only the answer was lost with the connection.
+  if (sent !== null && text === textOf(JSON.parse(sent))) return onLayoutSaved(currentId);
+  told = false;
+  if (text !== base) showErr(text ? 'This layout was changed outside this window. Save puts yours in its place, Revert shows the other one.' : 'This layout was deleted outside this window. Save puts yours back.');
+}
+function onLayoutSaved(id) {
+  if (id === pendingSelect) {
+    pendingSelect = null;
+    if (JSON.stringify(draft) !== pendingFrom) return; // work went on here meanwhile
+    if (id === putThere) selId = 'component1';
+    currentId = id;
+    return loadDraft();
+  }
+  if (id !== currentId || !draft || sent === null) return;
+  const asSent = JSON.stringify(draft) === sent;
+  sent = null;
+  saving = told = false;
+  base = textOf(stored());
+  // (Changed again meanwhile: that is still to be saved.)
+  if (asSent && JSON.stringify(draft) !== JSON.stringify(stored())) return loadDraft();
+  if (asSent) dirty = false;
+  renderToolbar();
+  renderLayouts();
+}
+/// What was asked for was refused, or its answer is lost: the changes are still here.
+function noAnswer() {
+  if (pendingSelect) putThere = null;
+  pendingSelect = leaving = null;
+  saving = false;
+  renderToolbar();
+}
+const AWAY = 'CockpitCast does not answer: nothing was saved. It connects again by itself; then try once more.';
 function loadDraft() {
-  const l = layouts.find((x) => x.id === currentId);
+  const l = stored();
   draft = l ? clone(l) : null;
-  dirty = false;
+  base = textOf(l);
+  sent = null;
+  dirty = saving = told = false;
   disarm(); // "Delete?" was asked about another one
   if (!draft?.gauges.some((g) => g.id === selId)) selId = null;
   renderAll();
@@ -979,7 +1029,7 @@ function markDirty() { dirty = true; renderToolbar(); renderLayouts(); }
 
 // ---- layouts list ----
 function renderLayouts() {
-  $('layouts').innerHTML = layouts.map((l) => {
+  $('layouts').innerHTML = (draft && !stored() ? [...layouts, draft] : layouts).map((l) => {
     const used = screens.filter((s) => s.steam === l.id).map((s) => s.id).join(', ');
     return `<div class="item ${l.id === currentId ? 'active' : ''}" data-id="${esc(l.id)}"><span>${esc(l.id === currentId && draft ? draft.name : l.name)}${l.id === currentId && dirty ? ' *' : ''}</span><small>${used ? 'screen ' + esc(used) : ''}</small></div>`;
   }).join('');
@@ -1009,24 +1059,30 @@ function uniqueId(base) {
   while (layouts.some((l) => l.id === n)) n = `${id}-${i++}`;
   return n;
 }
+/// Saved at once, and selected when the host has it. Returns whether it is on its way.
+function addLayout(layout) {
+  if (!send({ type: 'saveLayout', layout })) return false;
+  pendingSelect = layout.id;
+  pendingFrom = JSON.stringify(draft);
+  return true;
+}
 $('btnNew').onclick = () => {
   if (dirty && !confirmLeave()) return;
-  const id = uniqueId('my-layout');
-  pendingSelect = id;
-  dirty = false;
-  send({ type: 'saveLayout', layout: { id, name: 'New layout', width: 1200, height: 800, gauges: [] } });
+  if (!addLayout({ id: uniqueId('my-layout'), name: 'New layout', width: 1200, height: 800, gauges: [] })) showErr(AWAY);
 };
 $('btnDup').onclick = () => {
   if (!draft) return;
   const l = clone(draft);
   l.id = uniqueId(draft.id + '-copy');
   l.name = draft.name + ' (copy)';
-  pendingSelect = l.id;
-  dirty = false;
-  send({ type: 'saveLayout', layout: l });
+  if (!addLayout(l)) showErr(AWAY);
 };
-const disarm = armButton($('btnDel'), 'Delete?', () => { if (draft) { send({ type: 'deleteLayout', id: draft.id }); currentId = null; dirty = false; } });
-armButton($('btnReset'), 'Really reset?', () => { dirty = false; currentId = null; send({ type: 'resetLayouts' }); });
+const disarm = armButton($('btnDel'), 'Delete?', () => {
+  if (!draft) return;
+  if (!stored()) { dirty = false; return onLayouts(layouts); } // deleted already
+  if (send({ type: 'deleteLayout', id: draft.id })) leaving = draft.id; else showErr(AWAY);
+});
+armButton($('btnReset'), 'Really reset?', () => { if (send({ type: 'resetLayouts' })) leaving = 'all'; else showErr(AWAY); });
 
 function armButton(btn, armedText, action) {
   const text = btn.textContent;
@@ -1408,19 +1464,23 @@ function updateAppsSub() {
 
 // ---- toolbar ----
 function renderToolbar() {
-  $('btnSave').disabled = !dirty;
+  $('btnSave').disabled = !dirty || saving;
   $('btnRevert').disabled = !dirty;
-  $('dirty').textContent = dirty ? 'Unsaved changes' : '';
+  $('dirty').textContent = saving ? 'Saving…' : dirty ? 'Unsaved changes' : '';
 }
 $('btnSave').onclick = save;
 $('btnRevert').onclick = () => { loadDraft(); showErr(''); };
 $('grid').onchange = renderStage;
 function save() {
-  if (!draft || !dirty) return;
-  send({ type: 'saveLayout', layout: draft });
-  dirty = false;
+  if (!draft || !dirty || saving) return;
+  if (stored() && textOf(stored()) !== base && !told) {
+    told = true;
+    return showErr('This layout was changed outside this window since you opened it. Save again to put yours in its place, or Revert to see the other one.');
+  }
+  if (!send({ type: 'saveLayout', layout: draft })) return showErr(AWAY);
+  sent = JSON.stringify(draft);
+  saving = true;
   renderToolbar();
-  renderLayouts();
 }
 
 // ---- stage (editor) ----
@@ -1966,9 +2026,7 @@ function putOnLayout(id, component) {
   if (!id) {
     const c = Designer.list().find((x) => x.id === component), k = Math.min(3, 1200 / c.width, 800 / c.height), w = Math.round(c.width * k), h = Math.round(c.height * k);
     const made = uniqueId(c.name);
-    if (!send({ type: 'saveLayout', layout: { id: made, name: c.name, width: 1200, height: 800, gauges: [{ id: 'component1', type: 'component', x: Math.round((1200 - w) / 2), y: Math.round((800 - h) / 2), w, h, options: { component, values: {} } }] } })) return Designer.note('CockpitCast does not answer: no layout was made. It connects again by itself; then try once more.');
-    pendingSelect = made;
-    selId = 'component1';
+    if (!addLayout({ id: made, name: c.name, width: 1200, height: 800, gauges: [{ id: 'component1', type: 'component', x: Math.round((1200 - w) / 2), y: Math.round((800 - h) / 2), w, h, options: { component, values: {} } }] })) return Designer.note('CockpitCast does not answer: no layout was made. It connects again by itself; then try once more.');
     putThere = made;
     return setTab('layouts');
   }

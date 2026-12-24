@@ -54,8 +54,75 @@ test('a component that cannot be saved: the layouts are not put back to what the
   assert.match(errors(h.say({ type: 'saveComponent', component: component('taxi'), renamed: { ctl: 'taxi' } }))[0], /another program/);
   assert.deepEqual(onDisk(dir), { ctl: 'L:MINE' });
   free(file('components.json'));
+  assert.match(errors(h.say({ type: 'saveComponent', component: component('taxi'), renamed: { ctl: 'taxi' } }))[0], /look at what is there/);
   assert.deepEqual(errors(h.say({ type: 'saveComponent', component: component('taxi'), renamed: { ctl: 'taxi' } })), []);
   assert.deepEqual(onDisk(dir), { taxi: 'L:MINE' });
+});
+
+test('a change made while the defaults were shown does not take the place of what the file has', (t) => {
+  const dir = scratch(), file = (n) => path.join(dir, n), nameOf = (store, id) => store.list().find((x) => x.id === id).name;
+  new LayoutStore(dir).save({ ...layout({}), id: 'my-layout', name: 'My own' });
+  new ComponentStore(dir).save({ ...component(), id: 'my-panel', name: 'My own' });
+  const free = lock(t, file('layouts.json'), file('components.json')), h = host(dir);
+  // The window does not know these two, so new ones get the same ids.
+  const say = [{ type: 'saveLayout', layout: { ...layout({}), id: 'my-layout', name: 'New' } }, { type: 'saveComponent', component: { ...component(), id: 'my-panel', name: 'New' } }];
+  for (const m of say) assert.match(errors(h.say(m))[0], /another program/);
+  free(file('layouts.json'));
+  free(file('components.json'));
+  for (const m of say) assert.match(errors(h.say(m))[0], /look at what is there/);
+  assert.deepEqual([nameOf(h.layouts, 'my-layout'), nameOf(h.components, 'my-panel')], ['My own', 'My own']);
+  for (const m of say) assert.deepEqual(errors(h.say(m)), [], 'now they know');
+});
+
+test('what people made of a ready-made switch cannot be read: screens show no switch, not the delivered one that works another control', (t) => {
+  const dir = scratch(), file = path.join(dir, 'components.json'), first = host(dir), mine = JSON.parse(JSON.stringify(first.components.get('toggle-switch')).replaceAll('B:DEICE_PITOT_1', 'L:PUMP'));
+  first.say({ type: 'saveComponent', component: mine });
+  first.say({ type: 'saveLayout', layout: layout({ label: 'PUMP' }, 'toggle-switch') });
+  const def = (h) => h.components.expand(h.layouts.list()).find((l) => l.id === 'mine').gauges[0].options.def, sends = (h) => def(h).areas[0].positions[1].events;
+  assert.deepEqual(sends(first), ['L:PUMP:1']);
+  const free = lock(t, file), h = host(dir);
+  assert.equal(def(h), null);
+  free(file);
+  h.components.ready(true);
+  assert.deepEqual(sends(h), ['L:PUMP:1']);
+  // Damaged: gone until the person puts it back.
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  j.components.find((c) => c.id === 'toggle-switch').parts = 'broken';
+  fs.writeFileSync(file, JSON.stringify(j));
+  const later = host(dir);
+  assert.deepEqual([def(later), later.components.readyMade()['toggle-switch']], [null, 'deleted']);
+  assert.deepEqual(errors(later.say({ type: 'restoreComponents', ids: ['toggle-switch'] })), []);
+  assert.deepEqual(sends(later), ['B:DEICE_PITOT_1:1']);
+});
+
+test('the layouts cannot be written: the component is as before; and when it cannot be put back either, layouts still say it for the right field', (t) => {
+  const dir = made(), h = host(dir), rename = fs.renameSync, change = { type: 'saveComponent', component: component('taxi'), renamed: { ctl: 'taxi' } };
+  const presses = (x) => x.components.expand(x.layouts.list()).find((l) => l.id === 'mine').gauges[0].options.def.areas[0].events;
+  let wrong = (to) => to.endsWith('layouts.json');
+  t.mock.method(fs, 'renameSync', (a, b) => { if (wrong(String(b))) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); return rename(a, b); });
+  assert.match(errors(h.say(change))[0], /layouts.json cannot be written/);
+  assert.deepEqual([h.components.get('sw').fields[0].id, onDisk(dir), presses(h)], ['ctl', { ctl: 'L:MINE' }, ['L:MINE:!']]);
+  let written = 0;
+  wrong = (to) => to.endsWith('layouts.json') || (to.endsWith('components.json') && ++written > 1);
+  assert.match(errors(h.say(change))[0], /layouts.json cannot be written/);
+  assert.deepEqual([h.components.get('sw').fields[0].id, onDisk(dir)], ['taxi', { ctl: 'L:MINE' }]);
+  assert.deepEqual(presses(h), ['L:MINE:!']);
+  assert.deepEqual(presses(host(dir)), ['L:MINE:!'], 'also after the next start');
+});
+
+test('a file whose layouts cannot be saved leaves no components behind', (t) => {
+  const dir = scratch(), h = host(dir), rename = fs.renameSync, count = h.components.list().length;
+  t.mock.method(fs, 'renameSync', (a, b) => { if (String(b).endsWith('layouts.json')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); return rename(a, b); });
+  assert.throws(() => h.components.importFile({ cockpitcast: 1, components: [{ ...component(), id: 'with' }], layouts: [layout({}, 'with')] }, h.layouts), /cannot be written/);
+  assert.deepEqual([h.components.list().length, new ComponentStore(dir).get('with')], [count, null]);
+});
+
+test('a file that another program has open for a moment is written all the same', (t) => {
+  const store = new LayoutStore(scratch()), rename = fs.renameSync;
+  let busy = 2;
+  t.mock.method(fs, 'renameSync', (a, b) => { if (busy-- > 0) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); return rename(a, b); });
+  store.save(layout({}));
+  assert.ok(new LayoutStore(path.dirname(store.file)).list().some((l) => l.id === 'mine'));
 });
 
 test('no room on the disk: a component and the layouts change together or not at all', (t) => {
@@ -132,14 +199,14 @@ test('a component in the file without its lists, as a person may write it, gets 
   assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('unreadable')), []);
 });
 
-test('a damaged default comes back as it was delivered; one the person deleted does not', () => {
+test('a damaged ready-made component is left out like a deleted one: the window offers to put both back', () => {
   const dir = scratch(), file = path.join(dir, 'components.json');
   new ComponentStore(dir).delete('knob');
   const j = JSON.parse(fs.readFileSync(file, 'utf8'));
   j.components.find((c) => c.id === 'selector').parts = 'broken';
   fs.writeFileSync(file, JSON.stringify(j));
   const store = new ComponentStore(dir);
-  assert.equal(store.readyMade().selector, 'same');
+  assert.equal(store.readyMade().selector, 'deleted');
   assert.equal(store.readyMade().knob, 'deleted');
   assert.equal(fs.readdirSync(dir).filter((f) => f.includes('unreadable')).length, 1);
 });

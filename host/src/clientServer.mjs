@@ -439,7 +439,7 @@ export class ClientServer {
       case 'deleteComponent':
         if (!c.local) return this.send(c, { type: 'error', message: COMPONENTS_HERE });
         try {
-          this.layouts?.ready(); // where it is used must be known
+          this.layouts?.ready(true); // where it is used must be known
           const id = String(msg.id ?? ''), users = this.layouts?.list().filter((l) => l.gauges.some((g) => g.type === 'component' && g.options.component === id)) ?? [];
           if (users.length) throw new Error(`this component is on ${users.map((l) => `"${l.name}"`).join(', ')}: take it off there first`);
           this.components.delete(id);
@@ -791,14 +791,14 @@ export class ClientServer {
   }
 
   /// Changes components (change()) whose fields get other short names, [{ id, renamed }], and what the layouts say for
-  /// them: both, or nothing.
+  /// them: both, or nothing. The components first: they know the names of before, so layouts that are not written after
+  /// all still say it for the right field (ComponentStore.named).
   withLayouts(list, change) {
-    const undo = [];
-    try {
-      for (const { id, renamed } of list) if (this.layouts) undo.unshift(this.layouts.renameFields(id, renamed));
-      change();
-    } catch (e) {
-      for (const back of undo) try { back(); } catch (x) { log.warn(`the layouts could not be put back: ${x.message}`); }
+    const { components } = this, before = [components.list(), components.defaultsSeen];
+    if (list.some(({ renamed }) => Object.keys(renamed).length)) this.layouts?.ready(true);
+    change();
+    try { this.layouts?.renameFields(list); } catch (e) {
+      try { components.persist(...before); } catch (x) { log.warn(`a component could not be put back: ${x.message}`); }
       throw e;
     }
   }

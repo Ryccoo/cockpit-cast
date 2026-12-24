@@ -363,7 +363,7 @@ test('a field with another short name: layouts and copies made before it still s
   const dir = scratch(t), layouts = new LayoutStore(dir), store = new ComponentStore(dir), LAYOUT = 'p';
   const field = (id) => ({ ...lamp(), fields: [{ id, name: 'Control', kind: 'control', value: 'L:DEFAULT' }], parts: [], areas: [{ type: 'press', x: 0, y: 0, w: 9, h: 9, events: [`$${id}:!`] }] });
   // As the host does it (clientServer.mjs).
-  const save = (c, told) => { const { component, renamed } = store.renames(c, told); layouts.renameFields(component.id, renamed); store.save(component); };
+  const save = (c, told) => { const { component, renamed } = store.renames(c, told); store.save(component); layouts.renameFields([{ id: component.id, renamed }]); };
   const put = (values) => layouts.save(store.named(layouts.validate({ id: LAYOUT, name: 'P', width: 500, height: 500, gauges: [{ id: 'a', type: 'component', x: 0, y: 0, w: 90, h: 90, options: { component: 'lamp', values } }] })));
   const presses = () => store.expand(layouts.list()).find((l) => l.id === LAYOUT).gauges[0].options.def.areas[0].events[0];
   save(field('ctl'));
@@ -383,6 +383,14 @@ test('a field with another short name: layouts and copies made before it still s
   save({ ...field('taxi'), fields: [...field('taxi').fields, { id: 'ctl', kind: 'text', value: '' }] }); // the name means something else now
   put({ ctl: 'words' });
   assert.equal(presses(), 'L:DEFAULT:!');
+  // The name of before is used for another field, which then goes: what a layout said for that one is for nobody.
+  const f = (id, value) => ({ id, name: id, kind: 'control', value }), two = (fields, main) => ({ ...field(main), fields });
+  save(two([f('old1', 'L:OWN')], 'old1'));
+  save(two([f('power', 'L:OWN')], 'power'), { old1: 'power' });
+  save(two([f('power', 'L:OWN'), f('old1', 'L:X')], 'power'));
+  put({ old1: 'L:HORN' });
+  save(two([f('power', 'L:OWN')], 'power'));
+  assert.equal(presses(), 'L:OWN:!');
   assert.deepEqual(validate({ ...lamp(), fields: [{ id: 'a', former: ['ok', 'Not ok', 3, null] }] }).fields[0].former, ['ok']);
 });
 

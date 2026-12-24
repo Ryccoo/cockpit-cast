@@ -212,16 +212,19 @@ const Designer = (() => {
   function onComponents(list, came = {}) {
     lib = list;
     readyMade = came;
-    const stored = lib.find((c) => c.id === d?.id), lost = unsure;
+    const stored = lib.find((c) => c.id === d?.id), lost = unsure, made = lib.some((c) => c.id === waitFor) ? waitFor : null;
+    if (made) waitFor = null;
+    else if (back && waitFor) { waitFor = null; note(AWAY); } // the connection was lost before the host had it
     unsure = null;
+    back = false;
     // The connection was lost before the host answered: it was saved when that is what the host has now.
     if (lost !== null && stored && textOf(noFormer(stored)) === textOf(noFormer(JSON.parse(lost)))) { saving = lost; onSaved(d.id); }
-    if (waitFor && lib.some((c) => c.id === waitFor)) { const id = waitFor; waitFor = null; load(id); }
+    if (made && !dirty) load(made);
     else if (d && replaced === d.id) load(d.id, true);
     else if (d && !fresh && saving === null && (!stored || textOf(stored) !== base)) {
       // Another window did that. What is being made here stays.
       if (!dirty) { if (!finding && !dragging) load(d.id, true); }
-      else { told = true; note(stored ? 'Another window changed this component too. Save puts yours in its place, Revert shows the other one.' : 'Another window deleted this component. Save puts yours back.'); }
+      else { told = document.body.dataset.tab === 'components'; note(stored ? 'Another window changed this component too. Save puts yours in its place, Revert shows the other one.' : 'Another window deleted this component. Save puts yours back.'); }
     }
     replaced = null;
     renderLibrary();
@@ -305,10 +308,12 @@ const Designer = (() => {
   const AWAY = 'CockpitCast does not answer: nothing was saved. It connects again by itself; then try once more.';
   let saving = null;         // d as it was sent to the host: saved once the host says so
   let unsure = null;         // the same, when the connection was lost before it did
+  let back = false;          // connected again: the library that comes next tells what the host has
   /// Returns whether it is on its way.
   function save() {
     if (!d || (!dirty && !fresh)) return false;
     // A new one gets its short name from its name, now that it has one.
+    const { id } = d;
     if (fresh) { d.id = freeId(d.name); last = JSON.stringify(d); }
     const stored = lib.find((c) => c.id === d.id);
     if (stored && textOf(stored) !== base && !told) {
@@ -318,7 +323,7 @@ const Designer = (() => {
     }
     // Fields with another short name than before: the layouts keep what they say for them.
     const renamed = Object.fromEntries(d.fields.filter((f) => f.was && f.was !== f.id).map((f) => [f.was, f.id]));
-    if (!send({ type: 'saveComponent', component: JSON.parse(textOf(d)), renamed })) { note(AWAY); return false; }
+    if (!send({ type: 'saveComponent', component: JSON.parse(textOf(d)), renamed })) { d.id = id; last = JSON.stringify(d); note(AWAY); return false; }
     saving = last;
     return true;
   }
@@ -342,7 +347,7 @@ const Designer = (() => {
     then?.();
   }
   /// The host refused something.
-  function onError(message) { waitFor = after = replaced = saving = null; note(message); }
+  function onError(message) { unsure = saving ?? unsure; waitFor = after = replaced = saving = null; note(message); } // (maybe something else: then the library shows that it was saved)
   /// To a layout, saved first if it must be; layout: its id, or '' for a new one.
   function put(layout) {
     const go = () => putOnLayout(layout, d.id);
@@ -767,7 +772,7 @@ const Designer = (() => {
     const text = (k, name, max) => label(name, h('input', { value: d[k], maxlength: max, onchange: (e) => rename(k, e.target.value.trim()) }));
     const came = readyMade[d.id];
     const field = (f, i) => h('details', { class: 'grp', open: opened.has(f.id), ontoggle: (e) => { if (e.target.open) opened.add(f.id); else opened.delete(f.id); } }, h('summary', {}, f.name, h('small', {}, ` $${f.id}`)),
-      label('Name', h('input', { value: f.name, onchange: (e) => { f.name = e.target.value; edited(); } })),
+      label('Name', h('input', { value: f.name, maxlength: 60, onchange: (e) => { f.name = e.target.value; edited(); } })),
       label('Short name', h('input', { value: f.id, spellcheck: 'false', onchange: (e) => renameField(f, e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_')) })),
       label('Kind', pickInput(f.kind, [['text', 'Text'], ['number', 'Number'], ['control', 'Control in the cockpit'], ['value', 'Value'], ['event', 'Event'], ['color', 'Colour']], (v) => { f.kind = v; edited(); })),
       label('Starts with', fieldInput(f, f.value, (v) => { f.value = String(v ?? ''); edited(); }, fillAll)),
@@ -803,7 +808,7 @@ const Designer = (() => {
     if (f.kind === 'control') return controlInput(v, set, fill);
     if (f.kind === 'value') return valueInput(v, set, fill, isWhen(f.name));
     if (f.kind === 'event') return eventInput(v, set, { fill });
-    return h('input', { value: v ?? '', onchange: (e) => set(e.target.value) });
+    return h('input', { value: v ?? '', maxlength: 400, onchange: (e) => set(e.target.value) });
   }
   /// A button that acts on the second click, within 8 s, but not on a double click. (Drawn again for something else, it
   /// starts from the first.)
@@ -834,12 +839,12 @@ const Designer = (() => {
       if (kind === 'check') return label(name, h('span', {}, h('input', { type: 'checkbox', checked: v ?? extra, onchange: (e) => set(k)(e.target.checked) })));
       if (kind === 'value') return label(name, valueInput(v, set(k), fillAll, isWhen(name)));
       if (kind === 'events') return label(name, eventsInput(v, set(k), fillAll));
-      if (kind === 'names') return label(name, tableRows(v ?? [], set(k), (w, put) => h('input', { value: w, onchange: (e) => put(e.target.value) }), (rows) => [(+rows.at(-1)?.[0] || 0) + (rows.length ? 1 : 0), 'WORD']));
+      if (kind === 'names') return label(name, tableRows(v ?? [], set(k), (w, put) => h('input', { value: w, maxlength: 40, onchange: (e) => put(e.target.value) }), (rows) => [(+rows.at(-1)?.[0] || 0) + (rows.length ? 1 : 0), 'WORD']));
       if (kind === 'points') return label(name, h('span', { class: 'col' }, pickInput('', [['', 'Drag the corners, or take one'], ...Object.keys(SHAPES).map((n) => [n, n])], (n) => { if (n) set(k)(SHAPES[n]); }),
         h('span', { class: 'row tight' }, h('button', { class: 'small', onclick: () => { const q = p.points, a = q.at(-1) ?? [0, 0], b = q[0] ?? [1, 1]; set(k)([...q, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]); } }, '+ Corner'), p.points.length > 2 ? h('button', { class: 'small', onclick: () => set(k)(p.points.slice(0, -1)) }, '− Corner') : null)));
       if (kind === 'asset') return label(name, h('button', { class: 'small', onclick: () => choosePicture((asset) => set(k)(asset)) }, 'Choose another…'));
       if (kind === 'positions') return positionsForm(p, set(k));
-      return label(name, h('input', { value: v ?? '', placeholder: extra ?? '', onchange: (e) => set(k)(e.target.value || undefined) }));
+      return label(name, h('input', { value: v ?? '', maxlength: 200, placeholder: extra ?? '', onchange: (e) => set(k)(e.target.value || undefined) }));
     };
     const at = (k) => numInput(p[k], (v) => set(k)(v ?? 0), '', 'wh'.includes(k) ? { least: LEAST, need: true } : { need: true }), where = [label('Position', h('span', { class: 'row tight' }, at('x'), at('y'))), label('Size', h('span', { class: 'row tight' }, at('w'), at('h')))];
     if (p.type === 'group') return [h('h2', {}, p.name || kindOf(p)),
@@ -851,7 +856,7 @@ const Designer = (() => {
     return [h('h2', {}, isArea(p) ? `Touch area: ${AREA_NAMES[p.type]}` : kindOf(p)),
       p.type === 'kit' && KIT.PARTS[p.kit].note ? h('div', { class: 'hint' }, KIT.PARTS[p.kit].note) : null,
       isArea(p) ? h('div', { class: 'hint' }, { press: 'A finger presses it. With "When let go" it acts while held, and lets go by itself if the screen is lost.', choose: 'A tap puts the control in a position.', turn: 'A drag turns it, like the knobs of a layout: up or right is right. A tap selects it.', slide: 'A drag moves it from where it is now.' }[p.type]) : null,
-      label('Name', h('input', { value: p.name ?? '', placeholder: String(nameOf(p) ?? ''), onchange: (e) => set('name')(e.target.value.trim() || undefined) })),
+      label('Name', h('input', { value: p.name ?? '', maxlength: 40, placeholder: String(nameOf(p) ?? ''), onchange: (e) => set('name')(e.target.value.trim() || undefined) })),
       ...where,
       ...(p.type === 'kit' ? KIT.PARTS[p.kit].fields : FORMS[p.type]).map(input),
       ...(isArea(p) ? [] : [label('Angle', numInput(p.rotate, set('rotate'), '0')), label('Opacity', numInput(p.opacity, set('opacity'), '1')), h('h2', {}, 'Follows a value'), ...bindForms(p)]),
@@ -899,7 +904,7 @@ const Designer = (() => {
     if (!list) return [];
     const put = (l) => { remake(c, l); edited(); };
     return [h('h2', {}, 'Positions'), h('div', { class: 'hint' }, 'They come by themselves when you find the control by moving it through all of them.'), h('div', { class: 'dzpos' }, h('small', {}, 'Name'), h('small', {}, 'Value'), h('span', {}),
-      list.flatMap((p, i) => [h('input', { value: p.name, title: 'What is written there', onchange: (e) => put(list.with(i, { ...p, name: e.target.value.trim() })) }), numInput(p.value, (v) => put(list.with(i, { ...p, value: v })), '', { need: true }),
+      list.flatMap((p, i) => [h('input', { value: p.name, maxlength: 40, title: 'What is written there', onchange: (e) => put(list.with(i, { ...p, name: e.target.value.trim() })) }), numInput(p.value, (v) => put(list.with(i, { ...p, value: v })), '', { need: true }),
         h('button', { type: 'button', class: 'icon', title: 'Remove', disabled: list.length <= 2, onclick: () => put(list.filter((_x, j) => j !== i)) }, '×')])),
       list.length < KIT.MOST ? h('button', { type: 'button', class: 'small', onclick: () => put([...list, { name: String(list.length), value: Math.max(...list.map((p) => +p.value || 0)) + 1 }]) }, '+ Add a position') : null].filter(Boolean);
   }
@@ -932,7 +937,7 @@ const Designer = (() => {
       h('button', { class: 'primary', style: 'width:100%', onclick: () => learnPositions(p) }, 'Find them in the cockpit…'),
       h('div', { class: 'hint' }, 'What is written there and how the knob turns are parts of your own: change them to fit. (The Selector under Add does all of it by itself.)'),
       ...list.map((q, i) => h('details', { class: 'grp', open: true }, h('summary', {}, q.name || `Position ${i + 1}`, h('small', {}, ` ${q.value}`)),
-        label('Name', h('input', { value: q.name ?? '', onchange: (e) => set(list.with(i, { ...q, name: e.target.value })) })),
+        label('Name', h('input', { value: q.name ?? '', maxlength: 40, onchange: (e) => set(list.with(i, { ...q, name: e.target.value })) })),
         label('Value', numInput(q.value, (v) => set(list.with(i, { ...q, value: v ?? 0 })))),
         label('Sends', eventsInput(q.events, (v) => set(list.with(i, { ...q, events: v })), fillAll)),
         near ? label('Place', h('span', { class: 'row tight' }, numInput(q.x, (v) => set(list.with(i, { ...q, x: v }))), numInput(q.y, (v) => set(list.with(i, { ...q, y: v }))))) : null,
@@ -1333,7 +1338,7 @@ const Designer = (() => {
     set shown(f) { wantedBy = f; },
     /// The Components section comes up, or Live / Demo changed.
     shownNow() { askForValues(); render(); },
-    connected() { asked = null; unsure = saving; saving = after = waitFor = replaced = null; send({ type: 'subscribeComponents' }); askForValues(true); if (finding) send({ type: 'recordControls', on: true }); },
+    connected() { asked = null; unsure = saving ?? unsure; back = true; saving = after = replaced = null; send({ type: 'subscribeComponents' }); askForValues(true); if (finding) send({ type: 'recordControls', on: true }); },
     note,
   };
 })();

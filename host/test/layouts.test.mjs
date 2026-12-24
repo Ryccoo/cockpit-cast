@@ -135,6 +135,7 @@ test('a file that another program has open is never written over, and is read as
   for (const change of [() => store.save(layout([])), () => store.delete('six-pack'), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /another program is using layouts\.json/);
   assert.equal(read(file, 'utf8'), mine);
   locked = false;
+  assert.throws(() => store.save(layout([])), /look at what is there/); // made on the defaults: refused once
   store.save(layout([]));
   const now = JSON.parse(read(file, 'utf8')).layouts.map((l) => l.id);
   assert.ok(now.includes('mine') && now.includes('test'));
@@ -158,17 +159,18 @@ test('what could not be written does not count', (t) => {
   let told = 0;
   store.on('change', () => told++);
   t.mock.method(fs, 'writeFileSync', () => { throw new Error('ENOSPC'); });
-  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields('x', { a: 'b' }), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /ENOSPC/);
+  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /ENOSPC/);
   assert.equal(JSON.stringify(store.list()), saved);
   assert.deepEqual(store.defaultsSeen, seen);
   assert.equal(told, 0);
 });
 
 test('a damaged layout in the file is left out, and the file as it was is kept', (t) => {
-  const dir = scratch(t), bad = [null, 'x', { id: 'a' }, { id: 'b', gauges: [null] }, { id: 'c', gauges: [{ type: 'component' }] }, { id: 'd', gauges: [{ type: 'component', options: { component: 'x' } }] }];
+  const dir = scratch(t), bad = [null, 'x', { id: 'a' }, { id: 'b', gauges: [null] }, { id: 'c', gauges: [{ type: 'component' }] }, { id: 'd', gauges: [{ type: 'component', options: { component: 'x' } }] }, { id: 'six-pack', gauges: 'broken' }];
   const text = JSON.stringify({ layouts: [...bad, { ...layout([]), id: 'good' }], defaultsSeen: {} });
   fs.writeFileSync(path.join(dir, 'layouts.json'), text);
   const ids = new LayoutStore(dir).list().map((l) => l.id);
+  assert.ok(ids.includes('six-pack'), 'one that came with CockpitCast comes back');
   assert.ok(ids.includes('good') && !ids.some((id) => ['a', 'b', 'c', 'd'].includes(id)));
   const kept = fs.readdirSync(dir).filter((f) => f.startsWith('layouts.unreadable-'));
   assert.equal(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), text);
@@ -193,11 +195,12 @@ test('a field of a component gets another short name: every layout keeps what it
   let told = 0;
   store.on('change', () => told++);
   // "old" was removed from the component, and another field has its name now.
-  store.renameFields('switch', { control: 'switch_name', label: 'old' });
+  const rename = (renamed) => store.renameFields([{ id: 'switch', renamed }]);
+  rename({ control: 'switch_name', label: 'old' });
   assert.deepEqual(values(), [{ switch_name: 'B:PITOT', old: 'PITOT' }, { control: 'B:X' }, {}]);
-  store.renameFields('switch', { switch_name: 'old', old: 'switch_name' });
+  rename({ switch_name: 'old', old: 'switch_name' });
   assert.deepEqual(values()[0], { old: 'B:PITOT', switch_name: 'PITOT' }, 'two that swap');
   assert.equal(told, 2);
-  for (const none of [undefined, null, {}, { nothere: 'x' }, { old: 'Not a name' }, { old: '__proto__' }, 'x', [1]]) store.renameFields('switch', none);
+  for (const none of [undefined, null, {}, { nothere: 'x' }, { old: 'Not a name' }, { old: '__proto__' }, 'x', [1]]) rename(none);
   assert.equal(told, 2, 'nothing to change: nothing is told');
 });

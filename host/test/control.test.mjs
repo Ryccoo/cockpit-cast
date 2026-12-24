@@ -399,6 +399,13 @@ test('letting go waits until the control is listed, and is never done in another
   assert.deepEqual(sent, []);
   control.release(c, { id: 'k' });
   assert.ok(sent.length, 'a key event of the sim ends in any aircraft');
+  // Pressed as the sim had not told yet which aircraft it is.
+  cockpit.aircraft = null;
+  down('L:START:0');
+  cockpit.aircraft = 'tbm';
+  sent.length = 0;
+  control.release(c, { id: 'a' });
+  assert.deepEqual(sent, ['L START set 0']);
 });
 
 test('a press that did not go down needs no letting go', (t) => {
