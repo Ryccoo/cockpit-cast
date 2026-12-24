@@ -41,6 +41,8 @@ const int kMaxDisplays = 16;
 const int kSlots = 3;
 const uint64_t kProbeCellBytes = 512;  // D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT
 const uint64_t kDecayMs = 5000;
+const uint64_t kStaleMs = 1500;     // the hook redraws every page each second: not drawn into for longer, the sim
+                                    // may have gone on in another texture (of the same size: nothing is reported)
 const uint64_t kFreeIdleMs = 5000;     // readback buffers of unwatched displays are freed after this
 const uint64_t kSizeTrustMs = 10000;   // a watched display not found by size this long: track all sizes
 const uint64_t kReprobeMs = 2000;   // watched displays not found yet: look again this often
@@ -375,7 +377,9 @@ bool IsMapped(ID3D12Resource* r) {
 }
 
 // Move new candidates into the tracked list; let go of textures nobody draws into any more.
-void UpdateTracked(uint64_t now, uint64_t completed) {
+// Returns whether a display's texture is no longer drawn into (kStaleMs).
+bool UpdateTracked(uint64_t now, uint64_t completed) {
+    bool stale = false;
     std::vector<ID3D12Resource*> fresh;
     {
         std::lock_guard<std::mutex> lock(g_candMutex);
@@ -391,7 +395,9 @@ void UpdateTracked(uint64_t now, uint64_t completed) {
             auto it = g_seen.find(t.res);
             uint64_t last = it != g_seen.end() ? it->second.lastMs : 0;
             bool unwanted = !g_trackAny || !SizeWanted(t.desc);
-            if ((now - last > kDecayMs || unwanted) && completed >= t.lastUseFence) {
+            stale = stale || (now > last + kStaleMs && IsMapped(t.res));
+            // last can be a moment after now: another thread draws meanwhile.
+            if ((now > last + kDecayMs || unwanted) && completed >= t.lastUseFence) {
                 for (auto& d : g_displays)
                     if (d->mapped == t.res) {
                         LogFileOnly("%s: texture %p no longer drawn; unmapped", d->id.c_str(), (void*)t.res);
@@ -443,6 +449,7 @@ void UpdateTracked(uint64_t now, uint64_t completed) {
         g_tracked.push_back(t);
         g_forceProbe = true;
     }
+    return stale;
 }
 
 // Should this display be part of the next probe? Only watched ones: those not found yet, and (when
@@ -930,6 +937,9 @@ void UpdateTrackRules(uint64_t now) {
         // Size unknown, or not found by size for a while (the hook's size may be off): all sizes.
         if (d->cfg.texW <= 0 || d->cfg.texH <= 0 || (!d->mapped && now - d->watchedSinceMs > kSizeTrustMs)) filter = false;
         else sizes.push_back({uint64_t(d->cfg.texW), UINT(d->cfg.texH)});
+        // Found in one of another size (the hook's size is off): keep that one, or it is let go and found again.
+        const Tracked* t = d->mapped ? FindTracked(d->mapped) : nullptr;
+        if (t && (t->desc.Width != uint64_t(d->cfg.texW) || t->desc.Height != UINT(d->cfg.texH))) sizes.push_back({t->desc.Width, t->desc.Height});
     }
     std::lock_guard<std::mutex> lock(g_candMutex);
     if (any == g_trackAny && filter == g_sizeFilter && sizes == g_wantSizes) return;
@@ -1034,7 +1044,7 @@ void RunFrame() {
     if (wantLocal) OpenShare();
     if (g_share) InterlockedExchange(&g_share->heartbeat, long(GetTickCount()));
 
-    UpdateTracked(now, completed);
+    bool stale = UpdateTracked(now, completed);
 
     bool anyMissing = false, anyFound = false, resizing = false;
     for (auto& d : g_displays) {
@@ -1042,7 +1052,7 @@ void RunFrame() {
         anyMissing = anyMissing || WantsProbe(*d, false);
         anyFound = anyFound || (WantsProbe(*d, true) && d->mapped);
     }
-    bool recheck = anyFound && now - g_lastRecheckMs >= (resizing ? 500 : kRecheckMs);
+    bool recheck = anyFound && now - g_lastRecheckMs >= (resizing || stale ? 500 : kRecheckMs);
     uint64_t probeEvery = resizing ? 50 : g_forceProbe ? 250 : kReprobeMs;
     bool wantProbe = !g_probePending && !g_tracked.empty() &&
                      ((anyMissing && now - g_lastProbeMs >= probeEvery) || recheck);
