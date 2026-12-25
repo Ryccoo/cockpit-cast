@@ -7,8 +7,7 @@
 #   CockpitCast-Client-flutterpi-arm64.tar.gz  the same, 64-bit OS
 #   install-pi.sh                         sets the flutter-pi version up on a Pi (curl ... | bash)
 #   SHA256SUMS.txt                        checksums (the updater checks downloads against them)
-# It also builds the Android app (APK and Play Store bundle) as a test artifact of the run, not
-# attached to the release (see the android job).
+# The Android app is not built at the moment (see the android job, which is switched off).
 # The file names have no version in them, so .../releases/latest/download/<name> always gets the latest.
 # The tag must match the version in host/package.json, client/pubspec.yaml and client/lib/about.dart.
 # Betas: a tag with a suffix (v0.2.5-beta.1, same version in the code) becomes a GitHub pre-release; see
@@ -149,12 +148,14 @@ jobs:
           name: flutterpi-${{ matrix.arch }}
           path: dist/*
 
+  # SWITCHED OFF: devices use the web browser (/view). To build it again, delete the line "if: false".
   # Android test build for our own devices, NOT attached to the release: the Android app is planned for
   # the Play Store. Signed with the upload key from the secrets ANDROID_KEYSTORE_BASE64 and
   # ANDROID_KEYSTORE_PASSWORD (alias "upload"). Artifacts of a public repo can be downloaded by any
   # signed-in GitHub user, so the APK and bundle are uploaded only inside a 7z archive encrypted with
   # the keystore password; without the secrets nothing is uploaded (the job still checks that it builds).
   android:
+    if: false
     needs: version
     runs-on: ubuntu-latest
     steps:
@@ -205,8 +206,8 @@ jobs:
   release:
     needs: [version, windows, linux, flutterpi]
     # The Windows build is required; a failed Linux or flutter-pi build only leaves its file out.
-    # Android is built above as a test artifact only and is not attached here (planned for the Play
-    # Store), so only the Windows, Linux and flutter-pi artifacts are downloaded (by name).
+    # The Android test build (switched off above) is never attached here, so only the Windows, Linux and
+    # flutter-pi artifacts are downloaded (by name).
     # Only for a version tag: a manual run (Run workflow) just builds, as a test, and publishes nothing.
     if: ${{ !cancelled() && needs.windows.result == 'success' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
