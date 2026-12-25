@@ -183,8 +183,11 @@ tested in `client/test/version_test.dart`.
 
 ## Android test builds
 
-The Android app is not published with the releases; it is planned for the Play Store. The release
-workflow builds it on every run, signed with the upload key:
+**Switched off at the moment:** Android devices use the web browser (`/view`). To build the app again,
+delete the line `if: false` of the `android` job in `.github/workflows/release.yml`.
+
+The Android app is not published with the releases; it is planned for the Play Store. When the job is on,
+the release workflow builds it on every run, signed with the upload key:
 - **APK:** for testing on your own devices.
 - **App bundle (`.aab`):** for the Play Store.
 
@@ -192,7 +195,7 @@ Both go into an encrypted `CockpitCast-Client-android.7z` on the run's page (Art
 Its password is the keystore password. Workflow artifacts of a public repo can be downloaded by any
 signed-in GitHub user, which is why they're encrypted.
 
-**Run workflow** on the Actions tab builds everything as a test and publishes nothing. Only a
+**Run workflow** on the Actions tab builds everything that is switched on as a test and publishes nothing. Only a
 version tag publishes a release.
 
 Signing:
