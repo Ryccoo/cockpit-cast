@@ -118,7 +118,7 @@ former monitor page (now the window's Status and Help).
   see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi).
 - **macOS.**
 - **Any device with a modern web browser** (a phone, a tablet, a laptop), with nothing to install: see
-  [Screens in a web browser](#screens-in-a-web-browser). Tried on Android so far; not yet on an iPhone or iPad.
+  [Screens in a web browser](#screens-in-a-web-browser). Works on Android, iPhone, iPad, Windows, Mac and Linux.
 
 Android and iOS apps are planned for later (app stores).
 
@@ -499,7 +499,7 @@ textures, with no JPEG, no network and no second app on the graphics card's busy
 Any device with a modern web browser on the same network (a phone, a tablet, a laptop) can show a screen,
 with nothing to install. In the CockpitCast window, **Screens** shows each screen's address under it,
 with a **Copy** button, for example `http://192.168.1.54:8800/view?screen=1`. Open it on the device.
-Tried on Android so far; not yet on an iPhone or iPad.
+Works on Android, iPhone, iPad, Windows, Mac and Linux.
 
 - `/view` without a screen asks which screen the device shows, and remembers it. Tap the screen
   with **two fingers** (or right-click it) for *Full screen* and *Choose another screen*. On an iPhone or iPad, *Add to
