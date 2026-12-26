@@ -6,6 +6,7 @@
 //   V: { get(key, fallback), knows(key), live }
 //   drawButton(ctx, w, h, options, { pressed, dim }), drawKnob(ctx, w, h, options, state),
 //   drawPanel(ctx, w, h, options), drawLabel(ctx, w, h, options, unit): bezel items
+//   redraw(ctx, w, h, item, state, seen): one of all these, only when it changed (the way to draw them)
 
 (function () {
   'use strict';
@@ -513,5 +514,37 @@
     }
   }
 
-  window.CockpitGauges = { drawGauge, drawButton, drawKnob, drawPanel, drawLabel };
+  /// Did something in this list change since the last time? seen remembers it.
+  function changed(seen, how) {
+    if (seen.how?.length === how.length && how.every((x, i) => Object.is(x, seen.how[i]))) return false;
+    seen.how = how;
+    return true;
+  }
+  const KNOB_STATE = ['ring', 'outer', 'inner', 'pushed', 'selected']; // all that drawKnob looks at
+  // Changes far below what a needle or a digit shows do not count: values of the sim are never quite still (as
+  // client/lib/gauges/gauge_base.dart does).
+  const same = (a, b) => Object.is(a, b) || Math.abs(a - b) <= 1e-5 * Math.max(1, Math.min(1000, Math.abs(b))); // (at most 0.01, high up too)
+  const shown = (k, v) => (k === 'localTime' || k === 'zuluTime' ? Math.floor(v) : v); // a clock moves once a second
+
+  /// A piece of a layout (button, knob, panel, label or gauge), drawn only when it would look different from the last
+  /// time; seen remembers that (another canvas is empty, so it is drawn there). True when it was drawn. key: what stands for its options, where they are edited in
+  /// place. Nothing is drawn again without a change: a bezel of 60 pieces, drawn 60 times a second, left an old tablet
+  /// no time for the video in it.
+  function redraw(ctx, w, h, g, { pressed = false, dim = false, knob = {}, unit = 1, dpr = 1, V = null, key = g.options }, seen) {
+    const { type, options } = g, bezel = { button: [pressed, dim], knob: KNOB_STATE.map((k) => knob[k]), panel: [], label: [unit] }[type];
+    const news = changed(seen, [ctx, type, key, w, h, dpr, ...(bezel ?? [V.live])]);
+    if (!news && (bezel || seen.values.every(([read, k, fb, v]) => same(shown(k, V[read](k, fb)), shown(k, v))))) return false;
+    if (type === 'button') drawButton(ctx, w, h, options, { pressed, dim });
+    else if (type === 'knob') drawKnob(ctx, w, h, options, knob);
+    else if (type === 'panel') drawPanel(ctx, w, h, options);
+    else if (type === 'label') drawLabel(ctx, w, h, options, unit);
+    else {
+      seen.values = [];
+      const note = (read) => (k, fb) => { const v = V[read](k, fb); seen.values.push([read, k, fb, v]); return v; };
+      drawGauge(ctx, w, h, type, options, { live: V.live, get: note('get'), knows: note('knows') });
+    }
+    return true;
+  }
+
+  window.CockpitGauges = { drawGauge, drawButton, drawKnob, drawPanel, drawLabel, redraw, changed };
 })();

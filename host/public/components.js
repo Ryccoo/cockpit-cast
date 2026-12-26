@@ -5,7 +5,8 @@
 // must get right (both test suites read it).
 //
 // The host sends screens components already filled in: only the simple parts below, with plain colours. Ready-made
-// parts and colour names (kit.js) are turned into those by resolve().
+// parts and colour names (kit.js) are turned into those by resolve(). The glass displays in it ({ type: 'display', x, y,
+// w, h, display: its id, fit }) come apart from its parts, as displays: the host makes glass items of the layout of them.
 //
 // Component: { id, name, group, width, height, fields: [{ id, name, kind, value }], parts: [...], areas: [...] }
 // Strings may hold $field, replaced by the value given where the component is placed. A part of type 'group' is a
@@ -88,7 +89,7 @@
 
   /// A ready-made part (kit.js) or a group as simple parts; a simple one as it is. What the part follows, its parts follow.
   function simple(p) {
-    if (p.type === 'group') return p.parts.flatMap(simple).map((q) => resized(q, inGroup(p)));
+    if (p.type === 'group') return p.parts.flatMap(simple).map((q) => resized(p.theme ? colored(q, p.theme) : q, inGroup(p)));
     if (p.type !== 'kit') return [p];
     const pivot = pivotOf(p), { rotate, x, y, opacity, show, ...looks } = p.bind ?? {}, moves = { rotate, x, y };
     return (globalThis.CockpitKit?.PARTS[p.kit]?.make(p) ?? []).map(({ main, still, ...c }) => {
@@ -107,25 +108,55 @@
   const COLORED = ['fill', 'stroke', 'color'];
   // Screens know only colours like #20c060; what is none of these (a field may hold anything) is not drawn.
   const inColor = (c, theme) => { const s = globalThis.CockpitKit?.color(c, theme) ?? c; return /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s) ? s : 'none'; };
-  // Only what lies on the component can be touched: the display app takes no finger beside it.
+  /// A simple part with plain colours.
+  function colored(p, theme) {
+    const q = { ...p };
+    for (const k of COLORED) if (typeof q[k] === 'string') q[k] = inColor(q[k], theme);
+    if (!q.bind) return q;
+    q.bind = { ...q.bind };
+    for (const k of COLORED) if (q.bind[k]?.map) q.bind[k] = { ...q.bind[k], map: q.bind[k].map.map(([v, c]) => [v, inColor(c, theme)]) };
+    return q;
+  }
+  // Only what lies on the component can be touched: the display app takes no finger beside it. A display is kept on it too.
   function onIt(def, a) {
     const x = Math.max(0, a.x), y = Math.max(0, a.y);
     return { ...a, x, y, w: Math.min(def.width, a.x + a.w) - x, h: Math.min(def.height, a.y + a.h) - y };
   }
   /// A filled-in component as it is drawn: only simple parts and plain colours. theme: kit.js.
   function plain(def, theme) {
-    const parts = def.parts.flatMap(simple);
-    for (const p of parts) {
-      for (const k of COLORED) if (typeof p[k] === 'string') p[k] = inColor(p[k], theme);
-      if (!p.bind) continue;
-      p.bind = { ...p.bind };
-      for (const k of COLORED) if (p.bind[k]?.map) p.bind[k] = { ...p.bind[k], map: p.bind[k].map.map(([v, c]) => [v, inColor(c, theme)]) };
-    }
-    return { ...def, parts: JSON.parse(JSON.stringify(parts)), areas: areasOf(def).map((a) => onIt(def, a)).filter((a) => a.w > 0 && a.h > 0) };
+    const all = def.parts.flatMap(simple), displays = all.filter((p) => p.type === 'display').map((p) => onIt(def, p)).filter((p) => p.w > 0 && p.h > 0);
+    const parts = all.filter((p) => p.type !== 'display').map((p) => colored(p, theme));
+    return { ...def, parts: JSON.parse(JSON.stringify(parts)), areas: areasOf(def).map((a) => onIt(def, a)).filter((a) => a.w > 0 && a.h > 0), ...(displays.length ? { displays } : {}) };
   }
   /// Both: the component as screens get it.
   /// theme: the layout's plate; a component can have its own instead.
   const resolve = (component, given, theme) => plain(fill(component, given), component.theme ?? theme);
+
+  /// Two of the same instrument have two displays, "...-1" and "...-2": the keys of a frame go with the display chosen for
+  /// it. What two fields of it become then, if it has them: unit (a number), which one its keys name, and keys (a text), how
+  /// those start ("AS430", for the second "AS430_2").
+  function unitOf(fields, display) {
+    const n = /-(\d)$/.exec(display ?? '')?.[1] ?? '1', out = {};
+    for (const f of fields) {
+      if (f.id === 'unit' && f.kind === 'number') out.unit = n;
+      if (f.id === 'keys' && f.kind === 'text') out.keys = String(f.value).replace(/_\d$/, '') + (n === '1' ? '' : `_${n}`);
+    }
+    return out;
+  }
+
+  /// The group at place i of a component as its parts and touch areas, each where it is now, for one's own design. The
+  /// group's settings become what they are now; one that is a setting of the component around it stays that ("${unit}").
+  function apart(component, i) {
+    const now = fill(component).parts[i], kept = fill({ ...component, fields: (component.fields ?? []).map((f) => ({ ...f, value: `\${${f.id}}` })) }).parts[i];
+    // (Not in a group inside it: that one sees the settings around it only through its own, which are filled in here.)
+    const both = (a, b) => {
+      if (typeof a === 'string') return typeof b === 'string' ? b : a;
+      if (Array.isArray(a)) return a.map((x, n) => both(x, b?.[n]));
+      return a && typeof a === 'object' && a.type !== 'group' ? Object.fromEntries(Object.entries(a).map(([k, x]) => [k, both(x, b?.[k])])) : a;
+    };
+    const own = (k) => now[k].map((q, n) => resized(both(q, kept[k][n]), inGroup(now)));
+    return { parts: own('parts'), areas: own('areas') };
+  }
 
   /// Every formula a filled-in component needs from the host.
   function formulas(def) {
@@ -154,8 +185,12 @@
     const b = p.bind?.[prop];
     return b?.v ? mapValue(b.map, V.get(b.v, 0), !!b.step) : fb;
   };
-  const boundNumber = (p, prop, V, fb) => num(bound(p, prop, V, fb), fb);
-  const boundColor = (p, prop, V, fb) => { const c = bound(p, prop, V, p[prop] ?? fb); return typeof c === 'string' ? c : p[prop] ?? fb; };
+  /// What a part shows of a value: look(V). redraw() keeps these to see whether the part would look different now. A
+  /// number that is no more than slack away does not: values of the sim are never quite still. (What is seen counts,
+  /// not the value: the last bit of a flap's way can be the step that turns its light on. As in the app.)
+  const shows = (V, look, slack = 0) => (V.shows ? V.shows(look, slack) : look(V));
+  const boundNumber = (p, prop, V, fb, slack = 0.01) => (p.bind?.[prop]?.v ? shows(V, (now) => num(bound(p, prop, now, fb), fb), slack) : num(fb));
+  const boundColor = (p, prop, V, fb) => { const own = p[prop] ?? fb; return p.bind?.[prop]?.v ? shows(V, (now) => { const c = bound(p, prop, now, own); return typeof c === 'string' ? c : own; }) : own; };
 
   /// A number as people read it: factor, decimals, leading zeros; or the word for it (names).
   function format(v, { names, factor = 1, decimals = 0, pad = 0 } = {}) {
@@ -267,7 +302,7 @@
   }
   function text(c, p, V, px) {
     let s = p.text ?? '';
-    if (p.value) s = (s || '{}').replace('{}', () => format(V.get(p.value, 0), p));
+    if (p.value) { const own = s || '{}'; s = shows(V, (now) => own.replace('{}', () => format(now.get(p.value, 0), p))); }
     const size = num(p.size, 20), align = ['left', 'right'].includes(p.align) ? p.align : 'center', lines = s.split('\n');
     const x = align === 'left' ? p.x : align === 'right' ? p.x + p.w : p.x + p.w / 2;
     const color = boundColor(p, 'color', V, '#ffffff');
@@ -281,7 +316,7 @@
     const line = num(p.line, 10), r = Math.min(p.w, p.h) / 2 - line / 2, min = num(p.min), max = num(p.max, 100);
     const at = (v) => num(p.from, -120) + (near(max, min) ? 0 : clamp((v - min) / (max - min), 0, 1)) * (num(p.to, 120) - num(p.from, -120));
     const from = at(num(p.start, min)), to = at(num(p.end, max));
-    const end = from + (to - from) * clamp(boundNumber(p, 'reveal', V, 1), 0, 1);
+    const end = from + (to - from) * clamp(boundNumber(p, 'reveal', V, 1, 0.0005), 0, 1);
     const color = boundColor(p, 'color', V, '#ffffff');
     if (r <= 0 || near(end, from) || color === 'none') return;
     Object.assign(c, { strokeStyle: color, lineWidth: line, lineCap: 'butt' });
@@ -309,7 +344,7 @@
   }
   // A strip of numbers that moves behind a window: the value is at the middle. Taller than wide: up and down.
   function tape(c, p, V) {
-    const v = V.get(p.value, 0), upright = p.h >= p.w, len = upright ? p.h : p.w, span = num(p.span, 100), per = len / span, size = num(p.size, 16);
+    const upright = p.h >= p.w, len = upright ? p.h : p.w, span = num(p.span, 100), v = shows(V, (now) => now.get(p.value, 0), span * 0.0002), per = len / span, size = num(p.size, 16);
     const major = num(p.major, 20), minor = num(p.minor, major) || major, color = boundColor(p, 'color', V, '#ffffff'), line = num(p.line, 2), end = p.side === 'end', wrap = num(p.wrap);
     // (Beyond a thousand million marks a number has no room for one more: it would never end.)
     if (color === 'none' || !(span > 0) || !(minor > 0) || span / minor > 400 || !(Math.abs(v / minor) < 1e9)) return;
@@ -341,8 +376,8 @@
   }
 
   function drawPart(c, p, V, px, picture) {
-    if (p.bind?.show?.v && !boundNumber(p, 'show', V, 1)) return;
-    const opacity = clamp(num(p.opacity, 1) * boundNumber(p, 'opacity', V, 1), 0, 1);
+    if (p.bind?.show?.v && !shows(V, (now) => !!num(bound(p, 'show', now, 1), 1))) return;
+    const opacity = clamp(num(p.opacity, 1) * boundNumber(p, 'opacity', V, 1, 0.0005), 0, 1);
     if (opacity <= 0) return;
     c.save();
     c.globalAlpha *= opacity;
@@ -354,7 +389,7 @@
     }
     if (p.bind?.reveal?.v && p.type !== 'arc') {
       // Only a share of it shows, from one side: a bar.
-      const part = clamp(boundNumber(p, 'reveal', V, 1), 0, 1), from = p.revealFrom ?? 'bottom', w = p.w * part, h = p.h * part;
+      const part = clamp(boundNumber(p, 'reveal', V, 1, 0.0005), 0, 1), from = p.revealFrom ?? 'bottom', w = p.w * part, h = p.h * part;
       c.beginPath();
       if (from === 'left') c.rect(p.x, p.y, w, p.h);
       else if (from === 'right') c.rect(p.x + p.w - w, p.y, w, p.h);
@@ -379,8 +414,9 @@
     return { k, x: (w - def.width * k) / 2, y: (h - def.height * k) / 2 };
   }
 
+  const INNER_RING = 0.58; // of a knob with two rings: how large the inner one is (kit.js draws it so)
   /// Draws a filled-in component in w x h. V: { get(formula, fallback) }; picture(asset): a loaded image or null;
-  /// lit: touch areas to mark, [{ area, how: 'pressed' | 'selected' }]. V.live === false: the values are old, and it says so.
+  /// lit: touch areas to mark, [{ area, how: 'pressed' | 'selected' | 'outer' | 'inner' (that ring of a knob) }]. V.live === false: the values are old, and it says so.
   function draw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}) {
     c.clearRect(0, 0, w, h);
     const { k, x, y } = place(def, w, h);
@@ -388,8 +424,13 @@
     c.translate(x, y); c.scale(k, k);
     for (const p of def.parts) drawPart(c, p, V, k * dpr, picture);
     for (const { area: a, how } of lit) {
-      c.fillStyle = how === 'selected' ? 'rgba(41,204,92,0.3)' : 'rgba(255,255,255,0.14)';
-      box(c, a.x, a.y, a.w, a.h, Math.min(a.w, a.h) * (a.type === 'turn' ? 0.5 : 0.12));
+      c.fillStyle = how === 'pressed' ? 'rgba(255,255,255,0.14)' : 'rgba(41,204,92,0.3)';
+      if (how === 'outer' || how === 'inner') {
+        const cx = a.x + a.w / 2, cy = a.y + a.h / 2, r = Math.min(a.w, a.h) / 2, inner = r * INNER_RING;
+        c.beginPath();
+        c.arc(cx, cy, how === 'inner' ? inner : r, 0, Math.PI * 2);
+        if (how === 'outer') c.arc(cx, cy, inner, 0, Math.PI * 2, true);
+      } else box(c, a.x, a.y, a.w, a.h, Math.min(a.w, a.h) * (a.type === 'turn' ? 0.5 : 0.12));
       c.fill();
     }
     if (V.live === false && formulas(def).length) {
@@ -400,14 +441,16 @@
     c.restore();
   }
 
-  /// The same, but only when something in it is not as it was last time (a screen has many of these). seen: {} at first,
-  /// kept by the caller for this canvas. Returns whether it was drawn.
+  /// The same, but only when it would look different from last time (a screen has many of these). seen: {} at first,
+  /// kept by the caller. Returns whether it was drawn.
   function redraw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}, seen) {
-    const how = [w, h, dpr, V.live, ...lit.map((l) => def.areas.indexOf(l.area) + l.how)].join();
-    if (seen.def === def && seen.how === how && [...seen.values].every(([f, v]) => V.get(f, 0) === v) && [...seen.pictures].every(([a, img]) => picture(a) === img)) return false;
-    Object.assign(seen, { def, how, values: new Map(), pictures: new Map() });
-    const once = (map, k, read) => { if (!map.has(k)) map.set(k, read(k)); return map.get(k); };
-    draw(c, w, h, def, { live: V.live, get: (f) => once(seen.values, f, () => V.get(f, 0)) }, { lit, dpr, picture: picture && ((a) => once(seen.pictures, a, picture)) });
+    const how = [w, h, dpr, V.live, ...lit.flatMap(({ area: a, how }) => [a.x, a.y, a.w, a.h, how])].join();
+    const still = ({ look, slack, was }) => { const now = look(V); return Object.is(now, was) || (typeof now === 'number' && Math.abs(now - was) <= slack); };
+    // (Another canvas is empty, whatever was drawn on the last one.)
+    if (seen.on === c && seen.def === def && seen.how === how && seen.looks.every(still) && [...seen.pictures].every(([a, img]) => picture(a) === img)) return false;
+    Object.assign(seen, { on: c, def, how, looks: [], pictures: new Map() });
+    const shown = (look, slack) => { const was = look(V); seen.looks.push({ look, slack, was }); return was; };
+    draw(c, w, h, def, { live: V.live, shows: shown }, { lit, dpr, picture: picture && ((a) => { if (!seen.pictures.has(a)) seen.pictures.set(a, picture(a)); return seen.pictures.get(a); }) });
     return true;
   }
 
@@ -483,5 +526,5 @@
   /// An event with {} replaced by the number. Key events take whole numbers.
   const eventWith = (event, v) => event.replaceAll('{}', String(event.startsWith('K:') ? Math.round(v) : Number(v.toFixed(6))));
 
-  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith };
+  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith, unitOf, apart, INNER_RING };
 }

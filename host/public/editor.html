@@ -53,8 +53,8 @@
   .dzview { display: flex; gap: 16px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; } .dzview label { display: flex; gap: 6px; align-items: center; } .dzview select { width: auto; padding: 3px 6px; } .dzview input { width: auto; }
   #dzTitle { width: 170px; flex: none; line-height: 1.25; } #dzTitle > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #dzTitle small { height: 1.25em; color: var(--muted); } #dzTitle small.dirty { color: #ffcf7a; }
   #componentsPage .center > .toolbar { flex-wrap: nowrap; } #componentsPage .center > .toolbar > * { flex: none; } #componentsPage .center > .toolbar > .grow { flex: 1; } #componentsPage .center > .toolbar button { white-space: nowrap; }
-  @media (max-width: 1690px) { #componentsPage { grid-template-columns: 200px minmax(0, 1fr) 300px; } #dzTitle { width: 110px; } #componentsPage .center > .toolbar { gap: 5px; padding-left: 8px; padding-right: 8px; } #dzPut { width: 120px !important; } }
-  @media (max-width: 1370px) { #componentsPage .center > .toolbar { flex-wrap: wrap; height: auto; row-gap: 6px; } }
+  @media (max-width: 1690px) { #componentsPage { grid-template-columns: 200px minmax(0, 1fr) 300px; } #dzTitle { width: 110px; } #componentsPage .center > .toolbar { gap: 5px; padding-left: 8px; padding-right: 8px; } #dzPut { width: 146px !important; } }
+  @media (max-width: 1378px) { #componentsPage .center > .toolbar { flex-wrap: wrap; height: auto; row-gap: 6px; } }
   .center > .dznote { background: #26282c; } .dznote { min-height: 28px; padding: 4px 12px; color: #ffb4ae; font-size: 13px; } .dznote.good, .err.good { color: #84e0a4; } #dzHomeNote:empty { display: none; }
   #dzAsk { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; } #dzAsk::backdrop { background: #000000a0; } #dzAsk p { margin: 0 0 14px; }
   .complaint { grid-column: 2; color: #ffb4ae; font-size: 12px; } .dzpos { display: grid; grid-template-columns: 1fr 80px auto; gap: 5px 6px; align-items: center; } .dzpos small { color: var(--muted); } .dzpos .complaint { grid-column: 1 / -1; }
@@ -96,7 +96,16 @@
   button.small { font-size: 12px; padding: 3px 8px; }
   input.swatch { width: 34px; flex: none; padding: 1px; height: 30px; }
   input.wrong { border-color: var(--danger); }
-  .live { white-space: nowrap; } .live.bad { white-space: normal; color: #ffb4ae; }
+  .live { white-space: nowrap; } .live.bad { white-space: normal; color: #ffb4ae; } .live.idle { color: var(--muted); }
+  /* What has a line of its own under it, or buttons beside it, takes the whole width: its label stands above. */
+  label.f:has(> .col), label.f:has(> .dzev) { grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 8px 0; } label.f > .col > .complaint, label.f:has(> .col) > .complaint { grid-column: 1; }
+  .dznow { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--text); }
+  .dzset { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; align-items: start; } .dzset > label.f { margin: 4px 0; } .dzset > button.icon { margin-top: 6px; color: var(--muted); }
+  .dzset > button[aria-expanded=true] { color: var(--text); border-color: var(--accent); }
+  .dzdef { grid-column: 1 / -1; border-left: 2px solid var(--line); margin: 2px 0 10px; padding-left: 10px; }
+  .dzcame { color: var(--muted); font-size: 12px; border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; margin: 4px 0 12px; }
+  .col > button.small { align-self: flex-start; } .dzpos + button.small { margin-top: 6px; }
+  .dzdo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
   .muted { color: var(--muted); }
   #componentsPage details.grp, #props details.grp { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; padding: 4px 8px; }
   #componentsPage details.grp > summary { cursor: pointer; }
@@ -263,6 +272,8 @@
   #insert .bar { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
   #insert .bar h1 { font-size: 16px; margin: 0; font-weight: 600; }
   #insert .body { overflow: auto; padding: 4px 16px 16px; }
+  #insert .jump { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  #insert .jump button { font-size: 12px; padding: 4px 10px; }
   #insert .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   #insert .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; text-align: left; }
   #insert .card:hover { border-color: var(--accent); }
@@ -370,7 +381,7 @@
     </div>
     <div id="dzHomeNote" class="dznote"></div>
     <div class="body">
-      <div class="hint" style="max-width:860px;font-size:13px">Your own switches, levers, lights and gauges, for any aircraft. <b>1.</b> Click one to use or change it, or make a new panel and put several on it. <b>2.</b> Choose the control of your aircraft that each one works: move it in the cockpit, and it is found. <b>3.</b> Put it on a layout.</div>
+      <div class="hint" style="max-width:860px;font-size:13px">Your own switches, levers, lights and gauges, for any aircraft. <b>1.</b> Click one to use or change it, or make a new panel and put several on it. <b>2.</b> Choose the control of your aircraft that each one works: move it in the cockpit, and it is found. <b>3.</b> Put on a layout.</div>
       <div id="dzLibrary"></div>
     </div>
   </section>
@@ -405,7 +416,7 @@
       <h2>For your own design</h2>
       <details class="grp"><summary>Parts <small>in the same look</small></summary><div class="hint">Only the look, to put together as you like. They follow values of the cockpit, and take the colours of the layout.</div><div id="dzAddKit"></div></details>
       <details class="grp"><summary>Touch areas <small>where a finger acts</small></summary><div class="hint">Lay one over what you built: a press, a choice of positions, a turn or a slide.</div><div id="dzAddAreas" class="row"></div></details>
-      <details class="grp"><summary>Shapes and pictures <small>draw anything</small></summary><div class="hint">For what has no ready-made part. The first colours of each colour box are those of the ready-made parts.</div><div id="dzAddParts" class="row"></div></details>
+      <details class="grp"><summary>Shapes, pictures, displays <small>draw anything</small></summary><div class="hint">For what has no ready-made part. The first colours of each colour box are those of the ready-made parts.</div><div id="dzAddParts" class="row"></div></details>
     </div>
   </aside>
 </section>
@@ -547,6 +558,9 @@
   <div class="hint">Off: display apps on other devices need to be allowed one by one: <a href="#devices" data-go="devices">Devices</a> › Allow control. Screens on this PC and the editor's Test button need no permission.</div>
   <h2 style="margin-top:22px">The sim's tablet (EFB)</h2>
   <label class="chk"><input type="checkbox" id="setEfbPopOut"> Pop out the EFB automatically <span class="hint">while a screen or device shows it, for a much sharper picture. The sim opens it in its own window, which CockpitCast minimizes, and closes when no screen shows the EFB. Off: no window, but the picture is small in the sim (scaled up here), so small text is not sharp.</span></label>
+  <div class="row"><label for="setEfbApps">Size of apps on the popped-out EFB</label>
+    <select id="setEfbApps"><option value="small">Small (sharpest picture)</option><option value="medium">Medium</option><option value="large">Large (softest picture)</option></select>
+    <span class="hint">for apps from other makers whose text is too small on your screen. The sim's own pages keep their size.</span></div>
   <h2 style="margin-top:22px">Knobs on screens on this PC</h2>
   <div class="hint">Tap a knob to select it (its ring turns green), then turn it by dragging up or down. Display apps on other devices have the same settings in their own Settings.</div>
   <div class="row"><label for="setKnobHold">Keep a tapped knob selected</label>
@@ -586,10 +600,14 @@
       <input id="insFilter" type="search" placeholder="Find aircraft, display or gauge">
       <button id="btnCloseInsert">Close (Esc)</button>
     </div>
+    <div class="jump" id="insJump"></div>
     <div class="body">
       <h2>Glass displays</h2>
       <div class="hint">Every display seen on this computer, by aircraft (a display can be in several). Displays in the loaded cockpit refresh every 5 seconds; the others show the last picture saved. After inserting, pick a part of the display in the properties (e.g. just the ADF frequency).</div>
       <div id="insGlass"></div>
+      <h2>Display frames</h2>
+      <div class="hint">A glass display with the keys and knobs around it, ready to use. Keys and knobs press the cockpit's own (when <a href="#settings" data-go="settings">Settings</a> allows it). A frame moves and grows as one; choose which display is in it at the right.</div>
+      <div class="cards" id="insFrames"></div>
       <h2>Components</h2>
       <div class="hint">Switches, levers, lights and gauges made of parts. Change them or build your own in <a href="#components" data-go="components">Components</a>.</div>
       <div class="cards" id="insComponents"></div>
@@ -598,7 +616,7 @@
       <h2>Engine and system dials</h2>
       <div class="cards" id="insDials"></div>
       <h2>Buttons, knobs and bezel</h2>
-      <div class="hint">A button or knob presses a cockpit control, like a click in the cockpit (when <a href="#settings" data-go="settings">Settings</a> allows it). The G1000 PFD and MFD bezel layouts are ready-made sets.</div>
+      <div class="hint">Single pieces, to build a frame of your own around a display. A button or knob presses a cockpit control, like a click in the cockpit (when <a href="#settings" data-go="settings">Settings</a> allows it).</div>
       <div class="cards" id="insButtons"></div>
     </div>
   </div>
@@ -722,7 +740,7 @@ function setDataMode(m) {
 }
 for (const b of document.querySelectorAll('.seg [data-mode]')) b.onclick = () => setDataMode(b.dataset.mode);
 
-// ---- drawing: every gauge canvas on the page is redrawn ~30 times a second ----
+// ---- drawing: every canvas on the page is looked at ~30 times a second, and drawn when it changed ----
 let drawList = [];           // [{canvas, g}] for the editor stage
 let previewList = [];        // same for the preview
 function sizeCanvas(cv) {
@@ -744,7 +762,7 @@ function drawLoop(now) {
     if (now - lastSlow > 500) { lastSlow = now; drawAll(insertList); updateSubs(); }
     return;
   }
-  if (document.body.dataset.tab === 'components') { Designer.frame(); return; }
+  if (document.body.dataset.tab === 'components') { Designer.frame(); if (now - lastSlow > 1000) { lastSlow = now; updateSubs(); } return; }
   drawAll(previewShown() ? previewList : drawList);
   drawCrop();
   updateLive();
@@ -753,20 +771,20 @@ function drawLoop(now) {
 // The components on what is shown now: their values are asked of the host.
 Designer.shown = () => [...drawList, ...previewList].filter(({ g }) => g.type === 'component').map(({ g, theme }) => ({ options: g.options, theme }));
 function drawAll(list) {
-  for (const { canvas, g, theme } of list) {
+  for (const it of list) {
+    const { canvas, g, theme } = it, seen = (it.seen ??= {});
     if (!canvas.isConnected || !canvas.clientWidth) continue; // e.g. in a closed aircraft group
     const dpr = sizeCanvas(canvas);
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (g.type === 'glass') drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {});
-    else if (g.type === 'button') CockpitGauges.drawButton(ctx, canvas.clientWidth, canvas.clientHeight, g.options, { pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0) });
-    else if (g.type === 'knob') CockpitGauges.drawKnob(ctx, canvas.clientWidth, canvas.clientHeight, g.options, knobState[g.id] || {});
-    else if (g.type === 'panel') CockpitGauges.drawPanel(ctx, canvas.clientWidth, canvas.clientHeight, g.options);
-    else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, theme);
-    else if (g.type === 'label') CockpitGauges.drawLabel(ctx, canvas.clientWidth, canvas.clientHeight, g.options, canvas.clientWidth / g.w);
-    else CockpitGauges.drawGauge(ctx, canvas.clientWidth, canvas.clientHeight, g.type, g.options, V);
+    const key = JSON.stringify(g.options); // edited in place
+    if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {}); }
+    else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, theme, list === insertList, seen);
+    else CockpitGauges.redraw(ctx, canvas.clientWidth, canvas.clientHeight, g, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: canvas.clientWidth / g.w, dpr, V }, seen);
   }
 }
+// The graphics card lost what was drawn: all of it again.
+document.addEventListener('contextrestored', () => { for (const it of [...drawList, ...previewList, ...insertList]) it.seen = null; cropSeen = {}; Designer.drawAnew(); }, true);
 const pressedUntil = {}; // event -> time: the Test button lights its button briefly
 const knobState = {};    // knob id -> { outer, inner } angles: the Test buttons turn the drawn knob
 
@@ -822,25 +840,33 @@ function updateSubs() {
   const want = new Map();
   if (document.hidden) { applySubs(want); return; } // tab hidden: no previews at all
   const add = (id, fps) => { if (id) want.set(id, Math.max(want.get(id) ?? 0, fps)); };
-  const glassOf = (l) => (l?.gauges || []).filter((g) => g.type === 'glass').map((g) => g.options?.display);
+  const glassOf = (l) => (l?.gauges || []).flatMap((g) => (g.type === 'glass' ? g.options?.display : g.type === 'component' ? Designer.displaysOf(g.options) : []));
   // Insert window: only displays in the loaded cockpit (the others have no frames, and watching
   // them would take capture slots from real ones), one picture every 5 s: previews only.
   if ($('insert').classList.contains('open')) for (const id of catalog ? catalog.present : displayIds.filter((x) => displayInfo[x]?.live)) add(id, 0.2);
   else if (previewShown()) {
     for (const sc of screens) for (const id of glassOf(previewContent(sc).layout)) add(id, 10);
   } else if (document.body.dataset.tab === 'layouts') for (const id of glassOf(draft)) add(id, 10);
+  else if (document.body.dataset.tab === 'components') for (const id of Designer.displays) add(id, 10);
   applySubs(want);
 }
 function applySubs(want) {
   for (const [id, fps] of subs) if (want.get(id) !== fps) { send({ type: 'unsubscribe', display: id }); subs.delete(id); }
   for (const [id, fps] of want) if (!subs.has(id)) { send({ type: 'subscribe', display: id, maxFps: fps }); subs.set(id, fps); }
 }
+/// All that drawGlass shows of a display besides the options of the item: its picture and the words on it.
+function glassNow(id) {
+  const f = pictureOf(id);
+  return [f, !!f && !f.saved && performance.now() - f.at > 6000, displayNames[id] || catalog?.displays[id]?.name];
+}
 function cropOf(o) { return o.crop || { x: 0, y: 0, w: 1, h: 1 }; }
-function drawGlass(ctx, w, h, o) {
+/// card: a small picture to choose from, without words on it.
+function drawGlass(ctx, w, h, o, card = false) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
   const f = pictureOf(o.display);
+  if (!f && card) return;
   const name = displayNames[o.display] || catalog?.displays[o.display]?.name || (o.display || '?').toUpperCase();
   if (!f) {
     ctx.strokeStyle = '#3a3f46';
@@ -852,9 +878,9 @@ function drawGlass(ctx, w, h, o) {
     ctx.textBaseline = 'middle';
     const fs = Math.max(10, Math.min(16, w / 12));
     ctx.font = `600 ${fs}px system-ui, sans-serif`;
-    ctx.fillText(name, w / 2, h / 2 - fs * 0.7);
+    ctx.fillText(o.display ? name : 'No display chosen', w / 2, h / 2 - fs * 0.7);
     ctx.font = `${fs * 0.8}px system-ui, sans-serif`;
-    ctx.fillText('no picture yet', w / 2, h / 2 + fs * 0.7);
+    ctx.fillText(o.display ? 'no picture yet' : 'choose one at the right', w / 2, h / 2 + fs * 0.7);
     return;
   }
   const c = cropOf(o), bw = f.bmp.width, bh = f.bmp.height;
@@ -871,7 +897,7 @@ function drawGlass(ctx, w, h, o) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(f.bmp, sx, sy, sw, sh, dx, dy, dw, dh);
   ctx.restore();
-  if (f.saved || performance.now() - f.at > 6000) {
+  if (!card && (f.saved || performance.now() - f.at > 6000)) {
     ctx.fillStyle = '#000000a0';
     ctx.fillRect(0, h - 18, w, 18);
     ctx.fillStyle = '#c9a227';
@@ -964,7 +990,8 @@ function showErr(t, good = false) { $('err').textContent = t || ''; $('err').cla
 function onLayouts(list) {
   layouts = list;
   // Screens get each component itself with the layout; here it comes from the library (designer.js).
-  for (const l of layouts) for (const g of l.gauges) if (g.type === 'component') delete g.options.def;
+  // (And the displays in a component as items of their own: they are part of it here.)
+  for (const l of layouts) { l.gauges = l.gauges.filter((g) => g.of === undefined); for (const g of l.gauges) if (g.type === 'component') delete g.options.def; }
   if (leaving === 'all' || (leaving && !layouts.some((l) => l.id === leaving))) { if (leaving === 'all' || leaving === currentId) { currentId = null; dirty = false; } leaving = null; }
   // (One that another window deleted stays while there are changes to it.)
   if (!layouts.some((l) => l.id === currentId) && !(draft && dirty)) { currentId = layouts[0]?.id ?? null; draft = null; }
@@ -1630,6 +1657,12 @@ function openInsert() {
 function closeInsert() { $('insert').classList.remove('open'); updateSubs(); }
 $('btnInsert').onclick = openInsert;
 $('btnCloseInsert').onclick = closeInsert;
+for (const h of $('insert').querySelectorAll('.body h2')) {
+  const b = document.createElement('button');
+  b.textContent = h.textContent;
+  b.onclick = () => h.scrollIntoView();
+  $('insJump').append(b);
+}
 $('insert').onpointerdown = (e) => { if (e.target === $('insert')) closeInsert(); };
 const openGroups = new Map(); // aircraft group -> open (remembered while the page is open)
 let insertKey = '';            // what renderInsert last drew, to skip identical redraws
@@ -1651,10 +1684,13 @@ function renderInsert() {
     container.appendChild(el);
     insertList.push({ canvas: el.querySelector('canvas'), g, theme: draft?.theme });
   };
-  const componentBox = $('insComponents');
-  componentBox.innerHTML = '';
-  for (const c of [...Designer.list()].sort((a, b) => Designer.own(b.id) - Designer.own(a.id))) if (hit(c.name, c.group, 'component')) card(componentBox, c.name, c.group || 'My components', { type: 'component', options: { component: c.id, values: {} } });
-  if (!componentBox.children.length) componentBox.innerHTML = '<div class="hint">None match.</div>';
+  const componentBox = $('insComponents'), frameBox = $('insFrames');
+  componentBox.innerHTML = frameBox.innerHTML = '';
+  for (const c of [...Designer.list()].sort((a, b) => Designer.own(b.id) - Designer.own(a.id))) {
+    const frame = Designer.hasDisplay(c.id);
+    if (hit(c.name, c.group, 'component', frame && 'frame bezel')) card(frame ? frameBox : componentBox, c.name, frame && c.group === 'Display frames' ? '' : c.group || 'My components', { type: 'component', options: { component: c.id, values: {} } }, frame);
+  }
+  for (const box of [frameBox, componentBox]) if (!box.children.length) box.innerHTML = '<div class="hint">None match.</div>';
   const glassBox = $('insGlass'), steamBox = $('insSteam'), dialBox = $('insDials'), buttonBox = $('insButtons');
   glassBox.innerHTML = steamBox.innerHTML = dialBox.innerHTML = buttonBox.innerHTML = '';
   renderGlassCatalog(glassBox, card, hit, filter);
@@ -1733,11 +1769,11 @@ function renderGlassCatalog(box, card, hit, filter) {
 function addGauge(type, options) {
   if (!draft) return;
   // Glass items take the shape of their picture (or of the picked part); round gauges are square.
-  let w = type === 'dial' ? 200 : 300, h = w;
+  let w = type === 'dial' ? 200 : 300, h = w, fill = false;
   if (type === 'button') { w = 96; h = 42; }
   if (type === 'knob') w = h = options?.inner ? 130 : 100;
   if (type === 'label') { w = 140; h = 32; }
-  if (type === 'component') { const c = Designer.list().find((x) => x.id === options.component); w = c?.width ?? 100; h = c?.height ?? 100; const k = Math.min(1, draft.width / w, draft.height / h); w = Math.round(w * k); h = Math.round(h * k); }
+  if (type === 'component') { const c = Designer.list().find((x) => x.id === options.component); w = c?.width ?? 100; h = c?.height ?? 100; fill = Designer.hasDisplay(c?.id) && !draft.gauges.length; const k = Math.min(fill ? Infinity : 1, draft.width / w, draft.height / h); w = Math.round(w * k); h = Math.round(h * k); }
   if (type === 'panel') { w = options?.style === 'recess' ? 400 : draft.width; h = options?.style === 'recess' ? 300 : draft.height; }
   if (type === 'glass') {
     const [pw, ph] = pictureSize(options?.display);
@@ -1750,6 +1786,7 @@ function addGauge(type, options) {
   for (let y = 0; y + h <= draft.height && !found; y += 50)
     for (let x = 0; x + w <= draft.width; x += 50)
       if (!draft.gauges.some((g) => x < g.x + g.w && x + w > g.x && y < g.y + g.h && y + h > g.y)) { px = x; py = y; found = true; break; }
+  if (fill) { px = Math.round((draft.width - w) / 2); py = Math.round((draft.height - h) / 2); } // a frame alone: as large as fits, in the middle
   let n = 1;
   while (draft.gauges.some((g) => g.id === `${type}${n}`)) n++;
   const g = { id: `${type}${n}`, type, x: type === 'panel' && options?.style !== 'recess' ? 0 : px, y: type === 'panel' && options?.style !== 'recess' ? 0 : py, w, h, options: options ?? (type === 'dial' ? clone(PRESETS['Fuel left']) : type === 'cdi' ? { nav: 1 } : {}) };
@@ -1929,14 +1966,16 @@ function dialProps(o) {
     <label class="f">Readout <span><input type="checkbox" data-o="showValue" ${o.showValue !== false ? 'checked' : ''}> show the number</span></label>
     <h2>Colour arcs</h2><div class="hint">from · to · colour</div>${arcs}<button id="addArc">Add arc</button>`;
 }
+/// The displays to choose from, now being one of them: [[what they are, ids]].
+function displayGroups(now) {
+  const here = catalog?.simRunning ? catalog.present : [], known = [...new Set([...displayIds, ...Object.keys(catalog?.displays ?? {})])].filter((id) => !here.includes(id));
+  return [['In this cockpit', here], ['Other displays', known], ['Not seen on this PC yet', now && ![...here, ...known].includes(now) ? [now] : []]].filter(([, ids]) => ids.length);
+}
 function glassProps(o) {
-  const ids = [...new Set([...displayIds, o.display].filter(Boolean))];
   const c = cropOf(o);
   const pct = (v) => Math.round(v * 1000) / 10;
   const opt = (id) => `<option value="${esc(id)}" ${id === o.display ? 'selected' : ''}>${esc(displayNames[id] || id.toUpperCase())}</option>`;
-  const here = catalog?.simRunning ? ids.filter((id) => catalog.present.includes(id)) : [];
-  const rest = ids.filter((id) => !here.includes(id));
-  const options = here.length ? `<optgroup label="In this cockpit">${here.map(opt).join('')}</optgroup><optgroup label="Other displays">${rest.map(opt).join('')}</optgroup>` : ids.map(opt).join('');
+  const options = displayGroups(o.display).map(([what, ids]) => `<optgroup label="${what}">${ids.map(opt).join('')}</optgroup>`).join('');
   return `<label class="f">Display <select data-o="display" data-rerender="1">${options}</select></label>
     <label class="f">Fit <select data-o="fit">
       <option value="contain" ${(o.fit || 'contain') === 'contain' ? 'selected' : ''}>Keep shape, show all</option>
@@ -1989,6 +2028,7 @@ function wireGlassProps(g) {
   }
 }
 // The crop picker: the whole picture, dimmed outside the picked part.
+let cropSeen = {};
 function drawCrop() {
   const cv = $('cropCv');
   if (!cv) return;
@@ -1997,6 +2037,7 @@ function drawCrop() {
   const dpr = sizeCanvas(cv);
   const ctx = cv.getContext('2d');
   const w = cv.clientWidth, h = cv.clientHeight;
+  if (!CockpitGauges.changed(cropSeen, [cv, cv.width, cv.height, JSON.stringify(g.options), ...glassNow(g.options.display)])) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawGlass(ctx, w, h, { display: g.options.display, fit: 'fill' });
   const c = cropOf(g.options);
@@ -2014,7 +2055,8 @@ function updateLive() {
   if (!el) return;
   const g = draft?.gauges.find((x) => x.id === selId);
   if (!g?.options?.var) return;
-  el.textContent = V.live ? `${(+V.get(g.options.var)).toFixed(2)} (${dataMode === 'demo' ? 'demo' : 'live'})` : 'no data (sim not running? try Demo)';
+  const text = V.live ? `${(+V.get(g.options.var)).toFixed(2)} (${dataMode === 'demo' ? 'demo' : 'live'})` : 'no data (sim not running? try Demo)';
+  if (el.textContent !== text) el.textContent = text;
 }
 
 // ---- components (designer.js) ----

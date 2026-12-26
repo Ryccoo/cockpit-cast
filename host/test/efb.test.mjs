@@ -72,6 +72,64 @@ test('our pop-out: made large and minimized once, closed when nobody shows the E
   assert.equal(calls.length, 2);
 });
 
+test('the size of apps: kept, only a known one, and an open pop-out changes at once', async (t) => {
+  const { efb, make, hook, calls, watch } = setup(t);
+  assert.equal(efb.status().apps, 'small');
+  efb.setPopOut(true);
+  watch('video', 30);
+  hook.emit('efb', popped);
+  await settle();
+  hook.emit('efb', { ...popped, w: 1536, h: 2048 });
+  efb.setApps('large');
+  await settle();
+  hook.emit('efb', { ...popped, w: 768, h: 1024 });
+  await settle();
+  for (const wrong of ['huge', 'constructor', ['medium'], null, undefined, 2]) efb.setApps(wrong);
+  efb.setApps('large'); // as it is
+  await settle();
+  assert.deepEqual(calls, ['--size 1104x1470 --to 1536x2048', '--size 1536x2048 --window 77 --to 768x1024']);
+  assert.deepEqual(make().status(), { popOut: true, apps: 'large' });
+  efb.setPopOut(false);
+  await settle();
+  assert.match(calls.at(-1), /--window 77 --close/);
+  assert.deepEqual(make().status(), { popOut: false, apps: 'large' });
+});
+
+test('another size of apps while the pop-out is being sized: it gets that one next', async (t) => {
+  let done;
+  const { efb, hook, calls, watch } = setup(t, { tool: (n) => (n === 1 ? new Promise((r) => (done = r)) : { ok: true, window: 77 }) });
+  efb.setPopOut(true);
+  watch('video', 30);
+  hook.emit('efb', popped);
+  efb.setApps('medium');
+  done({ ok: true, window: 77 });
+  await settle();
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(calls, ['--size 1104x1470 --to 1536x2048', '--size 1104x1470 --window 77 --to 1104x1472']);
+  t.mock.timers.tick(20_000);
+  await settle();
+  assert.equal(calls.length, 2);
+});
+
+test('settings from before the size of apps, or changed by hand: small', (t) => {
+  const { efb, make } = setup(t);
+  for (const text of ['{"popOut":true}', '{"popOut":true,"apps":"giant"}', '{"popOut":true,"apps":["large"]}']) {
+    fs.writeFileSync(efb.file, text);
+    assert.deepEqual(make().status(), { popOut: true, apps: 'small' }, text);
+  }
+});
+
+test('a pop-out on its side keeps its direction in every size', async (t) => {
+  const { efb, hook, calls, watch } = setup(t);
+  efb.setPopOut(true);
+  efb.setApps('medium');
+  watch('video', 30);
+  hook.emit('efb', { ...popped, w: 1470, h: 1104 });
+  await settle();
+  assert.deepEqual(calls, ['--size 1470x1104 --to 1472x1104']);
+});
+
 test('a pop-out the user opened is left alone', async (t) => {
   const { efb, hook, calls, watch } = setup(t);
   efb.setPopOut(true);

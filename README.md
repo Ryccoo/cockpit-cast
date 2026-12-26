@@ -420,6 +420,9 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     the Cessna 172, and the basic **G1000 MFD bezel**. Their NOSE UP / NOSE DN keys work like the real
     ones: they change the vertical speed in VS mode, the speed in FLC mode and the pitch otherwise.
 
+  - **Display frames:** a glass display with the keys and knobs of its unit around it, in one piece: G1000, GNS, GTN,
+    G3X, G3000, the radios of older panels, Airbus MCDU, Boeing and CJ4 CDU ([list](docs/components.md#display-frames)).
+
   - **Components:** switches, selectors, levers, lights, numbers and gauges that you can change, or build
     yourself in the **Components** section ([below](#components-your-own-switches-levers-and-gauges)).
 
@@ -541,6 +544,9 @@ Tablet UI* for a screen, and open that screen on a real tablet.
 - **Settings › Pop out the EFB automatically** (off by default) is much sharper: 1536x2048, up
   to about 25 pictures a second. While a screen or device shows the EFB in a flight, the sim opens it in its own
   window, which CockpitCast minimizes, and closes when no screen shows it any more.
+- **An app on the popped-out EFB is too small to read?** Some apps from other makers keep their letters at one
+  size, however large the window is. Choose **Settings › Size of apps on the popped-out EFB**: *Medium* (1104x1472)
+  or *Large* (768x1024). The sim's own pages keep their size, but the whole picture is less sharp.
 - Pop it out by hand and CockpitCast uses that picture, at the size you give the window.
 
 ## Other aircraft and displays

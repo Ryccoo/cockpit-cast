@@ -9,6 +9,7 @@
 //       {"ok":false,"error":"...","code":5}
 //   cockpitcast-injector window --pid 123 --size 1104x1470 --to 1536x2048
 //       {"ok":true,"window":5678}   the sim's window with that inside size gets the new size and is minimized
+//                                   (again, when it is already)
 //   cockpitcast-injector window --pid 123 --size 1536x2048 [--window 5678] --close
 //       {"ok":true,"window":5678}   (--window: that one, whatever its size now)
 //                     (the EFB's pop-out only: host/src/efb.mjs. Found by its size, which the page inside
@@ -232,6 +233,8 @@ int Window(DWORD pid, Size size, HWND known, const Size* to) {
     if (!to) {
         if (!PostMessageW(f.found, WM_CLOSE, 0, 0)) return Fail(L"cannot close the window", GetLastError());
     } else {
+        // Minimized, a window has no inside to size, and its page would not hear of the new size.
+        if (IsIconic(f.found)) ShowWindow(f.found, SW_SHOWNOACTIVATE);
         RECT outer{}, inner{};
         GetWindowRect(f.found, &outer);
         GetClientRect(f.found, &inner);

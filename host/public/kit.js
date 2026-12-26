@@ -48,6 +48,8 @@
   const on = (v, off, lit) => ({ v, map: [[0, off], [1, lit]] });
   const LIT = ['color', 'Colour when lit', 'color', '@green'], LIT_WHEN = ['value', 'Lit when', 'value'];
 
+  const RIM = 7; // of a screen opening
+
   // ---- the ready-made parts ----
   // group, name, w and h: as it is added; note: what it is for; set: what it is added with; fields: its settings
   // [key, label, kind, ...], as the editor asks for them and the host checks them; make: the simple parts. Of those,
@@ -73,6 +75,11 @@
       fields: [],
       make: (p) => [well(p.x, p.y, p.w, p.h, 4, { main: true })],
     },
+    screen: {
+      group: 'Panel', name: 'Screen opening', w: 160, h: 120, note: 'The rim around a display. Put a Display in it.',
+      fields: [],
+      make: (p) => [rect(p.x, p.y, p.w, p.h, { main: true, radius: 9, fill: '@plate', shade: 'raised', bevel: 1.4, shadow: 3, stroke: '@seam', line: 1 }), well(...inset(p, RIM), 4)],
+    },
     slot: {
       group: 'Panel', name: 'Slot', w: 14, h: 120, note: 'The groove a lever slides in.',
       fields: [],
@@ -87,25 +94,25 @@
     },
     key: {
       group: 'Controls', name: 'Button', w: 70, h: 50, note: 'A push button, with a light if it has one.', set: { text: 'AP', value: '1' },
-      fields: [['look', 'Kind', 'pick', [['square', 'Square'], ['round', 'Round']]], ['text', 'Words on it', 'text'], ['size', 'Text size', 'num', 'fits'], LIT_WHEN, LIT],
+      fields: [['look', 'Kind', 'pick', [['square', 'Square'], ['round', 'Round']]], ['text', 'Words on it', 'text'], ['size', 'Text size', 'num', 'fits'], ['icon', 'Sign on it', 'pick', [['none', 'None'], ['swap', 'Swap'], ['direct', 'Direct-to'], ['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right'], ['dash', 'Line']]], LIT_WHEN, LIT],
       make: (p) => {
-        const lit = p.color ?? '@green', u = Math.min(p.w, p.h);
+        const sign = p.icon && p.icon !== 'none', lit = p.color ?? '@green', u = Math.min(p.w, p.h);
         if (p.look === 'round') {
           const cx = p.x + p.w / 2, cy = p.y + p.h / 2, r = u / 2;
           return [disc(cx, cy, r, { fill: '@iron', shade: 'metal', bevel: 1.2, shadow: 5 }), disc(cx, cy, r * 0.84, { fill: '@seam' }),
             ...(p.value ? [disc(cx, cy, r * 0.81, { fill: 'none', stroke: 'none', line: r * 0.07, bind: { stroke: on(p.value, '#22252a', lit) } })] : []),
             disc(cx, cy, r * 0.74, { main: true, fill: '@key', shade: 'round', bevel: 1.2, shadow: 2 }),
-            ...(p.text ? [text(cx - r * 0.62, cy - r * 0.4, r * 1.24, r * 0.8, p.text, p.size || Math.min(18, r * 0.5), { color: '@white' })] : [])];
+            ...(sign ? icon(p.icon, cx, cy, r * 0.8) : p.text ? [text(cx - r * 0.62, cy - r * 0.4, r * 1.24, r * 0.8, p.text, p.size || Math.min(18, r * 0.5), { color: '@white' })] : [])];
         }
         const [x, y, w, h] = inset(p, 3), bar = Math.min(5, h * 0.12);
         return [rect(p.x, p.y, p.w, p.h, { radius: 6, fill: '@seam', shade: 'sunken', bevel: 1 }), rect(x, y, w, h, { main: true, radius: 4, fill: '@key', shade: 'raised', bevel: 1.3, shadow: 2 }),
-          ...(p.text ? [text(x + 3, y, w - 6, h - (p.value ? bar * 2 : 0), p.text, p.size || Math.min(22, h * 0.42), { color: '@white' })] : []),
+          ...(sign ? icon(p.icon, x + w / 2, y + h / 2 - (p.value ? bar : 0), Math.min(h * 0.62, w * 0.6)) : p.text ? [text(x + 3, y, w - 6, h - (p.value ? bar * 2 : 0), p.text, p.size || Math.min(22, h * 0.42), { color: '@white' })] : []),
           ...(p.value ? [rect(x + w * 0.22, y + h - bar * 2, w * 0.56, bar, { radius: bar / 2, fill: '@off', bevel: 0.6, glow: 5, bind: { fill: on(p.value, '#1b1d20', lit) } })] : [])];
       },
     },
     knob: {
       group: 'Controls', name: 'Knob', w: 70, h: 70, note: 'Let it follow a value with "Turns".',
-      fields: [['look', 'Kind', 'pick', [['ridged', 'Ridged'], ['smooth', 'Smooth'], ['pointer', 'Pointer']]], ['line', 'White line', 'check', true], ['color', 'Colour', 'color']],
+      fields: [['look', 'Kind', 'pick', [['ridged', 'Ridged'], ['smooth', 'Smooth'], ['pointer', 'Pointer'], ['dual', 'Two rings']]], ['line', 'White line', 'check', true], ['color', 'Colour', 'color']],
       make: (p) => {
         const cx = p.x + p.w / 2, cy = p.y + p.h / 2, r = Math.min(p.w, p.h) / 2, fill = p.color ?? '@knob', line = p.line !== false;
         if (p.look === 'pointer') {
@@ -114,8 +121,14 @@
             path(cx - w / 2, cy - r, w, r * 1.86, pointerHandle, { main: true, fill: p.color ?? '@key', shade: 'ridge', bevel: 1.1, shadow: 5 }),
             ...(line ? [rect(cx - r * 0.045, cy - r * 0.93, r * 0.09, r * 0.62, { radius: r * 0.045, fill: '@white' })] : [])];
         }
+        const ridges = (q) => ({ type: 'scale', x: cx - q * 0.985, y: cy - q * 0.985, w: q * 1.97, h: q * 1.97, from: 0, to: 360, min: 0, max: 44, major: 1, minor: 0, labels: 'none', color: '#00000090', line: q * 0.055, mark: q * 0.17 });
+        if (p.look === 'dual') {
+          const s = r * 0.58; // (components.js: INNER_RING)
+          return [disc(cx, cy, r, { still: true, fill, shade: 'round', shadow: 8, stroke: '@seam', line: 1 }), ridges(r), disc(cx, cy, r * 0.8, { still: true, fill, shade: 'sunken', bevel: 1, stroke: '#00000080', line: 1 }),
+            disc(cx, cy, s, { main: true, still: true, fill, shade: 'round', shadow: 6, stroke: '@seam', line: 1 }), ridges(s), disc(cx, cy, s * 0.78, { still: true, fill, shade: 'metal', bevel: 1.1, stroke: '#00000080', line: 1 })];
+        }
         return [disc(cx, cy, r, { still: true, fill, shade: 'round', shadow: 8, stroke: '@seam', line: 1 }),
-          ...(p.look === 'smooth' ? [] : [{ type: 'scale', x: cx - r * 0.985, y: cy - r * 0.985, w: r * 1.97, h: r * 1.97, from: 0, to: 360, min: 0, max: 44, major: 1, minor: 0, labels: 'none', color: '#00000090', line: r * 0.055, mark: r * 0.17 }]),
+          ...(p.look === 'smooth' ? [] : [ridges(r)]),
           disc(cx, cy, r * 0.8, { main: true, still: true, fill, shade: 'metal', bevel: 1.3, stroke: '#00000080', line: 1 }), disc(cx, cy, r * 0.62, { still: true, fill, shade: 'sunken', opacity: 0.55 }),
           ...(line ? [rect(cx - r * 0.045, cy - r * 0.95, r * 0.09, r * 0.42, { radius: r * 0.045, fill: '@white' })] : [])];
       },
@@ -215,10 +228,20 @@
     pointer: {
       group: 'Lights and numbers', name: 'Pointer', w: 14, h: 12, note: '',
       fields: [['side', 'Points', 'pick', [['down', 'Down'], ['up', 'Up'], ['left', 'Left'], ['right', 'Right']]], ['color', 'Colour', 'color', '@amber']],
-      make: (p) => [path(p.x, p.y, p.w, p.h, { up: [[0.5, 0], [1, 1], [0, 1]], left: [[1, 0], [1, 1], [0, 0.5]], right: [[0, 0], [1, 0.5], [0, 1]] }[p.side] ?? [[0, 0], [1, 0], [0.5, 1]], { main: true, fill: p.color ?? '@amber', shade: 'soft', shadow: 2 })],
+      make: (p) => [path(p.x, p.y, p.w, p.h, ARROW[p.side] ?? ARROW.down, { main: true, fill: p.color ?? '@amber', shade: 'soft', shadow: 2 })],
     },
   };
 
+  // What stands on a key in place of words, about size wide.
+  const ARROW = { up: [[0.5, 0], [1, 1], [0, 1]], down: [[0, 0], [1, 0], [0.5, 1]], left: [[1, 0], [1, 1], [0, 0.5]], right: [[0, 0], [1, 0.5], [0, 1]] };
+  const SWAP = [[0, 0.5], [0.24, 0.1], [0.24, 0.4], [0.76, 0.4], [0.76, 0.1], [1, 0.5], [0.76, 0.9], [0.76, 0.6], [0.24, 0.6], [0.24, 0.9]];
+  function icon(kind, cx, cy, size) {
+    const s = size, o = { fill: '@white' }, a = s * 0.7;
+    if (kind === 'swap') return [path(cx - s * 0.65, cy - s * 0.3, s * 1.3, s * 0.6, SWAP, o)];
+    if (kind === 'direct') return [text(cx - s * 0.72, cy - s * 0.5, s * 0.8, s, 'D', s * 0.95, { color: '@white' }), path(cx - s * 0.3, cy - s * 0.24, s * 0.95, s * 0.48, [[0, 0.38], [0.58, 0.38], [0.58, 0], [1, 0.5], [0.58, 1], [0.58, 0.62], [0, 0.62]], { ...o, stroke: '@key', line: 0.8 })];
+    if (kind === 'dash') return [rect(cx - s * 0.4, cy - s * 0.07, s * 0.8, s * 0.14, o)];
+    return [path(cx - a / 2, cy - a * 0.43, a, a * 0.86, ARROW[kind], o)];
+  }
   const unlitOf = (c) => unlit(color(c));
   // The grip of a selector: a rounded point above, round corners below.
   const pointerHandle = (() => {
@@ -270,5 +293,5 @@
     };
   }
 
-  globalThis.CockpitKit = { COLORS, NAMES, THEMES, PARTS, color, selector, MOST };
+  globalThis.CockpitKit = { COLORS, NAMES, THEMES, PARTS, color, selector, MOST, RIM };
 }

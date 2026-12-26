@@ -153,6 +153,10 @@ test('settings for screens on this PC are refused from another computer', { skip
   c.send({ type: 'setLocalScreens', knobs: { holdSeconds: 30 }, onTop: false });
   const err = await c.next('error');
   assert.match(err.message, /only on the sim PC/);
+  for (const m of [{ type: 'setEfbPopOut', on: true }, { type: 'setEfbApps', size: 'large' }]) {
+    c.send(m);
+    assert.match((await c.next('error')).message, /only on the sim PC/, m.type);
+  }
   const local = client();
   t.after(() => local.ws.close());
   await local.open;
@@ -160,6 +164,7 @@ test('settings for screens on this PC are refused from another computer', { skip
   const s = await local.next('screens');
   assert.equal(s.localKnobs.holdSeconds, 5, 'unchanged');
   assert.equal(s.localOnTop, true, 'unchanged');
+  assert.deepEqual((await local.next('status')).efb, { popOut: false, apps: 'small' }, 'unchanged');
 });
 
 test('display apps: one row per app window, the settings page as a mark', async (t) => {
@@ -266,6 +271,10 @@ test('the EFB pop-out setting: off by default, switched on from the sim PC, in t
   await app.next((m) => m.type === 'status' && m.efb?.popOut === true);
   app.send({ type: 'setEfbPopOut', on: false });
   await app.next((m) => m.type === 'status' && m.efb?.popOut === false);
+  app.send({ type: 'setEfbApps', size: 'large' });
+  await app.next((m) => m.type === 'status' && m.efb?.apps === 'large');
+  app.send({ type: 'setEfbApps', size: 'small' });
+  await app.next((m) => m.type === 'status' && m.efb?.apps === 'small');
 });
 
 test('a touch: only displays the hook says take one, from a screen to the page that holds it', async (t) => {

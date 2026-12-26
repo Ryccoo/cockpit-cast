@@ -245,13 +245,14 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     ];
   }
 
+  /// (A display that takes no touches lets them through to keys under it, as in the browser.)
   Widget _glass(LayoutGauge g) {
     final id = '${g.options['display'] ?? ''}';
     final feed = widget.feedFor?.call(id);
-    if (feed == null || id.isEmpty) return const ColoredBox(color: Colors.black);
+    if (feed == null || id.isEmpty) return const IgnorePointer(child: ColoredBox(color: Colors.black));
     final crop = glassCrop(g.options), fit = glassFit(g.options), send = widget.onTouch, zoom = widget.onZoom;
     final view = GlassItemView(feed: feed, crop: crop, fit: fit, name: widget.nameFor?.call(id));
-    if (send == null || zoom == null || !(widget.takesTouch?.call(id) ?? false)) return view;
+    if (send == null || zoom == null || !(widget.takesTouch?.call(id) ?? false)) return IgnorePointer(child: view);
     return TouchArea(feed: feed, onTouch: send, onZoom: zoom, canPress: widget.canPress, turnsKnob: () => _knobs.wantsDrag, crop: crop, fit: fit, child: view);
   }
 }

@@ -22,6 +22,16 @@ done is under [How we work](#how-we-work); how to drive the real sim yourself is
   (`host/src/control.mjs`). Nothing else is sent to MSFS: no other SimConnect
   writes, no changed rendering. What is held down is let go when the screen is gone. capture.dll only copies textures. (The EFB page alone is popped
   out while a screen shows it, when that setting is on.)
+- **VERY IMPORTANT: draw an element again only when it changes.** This goes for everything we draw, in every
+  program (display app, browser page, editor): bezels, labels, buttons, switches, knobs, radios, gauges, components.
+  A bezel or a label is drawn once. A button is drawn when it is pressed and when it is let go, a switch when it
+  moves, a knob when it turns, a gauge when its value changes. While nothing changes, nothing is drawn. The one
+  exception is the video of a display, which is a picture that always changes. A loop may look 60 times a second
+  whether something changed; it may not draw 60 times a second. Slow tablets are normal clients: a bezel of 60 parts
+  that was drawn again for every frame left one no time for the video in it. In the browser and the editor draw with
+  `CockpitGauges.redraw` and `CockpitComponents.redraw`, never with the `draw…` functions in a loop; in the app
+  a `LivePainter` says when it is `stale`. A test for something new that is drawn counts its drawings while nothing
+  changes: zero.
 - **All code is our own; dependencies have open licences** compatible with GPL-3.0 (list new ones in
   `installer/THIRD-PARTY-NOTICES.txt`). Do not copy code, files, names or references from other
   products, add-ons or projects into the repository.
@@ -191,7 +201,8 @@ in `sim.ps1`.
 
 ### See what the sim did
 
-The sim's displays are HTML pages with an open debugger. Compare the page before and after a press: that
+The sim's displays are HTML pages with an open debugger. `page.mjs` takes the first page whose name contains your
+text, and that can be the second unit: write the whole name (`WTB38M_CDU_1`, not `CDU`). Compare the page before and after a press: that
 proves the press arrived, a picture on our side does not.
 
 ```

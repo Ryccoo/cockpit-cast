@@ -6,6 +6,7 @@ anti-ice panel of an airliner, a round gauge that CockpitCast does not have. You
 
 - [Make a panel](#make-a-panel)
 - [Only one switch?](#only-one-switch)
+- [Display frames](#display-frames)
 - [Parts and touch areas: your own design](#parts-and-touch-areas-your-own-design)
 - [Values: what a part shows or follows](#values-what-a-part-shows-or-follows)
 - [Events: what a touch sends](#events-what-a-touch-sends)
@@ -29,7 +30,7 @@ anti-ice panel of an airliner, a round gauge that CockpitCast does not have. You
    edge. **Selector** has a list of positions: add or remove some, and write what each is called.
 5. **Try it:** the mouse is now a finger. A knob is tapped first; then a drag up or to the right is more. With **Demo**
    nothing goes to the sim; with **Live data** it works your cockpit.
-6. **Put it on a layout…** saves the panel and puts it on a new layout, or on one you have (drag it to its place there,
+6. **Put on a layout…** saves the panel and puts it on a new layout, or on one you have (drag it to its place there,
    and save that layout). Then choose the layout for a screen in **Screens**. In an aircraft with glass displays (a G1000
    Cessna) screens show those first: choose your layout in the column of that aircraft.
 
@@ -54,6 +55,52 @@ a layout many times, each with its own name and control.
 **Colour of the plates** in a layout's settings gives all its components the same plate: graphite, black, light grey,
 blue grey or brown grey. **Plate colour**, below the drawing in the builder, gives one component its own.
 
+## Display frames
+
+A frame is a glass display with the keys and knobs of its unit around it, as one component. In **Layouts**, choose **Insert
+gauge, display or component…**, then **Display frames**. On an empty layout it becomes as large as fits. At the right,
+choose which **Display** is in it. A cockpit can have some units twice (GNS, GTN,
+radios, touch controllers, CDUs). When you take the display of the second one (its name ends in 2), the keys go to it too;
+the 787 has a **Keypad** setting for that instead.
+
+| Frame | For |
+|---|---|
+| G1000 PFD and MFD, each also with autopilot keys | Aircraft with the G1000 NXi, like the Cessna 172 |
+| GNS 530, GNS 430 | The older GPS units |
+| GTN 750, GTN 650 | The touchscreen GPS add-ons |
+| G3X Touch | Light aircraft with that display |
+| G3000 PFD and MFD, touch controller wide and tall | G3000 and G5000, like the TBM 930 and the Vision Jet |
+| KX 155A, KR 87, KT 76C, KAP 140 | Radio, ADF, transponder and autopilot of older panels |
+| Airbus MCDU, and the one of the A320neo of MSFS 2020 | Airbus |
+| Boeing CDU 737 and 747, 787 lower display and keypad | Boeing |
+| Pro Line 21 CDU | Citation CJ4 |
+| Airbus display, Boeing display, plain frames | Displays without keys: PFD, ND, ECAM, EICAS, or anything else |
+
+Names of keys belong to an aircraft or a unit. An add-on aircraft with names of its own needs other events: open the
+frame in **Components**, make a copy with **Component › Duplicate**, and change them ([events](#events-what-a-touch-sends)).
+**Take it apart** gives a group of keys as single ones.
+
+Good to know:
+
+- Not tested in a cockpit yet: the GTN 750 and 650 (add-ons; the names of their keys come from what others wrote about
+  them), the KAP 140, the tall touch controller, the 787, and the MCDU of MSFS 2020 (names from the sim's own files).
+  Please tell us when a key does nothing.
+- When a frame stays black, choose its **Display** again: the same unit can have another name in another aircraft (with
+  a number or without one).
+- With a GNS 530 and a GNS 430 in one panel, the GNS 430 is often the second radio. Set its **Unit in the cockpit** to 2,
+  and its volume knobs turn COM 2 and NAV 2.
+- Of two GNS units of the same type, the second one may also take the keys of the first one's frame: that is how the
+  sim's units listen.
+- The small COM knob of the KX 155A goes up in both directions: a fault of the sim's radio (seen in MSFS 2024). Push the
+  knob once (hold it for a moment), and it goes up and down in small steps.
+- The right knob of the G3X Touch did not change the altimeter setting ("Baro") in the VL-3: the sim does not do it for
+  its own knob event either (seen in MSFS 2024). On other pages the knob works.
+
+To build a frame of your own, put **Add › Shapes, pictures, displays › Display** on a component, with the kit's *Screen
+opening* under it. A display lies over everything else of its component, and cannot turn or fade. For a display that
+can be chosen on each layout, add a setting of the kind *Glass display* under **Component › Settings**, and
+choose that setting as the display.
+
 ## Parts and touch areas: your own design
 
 What is under *Ready to use* is made with the same builder. A component has **parts** (what you see) and **touch
@@ -64,7 +111,8 @@ large as you make it there.
 - **Add › Parts** has the pieces of the kit: a lever, a knob, a light, a number, the marks of a gauge. Say what the part
   shows or follows ([values](#values-what-a-part-shows-or-follows)).
 - **Add › Touch areas** makes something of it that can be touched. Say what it sends ([events](#events-what-a-touch-sends)).
-- **Add › Shapes and pictures** is for what the kit does not have ([the look](#the-look)).
+- **Add › Shapes, pictures, displays** is for what the kit does not have ([the look](#the-look)), and for
+  [glass displays](#display-frames).
 
 | Touch area | What a finger does |
 |---|---|
@@ -134,9 +182,9 @@ sends its position again and again (often flaps) puts it back at once.
 ## Settings: one component for many switches
 
 *Pitot heat* and *Beacon* are the same component. What differs is a **setting**: a name and a kind (text, number,
-control, value, event or colour). You add settings to a component under **Component ›
-Settings of its own**. Each has a short
-name: in a part, `$label` stands for the setting with the short name `label`. Each copy on a layout or on a panel has
+control, value, event, colour or glass display). They stand at the top under **Component**, each with what it starts
+with. **+ Add a setting** makes one, and **⋯** beside it shows its name, its kind and its short name. In a part,
+`$label` stands for the setting with the short name `label`. Each copy on a layout or on a panel has
 its own values for them, so one switch does for a whole overhead panel.
 
 A setting of the kind *control* holds a name such as `B:LIGHTING_BEACON_1`: write `[$control]` for its position and
@@ -162,8 +210,8 @@ so they fit beside it. **Take it apart** turns a ready-made part into shapes to 
 
 | Group | Ready-made parts |
 |---|---|
-| Panel | Plate, label, dark window, slot, screw |
-| Controls | Switch (lever or rocker), button (square or round), knob (ridged, smooth, pointer), lever handle (bar, wheel, ball, T), cover |
+| Panel | Plate, label, dark window, screen opening, slot, screw |
+| Controls | Switch (lever or rocker), button (square or round), knob (ridged, smooth, pointer, two rings), lever handle (bar, wheel, ball, T), cover |
 | Lights and numbers | Light, lit words, number, bar, strip of numbers, pointer |
 | Round gauge | Gauge body, marks and numbers, needle |
 
@@ -192,6 +240,12 @@ data, not a program: it can only show values, and send the events listed in it w
   `host/test/component-cases.json` holds cases that the tests of both run.
 - What other people's files can hold is limited where it is saved: the size of a component with its fields filled in
   (1 MB), numbers, colours, pictures by their content.
+- A part of the type `display` (`display`: its id, `fit`) is not drawn with the others: `resolve()` gives those apart, as
+  `displays`, and the host sends each as a `glass` item of the layout, with `of`: the item it belongs to. So screens need
+  to know nothing new. A layout is never saved with such items.
+- `node host/tools/make-frames.mjs` writes the display frames into `host/defaults/components.json`. Change them there, not
+  in the file. It also says where the names of the keys come from. The editor sets the fields `unit` (a number) and `keys` (a text)
+  of a component when its display is chosen (`unitOf()` in `components.js`).
 - After a change of `kit.js` or `host/defaults/components.json`, run `node test/component-drawn.mjs` in `host/`: it writes
   what the display app's drawing tests use. A host test fails until you do.
 - The host works the values out (`values.mjs`, `valueHub.mjs`), each once for all screens, and reads the sim only for

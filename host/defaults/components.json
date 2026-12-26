@@ -2800,6 +2800,1925 @@
     }
    ],
    "areas": []
+  },
+  {
+   "id": "frame-g1000-pfd", "name": "G1000 PFD", "group": "Display frames", "theme": "black", "width": 1030, "height": 667,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"pfd"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":1030,"h":667,"name":"Plate"},
+    {"type":"rect","x":146,"y":0,"w":738,"h":667,"name":"Middle","fill":"@plate","stroke":"@seam","line":1.4,"shade":"soft","bevel":1.2},
+    {"type":"kit","kit":"screen","x":173,"y":33,"w":684,"h":516.5,"name":"Opening"},
+    {"type":"display","x":180,"y":40,"w":670,"h":502.5,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":5,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":31,"y":110,"w":90,"h":18,"text":"NAV","level":"title"},
+    {"type":"kit","kit":"knob","x":44,"y":132,"w":64,"h":64,"name":"NAV","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":31,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":228,"w":90,"h":18,"text":"HDG","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":250,"w":60,"h":60,"name":"HDG","look":"ridged","line":false},
+    {"type":"kit","kit":"label","x":31,"y":561,"w":90,"h":18,"text":"ALT","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":583,"w":60,"h":60,"name":"ALT","look":"dual","line":false},
+    {"type":"kit","kit":"knob","x":932,"y":24,"w":44,"h":44,"name":"COM volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":901,"y":79,"w":46,"h":24,"name":"COM swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":935,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":909,"y":110,"w":90,"h":18,"text":"COM","level":"title"},
+    {"type":"kit","kit":"knob","x":922,"y":132,"w":64,"h":64,"name":"COM","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":889,"y":228,"w":130,"h":18,"text":"CRS / BARO","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":310.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":322.5,"w":90,"h":13,"text":"CRS CTR","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":341,"w":90,"h":18,"text":"RANGE","level":"title"},
+    {"type":"kit","kit":"knob","x":930,"y":363,"w":48,"h":48,"name":"RANGE","look":"ridged","line":false},
+    {"type":"kit","kit":"label","x":906,"y":378,"w":20,"h":18,"text":"−","level":"title"},
+    {"type":"kit","kit":"label","x":982,"y":378,"w":20,"h":18,"text":"+","level":"title"},
+    {"type":"group","x":903,"y":426.5,"w":102,"h":103,"name":"Page keys","width":102,"height":103,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","size":13,"icon":"direct"},
+     {"type":"kit","kit":"key","x":54,"y":0,"w":48,"h":31,"name":"MENU","text":"MENU","size":13},
+     {"type":"kit","kit":"key","x":0,"y":36,"w":48,"h":31,"name":"FPL","text":"FPL","size":13},
+     {"type":"kit","kit":"key","x":54,"y":36,"w":48,"h":31,"name":"PROC","text":"PROC","size":13},
+     {"type":"kit","kit":"key","x":0,"y":72,"w":48,"h":31,"name":"CLR","text":"CLR","size":13},
+     {"type":"kit","kit":"key","x":54,"y":72,"w":48,"h":31,"name":"ENT","text":"ENT","size":13}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","events":["AS1000_PFD_DIRECTTO"]},
+     {"type":"press","x":54,"y":0,"w":48,"h":31,"name":"MENU","events":["AS1000_PFD_MENU_Push"]},
+     {"type":"press","x":0,"y":36,"w":48,"h":31,"name":"FPL","events":["AS1000_PFD_FPL_Push"]},
+     {"type":"press","x":54,"y":36,"w":48,"h":31,"name":"PROC","events":["AS1000_PFD_PROC_Push"]},
+     {"type":"press","x":0,"y":72,"w":48,"h":31,"name":"CLR","events":["AS1000_PFD_CLR"]},
+     {"type":"press","x":54,"y":72,"w":48,"h":31,"name":"ENT","events":["AS1000_PFD_ENT_Push"]}
+    ]},
+    {"type":"kit","kit":"label","x":909,"y":556,"w":90,"h":18,"text":"FMS","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":577,"w":60,"h":60,"name":"FMS","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":640.5,"w":90,"h":13,"text":"PUSH CRSR","level":"small"},
+    {"type":"group","x":185.9,"y":587.5,"w":658.2,"h":31,"name":"Soft keys","width":658.2,"height":31,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","icon":"up"},
+     {"type":"kit","kit":"key","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","icon":"up"},
+     {"type":"kit","kit":"key","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","icon":"up"},
+     {"type":"kit","kit":"key","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","icon":"up"},
+     {"type":"kit","kit":"key","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","icon":"up"},
+     {"type":"kit","kit":"key","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","icon":"up"},
+     {"type":"kit","kit":"key","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","icon":"up"},
+     {"type":"kit","kit":"key","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","icon":"up"},
+     {"type":"kit","kit":"key","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","icon":"up"},
+     {"type":"kit","kit":"key","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","icon":"up"},
+     {"type":"kit","kit":"key","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","icon":"up"},
+     {"type":"kit","kit":"key","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","icon":"up"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","events":["AS1000_PFD_SOFTKEYS_1"]},
+     {"type":"press","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","events":["AS1000_PFD_SOFTKEYS_2"]},
+     {"type":"press","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","events":["AS1000_PFD_SOFTKEYS_3"]},
+     {"type":"press","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","events":["AS1000_PFD_SOFTKEYS_4"]},
+     {"type":"press","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","events":["AS1000_PFD_SOFTKEYS_5"]},
+     {"type":"press","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","events":["AS1000_PFD_SOFTKEYS_6"]},
+     {"type":"press","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","events":["AS1000_PFD_SOFTKEYS_7"]},
+     {"type":"press","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","events":["AS1000_PFD_SOFTKEYS_8"]},
+     {"type":"press","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","events":["AS1000_PFD_SOFTKEYS_9"]},
+     {"type":"press","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","events":["AS1000_PFD_SOFTKEYS_10"]},
+     {"type":"press","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","events":["AS1000_PFD_SOFTKEYS_11"]},
+     {"type":"press","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","events":["AS1000_PFD_SOFTKEYS_12"]}
+    ]}
+   ],
+   "areas": [
+    {"type":"turn","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","inc":["AS1000_PFD_VOL_1_INC"],"dec":["AS1000_PFD_VOL_1_DEC"]},
+    {"type":"press","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","events":["AS1000_PFD_NAV_Switch"]},
+    {"type":"turn","x":44,"y":132,"w":64,"h":64,"name":"NAV","inc":["AS1000_PFD_NAV_Large_INC"],"dec":["AS1000_PFD_NAV_Large_DEC"],"incInner":["AS1000_PFD_NAV_Small_INC"],"decInner":["AS1000_PFD_NAV_Small_DEC"],"push":["AS1000_PFD_NAV_Push"]},
+    {"type":"turn","x":46,"y":250,"w":60,"h":60,"name":"HDG","inc":["K:HEADING_BUG_INC"],"dec":["K:HEADING_BUG_DEC"]},
+    {"type":"turn","x":46,"y":583,"w":60,"h":60,"name":"ALT","inc":["K:AP_ALT_VAR_INC:1000"],"dec":["K:AP_ALT_VAR_DEC:1000"],"incInner":["K:AP_ALT_VAR_INC"],"decInner":["K:AP_ALT_VAR_DEC"]},
+    {"type":"turn","x":932,"y":24,"w":44,"h":44,"name":"COM volume","inc":["AS1000_PFD_VOL_2_INC"],"dec":["AS1000_PFD_VOL_2_DEC"]},
+    {"type":"press","x":901,"y":79,"w":46,"h":24,"name":"COM swap","events":["AS1000_PFD_COM_Switch"]},
+    {"type":"turn","x":922,"y":132,"w":64,"h":64,"name":"COM","inc":["AS1000_PFD_COM_Large_INC"],"dec":["AS1000_PFD_COM_Large_DEC"],"incInner":["AS1000_PFD_COM_Small_INC"],"decInner":["AS1000_PFD_COM_Small_DEC"],"push":["AS1000_PFD_COM_Push"]},
+    {"type":"turn","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","inc":["AS1000_PFD_BARO_INC"],"dec":["AS1000_PFD_BARO_DEC"],"incInner":["AS1000_PFD_CRS_INC"],"decInner":["AS1000_PFD_CRS_DEC"],"push":["AS1000_PFD_CRS_PUSH"]},
+    {"type":"turn","x":930,"y":363,"w":48,"h":48,"name":"RANGE","inc":["AS1000_PFD_RANGE_INC"],"dec":["AS1000_PFD_RANGE_DEC"],"push":["AS1000_PFD_JOYSTICK_PUSH"]},
+    {"type":"turn","x":924,"y":577,"w":60,"h":60,"name":"FMS","inc":["AS1000_PFD_FMS_Lower_INC"],"dec":["AS1000_PFD_FMS_Lower_DEC"],"incInner":["AS1000_PFD_FMS_Upper_INC"],"decInner":["AS1000_PFD_FMS_Upper_DEC"],"push":["AS1000_PFD_FMS_Upper_PUSH"]}
+   ]
+  },
+  {
+   "id": "frame-g1000-pfd-ap", "name": "G1000 PFD with autopilot keys", "group": "Display frames", "theme": "black", "width": 1030, "height": 667,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"pfd"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":1030,"h":667,"name":"Plate"},
+    {"type":"rect","x":146,"y":0,"w":738,"h":667,"name":"Middle","fill":"@plate","stroke":"@seam","line":1.4,"shade":"soft","bevel":1.2},
+    {"type":"kit","kit":"screen","x":173,"y":33,"w":684,"h":516.5,"name":"Opening"},
+    {"type":"display","x":180,"y":40,"w":670,"h":502.5,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":5,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":31,"y":110,"w":90,"h":18,"text":"NAV","level":"title"},
+    {"type":"kit","kit":"knob","x":44,"y":132,"w":64,"h":64,"name":"NAV","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":31,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":228,"w":90,"h":18,"text":"HDG","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":250,"w":60,"h":60,"name":"HDG","look":"ridged","line":false},
+    {"type":"group","x":25,"y":326.5,"w":102,"h":211,"name":"Autopilot keys","width":102,"height":211,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":48,"h":31,"name":"AP","text":"AP","size":13},
+     {"type":"kit","kit":"key","x":54,"y":0,"w":48,"h":31,"name":"FD","text":"FD","size":13},
+     {"type":"kit","kit":"key","x":0,"y":36,"w":48,"h":31,"name":"HDG","text":"HDG","size":13},
+     {"type":"kit","kit":"key","x":54,"y":36,"w":48,"h":31,"name":"ALT","text":"ALT","size":13},
+     {"type":"kit","kit":"key","x":0,"y":72,"w":48,"h":31,"name":"NAV","text":"NAV","size":13},
+     {"type":"kit","kit":"key","x":54,"y":72,"w":48,"h":31,"name":"VNV","text":"VNV","size":13},
+     {"type":"kit","kit":"key","x":0,"y":108,"w":48,"h":31,"name":"APR","text":"APR","size":13},
+     {"type":"kit","kit":"key","x":54,"y":108,"w":48,"h":31,"name":"BC","text":"BC","size":13},
+     {"type":"kit","kit":"key","x":0,"y":144,"w":48,"h":31,"name":"VS","text":"VS","size":13},
+     {"type":"kit","kit":"key","x":54,"y":144,"w":48,"h":31,"name":"NOSE UP","text":"NOSE\nUP","size":10},
+     {"type":"kit","kit":"key","x":0,"y":180,"w":48,"h":31,"name":"FLC","text":"FLC","size":13},
+     {"type":"kit","kit":"key","x":54,"y":180,"w":48,"h":31,"name":"NOSE DN","text":"NOSE\nDN","size":10}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":48,"h":31,"name":"AP","events":["K:AP_MASTER"]},
+     {"type":"press","x":54,"y":0,"w":48,"h":31,"name":"FD","events":["K:TOGGLE_FLIGHT_DIRECTOR"]},
+     {"type":"press","x":0,"y":36,"w":48,"h":31,"name":"HDG","events":["K:AP_PANEL_HEADING_HOLD"]},
+     {"type":"press","x":54,"y":36,"w":48,"h":31,"name":"ALT","events":["K:AP_PANEL_ALTITUDE_HOLD"]},
+     {"type":"press","x":0,"y":72,"w":48,"h":31,"name":"NAV","events":["K:AP_NAV1_HOLD"]},
+     {"type":"press","x":54,"y":72,"w":48,"h":31,"name":"VNV","events":["AS1000_VNAV_TOGGLE"]},
+     {"type":"press","x":0,"y":108,"w":48,"h":31,"name":"APR","events":["K:AP_APR_HOLD"]},
+     {"type":"press","x":54,"y":108,"w":48,"h":31,"name":"BC","events":["K:AP_BC_HOLD"]},
+     {"type":"press","x":0,"y":144,"w":48,"h":31,"name":"VS","events":["K:AP_PANEL_VS_HOLD"]},
+     {"type":"press","x":54,"y":144,"w":48,"h":31,"name":"NOSE UP","events":["CC:NOSE_UP"]},
+     {"type":"press","x":0,"y":180,"w":48,"h":31,"name":"FLC","events":["K:FLIGHT_LEVEL_CHANGE"]},
+     {"type":"press","x":54,"y":180,"w":48,"h":31,"name":"NOSE DN","events":["CC:NOSE_DN"]}
+    ]},
+    {"type":"kit","kit":"label","x":31,"y":561,"w":90,"h":18,"text":"ALT","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":583,"w":60,"h":60,"name":"ALT","look":"dual","line":false},
+    {"type":"kit","kit":"knob","x":932,"y":24,"w":44,"h":44,"name":"COM volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":901,"y":79,"w":46,"h":24,"name":"COM swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":935,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":909,"y":110,"w":90,"h":18,"text":"COM","level":"title"},
+    {"type":"kit","kit":"knob","x":922,"y":132,"w":64,"h":64,"name":"COM","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":889,"y":228,"w":130,"h":18,"text":"CRS / BARO","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":310.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":322.5,"w":90,"h":13,"text":"CRS CTR","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":341,"w":90,"h":18,"text":"RANGE","level":"title"},
+    {"type":"kit","kit":"knob","x":930,"y":363,"w":48,"h":48,"name":"RANGE","look":"ridged","line":false},
+    {"type":"kit","kit":"label","x":906,"y":378,"w":20,"h":18,"text":"−","level":"title"},
+    {"type":"kit","kit":"label","x":982,"y":378,"w":20,"h":18,"text":"+","level":"title"},
+    {"type":"group","x":903,"y":426.5,"w":102,"h":103,"name":"Page keys","width":102,"height":103,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","size":13,"icon":"direct"},
+     {"type":"kit","kit":"key","x":54,"y":0,"w":48,"h":31,"name":"MENU","text":"MENU","size":13},
+     {"type":"kit","kit":"key","x":0,"y":36,"w":48,"h":31,"name":"FPL","text":"FPL","size":13},
+     {"type":"kit","kit":"key","x":54,"y":36,"w":48,"h":31,"name":"PROC","text":"PROC","size":13},
+     {"type":"kit","kit":"key","x":0,"y":72,"w":48,"h":31,"name":"CLR","text":"CLR","size":13},
+     {"type":"kit","kit":"key","x":54,"y":72,"w":48,"h":31,"name":"ENT","text":"ENT","size":13}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","events":["AS1000_PFD_DIRECTTO"]},
+     {"type":"press","x":54,"y":0,"w":48,"h":31,"name":"MENU","events":["AS1000_PFD_MENU_Push"]},
+     {"type":"press","x":0,"y":36,"w":48,"h":31,"name":"FPL","events":["AS1000_PFD_FPL_Push"]},
+     {"type":"press","x":54,"y":36,"w":48,"h":31,"name":"PROC","events":["AS1000_PFD_PROC_Push"]},
+     {"type":"press","x":0,"y":72,"w":48,"h":31,"name":"CLR","events":["AS1000_PFD_CLR"]},
+     {"type":"press","x":54,"y":72,"w":48,"h":31,"name":"ENT","events":["AS1000_PFD_ENT_Push"]}
+    ]},
+    {"type":"kit","kit":"label","x":909,"y":556,"w":90,"h":18,"text":"FMS","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":577,"w":60,"h":60,"name":"FMS","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":640.5,"w":90,"h":13,"text":"PUSH CRSR","level":"small"},
+    {"type":"group","x":185.9,"y":587.5,"w":658.2,"h":31,"name":"Soft keys","width":658.2,"height":31,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","icon":"up"},
+     {"type":"kit","kit":"key","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","icon":"up"},
+     {"type":"kit","kit":"key","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","icon":"up"},
+     {"type":"kit","kit":"key","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","icon":"up"},
+     {"type":"kit","kit":"key","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","icon":"up"},
+     {"type":"kit","kit":"key","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","icon":"up"},
+     {"type":"kit","kit":"key","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","icon":"up"},
+     {"type":"kit","kit":"key","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","icon":"up"},
+     {"type":"kit","kit":"key","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","icon":"up"},
+     {"type":"kit","kit":"key","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","icon":"up"},
+     {"type":"kit","kit":"key","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","icon":"up"},
+     {"type":"kit","kit":"key","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","icon":"up"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","events":["AS1000_PFD_SOFTKEYS_1"]},
+     {"type":"press","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","events":["AS1000_PFD_SOFTKEYS_2"]},
+     {"type":"press","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","events":["AS1000_PFD_SOFTKEYS_3"]},
+     {"type":"press","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","events":["AS1000_PFD_SOFTKEYS_4"]},
+     {"type":"press","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","events":["AS1000_PFD_SOFTKEYS_5"]},
+     {"type":"press","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","events":["AS1000_PFD_SOFTKEYS_6"]},
+     {"type":"press","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","events":["AS1000_PFD_SOFTKEYS_7"]},
+     {"type":"press","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","events":["AS1000_PFD_SOFTKEYS_8"]},
+     {"type":"press","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","events":["AS1000_PFD_SOFTKEYS_9"]},
+     {"type":"press","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","events":["AS1000_PFD_SOFTKEYS_10"]},
+     {"type":"press","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","events":["AS1000_PFD_SOFTKEYS_11"]},
+     {"type":"press","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","events":["AS1000_PFD_SOFTKEYS_12"]}
+    ]}
+   ],
+   "areas": [
+    {"type":"turn","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","inc":["AS1000_PFD_VOL_1_INC"],"dec":["AS1000_PFD_VOL_1_DEC"]},
+    {"type":"press","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","events":["AS1000_PFD_NAV_Switch"]},
+    {"type":"turn","x":44,"y":132,"w":64,"h":64,"name":"NAV","inc":["AS1000_PFD_NAV_Large_INC"],"dec":["AS1000_PFD_NAV_Large_DEC"],"incInner":["AS1000_PFD_NAV_Small_INC"],"decInner":["AS1000_PFD_NAV_Small_DEC"],"push":["AS1000_PFD_NAV_Push"]},
+    {"type":"turn","x":46,"y":250,"w":60,"h":60,"name":"HDG","inc":["K:HEADING_BUG_INC"],"dec":["K:HEADING_BUG_DEC"]},
+    {"type":"turn","x":46,"y":583,"w":60,"h":60,"name":"ALT","inc":["K:AP_ALT_VAR_INC:1000"],"dec":["K:AP_ALT_VAR_DEC:1000"],"incInner":["K:AP_ALT_VAR_INC"],"decInner":["K:AP_ALT_VAR_DEC"]},
+    {"type":"turn","x":932,"y":24,"w":44,"h":44,"name":"COM volume","inc":["AS1000_PFD_VOL_2_INC"],"dec":["AS1000_PFD_VOL_2_DEC"]},
+    {"type":"press","x":901,"y":79,"w":46,"h":24,"name":"COM swap","events":["AS1000_PFD_COM_Switch"]},
+    {"type":"turn","x":922,"y":132,"w":64,"h":64,"name":"COM","inc":["AS1000_PFD_COM_Large_INC"],"dec":["AS1000_PFD_COM_Large_DEC"],"incInner":["AS1000_PFD_COM_Small_INC"],"decInner":["AS1000_PFD_COM_Small_DEC"],"push":["AS1000_PFD_COM_Push"]},
+    {"type":"turn","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","inc":["AS1000_PFD_BARO_INC"],"dec":["AS1000_PFD_BARO_DEC"],"incInner":["AS1000_PFD_CRS_INC"],"decInner":["AS1000_PFD_CRS_DEC"],"push":["AS1000_PFD_CRS_PUSH"]},
+    {"type":"turn","x":930,"y":363,"w":48,"h":48,"name":"RANGE","inc":["AS1000_PFD_RANGE_INC"],"dec":["AS1000_PFD_RANGE_DEC"],"push":["AS1000_PFD_JOYSTICK_PUSH"]},
+    {"type":"turn","x":924,"y":577,"w":60,"h":60,"name":"FMS","inc":["AS1000_PFD_FMS_Lower_INC"],"dec":["AS1000_PFD_FMS_Lower_DEC"],"incInner":["AS1000_PFD_FMS_Upper_INC"],"decInner":["AS1000_PFD_FMS_Upper_DEC"],"push":["AS1000_PFD_FMS_Upper_PUSH"]}
+   ]
+  },
+  {
+   "id": "frame-g1000-mfd", "name": "G1000 MFD", "group": "Display frames", "theme": "black", "width": 1030, "height": 667,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"mfd"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":1030,"h":667,"name":"Plate"},
+    {"type":"rect","x":146,"y":0,"w":738,"h":667,"name":"Middle","fill":"@plate","stroke":"@seam","line":1.4,"shade":"soft","bevel":1.2},
+    {"type":"kit","kit":"screen","x":173,"y":33,"w":684,"h":516.5,"name":"Opening"},
+    {"type":"display","x":180,"y":40,"w":670,"h":502.5,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":5,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":31,"y":110,"w":90,"h":18,"text":"NAV","level":"title"},
+    {"type":"kit","kit":"knob","x":44,"y":132,"w":64,"h":64,"name":"NAV","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":31,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":228,"w":90,"h":18,"text":"HDG","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":250,"w":60,"h":60,"name":"HDG","look":"ridged","line":false},
+    {"type":"kit","kit":"label","x":31,"y":561,"w":90,"h":18,"text":"ALT","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":583,"w":60,"h":60,"name":"ALT","look":"dual","line":false},
+    {"type":"kit","kit":"knob","x":932,"y":24,"w":44,"h":44,"name":"COM volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":901,"y":79,"w":46,"h":24,"name":"COM swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":935,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":909,"y":110,"w":90,"h":18,"text":"COM","level":"title"},
+    {"type":"kit","kit":"knob","x":922,"y":132,"w":64,"h":64,"name":"COM","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":889,"y":228,"w":130,"h":18,"text":"CRS / BARO","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":310.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":322.5,"w":90,"h":13,"text":"CRS CTR","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":341,"w":90,"h":18,"text":"RANGE","level":"title"},
+    {"type":"kit","kit":"knob","x":930,"y":363,"w":48,"h":48,"name":"RANGE","look":"ridged","line":false},
+    {"type":"kit","kit":"label","x":906,"y":378,"w":20,"h":18,"text":"−","level":"title"},
+    {"type":"kit","kit":"label","x":982,"y":378,"w":20,"h":18,"text":"+","level":"title"},
+    {"type":"group","x":903,"y":426.5,"w":102,"h":103,"name":"Page keys","width":102,"height":103,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","size":13,"icon":"direct"},
+     {"type":"kit","kit":"key","x":54,"y":0,"w":48,"h":31,"name":"MENU","text":"MENU","size":13},
+     {"type":"kit","kit":"key","x":0,"y":36,"w":48,"h":31,"name":"FPL","text":"FPL","size":13},
+     {"type":"kit","kit":"key","x":54,"y":36,"w":48,"h":31,"name":"PROC","text":"PROC","size":13},
+     {"type":"kit","kit":"key","x":0,"y":72,"w":48,"h":31,"name":"CLR","text":"CLR","size":13},
+     {"type":"kit","kit":"key","x":54,"y":72,"w":48,"h":31,"name":"ENT","text":"ENT","size":13}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","events":["AS1000_MFD_DIRECTTO"]},
+     {"type":"press","x":54,"y":0,"w":48,"h":31,"name":"MENU","events":["AS1000_MFD_MENU_Push"]},
+     {"type":"press","x":0,"y":36,"w":48,"h":31,"name":"FPL","events":["AS1000_MFD_FPL_Push"]},
+     {"type":"press","x":54,"y":36,"w":48,"h":31,"name":"PROC","events":["AS1000_MFD_PROC_Push"]},
+     {"type":"press","x":0,"y":72,"w":48,"h":31,"name":"CLR","events":["AS1000_MFD_CLR"]},
+     {"type":"press","x":54,"y":72,"w":48,"h":31,"name":"ENT","events":["AS1000_MFD_ENT_Push"]}
+    ]},
+    {"type":"kit","kit":"label","x":909,"y":556,"w":90,"h":18,"text":"FMS","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":577,"w":60,"h":60,"name":"FMS","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":640.5,"w":90,"h":13,"text":"PUSH CRSR","level":"small"},
+    {"type":"group","x":185.9,"y":587.5,"w":658.2,"h":31,"name":"Soft keys","width":658.2,"height":31,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","icon":"up"},
+     {"type":"kit","kit":"key","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","icon":"up"},
+     {"type":"kit","kit":"key","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","icon":"up"},
+     {"type":"kit","kit":"key","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","icon":"up"},
+     {"type":"kit","kit":"key","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","icon":"up"},
+     {"type":"kit","kit":"key","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","icon":"up"},
+     {"type":"kit","kit":"key","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","icon":"up"},
+     {"type":"kit","kit":"key","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","icon":"up"},
+     {"type":"kit","kit":"key","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","icon":"up"},
+     {"type":"kit","kit":"key","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","icon":"up"},
+     {"type":"kit","kit":"key","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","icon":"up"},
+     {"type":"kit","kit":"key","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","icon":"up"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","events":["AS1000_MFD_SOFTKEYS_1"]},
+     {"type":"press","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","events":["AS1000_MFD_SOFTKEYS_2"]},
+     {"type":"press","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","events":["AS1000_MFD_SOFTKEYS_3"]},
+     {"type":"press","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","events":["AS1000_MFD_SOFTKEYS_4"]},
+     {"type":"press","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","events":["AS1000_MFD_SOFTKEYS_5"]},
+     {"type":"press","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","events":["AS1000_MFD_SOFTKEYS_6"]},
+     {"type":"press","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","events":["AS1000_MFD_SOFTKEYS_7"]},
+     {"type":"press","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","events":["AS1000_MFD_SOFTKEYS_8"]},
+     {"type":"press","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","events":["AS1000_MFD_SOFTKEYS_9"]},
+     {"type":"press","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","events":["AS1000_MFD_SOFTKEYS_10"]},
+     {"type":"press","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","events":["AS1000_MFD_SOFTKEYS_11"]},
+     {"type":"press","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","events":["AS1000_MFD_SOFTKEYS_12"]}
+    ]}
+   ],
+   "areas": [
+    {"type":"turn","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","inc":["AS1000_MFD_VOL_1_INC"],"dec":["AS1000_MFD_VOL_1_DEC"]},
+    {"type":"press","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","events":["AS1000_MFD_NAV_Switch"]},
+    {"type":"turn","x":44,"y":132,"w":64,"h":64,"name":"NAV","inc":["AS1000_MFD_NAV_Large_INC"],"dec":["AS1000_MFD_NAV_Large_DEC"],"incInner":["AS1000_MFD_NAV_Small_INC"],"decInner":["AS1000_MFD_NAV_Small_DEC"],"push":["AS1000_MFD_NAV_Push"]},
+    {"type":"turn","x":46,"y":250,"w":60,"h":60,"name":"HDG","inc":["K:HEADING_BUG_INC"],"dec":["K:HEADING_BUG_DEC"]},
+    {"type":"turn","x":46,"y":583,"w":60,"h":60,"name":"ALT","inc":["K:AP_ALT_VAR_INC:1000"],"dec":["K:AP_ALT_VAR_DEC:1000"],"incInner":["K:AP_ALT_VAR_INC"],"decInner":["K:AP_ALT_VAR_DEC"]},
+    {"type":"turn","x":932,"y":24,"w":44,"h":44,"name":"COM volume","inc":["AS1000_MFD_VOL_2_INC"],"dec":["AS1000_MFD_VOL_2_DEC"]},
+    {"type":"press","x":901,"y":79,"w":46,"h":24,"name":"COM swap","events":["AS1000_MFD_COM_Switch"]},
+    {"type":"turn","x":922,"y":132,"w":64,"h":64,"name":"COM","inc":["AS1000_MFD_COM_Large_INC"],"dec":["AS1000_MFD_COM_Large_DEC"],"incInner":["AS1000_MFD_COM_Small_INC"],"decInner":["AS1000_MFD_COM_Small_DEC"],"push":["AS1000_MFD_COM_Push"]},
+    {"type":"turn","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","inc":["AS1000_MFD_BARO_INC"],"dec":["AS1000_MFD_BARO_DEC"],"incInner":["AS1000_MFD_CRS_INC"],"decInner":["AS1000_MFD_CRS_DEC"],"push":["AS1000_MFD_CRS_PUSH"]},
+    {"type":"turn","x":930,"y":363,"w":48,"h":48,"name":"RANGE","inc":["AS1000_MFD_RANGE_INC"],"dec":["AS1000_MFD_RANGE_DEC"],"push":["AS1000_MFD_JOYSTICK_PUSH"]},
+    {"type":"turn","x":924,"y":577,"w":60,"h":60,"name":"FMS","inc":["AS1000_MFD_FMS_Lower_INC"],"dec":["AS1000_MFD_FMS_Lower_DEC"],"incInner":["AS1000_MFD_FMS_Upper_INC"],"decInner":["AS1000_MFD_FMS_Upper_DEC"],"push":["AS1000_MFD_FMS_Upper_PUSH"]}
+   ]
+  },
+  {
+   "id": "frame-g1000-mfd-ap", "name": "G1000 MFD with autopilot keys", "group": "Display frames", "theme": "black", "width": 1030, "height": 667,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"mfd"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":1030,"h":667,"name":"Plate"},
+    {"type":"rect","x":146,"y":0,"w":738,"h":667,"name":"Middle","fill":"@plate","stroke":"@seam","line":1.4,"shade":"soft","bevel":1.2},
+    {"type":"kit","kit":"screen","x":173,"y":33,"w":684,"h":516.5,"name":"Opening"},
+    {"type":"display","x":180,"y":40,"w":670,"h":502.5,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":5,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":31,"y":110,"w":90,"h":18,"text":"NAV","level":"title"},
+    {"type":"kit","kit":"knob","x":44,"y":132,"w":64,"h":64,"name":"NAV","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":31,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":31,"y":228,"w":90,"h":18,"text":"HDG","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":250,"w":60,"h":60,"name":"HDG","look":"ridged","line":false},
+    {"type":"group","x":25,"y":326.5,"w":102,"h":211,"name":"Autopilot keys","width":102,"height":211,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":48,"h":31,"name":"AP","text":"AP","size":13},
+     {"type":"kit","kit":"key","x":54,"y":0,"w":48,"h":31,"name":"FD","text":"FD","size":13},
+     {"type":"kit","kit":"key","x":0,"y":36,"w":48,"h":31,"name":"HDG","text":"HDG","size":13},
+     {"type":"kit","kit":"key","x":54,"y":36,"w":48,"h":31,"name":"ALT","text":"ALT","size":13},
+     {"type":"kit","kit":"key","x":0,"y":72,"w":48,"h":31,"name":"NAV","text":"NAV","size":13},
+     {"type":"kit","kit":"key","x":54,"y":72,"w":48,"h":31,"name":"VNV","text":"VNV","size":13},
+     {"type":"kit","kit":"key","x":0,"y":108,"w":48,"h":31,"name":"APR","text":"APR","size":13},
+     {"type":"kit","kit":"key","x":54,"y":108,"w":48,"h":31,"name":"BC","text":"BC","size":13},
+     {"type":"kit","kit":"key","x":0,"y":144,"w":48,"h":31,"name":"VS","text":"VS","size":13},
+     {"type":"kit","kit":"key","x":54,"y":144,"w":48,"h":31,"name":"NOSE UP","text":"NOSE\nUP","size":10},
+     {"type":"kit","kit":"key","x":0,"y":180,"w":48,"h":31,"name":"FLC","text":"FLC","size":13},
+     {"type":"kit","kit":"key","x":54,"y":180,"w":48,"h":31,"name":"NOSE DN","text":"NOSE\nDN","size":10}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":48,"h":31,"name":"AP","events":["K:AP_MASTER"]},
+     {"type":"press","x":54,"y":0,"w":48,"h":31,"name":"FD","events":["K:TOGGLE_FLIGHT_DIRECTOR"]},
+     {"type":"press","x":0,"y":36,"w":48,"h":31,"name":"HDG","events":["K:AP_PANEL_HEADING_HOLD"]},
+     {"type":"press","x":54,"y":36,"w":48,"h":31,"name":"ALT","events":["K:AP_PANEL_ALTITUDE_HOLD"]},
+     {"type":"press","x":0,"y":72,"w":48,"h":31,"name":"NAV","events":["K:AP_NAV1_HOLD"]},
+     {"type":"press","x":54,"y":72,"w":48,"h":31,"name":"VNV","events":["AS1000_VNAV_TOGGLE"]},
+     {"type":"press","x":0,"y":108,"w":48,"h":31,"name":"APR","events":["K:AP_APR_HOLD"]},
+     {"type":"press","x":54,"y":108,"w":48,"h":31,"name":"BC","events":["K:AP_BC_HOLD"]},
+     {"type":"press","x":0,"y":144,"w":48,"h":31,"name":"VS","events":["K:AP_PANEL_VS_HOLD"]},
+     {"type":"press","x":54,"y":144,"w":48,"h":31,"name":"NOSE UP","events":["CC:NOSE_UP"]},
+     {"type":"press","x":0,"y":180,"w":48,"h":31,"name":"FLC","events":["K:FLIGHT_LEVEL_CHANGE"]},
+     {"type":"press","x":54,"y":180,"w":48,"h":31,"name":"NOSE DN","events":["CC:NOSE_DN"]}
+    ]},
+    {"type":"kit","kit":"label","x":31,"y":561,"w":90,"h":18,"text":"ALT","level":"title"},
+    {"type":"kit","kit":"knob","x":46,"y":583,"w":60,"h":60,"name":"ALT","look":"dual","line":false},
+    {"type":"kit","kit":"knob","x":932,"y":24,"w":44,"h":44,"name":"COM volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":901,"y":79,"w":46,"h":24,"name":"COM swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":935,"y":83,"w":90,"h":16,"text":"VOL"},
+    {"type":"kit","kit":"label","x":909,"y":110,"w":90,"h":18,"text":"COM","level":"title"},
+    {"type":"kit","kit":"knob","x":922,"y":132,"w":64,"h":64,"name":"COM","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":196.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":208.5,"w":90,"h":13,"text":"1-2","level":"small"},
+    {"type":"kit","kit":"label","x":889,"y":228,"w":130,"h":18,"text":"CRS / BARO","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":310.5,"w":90,"h":13,"text":"PUSH","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":322.5,"w":90,"h":13,"text":"CRS CTR","level":"small"},
+    {"type":"kit","kit":"label","x":909,"y":341,"w":90,"h":18,"text":"RANGE","level":"title"},
+    {"type":"kit","kit":"knob","x":930,"y":363,"w":48,"h":48,"name":"RANGE","look":"ridged","line":false},
+    {"type":"kit","kit":"label","x":906,"y":378,"w":20,"h":18,"text":"−","level":"title"},
+    {"type":"kit","kit":"label","x":982,"y":378,"w":20,"h":18,"text":"+","level":"title"},
+    {"type":"group","x":903,"y":426.5,"w":102,"h":103,"name":"Page keys","width":102,"height":103,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","size":13,"icon":"direct"},
+     {"type":"kit","kit":"key","x":54,"y":0,"w":48,"h":31,"name":"MENU","text":"MENU","size":13},
+     {"type":"kit","kit":"key","x":0,"y":36,"w":48,"h":31,"name":"FPL","text":"FPL","size":13},
+     {"type":"kit","kit":"key","x":54,"y":36,"w":48,"h":31,"name":"PROC","text":"PROC","size":13},
+     {"type":"kit","kit":"key","x":0,"y":72,"w":48,"h":31,"name":"CLR","text":"CLR","size":13},
+     {"type":"kit","kit":"key","x":54,"y":72,"w":48,"h":31,"name":"ENT","text":"ENT","size":13}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":48,"h":31,"name":"Direct-to","events":["AS1000_MFD_DIRECTTO"]},
+     {"type":"press","x":54,"y":0,"w":48,"h":31,"name":"MENU","events":["AS1000_MFD_MENU_Push"]},
+     {"type":"press","x":0,"y":36,"w":48,"h":31,"name":"FPL","events":["AS1000_MFD_FPL_Push"]},
+     {"type":"press","x":54,"y":36,"w":48,"h":31,"name":"PROC","events":["AS1000_MFD_PROC_Push"]},
+     {"type":"press","x":0,"y":72,"w":48,"h":31,"name":"CLR","events":["AS1000_MFD_CLR"]},
+     {"type":"press","x":54,"y":72,"w":48,"h":31,"name":"ENT","events":["AS1000_MFD_ENT_Push"]}
+    ]},
+    {"type":"kit","kit":"label","x":909,"y":556,"w":90,"h":18,"text":"FMS","level":"title"},
+    {"type":"kit","kit":"knob","x":924,"y":577,"w":60,"h":60,"name":"FMS","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":909,"y":640.5,"w":90,"h":13,"text":"PUSH CRSR","level":"small"},
+    {"type":"group","x":185.9,"y":587.5,"w":658.2,"h":31,"name":"Soft keys","width":658.2,"height":31,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","icon":"up"},
+     {"type":"kit","kit":"key","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","icon":"up"},
+     {"type":"kit","kit":"key","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","icon":"up"},
+     {"type":"kit","kit":"key","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","icon":"up"},
+     {"type":"kit","kit":"key","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","icon":"up"},
+     {"type":"kit","kit":"key","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","icon":"up"},
+     {"type":"kit","kit":"key","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","icon":"up"},
+     {"type":"kit","kit":"key","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","icon":"up"},
+     {"type":"kit","kit":"key","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","icon":"up"},
+     {"type":"kit","kit":"key","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","icon":"up"},
+     {"type":"kit","kit":"key","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","icon":"up"},
+     {"type":"kit","kit":"key","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","icon":"up"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":31,"name":"Soft key 1","events":["AS1000_MFD_SOFTKEYS_1"]},
+     {"type":"press","x":55.9,"y":0,"w":44,"h":31,"name":"Soft key 2","events":["AS1000_MFD_SOFTKEYS_2"]},
+     {"type":"press","x":111.7,"y":0,"w":44,"h":31,"name":"Soft key 3","events":["AS1000_MFD_SOFTKEYS_3"]},
+     {"type":"press","x":167.5,"y":0,"w":44,"h":31,"name":"Soft key 4","events":["AS1000_MFD_SOFTKEYS_4"]},
+     {"type":"press","x":223.4,"y":0,"w":44,"h":31,"name":"Soft key 5","events":["AS1000_MFD_SOFTKEYS_5"]},
+     {"type":"press","x":279.2,"y":0,"w":44,"h":31,"name":"Soft key 6","events":["AS1000_MFD_SOFTKEYS_6"]},
+     {"type":"press","x":335,"y":0,"w":44,"h":31,"name":"Soft key 7","events":["AS1000_MFD_SOFTKEYS_7"]},
+     {"type":"press","x":390.9,"y":0,"w":44,"h":31,"name":"Soft key 8","events":["AS1000_MFD_SOFTKEYS_8"]},
+     {"type":"press","x":446.7,"y":0,"w":44,"h":31,"name":"Soft key 9","events":["AS1000_MFD_SOFTKEYS_9"]},
+     {"type":"press","x":502.5,"y":0,"w":44,"h":31,"name":"Soft key 10","events":["AS1000_MFD_SOFTKEYS_10"]},
+     {"type":"press","x":558.4,"y":0,"w":44,"h":31,"name":"Soft key 11","events":["AS1000_MFD_SOFTKEYS_11"]},
+     {"type":"press","x":614.2,"y":0,"w":44,"h":31,"name":"Soft key 12","events":["AS1000_MFD_SOFTKEYS_12"]}
+    ]}
+   ],
+   "areas": [
+    {"type":"turn","x":54,"y":24,"w":44,"h":44,"name":"NAV volume","inc":["AS1000_MFD_VOL_1_INC"],"dec":["AS1000_MFD_VOL_1_DEC"]},
+    {"type":"press","x":83,"y":79,"w":46,"h":24,"name":"NAV swap","events":["AS1000_MFD_NAV_Switch"]},
+    {"type":"turn","x":44,"y":132,"w":64,"h":64,"name":"NAV","inc":["AS1000_MFD_NAV_Large_INC"],"dec":["AS1000_MFD_NAV_Large_DEC"],"incInner":["AS1000_MFD_NAV_Small_INC"],"decInner":["AS1000_MFD_NAV_Small_DEC"],"push":["AS1000_MFD_NAV_Push"]},
+    {"type":"turn","x":46,"y":250,"w":60,"h":60,"name":"HDG","inc":["K:HEADING_BUG_INC"],"dec":["K:HEADING_BUG_DEC"]},
+    {"type":"turn","x":46,"y":583,"w":60,"h":60,"name":"ALT","inc":["K:AP_ALT_VAR_INC:1000"],"dec":["K:AP_ALT_VAR_DEC:1000"],"incInner":["K:AP_ALT_VAR_INC"],"decInner":["K:AP_ALT_VAR_DEC"]},
+    {"type":"turn","x":932,"y":24,"w":44,"h":44,"name":"COM volume","inc":["AS1000_MFD_VOL_2_INC"],"dec":["AS1000_MFD_VOL_2_DEC"]},
+    {"type":"press","x":901,"y":79,"w":46,"h":24,"name":"COM swap","events":["AS1000_MFD_COM_Switch"]},
+    {"type":"turn","x":922,"y":132,"w":64,"h":64,"name":"COM","inc":["AS1000_MFD_COM_Large_INC"],"dec":["AS1000_MFD_COM_Large_DEC"],"incInner":["AS1000_MFD_COM_Small_INC"],"decInner":["AS1000_MFD_COM_Small_DEC"],"push":["AS1000_MFD_COM_Push"]},
+    {"type":"turn","x":924,"y":250,"w":60,"h":60,"name":"CRS / BARO","inc":["AS1000_MFD_BARO_INC"],"dec":["AS1000_MFD_BARO_DEC"],"incInner":["AS1000_MFD_CRS_INC"],"decInner":["AS1000_MFD_CRS_DEC"],"push":["AS1000_MFD_CRS_PUSH"]},
+    {"type":"turn","x":930,"y":363,"w":48,"h":48,"name":"RANGE","inc":["AS1000_MFD_RANGE_INC"],"dec":["AS1000_MFD_RANGE_DEC"],"push":["AS1000_MFD_JOYSTICK_PUSH"]},
+    {"type":"turn","x":924,"y":577,"w":60,"h":60,"name":"FMS","inc":["AS1000_MFD_FMS_Lower_INC"],"dec":["AS1000_MFD_FMS_Lower_DEC"],"incInner":["AS1000_MFD_FMS_Upper_INC"],"decInner":["AS1000_MFD_FMS_Upper_DEC"],"push":["AS1000_MFD_FMS_Upper_PUSH"]}
+   ]
+  },
+  {
+   "id": "frame-gns530", "name": "GNS 530", "group": "Display frames", "theme": "black", "width": 800, "height": 548,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wt-gns530-1"},
+    {"id":"keys","name":"Its keys start with","kind":"text","value":"AS530"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":800,"h":548,"name":"Plate"},
+    {"type":"kit","kit":"knob","x":39,"y":27,"w":42,"h":42,"name":"COM volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":92,"y":35,"w":48,"h":26,"name":"COM swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":40,"y":69.5,"w":40,"h":13,"text":"C","level":"small"},
+    {"type":"kit","kit":"label","x":92,"y":63.5,"w":48,"h":13,"text":"COM","level":"small"},
+    {"type":"kit","kit":"knob","x":39,"y":101,"w":42,"h":42,"name":"VLOC volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":92,"y":109,"w":48,"h":26,"name":"VLOC swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":40,"y":143.5,"w":40,"h":13,"text":"V","level":"small"},
+    {"type":"kit","kit":"label","x":92,"y":137.5,"w":48,"h":13,"text":"VLOC","level":"small"},
+    {"type":"kit","kit":"screen","x":165,"y":27,"w":470,"h":346.9,"name":"Opening"},
+    {"type":"display","x":172,"y":34,"w":456,"h":332.9,"name":"Display","display":"$display"},
+    {"type":"group","x":682,"y":17.5,"w":64,"h":271.5,"name":"Right keys","width":64,"height":271.5,"fields":[{"id":"keys","name":"Its keys start with","kind":"text","value":"$keys"}], "parts": [
+     {"type":"kit","kit":"label","x":2,"y":0,"w":60,"h":13,"text":"RNG","level":"small"},
+     {"type":"kit","kit":"key","x":0,"y":16.5,"w":64,"h":28,"name":"Range out","icon":"up"},
+     {"type":"kit","kit":"key","x":0,"y":46.5,"w":64,"h":28,"name":"Range in","icon":"down"},
+     {"type":"kit","kit":"key","x":0,"y":93.5,"w":64,"h":34,"name":"Direct-to","icon":"direct"},
+     {"type":"kit","kit":"key","x":0,"y":141.5,"w":64,"h":34,"name":"MENU","text":"MENU","size":14},
+     {"type":"kit","kit":"key","x":0,"y":189.5,"w":64,"h":34,"name":"CLR","text":"CLR","size":14},
+     {"type":"kit","kit":"key","x":0,"y":237.5,"w":64,"h":34,"name":"ENT","text":"ENT","size":14}
+    ], "areas": [
+     {"type":"press","x":0,"y":16.5,"w":64,"h":28,"name":"Range out","events":["${keys}_RNG_Dezoom"]},
+     {"type":"press","x":0,"y":46.5,"w":64,"h":28,"name":"Range in","events":["${keys}_RNG_Zoom"]},
+     {"type":"press","x":0,"y":93.5,"w":64,"h":34,"name":"Direct-to","events":["${keys}_DirectTo_Push"]},
+     {"type":"press","x":0,"y":141.5,"w":64,"h":34,"name":"MENU","events":["${keys}_MENU_Push"]},
+     {"type":"press","x":0,"y":189.5,"w":64,"h":34,"name":"CLR","events":["${keys}_CLR_Push"]},
+     {"type":"press","x":0,"y":237.5,"w":64,"h":34,"name":"ENT","events":["${keys}_ENT_Push"]}
+    ]},
+    {"type":"kit","kit":"knob","x":28,"y":374,"w":116,"h":116,"name":"COM / VLOC","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":41,"y":496.5,"w":90,"h":13,"text":"PUSH C/V","level":"small"},
+    {"type":"kit","kit":"knob","x":656,"y":374,"w":116,"h":116,"name":"GPS","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":669,"y":496.5,"w":90,"h":13,"text":"PUSH CRSR","level":"small"},
+    {"type":"group","x":182,"y":417,"w":436,"h":30,"name":"Bottom keys","width":436,"height":30,"fields":[{"id":"keys","name":"Its keys start with","kind":"text","value":"$keys"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":56,"h":30,"name":"CDI","text":"CDI","size":13},
+     {"type":"kit","kit":"key","x":76,"y":0,"w":56,"h":30,"name":"OBS","text":"OBS","size":13},
+     {"type":"kit","kit":"key","x":152,"y":0,"w":56,"h":30,"name":"MSG","text":"MSG","size":13},
+     {"type":"kit","kit":"key","x":228,"y":0,"w":56,"h":30,"name":"FPL","text":"FPL","size":13},
+     {"type":"kit","kit":"key","x":304,"y":0,"w":56,"h":30,"name":"VNAV","text":"VNAV","size":13},
+     {"type":"kit","kit":"key","x":380,"y":0,"w":56,"h":30,"name":"PROC","text":"PROC","size":13}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":56,"h":30,"name":"CDI","events":["${keys}_CDI_Push"]},
+     {"type":"press","x":76,"y":0,"w":56,"h":30,"name":"OBS","events":["${keys}_OBS_Push"]},
+     {"type":"press","x":152,"y":0,"w":56,"h":30,"name":"MSG","events":["${keys}_MSG_Push"]},
+     {"type":"press","x":228,"y":0,"w":56,"h":30,"name":"FPL","events":["${keys}_FPL_Push"]},
+     {"type":"press","x":304,"y":0,"w":56,"h":30,"name":"VNAV","events":["${keys}_VNAV_Push"]},
+     {"type":"press","x":380,"y":0,"w":56,"h":30,"name":"PROC","events":["${keys}_PROC_Push"]}
+    ]}
+   ],
+   "areas": [
+    {"type":"turn","x":39,"y":27,"w":42,"h":42,"name":"COM volume","inc":["K:COM${unit}_VOLUME_INC"],"dec":["K:COM${unit}_VOLUME_DEC"]},
+    {"type":"press","x":92,"y":35,"w":48,"h":26,"name":"COM swap","events":["${keys}_COMSWAP_Push"]},
+    {"type":"turn","x":39,"y":101,"w":42,"h":42,"name":"VLOC volume","inc":["K:NAV${unit}_VOLUME_INC"],"dec":["K:NAV${unit}_VOLUME_DEC"]},
+    {"type":"press","x":92,"y":109,"w":48,"h":26,"name":"VLOC swap","events":["${keys}_NAVSWAP_Push"]},
+    {"type":"turn","x":28,"y":374,"w":116,"h":116,"name":"COM / VLOC","inc":["${keys}_LeftLargeKnob_Right"],"dec":["${keys}_LeftLargeKnob_Left"],"incInner":["${keys}_LeftSmallKnob_Right"],"decInner":["${keys}_LeftSmallKnob_Left"],"push":["${keys}_LeftSmallKnob_Push"]},
+    {"type":"turn","x":656,"y":374,"w":116,"h":116,"name":"GPS","inc":["${keys}_RightLargeKnob_Right"],"dec":["${keys}_RightLargeKnob_Left"],"incInner":["${keys}_RightSmallKnob_Right"],"decInner":["${keys}_RightSmallKnob_Left"],"push":["${keys}_RightSmallKnob_Push"]}
+   ]
+  },
+  {
+   "id": "frame-gns430", "name": "GNS 430", "group": "Display frames", "theme": "black", "width": 800, "height": 340,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wt-gns430-1"},
+    {"id":"keys","name":"Its keys start with","kind":"text","value":"AS430"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":800,"h":340,"name":"Plate"},
+    {"type":"kit","kit":"knob","x":39,"y":17,"w":42,"h":42,"name":"COM volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":92,"y":25,"w":48,"h":26,"name":"COM swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":40,"y":59.5,"w":40,"h":13,"text":"C","level":"small"},
+    {"type":"kit","kit":"label","x":92,"y":53.5,"w":48,"h":13,"text":"COM","level":"small"},
+    {"type":"kit","kit":"knob","x":39,"y":79,"w":42,"h":42,"name":"VLOC volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":92,"y":87,"w":48,"h":26,"name":"VLOC swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":40,"y":121.5,"w":40,"h":13,"text":"V","level":"small"},
+    {"type":"kit","kit":"label","x":92,"y":115.5,"w":48,"h":13,"text":"VLOC","level":"small"},
+    {"type":"kit","kit":"screen","x":175,"y":21,"w":450,"h":251,"name":"Opening"},
+    {"type":"display","x":182,"y":28,"w":436,"h":237,"name":"Display","display":"$display"},
+    {"type":"group","x":652,"y":13.5,"w":124,"h":123.5,"name":"Right keys","width":124,"height":123.5,"fields":[{"id":"keys","name":"Its keys start with","kind":"text","value":"$keys"}], "parts": [
+     {"type":"kit","kit":"label","x":32,"y":0,"w":60,"h":13,"text":"RNG","level":"small"},
+     {"type":"kit","kit":"key","x":0,"y":16.5,"w":58,"h":28,"name":"Range in","icon":"down"},
+     {"type":"kit","kit":"key","x":66,"y":16.5,"w":58,"h":28,"name":"Range out","icon":"up"},
+     {"type":"kit","kit":"key","x":0,"y":55.5,"w":58,"h":30,"name":"Direct-to","size":13,"icon":"direct"},
+     {"type":"kit","kit":"key","x":66,"y":55.5,"w":58,"h":30,"name":"MENU","text":"MENU","size":13},
+     {"type":"kit","kit":"key","x":0,"y":93.5,"w":58,"h":30,"name":"CLR","text":"CLR","size":13},
+     {"type":"kit","kit":"key","x":66,"y":93.5,"w":58,"h":30,"name":"ENT","text":"ENT","size":13}
+    ], "areas": [
+     {"type":"press","x":0,"y":16.5,"w":58,"h":28,"name":"Range in","events":["${keys}_RNG_Zoom"]},
+     {"type":"press","x":66,"y":16.5,"w":58,"h":28,"name":"Range out","events":["${keys}_RNG_Dezoom"]},
+     {"type":"press","x":0,"y":55.5,"w":58,"h":30,"name":"Direct-to","events":["${keys}_DirectTo_Push"]},
+     {"type":"press","x":66,"y":55.5,"w":58,"h":30,"name":"MENU","events":["${keys}_MENU_Push"]},
+     {"type":"press","x":0,"y":93.5,"w":58,"h":30,"name":"CLR","events":["${keys}_CLR_Push"]},
+     {"type":"press","x":66,"y":93.5,"w":58,"h":30,"name":"ENT","events":["${keys}_ENT_Push"]}
+    ]},
+    {"type":"kit","kit":"knob","x":34,"y":184,"w":104,"h":104,"name":"COM / VLOC","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":41,"y":294.5,"w":90,"h":13,"text":"PUSH C/V","level":"small"},
+    {"type":"kit","kit":"knob","x":662,"y":184,"w":104,"h":104,"name":"GPS","look":"dual","line":false},
+    {"type":"kit","kit":"label","x":669,"y":294.5,"w":90,"h":13,"text":"PUSH CRSR","level":"small"},
+    {"type":"group","x":197.6,"y":291,"w":404.8,"h":30,"name":"Bottom keys","width":404.8,"height":30,"fields":[{"id":"keys","name":"Its keys start with","kind":"text","value":"$keys"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":56,"h":30,"name":"CDI","text":"CDI","size":13},
+     {"type":"kit","kit":"key","x":87.2,"y":0,"w":56,"h":30,"name":"OBS","text":"OBS","size":13},
+     {"type":"kit","kit":"key","x":174.4,"y":0,"w":56,"h":30,"name":"MSG","text":"MSG","size":13},
+     {"type":"kit","kit":"key","x":261.6,"y":0,"w":56,"h":30,"name":"FPL","text":"FPL","size":13},
+     {"type":"kit","kit":"key","x":348.8,"y":0,"w":56,"h":30,"name":"PROC","text":"PROC","size":13}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":56,"h":30,"name":"CDI","events":["${keys}_CDI_Push"]},
+     {"type":"press","x":87.2,"y":0,"w":56,"h":30,"name":"OBS","events":["${keys}_OBS_Push"]},
+     {"type":"press","x":174.4,"y":0,"w":56,"h":30,"name":"MSG","events":["${keys}_MSG_Push"]},
+     {"type":"press","x":261.6,"y":0,"w":56,"h":30,"name":"FPL","events":["${keys}_FPL_Push"]},
+     {"type":"press","x":348.8,"y":0,"w":56,"h":30,"name":"PROC","events":["${keys}_PROC_Push"]}
+    ]}
+   ],
+   "areas": [
+    {"type":"turn","x":39,"y":17,"w":42,"h":42,"name":"COM volume","inc":["K:COM${unit}_VOLUME_INC"],"dec":["K:COM${unit}_VOLUME_DEC"]},
+    {"type":"press","x":92,"y":25,"w":48,"h":26,"name":"COM swap","events":["${keys}_COMSWAP_Push"]},
+    {"type":"turn","x":39,"y":79,"w":42,"h":42,"name":"VLOC volume","inc":["K:NAV${unit}_VOLUME_INC"],"dec":["K:NAV${unit}_VOLUME_DEC"]},
+    {"type":"press","x":92,"y":87,"w":48,"h":26,"name":"VLOC swap","events":["${keys}_NAVSWAP_Push"]},
+    {"type":"turn","x":34,"y":184,"w":104,"h":104,"name":"COM / VLOC","inc":["${keys}_LeftLargeKnob_Right"],"dec":["${keys}_LeftLargeKnob_Left"],"incInner":["${keys}_LeftSmallKnob_Right"],"decInner":["${keys}_LeftSmallKnob_Left"],"push":["${keys}_LeftSmallKnob_Push"]},
+    {"type":"turn","x":662,"y":184,"w":104,"h":104,"name":"GPS","inc":["${keys}_RightLargeKnob_Right"],"dec":["${keys}_RightLargeKnob_Left"],"incInner":["${keys}_RightSmallKnob_Right"],"decInner":["${keys}_RightSmallKnob_Left"],"push":["${keys}_RightSmallKnob_Push"]}
+   ]
+  },
+  {
+   "id": "frame-gtn750", "name": "GTN 750", "group": "Display frames", "theme": "black", "width": 700, "height": 640,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"gtn750-int-element"},
+    {"id":"keys","name":"Its keys start with","kind":"text","value":"GTN750"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":700,"h":640,"name":"Plate"},
+    {"type":"kit","kit":"knob","x":25,"y":47,"w":46,"h":46,"name":"Volume","look":"ridged","line":false},
+    {"type":"kit","kit":"label","x":18,"y":97.5,"w":60,"h":13,"text":"VOL","level":"small"},
+    {"type":"kit","kit":"screen","x":89,"y":25,"w":502,"h":590.6,"name":"Opening"},
+    {"type":"display","x":96,"y":32,"w":488,"h":576.6,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"key","x":610,"y":54,"w":72,"h":40,"name":"HOME","text":"HOME","size":14},
+    {"type":"kit","kit":"key","x":610,"y":114,"w":72,"h":40,"name":"Direct-to","icon":"direct"},
+    {"type":"kit","kit":"knob","x":604,"y":506,"w":84,"h":84,"name":"Knob","look":"dual","line":false}
+   ],
+   "areas": [
+    {"type":"turn","x":25,"y":47,"w":46,"h":46,"name":"Volume","inc":["${keys}_VolInc"],"dec":["${keys}_VolDec"],"push":["${keys}_VolPush"]},
+    {"type":"press","x":610,"y":54,"w":72,"h":40,"name":"HOME","events":["${keys}_HomePush"]},
+    {"type":"press","x":610,"y":114,"w":72,"h":40,"name":"Direct-to","events":["${keys}_DirectToPush"]},
+    {"type":"turn","x":604,"y":506,"w":84,"h":84,"name":"Knob","inc":["${keys}_KnobLargeInc"],"dec":["${keys}_KnobLargeDec"],"incInner":["${keys}_KnobSmallInc"],"decInner":["${keys}_KnobSmallDec"],"push":["${keys}_KnobPush"]}
+   ]
+  },
+  {
+   "id": "frame-gtn650", "name": "GTN 650", "group": "Display frames", "theme": "black", "width": 800, "height": 340,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":""},
+    {"id":"keys","name":"Its keys start with","kind":"text","value":"GTN650"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":800,"h":340,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":33,"y":27,"w":626,"h":286,"name":"Opening"},
+    {"type":"display","x":40,"y":34,"w":612,"h":272,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"key","x":688,"y":42,"w":84,"h":40,"name":"HOME","text":"HOME","size":15},
+    {"type":"kit","kit":"key","x":688,"y":96,"w":84,"h":40,"name":"Direct-to","icon":"direct"},
+    {"type":"kit","kit":"knob","x":678,"y":196,"w":104,"h":104,"name":"Knob","look":"dual","line":false}
+   ],
+   "areas": [
+    {"type":"press","x":688,"y":42,"w":84,"h":40,"name":"HOME","events":["${keys}_HomePush"]},
+    {"type":"press","x":688,"y":96,"w":84,"h":40,"name":"Direct-to","events":["${keys}_DirectToPush"]},
+    {"type":"turn","x":678,"y":196,"w":104,"h":104,"name":"Knob","inc":["${keys}_KnobLargeInc"],"dec":["${keys}_KnobLargeDec"],"incInner":["${keys}_KnobSmallInc"],"decInner":["${keys}_KnobSmallDec"],"push":["${keys}_KnobPush"]}
+   ]
+  },
+  {
+   "id": "frame-g3x", "name": "G3X Touch", "group": "Display frames", "theme": "black", "width": 900, "height": 650,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wt-g3xtouch-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":900,"h":650,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":33,"y":27,"w":834,"h":506,"name":"Opening"},
+    {"type":"display","x":40,"y":34,"w":820,"h":492,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":48,"y":548,"w":84,"h":84,"name":"Left knob","look":"dual","line":false},
+    {"type":"kit","kit":"knob","x":768,"y":548,"w":84,"h":84,"name":"Right knob","look":"dual","line":false},
+    {"type":"kit","kit":"key","x":198,"y":569,"w":84,"h":42,"name":"NRST","text":"NRST","size":16},
+    {"type":"kit","kit":"key","x":308,"y":569,"w":84,"h":42,"name":"Direct-to","size":16,"icon":"direct"},
+    {"type":"kit","kit":"key","x":508,"y":569,"w":84,"h":42,"name":"MENU","text":"MENU","size":16},
+    {"type":"kit","kit":"key","x":618,"y":569,"w":84,"h":42,"name":"BACK","text":"BACK","size":16}
+   ],
+   "areas": [
+    {"type":"turn","x":48,"y":548,"w":84,"h":84,"name":"Left knob","inc":["AS3X_Touch_${unit}_Knob_Outer_L_INC"],"dec":["AS3X_Touch_${unit}_Knob_Outer_L_DEC"],"incInner":["AS3X_Touch_${unit}_Knob_Inner_L_INC"],"decInner":["AS3X_Touch_${unit}_Knob_Inner_L_DEC"],"push":["AS3X_Touch_${unit}_Knob_Inner_L_PUSH"]},
+    {"type":"turn","x":768,"y":548,"w":84,"h":84,"name":"Right knob","inc":["AS3X_Touch_${unit}_Knob_Outer_R_INC"],"dec":["AS3X_Touch_${unit}_Knob_Outer_R_DEC"],"incInner":["AS3X_Touch_${unit}_Knob_Inner_R_INC"],"decInner":["AS3X_Touch_${unit}_Knob_Inner_R_DEC"],"push":["AS3X_Touch_${unit}_Knob_Inner_R_PUSH"]},
+    {"type":"press","x":198,"y":569,"w":84,"h":42,"name":"NRST","events":["AS3X_Touch_${unit}_NRST_Push"]},
+    {"type":"press","x":308,"y":569,"w":84,"h":42,"name":"Direct-to","events":["AS3X_Touch_${unit}_DirectTo_Push"]},
+    {"type":"press","x":508,"y":569,"w":84,"h":42,"name":"MENU","events":["AS3X_Touch_${unit}_Menu_Push"]},
+    {"type":"press","x":618,"y":569,"w":84,"h":42,"name":"BACK","events":["AS3X_Touch_${unit}_Back_Push"]}
+   ]
+  },
+  {
+   "id": "frame-g3000-pfd", "name": "G3000 PFD", "group": "Display frames", "theme": "black", "width": 1000, "height": 680,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wtg3000-pfd-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":1000,"h":680,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":29,"y":23,"w":942,"h":594,"name":"Opening"},
+    {"type":"display","x":36,"y":30,"w":928,"h":580,"name":"Display","display":"$display"},
+    {"type":"group","x":46.7,"y":632,"w":906.6,"h":32,"name":"Soft keys","width":906.6,"height":32,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":56,"h":32,"name":"Soft key 1","icon":"up"},
+     {"type":"kit","kit":"key","x":77.3,"y":0,"w":56,"h":32,"name":"Soft key 2","icon":"up"},
+     {"type":"kit","kit":"key","x":154.6,"y":0,"w":56,"h":32,"name":"Soft key 3","icon":"up"},
+     {"type":"kit","kit":"key","x":232,"y":0,"w":56,"h":32,"name":"Soft key 4","icon":"up"},
+     {"type":"kit","kit":"key","x":309.3,"y":0,"w":56,"h":32,"name":"Soft key 5","icon":"up"},
+     {"type":"kit","kit":"key","x":386.6,"y":0,"w":56,"h":32,"name":"Soft key 6","icon":"up"},
+     {"type":"kit","kit":"key","x":464,"y":0,"w":56,"h":32,"name":"Soft key 7","icon":"up"},
+     {"type":"kit","kit":"key","x":541.3,"y":0,"w":56,"h":32,"name":"Soft key 8","icon":"up"},
+     {"type":"kit","kit":"key","x":618.6,"y":0,"w":56,"h":32,"name":"Soft key 9","icon":"up"},
+     {"type":"kit","kit":"key","x":696,"y":0,"w":56,"h":32,"name":"Soft key 10","icon":"up"},
+     {"type":"kit","kit":"key","x":773.3,"y":0,"w":56,"h":32,"name":"Soft key 11","icon":"up"},
+     {"type":"kit","kit":"key","x":850.6,"y":0,"w":56,"h":32,"name":"Soft key 12","icon":"up"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":56,"h":32,"name":"Soft key 1","events":["AS3000_PFD_${unit}_SOFTKEYS_1"]},
+     {"type":"press","x":77.3,"y":0,"w":56,"h":32,"name":"Soft key 2","events":["AS3000_PFD_${unit}_SOFTKEYS_2"]},
+     {"type":"press","x":154.6,"y":0,"w":56,"h":32,"name":"Soft key 3","events":["AS3000_PFD_${unit}_SOFTKEYS_3"]},
+     {"type":"press","x":232,"y":0,"w":56,"h":32,"name":"Soft key 4","events":["AS3000_PFD_${unit}_SOFTKEYS_4"]},
+     {"type":"press","x":309.3,"y":0,"w":56,"h":32,"name":"Soft key 5","events":["AS3000_PFD_${unit}_SOFTKEYS_5"]},
+     {"type":"press","x":386.6,"y":0,"w":56,"h":32,"name":"Soft key 6","events":["AS3000_PFD_${unit}_SOFTKEYS_6"]},
+     {"type":"press","x":464,"y":0,"w":56,"h":32,"name":"Soft key 7","events":["AS3000_PFD_${unit}_SOFTKEYS_7"]},
+     {"type":"press","x":541.3,"y":0,"w":56,"h":32,"name":"Soft key 8","events":["AS3000_PFD_${unit}_SOFTKEYS_8"]},
+     {"type":"press","x":618.6,"y":0,"w":56,"h":32,"name":"Soft key 9","events":["AS3000_PFD_${unit}_SOFTKEYS_9"]},
+     {"type":"press","x":696,"y":0,"w":56,"h":32,"name":"Soft key 10","events":["AS3000_PFD_${unit}_SOFTKEYS_10"]},
+     {"type":"press","x":773.3,"y":0,"w":56,"h":32,"name":"Soft key 11","events":["AS3000_PFD_${unit}_SOFTKEYS_11"]},
+     {"type":"press","x":850.6,"y":0,"w":56,"h":32,"name":"Soft key 12","events":["AS3000_PFD_${unit}_SOFTKEYS_12"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-g3000-mfd", "name": "G3000 MFD", "group": "Display frames", "theme": "black", "width": 1000, "height": 680,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wtg3000-mfd"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":1000,"h":680,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":29,"y":23,"w":942,"h":594,"name":"Opening"},
+    {"type":"display","x":36,"y":30,"w":928,"h":580,"name":"Display","display":"$display"},
+    {"type":"group","x":46.7,"y":632,"w":906.6,"h":32,"name":"Soft keys","width":906.6,"height":32,"fields":[], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":56,"h":32,"name":"Soft key 1","icon":"up"},
+     {"type":"kit","kit":"key","x":77.3,"y":0,"w":56,"h":32,"name":"Soft key 2","icon":"up"},
+     {"type":"kit","kit":"key","x":154.6,"y":0,"w":56,"h":32,"name":"Soft key 3","icon":"up"},
+     {"type":"kit","kit":"key","x":232,"y":0,"w":56,"h":32,"name":"Soft key 4","icon":"up"},
+     {"type":"kit","kit":"key","x":309.3,"y":0,"w":56,"h":32,"name":"Soft key 5","icon":"up"},
+     {"type":"kit","kit":"key","x":386.6,"y":0,"w":56,"h":32,"name":"Soft key 6","icon":"up"},
+     {"type":"kit","kit":"key","x":464,"y":0,"w":56,"h":32,"name":"Soft key 7","icon":"up"},
+     {"type":"kit","kit":"key","x":541.3,"y":0,"w":56,"h":32,"name":"Soft key 8","icon":"up"},
+     {"type":"kit","kit":"key","x":618.6,"y":0,"w":56,"h":32,"name":"Soft key 9","icon":"up"},
+     {"type":"kit","kit":"key","x":696,"y":0,"w":56,"h":32,"name":"Soft key 10","icon":"up"},
+     {"type":"kit","kit":"key","x":773.3,"y":0,"w":56,"h":32,"name":"Soft key 11","icon":"up"},
+     {"type":"kit","kit":"key","x":850.6,"y":0,"w":56,"h":32,"name":"Soft key 12","icon":"up"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":56,"h":32,"name":"Soft key 1","events":["AS3000_MFD_SOFTKEYS_1"]},
+     {"type":"press","x":77.3,"y":0,"w":56,"h":32,"name":"Soft key 2","events":["AS3000_MFD_SOFTKEYS_2"]},
+     {"type":"press","x":154.6,"y":0,"w":56,"h":32,"name":"Soft key 3","events":["AS3000_MFD_SOFTKEYS_3"]},
+     {"type":"press","x":232,"y":0,"w":56,"h":32,"name":"Soft key 4","events":["AS3000_MFD_SOFTKEYS_4"]},
+     {"type":"press","x":309.3,"y":0,"w":56,"h":32,"name":"Soft key 5","events":["AS3000_MFD_SOFTKEYS_5"]},
+     {"type":"press","x":386.6,"y":0,"w":56,"h":32,"name":"Soft key 6","events":["AS3000_MFD_SOFTKEYS_6"]},
+     {"type":"press","x":464,"y":0,"w":56,"h":32,"name":"Soft key 7","events":["AS3000_MFD_SOFTKEYS_7"]},
+     {"type":"press","x":541.3,"y":0,"w":56,"h":32,"name":"Soft key 8","events":["AS3000_MFD_SOFTKEYS_8"]},
+     {"type":"press","x":618.6,"y":0,"w":56,"h":32,"name":"Soft key 9","events":["AS3000_MFD_SOFTKEYS_9"]},
+     {"type":"press","x":696,"y":0,"w":56,"h":32,"name":"Soft key 10","events":["AS3000_MFD_SOFTKEYS_10"]},
+     {"type":"press","x":773.3,"y":0,"w":56,"h":32,"name":"Soft key 11","events":["AS3000_MFD_SOFTKEYS_11"]},
+     {"type":"press","x":850.6,"y":0,"w":56,"h":32,"name":"Soft key 12","events":["AS3000_MFD_SOFTKEYS_12"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-gtc-wide", "name": "G3000 touch controller, wide", "group": "Display frames", "theme": "black", "width": 900, "height": 510,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wtg3000-gtc-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":900,"h":510,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":23,"y":23,"w":764,"h":464,"name":"Opening"},
+    {"type":"display","x":30,"y":30,"w":750,"h":450,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":802,"y":37.2,"w":84,"h":84,"name":"Upper knob","look":"dual","line":false},
+    {"type":"kit","kit":"key","x":812,"y":195.8,"w":64,"h":34,"name":"Key 1","icon":"left"},
+    {"type":"kit","kit":"key","x":812,"y":269.6,"w":64,"h":34,"name":"Key 2","icon":"left"},
+    {"type":"kit","kit":"key","x":812,"y":344.6,"w":64,"h":34,"name":"Key 3","icon":"left"},
+    {"type":"kit","kit":"knob","x":812,"y":402.3,"w":64,"h":64,"name":"Map knob","look":"ridged","line":false}
+   ],
+   "areas": [
+    {"type":"turn","x":802,"y":37.2,"w":84,"h":84,"name":"Upper knob","inc":["AS3000_TSC_Horizontal_${unit}_TopKnob_Large_INC"],"dec":["AS3000_TSC_Horizontal_${unit}_TopKnob_Large_DEC"],"incInner":["AS3000_TSC_Horizontal_${unit}_TopKnob_Small_INC"],"decInner":["AS3000_TSC_Horizontal_${unit}_TopKnob_Small_DEC"],"push":["AS3000_TSC_Horizontal_${unit}_TopKnob_Push"]},
+    {"type":"press","x":812,"y":195.8,"w":64,"h":34,"name":"Key 1","events":["AS3000_TSC_Horizontal_${unit}_SoftKey_1"]},
+    {"type":"press","x":812,"y":269.6,"w":64,"h":34,"name":"Key 2","events":["AS3000_TSC_Horizontal_${unit}_SoftKey_2"]},
+    {"type":"press","x":812,"y":344.6,"w":64,"h":34,"name":"Key 3","events":["AS3000_TSC_Horizontal_${unit}_SoftKey_3"]},
+    {"type":"turn","x":812,"y":402.3,"w":64,"h":64,"name":"Map knob","inc":["AS3000_TSC_Horizontal_${unit}_BottomKnob_Small_INC"],"dec":["AS3000_TSC_Horizontal_${unit}_BottomKnob_Small_DEC"],"push":["AS3000_TSC_Horizontal_${unit}_BottomKnob_Push"]}
+   ]
+  },
+  {
+   "id": "frame-gtc-tall", "name": "G3000 / G5000 touch controller, tall", "group": "Display frames", "theme": "black", "width": 500, "height": 880,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wtg3000-gtc-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":500,"h":880,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":27,"y":25,"w":446,"h":734,"name":"Opening"},
+    {"type":"display","x":34,"y":32,"w":432,"h":720,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":56,"y":782,"w":72,"h":72,"name":"Map knob","look":"ridged","line":false},
+    {"type":"kit","kit":"knob","x":220,"y":788,"w":60,"h":60,"name":"Middle knob","look":"ridged","line":false},
+    {"type":"kit","kit":"knob","x":360,"y":774,"w":88,"h":88,"name":"Right knob","look":"dual","line":false}
+   ],
+   "areas": [
+    {"type":"turn","x":56,"y":782,"w":72,"h":72,"name":"Map knob","inc":["AS3000_TSC_Vertical_${unit}_Joystick_INC"],"dec":["AS3000_TSC_Vertical_${unit}_Joystick_DEC"],"push":["AS3000_TSC_Vertical_${unit}_Joystick_Push"]},
+    {"type":"turn","x":220,"y":788,"w":60,"h":60,"name":"Middle knob","inc":["AS3000_TSC_Vertical_${unit}_MiddleKnob_INC"],"dec":["AS3000_TSC_Vertical_${unit}_MiddleKnob_DEC"],"push":["AS3000_TSC_Vertical_${unit}_MiddleKnob_Push"]},
+    {"type":"turn","x":360,"y":774,"w":88,"h":88,"name":"Right knob","inc":["AS3000_TSC_Vertical_${unit}_RightKnob_Large_INC"],"dec":["AS3000_TSC_Vertical_${unit}_RightKnob_Large_DEC"],"incInner":["AS3000_TSC_Vertical_${unit}_RightKnob_Small_INC"],"decInner":["AS3000_TSC_Vertical_${unit}_RightKnob_Small_DEC"],"push":["AS3000_TSC_Vertical_${unit}_RightKnob_Push"]}
+   ]
+  },
+  {
+   "id": "frame-kx155a", "name": "KX 155A radio", "group": "Display frames", "theme": "black", "width": 640, "height": 200,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"kx155a-element-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":640,"h":200,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":33,"y":17,"w":574,"h":94,"name":"Opening"},
+    {"type":"display","x":40,"y":24,"w":560,"h":80,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":31,"y":133,"w":38,"h":38,"name":"COM volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":94,"y":130,"w":64,"h":32,"name":"COM swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":94,"y":169.5,"w":64,"h":13,"text":"COM","level":"small"},
+    {"type":"kit","kit":"label","x":25,"y":175.5,"w":50,"h":13,"text":"VOL","level":"small"},
+    {"type":"kit","kit":"knob","x":200,"y":116,"w":72,"h":72,"name":"COM","look":"dual","line":false},
+    {"type":"kit","kit":"knob","x":341,"y":133,"w":38,"h":38,"name":"NAV volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":404,"y":130,"w":64,"h":32,"name":"NAV swap","icon":"swap"},
+    {"type":"kit","kit":"label","x":404,"y":169.5,"w":64,"h":13,"text":"NAV","level":"small"},
+    {"type":"kit","kit":"label","x":335,"y":175.5,"w":50,"h":13,"text":"VOL","level":"small"},
+    {"type":"kit","kit":"knob","x":510,"y":116,"w":72,"h":72,"name":"NAV","look":"dual","line":false}
+   ],
+   "areas": [
+    {"type":"turn","x":31,"y":133,"w":38,"h":38,"name":"COM volume","inc":["K:COM${unit}_VOLUME_INC"],"dec":["K:COM${unit}_VOLUME_DEC"]},
+    {"type":"press","x":94,"y":130,"w":64,"h":32,"name":"COM swap","events":["RADIO${unit}_COM_Swap_Fast"]},
+    {"type":"turn","x":200,"y":116,"w":72,"h":72,"name":"COM","inc":["RADIO${unit}_COM_Knob_Large_INC"],"dec":["RADIO${unit}_COM_Knob_Large_DEC"],"incInner":["RADIO${unit}_COM_Knob_Small_INC"],"decInner":["RADIO${unit}_COM_Knob_Small_DEC"],"push":["RADIO${unit}_COM_Knob_Small_PUSH"]},
+    {"type":"turn","x":341,"y":133,"w":38,"h":38,"name":"NAV volume","inc":["K:NAV${unit}_VOLUME_INC"],"dec":["K:NAV${unit}_VOLUME_DEC"]},
+    {"type":"press","x":404,"y":130,"w":64,"h":32,"name":"NAV swap","events":["RADIO${unit}_NAV_Swap_Fast"]},
+    {"type":"turn","x":510,"y":116,"w":72,"h":72,"name":"NAV","inc":["RADIO${unit}_NAV_Knob_Large_INC"],"dec":["RADIO${unit}_NAV_Knob_Large_DEC"],"incInner":["RADIO${unit}_NAV_Knob_Small_INC"],"decInner":["RADIO${unit}_NAV_Knob_Small_DEC"],"push":["RADIO${unit}_NAV_Knob_Small_PUSH"]}
+   ]
+  },
+  {
+   "id": "frame-kr87", "name": "KR 87 ADF", "group": "Display frames", "theme": "black", "width": 640, "height": 160,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"kr87-element"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":640,"h":160,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":33,"y":17,"w":424,"h":80,"name":"Opening"},
+    {"type":"display","x":40,"y":24,"w":410,"h":66,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":520,"y":30,"w":100,"h":100,"name":"Frequency","look":"dual","line":false},
+    {"type":"kit","kit":"knob","x":465,"y":98,"w":40,"h":40,"name":"ADF volume","look":"ridged","line":false},
+    {"type":"kit","kit":"key","x":42,"y":109,"w":64,"h":34,"name":"ADF","text":"ADF","size":13},
+    {"type":"kit","kit":"key","x":127,"y":109,"w":64,"h":34,"name":"BFO","text":"BFO","size":13},
+    {"type":"kit","kit":"key","x":212,"y":109,"w":64,"h":34,"name":"Swap","text":"FRQ","size":13,"icon":"swap"},
+    {"type":"kit","kit":"key","x":297,"y":109,"w":64,"h":34,"name":"FLT ET","text":"FLT\nET","size":10.5},
+    {"type":"kit","kit":"key","x":382,"y":109,"w":64,"h":34,"name":"SET RST","text":"SET\nRST","size":10.5}
+   ],
+   "areas": [
+    {"type":"turn","x":520,"y":30,"w":100,"h":100,"name":"Frequency","inc":["K:ADF_100_INC"],"dec":["K:ADF_100_DEC"],"incInner":["K:ADF_1_INC"],"decInner":["K:ADF_1_DEC"]},
+    {"type":"turn","x":465,"y":98,"w":40,"h":40,"name":"ADF volume","inc":["K:ADF_VOLUME_INC"],"dec":["K:ADF_VOLUME_DEC"]},
+    {"type":"press","x":42,"y":109,"w":64,"h":34,"name":"ADF","events":["adf_AntAdf"]},
+    {"type":"press","x":127,"y":109,"w":64,"h":34,"name":"BFO","events":["adf_bfo"]},
+    {"type":"press","x":212,"y":109,"w":64,"h":34,"name":"Swap","events":["adf_frqTransfert"]},
+    {"type":"press","x":297,"y":109,"w":64,"h":34,"name":"FLT ET","events":["adf_FltEt"]},
+    {"type":"press","x":382,"y":109,"w":64,"h":34,"name":"SET RST","events":["adf_SetRst"]}
+   ]
+  },
+  {
+   "id": "frame-kt76c", "name": "KT 76C transponder", "group": "Display frames", "theme": "black", "width": 640, "height": 170,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"kt76c-element"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":640,"h":170,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":33,"y":17,"w":384,"h":86,"name":"Opening"},
+    {"type":"display","x":40,"y":24,"w":370,"h":72,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"key","x":430,"y":30,"w":56,"h":32,"name":"IDT","text":"IDT","size":13},
+    {"type":"kit","kit":"key","x":496,"y":30,"w":56,"h":32,"name":"VFR","text":"VFR","size":13},
+    {"type":"kit","kit":"key","x":562,"y":30,"w":56,"h":32,"name":"CLR","text":"CLR","size":13},
+    {"type":"kit","kit":"key","x":423,"y":73,"w":38,"h":30,"name":"OFF","text":"OFF","size":9.5,"value":"[TRANSPONDER STATE:1, number] == 0","color":"@green"},
+    {"type":"kit","kit":"key","x":463.5,"y":73,"w":38,"h":30,"name":"STBY","text":"STBY","size":9.5,"value":"[TRANSPONDER STATE:1, number] == 1","color":"@green"},
+    {"type":"kit","kit":"key","x":504,"y":73,"w":38,"h":30,"name":"TST","text":"TST","size":9.5,"value":"[TRANSPONDER STATE:1, number] == 2","color":"@green"},
+    {"type":"kit","kit":"key","x":544.5,"y":73,"w":38,"h":30,"name":"ON","text":"ON","size":9.5,"value":"[TRANSPONDER STATE:1, number] == 3","color":"@green"},
+    {"type":"kit","kit":"key","x":585,"y":73,"w":38,"h":30,"name":"ALT","text":"ALT","size":9.5,"value":"[TRANSPONDER STATE:1, number] == 4","color":"@green"},
+    {"type":"kit","kit":"key","x":42,"y":118,"w":60,"h":36,"name":"0","text":"0","size":17},
+    {"type":"kit","kit":"key","x":113,"y":118,"w":60,"h":36,"name":"1","text":"1","size":17},
+    {"type":"kit","kit":"key","x":184,"y":118,"w":60,"h":36,"name":"2","text":"2","size":17},
+    {"type":"kit","kit":"key","x":255,"y":118,"w":60,"h":36,"name":"3","text":"3","size":17},
+    {"type":"kit","kit":"key","x":326,"y":118,"w":60,"h":36,"name":"4","text":"4","size":17},
+    {"type":"kit","kit":"key","x":397,"y":118,"w":60,"h":36,"name":"5","text":"5","size":17},
+    {"type":"kit","kit":"key","x":468,"y":118,"w":60,"h":36,"name":"6","text":"6","size":17},
+    {"type":"kit","kit":"key","x":539,"y":118,"w":60,"h":36,"name":"7","text":"7","size":17}
+   ],
+   "areas": [
+    {"type":"press","x":430,"y":30,"w":56,"h":32,"name":"IDT","events":["K:XPNDR_IDENT_ON"]},
+    {"type":"press","x":496,"y":30,"w":56,"h":32,"name":"VFR","events":["TransponderVFR"]},
+    {"type":"press","x":562,"y":30,"w":56,"h":32,"name":"CLR","events":["TransponderCLR"]},
+    {"type":"press","x":423,"y":73,"w":38,"h":30,"name":"OFF","events":["TransponderOFF"]},
+    {"type":"press","x":463.5,"y":73,"w":38,"h":30,"name":"STBY","events":["TransponderSTBY"]},
+    {"type":"press","x":504,"y":73,"w":38,"h":30,"name":"TST","events":["TransponderTST"]},
+    {"type":"press","x":544.5,"y":73,"w":38,"h":30,"name":"ON","events":["TransponderON"]},
+    {"type":"press","x":585,"y":73,"w":38,"h":30,"name":"ALT","events":["TransponderALT"]},
+    {"type":"press","x":42,"y":118,"w":60,"h":36,"name":"0","events":["Transponder0"]},
+    {"type":"press","x":113,"y":118,"w":60,"h":36,"name":"1","events":["Transponder1"]},
+    {"type":"press","x":184,"y":118,"w":60,"h":36,"name":"2","events":["Transponder2"]},
+    {"type":"press","x":255,"y":118,"w":60,"h":36,"name":"3","events":["Transponder3"]},
+    {"type":"press","x":326,"y":118,"w":60,"h":36,"name":"4","events":["Transponder4"]},
+    {"type":"press","x":397,"y":118,"w":60,"h":36,"name":"5","events":["Transponder5"]},
+    {"type":"press","x":468,"y":118,"w":60,"h":36,"name":"6","events":["Transponder6"]},
+    {"type":"press","x":539,"y":118,"w":60,"h":36,"name":"7","events":["Transponder7"]}
+   ]
+  },
+  {
+   "id": "frame-kap140", "name": "KAP 140 autopilot", "group": "Display frames", "theme": "black", "width": 640, "height": 200,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"kap140-element"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":640,"h":200,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":33,"y":17,"w":484,"h":106,"name":"Opening"},
+    {"type":"display","x":40,"y":24,"w":470,"h":92,"name":"Display","display":"$display"},
+    {"type":"kit","kit":"knob","x":534,"y":30,"w":84,"h":84,"name":"Altitude","look":"dual","line":false},
+    {"type":"kit","kit":"key","x":22,"y":141,"w":52,"h":34,"name":"AP","text":"AP","size":13},
+    {"type":"kit","kit":"key","x":82.4,"y":141,"w":52,"h":34,"name":"HDG","text":"HDG","size":13},
+    {"type":"kit","kit":"key","x":142.8,"y":141,"w":52,"h":34,"name":"NAV","text":"NAV","size":13},
+    {"type":"kit","kit":"key","x":203.2,"y":141,"w":52,"h":34,"name":"APR","text":"APR","size":13},
+    {"type":"kit","kit":"key","x":263.6,"y":141,"w":52,"h":34,"name":"REV","text":"REV","size":13},
+    {"type":"kit","kit":"key","x":324,"y":141,"w":52,"h":34,"name":"ALT","text":"ALT","size":13},
+    {"type":"kit","kit":"key","x":384.4,"y":141,"w":52,"h":34,"name":"UP","text":"UP","size":13},
+    {"type":"kit","kit":"key","x":444.8,"y":141,"w":52,"h":34,"name":"DN","text":"DN","size":13},
+    {"type":"kit","kit":"key","x":505.2,"y":141,"w":52,"h":34,"name":"ARM","text":"ARM","size":13},
+    {"type":"kit","kit":"key","x":565.6,"y":141,"w":52,"h":34,"name":"BARO","text":"BARO","size":13}
+   ],
+   "areas": [
+    {"type":"turn","x":534,"y":30,"w":84,"h":84,"name":"Altitude","inc":["KAP140_Knob_Outer_INC"],"dec":["KAP140_Knob_Outer_DEC"],"incInner":["KAP140_Knob_Inner_INC"],"decInner":["KAP140_Knob_Inner_DEC"]},
+    {"type":"press","x":22,"y":141,"w":52,"h":34,"name":"AP","events":["KAP140_Push_AP"]},
+    {"type":"press","x":82.4,"y":141,"w":52,"h":34,"name":"HDG","events":["KAP140_Push_HDG"]},
+    {"type":"press","x":142.8,"y":141,"w":52,"h":34,"name":"NAV","events":["KAP140_Push_NAV"]},
+    {"type":"press","x":203.2,"y":141,"w":52,"h":34,"name":"APR","events":["KAP140_Push_APR"]},
+    {"type":"press","x":263.6,"y":141,"w":52,"h":34,"name":"REV","events":["KAP140_Push_REV"]},
+    {"type":"press","x":324,"y":141,"w":52,"h":34,"name":"ALT","events":["KAP140_Push_ALT"]},
+    {"type":"press","x":384.4,"y":141,"w":52,"h":34,"name":"UP","events":["KAP140_Push_UP"]},
+    {"type":"press","x":444.8,"y":141,"w":52,"h":34,"name":"DN","events":["KAP140_Push_DN"]},
+    {"type":"press","x":505.2,"y":141,"w":52,"h":34,"name":"ARM","events":["KAP140_Push_ARM"]},
+    {"type":"press","x":565.6,"y":141,"w":52,"h":34,"name":"BARO","events":["KAP140_Push_BARO"]}
+   ]
+  },
+  {
+   "id": "frame-mcdu", "name": "Airbus MCDU", "group": "Display frames", "theme": "blue", "width": 500, "height": 772,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wasm-instrument-fmgs"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":500,"h":772,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":67,"y":25,"w":366,"h":327,"name":"Opening"},
+    {"type":"display","x":74,"y":32,"w":352,"h":313,"name":"Display","display":"$display"},
+    {"type":"group","x":16,"y":76.3,"w":468,"h":246.3,"name":"Line keys","width":468,"height":246.3,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":44.5,"w":44,"h":24,"name":"Line 2 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":44.5,"w":44,"h":24,"name":"Line 2 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":88.9,"w":44,"h":24,"name":"Line 3 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":88.9,"w":44,"h":24,"name":"Line 3 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":133.4,"w":44,"h":24,"name":"Line 4 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":133.4,"w":44,"h":24,"name":"Line 4 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":177.8,"w":44,"h":24,"name":"Line 5 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":177.8,"w":44,"h":24,"name":"Line 5 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":222.3,"w":44,"h":24,"name":"Line 6 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":222.3,"w":44,"h":24,"name":"Line 6 right","icon":"dash"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","events":["L:INI_MCDU${unit}_LSK1L:1"]},
+     {"type":"press","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","events":["L:INI_MCDU${unit}_LSK1R:1"]},
+     {"type":"press","x":0,"y":44.5,"w":44,"h":24,"name":"Line 2 left","events":["L:INI_MCDU${unit}_LSK2L:1"]},
+     {"type":"press","x":424,"y":44.5,"w":44,"h":24,"name":"Line 2 right","events":["L:INI_MCDU${unit}_LSK2R:1"]},
+     {"type":"press","x":0,"y":88.9,"w":44,"h":24,"name":"Line 3 left","events":["L:INI_MCDU${unit}_LSK3L:1"]},
+     {"type":"press","x":424,"y":88.9,"w":44,"h":24,"name":"Line 3 right","events":["L:INI_MCDU${unit}_LSK3R:1"]},
+     {"type":"press","x":0,"y":133.4,"w":44,"h":24,"name":"Line 4 left","events":["L:INI_MCDU${unit}_LSK4L:1"]},
+     {"type":"press","x":424,"y":133.4,"w":44,"h":24,"name":"Line 4 right","events":["L:INI_MCDU${unit}_LSK4R:1"]},
+     {"type":"press","x":0,"y":177.8,"w":44,"h":24,"name":"Line 5 left","events":["L:INI_MCDU${unit}_LSK5L:1"]},
+     {"type":"press","x":424,"y":177.8,"w":44,"h":24,"name":"Line 5 right","events":["L:INI_MCDU${unit}_LSK5R:1"]},
+     {"type":"press","x":0,"y":222.3,"w":44,"h":24,"name":"Line 6 left","events":["L:INI_MCDU${unit}_LSK6L:1"]},
+     {"type":"press","x":424,"y":222.3,"w":44,"h":24,"name":"Line 6 right","events":["L:INI_MCDU${unit}_LSK6R:1"]}
+    ]},
+    {"type":"group","x":15,"y":367,"w":351.5,"h":73,"name":"Page keys","width":351.5,"height":73,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":54,"h":34,"name":"DIR","text":"DIR","size":11.5},
+     {"type":"kit","kit":"key","x":59.5,"y":0,"w":54,"h":34,"name":"PROG","text":"PROG","size":11.5},
+     {"type":"kit","kit":"key","x":119,"y":0,"w":54,"h":34,"name":"PERF","text":"PERF","size":11.5},
+     {"type":"kit","kit":"key","x":178.5,"y":0,"w":54,"h":34,"name":"INIT","text":"INIT","size":11.5},
+     {"type":"kit","kit":"key","x":238,"y":0,"w":54,"h":34,"name":"DATA","text":"DATA","size":11.5},
+     {"type":"kit","kit":"key","x":0,"y":39,"w":54,"h":34,"name":"F-PLN","text":"F-PLN","size":11.5},
+     {"type":"kit","kit":"key","x":59.5,"y":39,"w":54,"h":34,"name":"RAD NAV","text":"RAD\nNAV","size":10.5},
+     {"type":"kit","kit":"key","x":119,"y":39,"w":54,"h":34,"name":"FUEL PRED","text":"FUEL\nPRED","size":10.5},
+     {"type":"kit","kit":"key","x":178.5,"y":39,"w":54,"h":34,"name":"SEC F-PLN","text":"SEC\nF-PLN","size":10.5},
+     {"type":"kit","kit":"key","x":238,"y":39,"w":54,"h":34,"name":"ATC COMM","text":"ATC\nCOMM","size":10.5},
+     {"type":"kit","kit":"key","x":297.5,"y":39,"w":54,"h":34,"name":"MCDU MENU","text":"MCDU\nMENU","size":10.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":54,"h":34,"name":"DIR","events":["L:INI_MCDU${unit}_DIR:1"]},
+     {"type":"press","x":59.5,"y":0,"w":54,"h":34,"name":"PROG","events":["L:INI_MCDU${unit}_PROG:1"]},
+     {"type":"press","x":119,"y":0,"w":54,"h":34,"name":"PERF","events":["L:INI_MCDU${unit}_PERF:1"]},
+     {"type":"press","x":178.5,"y":0,"w":54,"h":34,"name":"INIT","events":["L:INI_MCDU${unit}_INIT:1"]},
+     {"type":"press","x":238,"y":0,"w":54,"h":34,"name":"DATA","events":["L:INI_MCDU${unit}_DATA:1"]},
+     {"type":"press","x":0,"y":39,"w":54,"h":34,"name":"F-PLN","events":["L:INI_MCDU${unit}_FPLAN:1"]},
+     {"type":"press","x":59.5,"y":39,"w":54,"h":34,"name":"RAD NAV","events":["L:INI_MCDU${unit}_RADNAV:1"]},
+     {"type":"press","x":119,"y":39,"w":54,"h":34,"name":"FUEL PRED","events":["L:INI_MCDU${unit}_FUEL:1"]},
+     {"type":"press","x":178.5,"y":39,"w":54,"h":34,"name":"SEC F-PLN","events":["L:INI_MCDU${unit}_SEC:1"]},
+     {"type":"press","x":238,"y":39,"w":54,"h":34,"name":"ATC COMM","events":["L:INI_MCDU${unit}_ATC:1"]},
+     {"type":"press","x":297.5,"y":39,"w":54,"h":34,"name":"MCDU MENU","events":["L:INI_MCDU${unit}_MENU:1"]}
+    ]},
+    {"type":"group","x":15,"y":449,"w":113.5,"h":112,"name":"Arrows","width":113.5,"height":112,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":54,"h":34,"name":"AIR PORT","text":"AIR\nPORT","size":10.5},
+     {"type":"kit","kit":"key","x":0,"y":39,"w":54,"h":34,"name":"left","icon":"left"},
+     {"type":"kit","kit":"key","x":59.5,"y":39,"w":54,"h":34,"name":"up","icon":"up"},
+     {"type":"kit","kit":"key","x":0,"y":78,"w":54,"h":34,"name":"right","icon":"right"},
+     {"type":"kit","kit":"key","x":59.5,"y":78,"w":54,"h":34,"name":"down","icon":"down"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":54,"h":34,"name":"AIR PORT","events":["L:INI_MCDU${unit}_AIRPORT:1"]},
+     {"type":"press","x":0,"y":39,"w":54,"h":34,"name":"left","events":["L:INI_MCDU${unit}_PREV:1"]},
+     {"type":"press","x":59.5,"y":39,"w":54,"h":34,"name":"up","events":["L:INI_MCDU${unit}_UARROW:1"]},
+     {"type":"press","x":0,"y":78,"w":54,"h":34,"name":"right","events":["L:INI_MCDU${unit}_NEXT:1"]},
+     {"type":"press","x":59.5,"y":78,"w":54,"h":34,"name":"down","events":["L:INI_MCDU${unit}_DOWN:1"]}
+    ]},
+    {"type":"group","x":22,"y":574,"w":144,"h":178,"name":"Numbers","width":144,"height":178,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":40,"h":40,"name":"1","look":"round","text":"1","size":17},
+     {"type":"kit","kit":"key","x":52,"y":0,"w":40,"h":40,"name":"2","look":"round","text":"2","size":17},
+     {"type":"kit","kit":"key","x":104,"y":0,"w":40,"h":40,"name":"3","look":"round","text":"3","size":17},
+     {"type":"kit","kit":"key","x":0,"y":46,"w":40,"h":40,"name":"4","look":"round","text":"4","size":17},
+     {"type":"kit","kit":"key","x":52,"y":46,"w":40,"h":40,"name":"5","look":"round","text":"5","size":17},
+     {"type":"kit","kit":"key","x":104,"y":46,"w":40,"h":40,"name":"6","look":"round","text":"6","size":17},
+     {"type":"kit","kit":"key","x":0,"y":92,"w":40,"h":40,"name":"7","look":"round","text":"7","size":17},
+     {"type":"kit","kit":"key","x":52,"y":92,"w":40,"h":40,"name":"8","look":"round","text":"8","size":17},
+     {"type":"kit","kit":"key","x":104,"y":92,"w":40,"h":40,"name":"9","look":"round","text":"9","size":17},
+     {"type":"kit","kit":"key","x":0,"y":138,"w":40,"h":40,"name":".","look":"round","text":".","size":17},
+     {"type":"kit","kit":"key","x":52,"y":138,"w":40,"h":40,"name":"0","look":"round","text":"0","size":17},
+     {"type":"kit","kit":"key","x":104,"y":138,"w":40,"h":40,"name":"+/−","look":"round","text":"+/−","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":40,"h":40,"name":"1","events":["L:INI_MCDU${unit}_1:1"]},
+     {"type":"press","x":52,"y":0,"w":40,"h":40,"name":"2","events":["L:INI_MCDU${unit}_2:1"]},
+     {"type":"press","x":104,"y":0,"w":40,"h":40,"name":"3","events":["L:INI_MCDU${unit}_3:1"]},
+     {"type":"press","x":0,"y":46,"w":40,"h":40,"name":"4","events":["L:INI_MCDU${unit}_4:1"]},
+     {"type":"press","x":52,"y":46,"w":40,"h":40,"name":"5","events":["L:INI_MCDU${unit}_5:1"]},
+     {"type":"press","x":104,"y":46,"w":40,"h":40,"name":"6","events":["L:INI_MCDU${unit}_6:1"]},
+     {"type":"press","x":0,"y":92,"w":40,"h":40,"name":"7","events":["L:INI_MCDU${unit}_7:1"]},
+     {"type":"press","x":52,"y":92,"w":40,"h":40,"name":"8","events":["L:INI_MCDU${unit}_8:1"]},
+     {"type":"press","x":104,"y":92,"w":40,"h":40,"name":"9","events":["L:INI_MCDU${unit}_9:1"]},
+     {"type":"press","x":0,"y":138,"w":40,"h":40,"name":".","events":["L:INI_MCDU${unit}_DECIMAL:1"]},
+     {"type":"press","x":52,"y":138,"w":40,"h":40,"name":"0","events":["L:INI_MCDU${unit}_0:1"]},
+     {"type":"press","x":104,"y":138,"w":40,"h":40,"name":"+/−","events":["L:INI_MCDU${unit}_PLUS:1"]}
+    ]},
+    {"type":"group","x":213,"y":453,"w":266,"h":292,"name":"Letters","width":266,"height":292,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":46,"h":42,"name":"A","text":"A","size":17},
+     {"type":"kit","kit":"key","x":55,"y":0,"w":46,"h":42,"name":"B","text":"B","size":17},
+     {"type":"kit","kit":"key","x":110,"y":0,"w":46,"h":42,"name":"C","text":"C","size":17},
+     {"type":"kit","kit":"key","x":165,"y":0,"w":46,"h":42,"name":"D","text":"D","size":17},
+     {"type":"kit","kit":"key","x":220,"y":0,"w":46,"h":42,"name":"E","text":"E","size":17},
+     {"type":"kit","kit":"key","x":0,"y":50,"w":46,"h":42,"name":"F","text":"F","size":17},
+     {"type":"kit","kit":"key","x":55,"y":50,"w":46,"h":42,"name":"G","text":"G","size":17},
+     {"type":"kit","kit":"key","x":110,"y":50,"w":46,"h":42,"name":"H","text":"H","size":17},
+     {"type":"kit","kit":"key","x":165,"y":50,"w":46,"h":42,"name":"I","text":"I","size":17},
+     {"type":"kit","kit":"key","x":220,"y":50,"w":46,"h":42,"name":"J","text":"J","size":17},
+     {"type":"kit","kit":"key","x":0,"y":100,"w":46,"h":42,"name":"K","text":"K","size":17},
+     {"type":"kit","kit":"key","x":55,"y":100,"w":46,"h":42,"name":"L","text":"L","size":17},
+     {"type":"kit","kit":"key","x":110,"y":100,"w":46,"h":42,"name":"M","text":"M","size":17},
+     {"type":"kit","kit":"key","x":165,"y":100,"w":46,"h":42,"name":"N","text":"N","size":17},
+     {"type":"kit","kit":"key","x":220,"y":100,"w":46,"h":42,"name":"O","text":"O","size":17},
+     {"type":"kit","kit":"key","x":0,"y":150,"w":46,"h":42,"name":"P","text":"P","size":17},
+     {"type":"kit","kit":"key","x":55,"y":150,"w":46,"h":42,"name":"Q","text":"Q","size":17},
+     {"type":"kit","kit":"key","x":110,"y":150,"w":46,"h":42,"name":"R","text":"R","size":17},
+     {"type":"kit","kit":"key","x":165,"y":150,"w":46,"h":42,"name":"S","text":"S","size":17},
+     {"type":"kit","kit":"key","x":220,"y":150,"w":46,"h":42,"name":"T","text":"T","size":17},
+     {"type":"kit","kit":"key","x":0,"y":200,"w":46,"h":42,"name":"U","text":"U","size":17},
+     {"type":"kit","kit":"key","x":55,"y":200,"w":46,"h":42,"name":"V","text":"V","size":17},
+     {"type":"kit","kit":"key","x":110,"y":200,"w":46,"h":42,"name":"W","text":"W","size":17},
+     {"type":"kit","kit":"key","x":165,"y":200,"w":46,"h":42,"name":"X","text":"X","size":17},
+     {"type":"kit","kit":"key","x":220,"y":200,"w":46,"h":42,"name":"Y","text":"Y","size":17},
+     {"type":"kit","kit":"key","x":0,"y":250,"w":46,"h":42,"name":"Z","text":"Z","size":17},
+     {"type":"kit","kit":"key","x":55,"y":250,"w":46,"h":42,"name":"/","text":"/","size":17},
+     {"type":"kit","kit":"key","x":110,"y":250,"w":46,"h":42,"name":"SP","text":"SP","size":17},
+     {"type":"kit","kit":"key","x":165,"y":250,"w":46,"h":42,"name":"OVFY","text":"OVFY","size":11.5},
+     {"type":"kit","kit":"key","x":220,"y":250,"w":46,"h":42,"name":"CLR","text":"CLR","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":46,"h":42,"name":"A","events":["L:INI_MCDU${unit}_A:1"]},
+     {"type":"press","x":55,"y":0,"w":46,"h":42,"name":"B","events":["L:INI_MCDU${unit}_B:1"]},
+     {"type":"press","x":110,"y":0,"w":46,"h":42,"name":"C","events":["L:INI_MCDU${unit}_C:1"]},
+     {"type":"press","x":165,"y":0,"w":46,"h":42,"name":"D","events":["L:INI_MCDU${unit}_D:1"]},
+     {"type":"press","x":220,"y":0,"w":46,"h":42,"name":"E","events":["L:INI_MCDU${unit}_E:1"]},
+     {"type":"press","x":0,"y":50,"w":46,"h":42,"name":"F","events":["L:INI_MCDU${unit}_F:1"]},
+     {"type":"press","x":55,"y":50,"w":46,"h":42,"name":"G","events":["L:INI_MCDU${unit}_G:1"]},
+     {"type":"press","x":110,"y":50,"w":46,"h":42,"name":"H","events":["L:INI_MCDU${unit}_H:1"]},
+     {"type":"press","x":165,"y":50,"w":46,"h":42,"name":"I","events":["L:INI_MCDU${unit}_I:1"]},
+     {"type":"press","x":220,"y":50,"w":46,"h":42,"name":"J","events":["L:INI_MCDU${unit}_J:1"]},
+     {"type":"press","x":0,"y":100,"w":46,"h":42,"name":"K","events":["L:INI_MCDU${unit}_K:1"]},
+     {"type":"press","x":55,"y":100,"w":46,"h":42,"name":"L","events":["L:INI_MCDU${unit}_L:1"]},
+     {"type":"press","x":110,"y":100,"w":46,"h":42,"name":"M","events":["L:INI_MCDU${unit}_M:1"]},
+     {"type":"press","x":165,"y":100,"w":46,"h":42,"name":"N","events":["L:INI_MCDU${unit}_N:1"]},
+     {"type":"press","x":220,"y":100,"w":46,"h":42,"name":"O","events":["L:INI_MCDU${unit}_O:1"]},
+     {"type":"press","x":0,"y":150,"w":46,"h":42,"name":"P","events":["L:INI_MCDU${unit}_P:1"]},
+     {"type":"press","x":55,"y":150,"w":46,"h":42,"name":"Q","events":["L:INI_MCDU${unit}_Q:1"]},
+     {"type":"press","x":110,"y":150,"w":46,"h":42,"name":"R","events":["L:INI_MCDU${unit}_R:1"]},
+     {"type":"press","x":165,"y":150,"w":46,"h":42,"name":"S","events":["L:INI_MCDU${unit}_S:1"]},
+     {"type":"press","x":220,"y":150,"w":46,"h":42,"name":"T","events":["L:INI_MCDU${unit}_T:1"]},
+     {"type":"press","x":0,"y":200,"w":46,"h":42,"name":"U","events":["L:INI_MCDU${unit}_U:1"]},
+     {"type":"press","x":55,"y":200,"w":46,"h":42,"name":"V","events":["L:INI_MCDU${unit}_V:1"]},
+     {"type":"press","x":110,"y":200,"w":46,"h":42,"name":"W","events":["L:INI_MCDU${unit}_W:1"]},
+     {"type":"press","x":165,"y":200,"w":46,"h":42,"name":"X","events":["L:INI_MCDU${unit}_X:1"]},
+     {"type":"press","x":220,"y":200,"w":46,"h":42,"name":"Y","events":["L:INI_MCDU${unit}_Y:1"]},
+     {"type":"press","x":0,"y":250,"w":46,"h":42,"name":"Z","events":["L:INI_MCDU${unit}_Z:1"]},
+     {"type":"press","x":55,"y":250,"w":46,"h":42,"name":"/","events":["L:INI_MCDU${unit}_SLASH:1"]},
+     {"type":"press","x":110,"y":250,"w":46,"h":42,"name":"SP","events":["L:INI_MCDU${unit}_SPACE:1"]},
+     {"type":"press","x":165,"y":250,"w":46,"h":42,"name":"OVFY","events":["L:INI_MCDU${unit}_OVERFLY:1"]},
+     {"type":"press","x":220,"y":250,"w":46,"h":42,"name":"CLR","events":["L:INI_MCDU${unit}_CLR:1"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-mcdu-2020", "name": "Airbus MCDU (A320neo of MSFS 2020)", "group": "Display frames", "theme": "blue", "width": 500, "height": 772,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"a320-neo-cdu-main-display-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":500,"h":772,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":67,"y":25,"w":366,"h":327,"name":"Opening"},
+    {"type":"display","x":74,"y":32,"w":352,"h":313,"name":"Display","display":"$display"},
+    {"type":"group","x":16,"y":76.3,"w":468,"h":246.3,"name":"Line keys","width":468,"height":246.3,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":44.5,"w":44,"h":24,"name":"Line 2 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":44.5,"w":44,"h":24,"name":"Line 2 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":88.9,"w":44,"h":24,"name":"Line 3 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":88.9,"w":44,"h":24,"name":"Line 3 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":133.4,"w":44,"h":24,"name":"Line 4 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":133.4,"w":44,"h":24,"name":"Line 4 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":177.8,"w":44,"h":24,"name":"Line 5 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":177.8,"w":44,"h":24,"name":"Line 5 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":222.3,"w":44,"h":24,"name":"Line 6 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":222.3,"w":44,"h":24,"name":"Line 6 right","icon":"dash"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","events":["A320_Neo_CDU_${unit}_BTN_L1"]},
+     {"type":"press","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","events":["A320_Neo_CDU_${unit}_BTN_R1"]},
+     {"type":"press","x":0,"y":44.5,"w":44,"h":24,"name":"Line 2 left","events":["A320_Neo_CDU_${unit}_BTN_L2"]},
+     {"type":"press","x":424,"y":44.5,"w":44,"h":24,"name":"Line 2 right","events":["A320_Neo_CDU_${unit}_BTN_R2"]},
+     {"type":"press","x":0,"y":88.9,"w":44,"h":24,"name":"Line 3 left","events":["A320_Neo_CDU_${unit}_BTN_L3"]},
+     {"type":"press","x":424,"y":88.9,"w":44,"h":24,"name":"Line 3 right","events":["A320_Neo_CDU_${unit}_BTN_R3"]},
+     {"type":"press","x":0,"y":133.4,"w":44,"h":24,"name":"Line 4 left","events":["A320_Neo_CDU_${unit}_BTN_L4"]},
+     {"type":"press","x":424,"y":133.4,"w":44,"h":24,"name":"Line 4 right","events":["A320_Neo_CDU_${unit}_BTN_R4"]},
+     {"type":"press","x":0,"y":177.8,"w":44,"h":24,"name":"Line 5 left","events":["A320_Neo_CDU_${unit}_BTN_L5"]},
+     {"type":"press","x":424,"y":177.8,"w":44,"h":24,"name":"Line 5 right","events":["A320_Neo_CDU_${unit}_BTN_R5"]},
+     {"type":"press","x":0,"y":222.3,"w":44,"h":24,"name":"Line 6 left","events":["A320_Neo_CDU_${unit}_BTN_L6"]},
+     {"type":"press","x":424,"y":222.3,"w":44,"h":24,"name":"Line 6 right","events":["A320_Neo_CDU_${unit}_BTN_R6"]}
+    ]},
+    {"type":"group","x":15,"y":367,"w":351.5,"h":73,"name":"Page keys","width":351.5,"height":73,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":54,"h":34,"name":"DIR","text":"DIR","size":11.5},
+     {"type":"kit","kit":"key","x":59.5,"y":0,"w":54,"h":34,"name":"PROG","text":"PROG","size":11.5},
+     {"type":"kit","kit":"key","x":119,"y":0,"w":54,"h":34,"name":"PERF","text":"PERF","size":11.5},
+     {"type":"kit","kit":"key","x":178.5,"y":0,"w":54,"h":34,"name":"INIT","text":"INIT","size":11.5},
+     {"type":"kit","kit":"key","x":238,"y":0,"w":54,"h":34,"name":"DATA","text":"DATA","size":11.5},
+     {"type":"kit","kit":"key","x":0,"y":39,"w":54,"h":34,"name":"F-PLN","text":"F-PLN","size":11.5},
+     {"type":"kit","kit":"key","x":59.5,"y":39,"w":54,"h":34,"name":"RAD NAV","text":"RAD\nNAV","size":10.5},
+     {"type":"kit","kit":"key","x":119,"y":39,"w":54,"h":34,"name":"FUEL PRED","text":"FUEL\nPRED","size":10.5},
+     {"type":"kit","kit":"key","x":178.5,"y":39,"w":54,"h":34,"name":"SEC F-PLN","text":"SEC\nF-PLN","size":10.5},
+     {"type":"kit","kit":"key","x":238,"y":39,"w":54,"h":34,"name":"ATC COMM","text":"ATC\nCOMM","size":10.5},
+     {"type":"kit","kit":"key","x":297.5,"y":39,"w":54,"h":34,"name":"MCDU MENU","text":"MCDU\nMENU","size":10.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":54,"h":34,"name":"DIR","events":["A320_Neo_CDU_${unit}_BTN_DIR"]},
+     {"type":"press","x":59.5,"y":0,"w":54,"h":34,"name":"PROG","events":["A320_Neo_CDU_${unit}_BTN_PROG"]},
+     {"type":"press","x":119,"y":0,"w":54,"h":34,"name":"PERF","events":["A320_Neo_CDU_${unit}_BTN_PERF"]},
+     {"type":"press","x":178.5,"y":0,"w":54,"h":34,"name":"INIT","events":["A320_Neo_CDU_${unit}_BTN_INIT"]},
+     {"type":"press","x":238,"y":0,"w":54,"h":34,"name":"DATA","events":["A320_Neo_CDU_${unit}_BTN_DATA"]},
+     {"type":"press","x":0,"y":39,"w":54,"h":34,"name":"F-PLN","events":["A320_Neo_CDU_${unit}_BTN_FPLN"]},
+     {"type":"press","x":59.5,"y":39,"w":54,"h":34,"name":"RAD NAV","events":["A320_Neo_CDU_${unit}_BTN_NAVRAD"]},
+     {"type":"press","x":119,"y":39,"w":54,"h":34,"name":"FUEL PRED","events":["A320_Neo_CDU_${unit}_BTN_FUEL"]},
+     {"type":"press","x":178.5,"y":39,"w":54,"h":34,"name":"SEC F-PLN","events":["A320_Neo_CDU_${unit}_BTN_SEC"]},
+     {"type":"press","x":238,"y":39,"w":54,"h":34,"name":"ATC COMM","events":["A320_Neo_CDU_${unit}_BTN_ATC"]},
+     {"type":"press","x":297.5,"y":39,"w":54,"h":34,"name":"MCDU MENU","events":["A320_Neo_CDU_${unit}_BTN_MENU"]}
+    ]},
+    {"type":"group","x":15,"y":449,"w":113.5,"h":112,"name":"Arrows","width":113.5,"height":112,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":54,"h":34,"name":"AIR PORT","text":"AIR\nPORT","size":10.5},
+     {"type":"kit","kit":"key","x":0,"y":39,"w":54,"h":34,"name":"left","icon":"left"},
+     {"type":"kit","kit":"key","x":59.5,"y":39,"w":54,"h":34,"name":"up","icon":"up"},
+     {"type":"kit","kit":"key","x":0,"y":78,"w":54,"h":34,"name":"right","icon":"right"},
+     {"type":"kit","kit":"key","x":59.5,"y":78,"w":54,"h":34,"name":"down","icon":"down"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":54,"h":34,"name":"AIR PORT","events":["A320_Neo_CDU_${unit}_BTN_AIRPORT"]},
+     {"type":"press","x":0,"y":39,"w":54,"h":34,"name":"left","events":["A320_Neo_CDU_${unit}_BTN_PREVPAGE"]},
+     {"type":"press","x":59.5,"y":39,"w":54,"h":34,"name":"up","events":["A320_Neo_CDU_${unit}_BTN_UP"]},
+     {"type":"press","x":0,"y":78,"w":54,"h":34,"name":"right","events":["A320_Neo_CDU_${unit}_BTN_NEXTPAGE"]},
+     {"type":"press","x":59.5,"y":78,"w":54,"h":34,"name":"down","events":["A320_Neo_CDU_${unit}_BTN_DOWN"]}
+    ]},
+    {"type":"group","x":22,"y":574,"w":144,"h":178,"name":"Numbers","width":144,"height":178,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":40,"h":40,"name":"1","look":"round","text":"1","size":17},
+     {"type":"kit","kit":"key","x":52,"y":0,"w":40,"h":40,"name":"2","look":"round","text":"2","size":17},
+     {"type":"kit","kit":"key","x":104,"y":0,"w":40,"h":40,"name":"3","look":"round","text":"3","size":17},
+     {"type":"kit","kit":"key","x":0,"y":46,"w":40,"h":40,"name":"4","look":"round","text":"4","size":17},
+     {"type":"kit","kit":"key","x":52,"y":46,"w":40,"h":40,"name":"5","look":"round","text":"5","size":17},
+     {"type":"kit","kit":"key","x":104,"y":46,"w":40,"h":40,"name":"6","look":"round","text":"6","size":17},
+     {"type":"kit","kit":"key","x":0,"y":92,"w":40,"h":40,"name":"7","look":"round","text":"7","size":17},
+     {"type":"kit","kit":"key","x":52,"y":92,"w":40,"h":40,"name":"8","look":"round","text":"8","size":17},
+     {"type":"kit","kit":"key","x":104,"y":92,"w":40,"h":40,"name":"9","look":"round","text":"9","size":17},
+     {"type":"kit","kit":"key","x":0,"y":138,"w":40,"h":40,"name":".","look":"round","text":".","size":17},
+     {"type":"kit","kit":"key","x":52,"y":138,"w":40,"h":40,"name":"0","look":"round","text":"0","size":17},
+     {"type":"kit","kit":"key","x":104,"y":138,"w":40,"h":40,"name":"+/−","look":"round","text":"+/−","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":40,"h":40,"name":"1","events":["A320_Neo_CDU_${unit}_BTN_1"]},
+     {"type":"press","x":52,"y":0,"w":40,"h":40,"name":"2","events":["A320_Neo_CDU_${unit}_BTN_2"]},
+     {"type":"press","x":104,"y":0,"w":40,"h":40,"name":"3","events":["A320_Neo_CDU_${unit}_BTN_3"]},
+     {"type":"press","x":0,"y":46,"w":40,"h":40,"name":"4","events":["A320_Neo_CDU_${unit}_BTN_4"]},
+     {"type":"press","x":52,"y":46,"w":40,"h":40,"name":"5","events":["A320_Neo_CDU_${unit}_BTN_5"]},
+     {"type":"press","x":104,"y":46,"w":40,"h":40,"name":"6","events":["A320_Neo_CDU_${unit}_BTN_6"]},
+     {"type":"press","x":0,"y":92,"w":40,"h":40,"name":"7","events":["A320_Neo_CDU_${unit}_BTN_7"]},
+     {"type":"press","x":52,"y":92,"w":40,"h":40,"name":"8","events":["A320_Neo_CDU_${unit}_BTN_8"]},
+     {"type":"press","x":104,"y":92,"w":40,"h":40,"name":"9","events":["A320_Neo_CDU_${unit}_BTN_9"]},
+     {"type":"press","x":0,"y":138,"w":40,"h":40,"name":".","events":["A320_Neo_CDU_${unit}_BTN_DOT"]},
+     {"type":"press","x":52,"y":138,"w":40,"h":40,"name":"0","events":["A320_Neo_CDU_${unit}_BTN_0"]},
+     {"type":"press","x":104,"y":138,"w":40,"h":40,"name":"+/−","events":["A320_Neo_CDU_${unit}_BTN_PLUSMINUS"]}
+    ]},
+    {"type":"group","x":213,"y":453,"w":266,"h":292,"name":"Letters","width":266,"height":292,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":46,"h":42,"name":"A","text":"A","size":17},
+     {"type":"kit","kit":"key","x":55,"y":0,"w":46,"h":42,"name":"B","text":"B","size":17},
+     {"type":"kit","kit":"key","x":110,"y":0,"w":46,"h":42,"name":"C","text":"C","size":17},
+     {"type":"kit","kit":"key","x":165,"y":0,"w":46,"h":42,"name":"D","text":"D","size":17},
+     {"type":"kit","kit":"key","x":220,"y":0,"w":46,"h":42,"name":"E","text":"E","size":17},
+     {"type":"kit","kit":"key","x":0,"y":50,"w":46,"h":42,"name":"F","text":"F","size":17},
+     {"type":"kit","kit":"key","x":55,"y":50,"w":46,"h":42,"name":"G","text":"G","size":17},
+     {"type":"kit","kit":"key","x":110,"y":50,"w":46,"h":42,"name":"H","text":"H","size":17},
+     {"type":"kit","kit":"key","x":165,"y":50,"w":46,"h":42,"name":"I","text":"I","size":17},
+     {"type":"kit","kit":"key","x":220,"y":50,"w":46,"h":42,"name":"J","text":"J","size":17},
+     {"type":"kit","kit":"key","x":0,"y":100,"w":46,"h":42,"name":"K","text":"K","size":17},
+     {"type":"kit","kit":"key","x":55,"y":100,"w":46,"h":42,"name":"L","text":"L","size":17},
+     {"type":"kit","kit":"key","x":110,"y":100,"w":46,"h":42,"name":"M","text":"M","size":17},
+     {"type":"kit","kit":"key","x":165,"y":100,"w":46,"h":42,"name":"N","text":"N","size":17},
+     {"type":"kit","kit":"key","x":220,"y":100,"w":46,"h":42,"name":"O","text":"O","size":17},
+     {"type":"kit","kit":"key","x":0,"y":150,"w":46,"h":42,"name":"P","text":"P","size":17},
+     {"type":"kit","kit":"key","x":55,"y":150,"w":46,"h":42,"name":"Q","text":"Q","size":17},
+     {"type":"kit","kit":"key","x":110,"y":150,"w":46,"h":42,"name":"R","text":"R","size":17},
+     {"type":"kit","kit":"key","x":165,"y":150,"w":46,"h":42,"name":"S","text":"S","size":17},
+     {"type":"kit","kit":"key","x":220,"y":150,"w":46,"h":42,"name":"T","text":"T","size":17},
+     {"type":"kit","kit":"key","x":0,"y":200,"w":46,"h":42,"name":"U","text":"U","size":17},
+     {"type":"kit","kit":"key","x":55,"y":200,"w":46,"h":42,"name":"V","text":"V","size":17},
+     {"type":"kit","kit":"key","x":110,"y":200,"w":46,"h":42,"name":"W","text":"W","size":17},
+     {"type":"kit","kit":"key","x":165,"y":200,"w":46,"h":42,"name":"X","text":"X","size":17},
+     {"type":"kit","kit":"key","x":220,"y":200,"w":46,"h":42,"name":"Y","text":"Y","size":17},
+     {"type":"kit","kit":"key","x":0,"y":250,"w":46,"h":42,"name":"Z","text":"Z","size":17},
+     {"type":"kit","kit":"key","x":55,"y":250,"w":46,"h":42,"name":"/","text":"/","size":17},
+     {"type":"kit","kit":"key","x":110,"y":250,"w":46,"h":42,"name":"SP","text":"SP","size":17},
+     {"type":"kit","kit":"key","x":165,"y":250,"w":46,"h":42,"name":"OVFY","text":"OVFY","size":11.5},
+     {"type":"kit","kit":"key","x":220,"y":250,"w":46,"h":42,"name":"CLR","text":"CLR","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":46,"h":42,"name":"A","events":["A320_Neo_CDU_${unit}_BTN_A"]},
+     {"type":"press","x":55,"y":0,"w":46,"h":42,"name":"B","events":["A320_Neo_CDU_${unit}_BTN_B"]},
+     {"type":"press","x":110,"y":0,"w":46,"h":42,"name":"C","events":["A320_Neo_CDU_${unit}_BTN_C"]},
+     {"type":"press","x":165,"y":0,"w":46,"h":42,"name":"D","events":["A320_Neo_CDU_${unit}_BTN_D"]},
+     {"type":"press","x":220,"y":0,"w":46,"h":42,"name":"E","events":["A320_Neo_CDU_${unit}_BTN_E"]},
+     {"type":"press","x":0,"y":50,"w":46,"h":42,"name":"F","events":["A320_Neo_CDU_${unit}_BTN_F"]},
+     {"type":"press","x":55,"y":50,"w":46,"h":42,"name":"G","events":["A320_Neo_CDU_${unit}_BTN_G"]},
+     {"type":"press","x":110,"y":50,"w":46,"h":42,"name":"H","events":["A320_Neo_CDU_${unit}_BTN_H"]},
+     {"type":"press","x":165,"y":50,"w":46,"h":42,"name":"I","events":["A320_Neo_CDU_${unit}_BTN_I"]},
+     {"type":"press","x":220,"y":50,"w":46,"h":42,"name":"J","events":["A320_Neo_CDU_${unit}_BTN_J"]},
+     {"type":"press","x":0,"y":100,"w":46,"h":42,"name":"K","events":["A320_Neo_CDU_${unit}_BTN_K"]},
+     {"type":"press","x":55,"y":100,"w":46,"h":42,"name":"L","events":["A320_Neo_CDU_${unit}_BTN_L"]},
+     {"type":"press","x":110,"y":100,"w":46,"h":42,"name":"M","events":["A320_Neo_CDU_${unit}_BTN_M"]},
+     {"type":"press","x":165,"y":100,"w":46,"h":42,"name":"N","events":["A320_Neo_CDU_${unit}_BTN_N"]},
+     {"type":"press","x":220,"y":100,"w":46,"h":42,"name":"O","events":["A320_Neo_CDU_${unit}_BTN_O"]},
+     {"type":"press","x":0,"y":150,"w":46,"h":42,"name":"P","events":["A320_Neo_CDU_${unit}_BTN_P"]},
+     {"type":"press","x":55,"y":150,"w":46,"h":42,"name":"Q","events":["A320_Neo_CDU_${unit}_BTN_Q"]},
+     {"type":"press","x":110,"y":150,"w":46,"h":42,"name":"R","events":["A320_Neo_CDU_${unit}_BTN_R"]},
+     {"type":"press","x":165,"y":150,"w":46,"h":42,"name":"S","events":["A320_Neo_CDU_${unit}_BTN_S"]},
+     {"type":"press","x":220,"y":150,"w":46,"h":42,"name":"T","events":["A320_Neo_CDU_${unit}_BTN_T"]},
+     {"type":"press","x":0,"y":200,"w":46,"h":42,"name":"U","events":["A320_Neo_CDU_${unit}_BTN_U"]},
+     {"type":"press","x":55,"y":200,"w":46,"h":42,"name":"V","events":["A320_Neo_CDU_${unit}_BTN_V"]},
+     {"type":"press","x":110,"y":200,"w":46,"h":42,"name":"W","events":["A320_Neo_CDU_${unit}_BTN_W"]},
+     {"type":"press","x":165,"y":200,"w":46,"h":42,"name":"X","events":["A320_Neo_CDU_${unit}_BTN_X"]},
+     {"type":"press","x":220,"y":200,"w":46,"h":42,"name":"Y","events":["A320_Neo_CDU_${unit}_BTN_Y"]},
+     {"type":"press","x":0,"y":250,"w":46,"h":42,"name":"Z","events":["A320_Neo_CDU_${unit}_BTN_Z"]},
+     {"type":"press","x":55,"y":250,"w":46,"h":42,"name":"/","events":["A320_Neo_CDU_${unit}_BTN_DIV"]},
+     {"type":"press","x":110,"y":250,"w":46,"h":42,"name":"SP","events":["A320_Neo_CDU_${unit}_BTN_SP"]},
+     {"type":"press","x":165,"y":250,"w":46,"h":42,"name":"OVFY","events":["A320_Neo_CDU_${unit}_BTN_OVFY"]},
+     {"type":"press","x":220,"y":250,"w":46,"h":42,"name":"CLR","events":["A320_Neo_CDU_${unit}_BTN_CLR"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-cdu-737", "name": "Boeing CDU (737)", "group": "Display frames", "theme": "brown", "width": 500, "height": 748,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wtb38m-cdu-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":500,"h":748,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":67,"y":25,"w":366,"h":314,"name":"Opening"},
+    {"type":"display","x":74,"y":32,"w":352,"h":300,"name":"Display","display":"$display"},
+    {"type":"group","x":16,"y":77,"w":468,"h":219,"name":"Line keys","width":468,"height":219,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":39,"w":44,"h":24,"name":"Line 2 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":39,"w":44,"h":24,"name":"Line 2 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":78,"w":44,"h":24,"name":"Line 3 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":78,"w":44,"h":24,"name":"Line 3 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":117,"w":44,"h":24,"name":"Line 4 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":117,"w":44,"h":24,"name":"Line 4 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":156,"w":44,"h":24,"name":"Line 5 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":156,"w":44,"h":24,"name":"Line 5 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":195,"w":44,"h":24,"name":"Line 6 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":195,"w":44,"h":24,"name":"Line 6 right","icon":"dash"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","events":["AS05B_FMC_${unit}_BTN_L1"]},
+     {"type":"press","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","events":["AS05B_FMC_${unit}_BTN_R1"]},
+     {"type":"press","x":0,"y":39,"w":44,"h":24,"name":"Line 2 left","events":["AS05B_FMC_${unit}_BTN_L2"]},
+     {"type":"press","x":424,"y":39,"w":44,"h":24,"name":"Line 2 right","events":["AS05B_FMC_${unit}_BTN_R2"]},
+     {"type":"press","x":0,"y":78,"w":44,"h":24,"name":"Line 3 left","events":["AS05B_FMC_${unit}_BTN_L3"]},
+     {"type":"press","x":424,"y":78,"w":44,"h":24,"name":"Line 3 right","events":["AS05B_FMC_${unit}_BTN_R3"]},
+     {"type":"press","x":0,"y":117,"w":44,"h":24,"name":"Line 4 left","events":["AS05B_FMC_${unit}_BTN_L4"]},
+     {"type":"press","x":424,"y":117,"w":44,"h":24,"name":"Line 4 right","events":["AS05B_FMC_${unit}_BTN_R4"]},
+     {"type":"press","x":0,"y":156,"w":44,"h":24,"name":"Line 5 left","events":["AS05B_FMC_${unit}_BTN_L5"]},
+     {"type":"press","x":424,"y":156,"w":44,"h":24,"name":"Line 5 right","events":["AS05B_FMC_${unit}_BTN_R5"]},
+     {"type":"press","x":0,"y":195,"w":44,"h":24,"name":"Line 6 left","events":["AS05B_FMC_${unit}_BTN_L6"]},
+     {"type":"press","x":424,"y":195,"w":44,"h":24,"name":"Line 6 right","events":["AS05B_FMC_${unit}_BTN_R6"]}
+    ]},
+    {"type":"group","x":14,"y":354,"w":332,"h":78,"name":"Page keys","width":332,"height":78,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":60,"h":36,"name":"INIT REF","text":"INIT\nREF","size":10.5},
+     {"type":"kit","kit":"key","x":68,"y":0,"w":60,"h":36,"name":"RTE","text":"RTE","size":11.5},
+     {"type":"kit","kit":"key","x":136,"y":0,"w":60,"h":36,"name":"DEP ARR","text":"DEP\nARR","size":10.5},
+     {"type":"kit","kit":"key","x":204,"y":0,"w":60,"h":36,"name":"ATC","text":"ATC","size":11.5},
+     {"type":"kit","kit":"key","x":272,"y":0,"w":60,"h":36,"name":"VNAV","text":"VNAV","size":11.5},
+     {"type":"kit","kit":"key","x":0,"y":42,"w":60,"h":36,"name":"FIX","text":"FIX","size":11.5},
+     {"type":"kit","kit":"key","x":68,"y":42,"w":60,"h":36,"name":"LEGS","text":"LEGS","size":11.5},
+     {"type":"kit","kit":"key","x":136,"y":42,"w":60,"h":36,"name":"HOLD","text":"HOLD","size":11.5},
+     {"type":"kit","kit":"key","x":204,"y":42,"w":60,"h":36,"name":"FMC COMM","text":"FMC\nCOMM","size":10.5},
+     {"type":"kit","kit":"key","x":272,"y":42,"w":60,"h":36,"name":"PROG","text":"PROG","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":60,"h":36,"name":"INIT REF","events":["AS05B_FMC_${unit}_BTN_INIT"]},
+     {"type":"press","x":68,"y":0,"w":60,"h":36,"name":"RTE","events":["AS05B_FMC_${unit}_BTN_RTE"]},
+     {"type":"press","x":136,"y":0,"w":60,"h":36,"name":"DEP ARR","events":["AS05B_FMC_${unit}_BTN_DEPARR"]},
+     {"type":"press","x":204,"y":0,"w":60,"h":36,"name":"ATC","events":["AS05B_FMC_${unit}_BTN_ATC"]},
+     {"type":"press","x":272,"y":0,"w":60,"h":36,"name":"VNAV","events":["AS05B_FMC_${unit}_BTN_VNAV"]},
+     {"type":"press","x":0,"y":42,"w":60,"h":36,"name":"FIX","events":["AS05B_FMC_${unit}_BTN_FIX"]},
+     {"type":"press","x":68,"y":42,"w":60,"h":36,"name":"LEGS","events":["AS05B_FMC_${unit}_BTN_LEGS"]},
+     {"type":"press","x":136,"y":42,"w":60,"h":36,"name":"HOLD","events":["AS05B_FMC_${unit}_BTN_HOLD"]},
+     {"type":"press","x":204,"y":42,"w":60,"h":36,"name":"FMC COMM","events":["AS05B_FMC_${unit}_BTN_FMCCOM"]},
+     {"type":"press","x":272,"y":42,"w":60,"h":36,"name":"PROG","events":["AS05B_FMC_${unit}_BTN_PROG"]}
+    ]},
+    {"type":"group","x":416,"y":396,"w":64,"h":36,"name":"EXEC","width":64,"height":36,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":64,"h":36,"name":"EXEC","text":"EXEC","size":12,"value":"[L:FMC_EXEC_ACTIVE]","color":"@white"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":64,"h":36,"name":"EXEC","events":["AS05B_FMC_${unit}_BTN_EXEC"]}
+    ]},
+    {"type":"group","x":14,"y":438,"w":128,"h":78,"name":"More pages","width":128,"height":78,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":60,"h":36,"name":"MENU","text":"MENU","size":11.5},
+     {"type":"kit","kit":"key","x":68,"y":0,"w":60,"h":36,"name":"N1 LIMIT","text":"N1\nLIMIT","size":10.5},
+     {"type":"kit","kit":"key","x":0,"y":42,"w":60,"h":36,"name":"PREV PAGE","text":"PREV\nPAGE","size":10.5},
+     {"type":"kit","kit":"key","x":68,"y":42,"w":60,"h":36,"name":"NEXT PAGE","text":"NEXT\nPAGE","size":10.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":60,"h":36,"name":"MENU","events":["AS05B_FMC_${unit}_BTN_MENU"]},
+     {"type":"press","x":68,"y":0,"w":60,"h":36,"name":"N1 LIMIT","events":["AS05B_FMC_${unit}_BTN_N1LIMIT"]},
+     {"type":"press","x":0,"y":42,"w":60,"h":36,"name":"PREV PAGE","events":["AS05B_FMC_${unit}_BTN_PREVPAGE"]},
+     {"type":"press","x":68,"y":42,"w":60,"h":36,"name":"NEXT PAGE","events":["AS05B_FMC_${unit}_BTN_NEXTPAGE"]}
+    ]},
+    {"type":"group","x":19,"y":525,"w":146,"h":186,"name":"Numbers","width":146,"height":186,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":42,"h":42,"name":"1","look":"round","text":"1","size":17},
+     {"type":"kit","kit":"key","x":52,"y":0,"w":42,"h":42,"name":"2","look":"round","text":"2","size":17},
+     {"type":"kit","kit":"key","x":104,"y":0,"w":42,"h":42,"name":"3","look":"round","text":"3","size":17},
+     {"type":"kit","kit":"key","x":0,"y":48,"w":42,"h":42,"name":"4","look":"round","text":"4","size":17},
+     {"type":"kit","kit":"key","x":52,"y":48,"w":42,"h":42,"name":"5","look":"round","text":"5","size":17},
+     {"type":"kit","kit":"key","x":104,"y":48,"w":42,"h":42,"name":"6","look":"round","text":"6","size":17},
+     {"type":"kit","kit":"key","x":0,"y":96,"w":42,"h":42,"name":"7","look":"round","text":"7","size":17},
+     {"type":"kit","kit":"key","x":52,"y":96,"w":42,"h":42,"name":"8","look":"round","text":"8","size":17},
+     {"type":"kit","kit":"key","x":104,"y":96,"w":42,"h":42,"name":"9","look":"round","text":"9","size":17},
+     {"type":"kit","kit":"key","x":0,"y":144,"w":42,"h":42,"name":".","look":"round","text":".","size":17},
+     {"type":"kit","kit":"key","x":52,"y":144,"w":42,"h":42,"name":"0","look":"round","text":"0","size":17},
+     {"type":"kit","kit":"key","x":104,"y":144,"w":42,"h":42,"name":"+/−","look":"round","text":"+/−","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":42,"h":42,"name":"1","events":["AS05B_FMC_${unit}_BTN_1"]},
+     {"type":"press","x":52,"y":0,"w":42,"h":42,"name":"2","events":["AS05B_FMC_${unit}_BTN_2"]},
+     {"type":"press","x":104,"y":0,"w":42,"h":42,"name":"3","events":["AS05B_FMC_${unit}_BTN_3"]},
+     {"type":"press","x":0,"y":48,"w":42,"h":42,"name":"4","events":["AS05B_FMC_${unit}_BTN_4"]},
+     {"type":"press","x":52,"y":48,"w":42,"h":42,"name":"5","events":["AS05B_FMC_${unit}_BTN_5"]},
+     {"type":"press","x":104,"y":48,"w":42,"h":42,"name":"6","events":["AS05B_FMC_${unit}_BTN_6"]},
+     {"type":"press","x":0,"y":96,"w":42,"h":42,"name":"7","events":["AS05B_FMC_${unit}_BTN_7"]},
+     {"type":"press","x":52,"y":96,"w":42,"h":42,"name":"8","events":["AS05B_FMC_${unit}_BTN_8"]},
+     {"type":"press","x":104,"y":96,"w":42,"h":42,"name":"9","events":["AS05B_FMC_${unit}_BTN_9"]},
+     {"type":"press","x":0,"y":144,"w":42,"h":42,"name":".","events":["AS05B_FMC_${unit}_BTN_DOT"]},
+     {"type":"press","x":52,"y":144,"w":42,"h":42,"name":"0","events":["AS05B_FMC_${unit}_BTN_0"]},
+     {"type":"press","x":104,"y":144,"w":42,"h":42,"name":"+/−","events":["AS05B_FMC_${unit}_BTN_PLUSMINUS"]}
+    ]},
+    {"type":"group","x":213,"y":443.5,"w":266,"h":286,"name":"Letters","width":266,"height":286,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":46,"h":41,"name":"A","text":"A","size":17},
+     {"type":"kit","kit":"key","x":55,"y":0,"w":46,"h":41,"name":"B","text":"B","size":17},
+     {"type":"kit","kit":"key","x":110,"y":0,"w":46,"h":41,"name":"C","text":"C","size":17},
+     {"type":"kit","kit":"key","x":165,"y":0,"w":46,"h":41,"name":"D","text":"D","size":17},
+     {"type":"kit","kit":"key","x":220,"y":0,"w":46,"h":41,"name":"E","text":"E","size":17},
+     {"type":"kit","kit":"key","x":0,"y":49,"w":46,"h":41,"name":"F","text":"F","size":17},
+     {"type":"kit","kit":"key","x":55,"y":49,"w":46,"h":41,"name":"G","text":"G","size":17},
+     {"type":"kit","kit":"key","x":110,"y":49,"w":46,"h":41,"name":"H","text":"H","size":17},
+     {"type":"kit","kit":"key","x":165,"y":49,"w":46,"h":41,"name":"I","text":"I","size":17},
+     {"type":"kit","kit":"key","x":220,"y":49,"w":46,"h":41,"name":"J","text":"J","size":17},
+     {"type":"kit","kit":"key","x":0,"y":98,"w":46,"h":41,"name":"K","text":"K","size":17},
+     {"type":"kit","kit":"key","x":55,"y":98,"w":46,"h":41,"name":"L","text":"L","size":17},
+     {"type":"kit","kit":"key","x":110,"y":98,"w":46,"h":41,"name":"M","text":"M","size":17},
+     {"type":"kit","kit":"key","x":165,"y":98,"w":46,"h":41,"name":"N","text":"N","size":17},
+     {"type":"kit","kit":"key","x":220,"y":98,"w":46,"h":41,"name":"O","text":"O","size":17},
+     {"type":"kit","kit":"key","x":0,"y":147,"w":46,"h":41,"name":"P","text":"P","size":17},
+     {"type":"kit","kit":"key","x":55,"y":147,"w":46,"h":41,"name":"Q","text":"Q","size":17},
+     {"type":"kit","kit":"key","x":110,"y":147,"w":46,"h":41,"name":"R","text":"R","size":17},
+     {"type":"kit","kit":"key","x":165,"y":147,"w":46,"h":41,"name":"S","text":"S","size":17},
+     {"type":"kit","kit":"key","x":220,"y":147,"w":46,"h":41,"name":"T","text":"T","size":17},
+     {"type":"kit","kit":"key","x":0,"y":196,"w":46,"h":41,"name":"U","text":"U","size":17},
+     {"type":"kit","kit":"key","x":55,"y":196,"w":46,"h":41,"name":"V","text":"V","size":17},
+     {"type":"kit","kit":"key","x":110,"y":196,"w":46,"h":41,"name":"W","text":"W","size":17},
+     {"type":"kit","kit":"key","x":165,"y":196,"w":46,"h":41,"name":"X","text":"X","size":17},
+     {"type":"kit","kit":"key","x":220,"y":196,"w":46,"h":41,"name":"Y","text":"Y","size":17},
+     {"type":"kit","kit":"key","x":0,"y":245,"w":46,"h":41,"name":"Z","text":"Z","size":17},
+     {"type":"kit","kit":"key","x":55,"y":245,"w":46,"h":41,"name":"SP","text":"SP","size":17},
+     {"type":"kit","kit":"key","x":110,"y":245,"w":46,"h":41,"name":"DEL","text":"DEL","size":11.5},
+     {"type":"kit","kit":"key","x":165,"y":245,"w":46,"h":41,"name":"/","text":"/","size":17},
+     {"type":"kit","kit":"key","x":220,"y":245,"w":46,"h":41,"name":"CLR","text":"CLR","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":46,"h":41,"name":"A","events":["AS05B_FMC_${unit}_BTN_A"]},
+     {"type":"press","x":55,"y":0,"w":46,"h":41,"name":"B","events":["AS05B_FMC_${unit}_BTN_B"]},
+     {"type":"press","x":110,"y":0,"w":46,"h":41,"name":"C","events":["AS05B_FMC_${unit}_BTN_C"]},
+     {"type":"press","x":165,"y":0,"w":46,"h":41,"name":"D","events":["AS05B_FMC_${unit}_BTN_D"]},
+     {"type":"press","x":220,"y":0,"w":46,"h":41,"name":"E","events":["AS05B_FMC_${unit}_BTN_E"]},
+     {"type":"press","x":0,"y":49,"w":46,"h":41,"name":"F","events":["AS05B_FMC_${unit}_BTN_F"]},
+     {"type":"press","x":55,"y":49,"w":46,"h":41,"name":"G","events":["AS05B_FMC_${unit}_BTN_G"]},
+     {"type":"press","x":110,"y":49,"w":46,"h":41,"name":"H","events":["AS05B_FMC_${unit}_BTN_H"]},
+     {"type":"press","x":165,"y":49,"w":46,"h":41,"name":"I","events":["AS05B_FMC_${unit}_BTN_I"]},
+     {"type":"press","x":220,"y":49,"w":46,"h":41,"name":"J","events":["AS05B_FMC_${unit}_BTN_J"]},
+     {"type":"press","x":0,"y":98,"w":46,"h":41,"name":"K","events":["AS05B_FMC_${unit}_BTN_K"]},
+     {"type":"press","x":55,"y":98,"w":46,"h":41,"name":"L","events":["AS05B_FMC_${unit}_BTN_L"]},
+     {"type":"press","x":110,"y":98,"w":46,"h":41,"name":"M","events":["AS05B_FMC_${unit}_BTN_M"]},
+     {"type":"press","x":165,"y":98,"w":46,"h":41,"name":"N","events":["AS05B_FMC_${unit}_BTN_N"]},
+     {"type":"press","x":220,"y":98,"w":46,"h":41,"name":"O","events":["AS05B_FMC_${unit}_BTN_O"]},
+     {"type":"press","x":0,"y":147,"w":46,"h":41,"name":"P","events":["AS05B_FMC_${unit}_BTN_P"]},
+     {"type":"press","x":55,"y":147,"w":46,"h":41,"name":"Q","events":["AS05B_FMC_${unit}_BTN_Q"]},
+     {"type":"press","x":110,"y":147,"w":46,"h":41,"name":"R","events":["AS05B_FMC_${unit}_BTN_R"]},
+     {"type":"press","x":165,"y":147,"w":46,"h":41,"name":"S","events":["AS05B_FMC_${unit}_BTN_S"]},
+     {"type":"press","x":220,"y":147,"w":46,"h":41,"name":"T","events":["AS05B_FMC_${unit}_BTN_T"]},
+     {"type":"press","x":0,"y":196,"w":46,"h":41,"name":"U","events":["AS05B_FMC_${unit}_BTN_U"]},
+     {"type":"press","x":55,"y":196,"w":46,"h":41,"name":"V","events":["AS05B_FMC_${unit}_BTN_V"]},
+     {"type":"press","x":110,"y":196,"w":46,"h":41,"name":"W","events":["AS05B_FMC_${unit}_BTN_W"]},
+     {"type":"press","x":165,"y":196,"w":46,"h":41,"name":"X","events":["AS05B_FMC_${unit}_BTN_X"]},
+     {"type":"press","x":220,"y":196,"w":46,"h":41,"name":"Y","events":["AS05B_FMC_${unit}_BTN_Y"]},
+     {"type":"press","x":0,"y":245,"w":46,"h":41,"name":"Z","events":["AS05B_FMC_${unit}_BTN_Z"]},
+     {"type":"press","x":55,"y":245,"w":46,"h":41,"name":"SP","events":["AS05B_FMC_${unit}_BTN_SP"]},
+     {"type":"press","x":110,"y":245,"w":46,"h":41,"name":"DEL","events":["AS05B_FMC_${unit}_BTN_DEL"]},
+     {"type":"press","x":165,"y":245,"w":46,"h":41,"name":"/","events":["AS05B_FMC_${unit}_BTN_DIV"]},
+     {"type":"press","x":220,"y":245,"w":46,"h":41,"name":"CLR","events":["AS05B_FMC_${unit}_BTN_CLR"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-cdu-747", "name": "Boeing CDU (747)", "group": "Display frames", "theme": "brown", "width": 500, "height": 748,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wtb748-cdu-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":500,"h":748,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":67,"y":25,"w":366,"h":314,"name":"Opening"},
+    {"type":"display","x":74,"y":32,"w":352,"h":300,"name":"Display","display":"$display"},
+    {"type":"group","x":16,"y":77,"w":468,"h":219,"name":"Line keys","width":468,"height":219,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":39,"w":44,"h":24,"name":"Line 2 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":39,"w":44,"h":24,"name":"Line 2 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":78,"w":44,"h":24,"name":"Line 3 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":78,"w":44,"h":24,"name":"Line 3 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":117,"w":44,"h":24,"name":"Line 4 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":117,"w":44,"h":24,"name":"Line 4 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":156,"w":44,"h":24,"name":"Line 5 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":156,"w":44,"h":24,"name":"Line 5 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":195,"w":44,"h":24,"name":"Line 6 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":424,"y":195,"w":44,"h":24,"name":"Line 6 right","icon":"dash"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","events":["B747_8_FMC_${unit}_BTN_L1"]},
+     {"type":"press","x":424,"y":0,"w":44,"h":24,"name":"Line 1 right","events":["B747_8_FMC_${unit}_BTN_R1"]},
+     {"type":"press","x":0,"y":39,"w":44,"h":24,"name":"Line 2 left","events":["B747_8_FMC_${unit}_BTN_L2"]},
+     {"type":"press","x":424,"y":39,"w":44,"h":24,"name":"Line 2 right","events":["B747_8_FMC_${unit}_BTN_R2"]},
+     {"type":"press","x":0,"y":78,"w":44,"h":24,"name":"Line 3 left","events":["B747_8_FMC_${unit}_BTN_L3"]},
+     {"type":"press","x":424,"y":78,"w":44,"h":24,"name":"Line 3 right","events":["B747_8_FMC_${unit}_BTN_R3"]},
+     {"type":"press","x":0,"y":117,"w":44,"h":24,"name":"Line 4 left","events":["B747_8_FMC_${unit}_BTN_L4"]},
+     {"type":"press","x":424,"y":117,"w":44,"h":24,"name":"Line 4 right","events":["B747_8_FMC_${unit}_BTN_R4"]},
+     {"type":"press","x":0,"y":156,"w":44,"h":24,"name":"Line 5 left","events":["B747_8_FMC_${unit}_BTN_L5"]},
+     {"type":"press","x":424,"y":156,"w":44,"h":24,"name":"Line 5 right","events":["B747_8_FMC_${unit}_BTN_R5"]},
+     {"type":"press","x":0,"y":195,"w":44,"h":24,"name":"Line 6 left","events":["B747_8_FMC_${unit}_BTN_L6"]},
+     {"type":"press","x":424,"y":195,"w":44,"h":24,"name":"Line 6 right","events":["B747_8_FMC_${unit}_BTN_R6"]}
+    ]},
+    {"type":"group","x":14,"y":354,"w":332,"h":78,"name":"Page keys","width":332,"height":78,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":60,"h":36,"name":"INIT REF","text":"INIT\nREF","size":10.5},
+     {"type":"kit","kit":"key","x":68,"y":0,"w":60,"h":36,"name":"RTE","text":"RTE","size":11.5},
+     {"type":"kit","kit":"key","x":136,"y":0,"w":60,"h":36,"name":"DEP ARR","text":"DEP\nARR","size":10.5},
+     {"type":"kit","kit":"key","x":204,"y":0,"w":60,"h":36,"name":"ATC","text":"ATC","size":11.5},
+     {"type":"kit","kit":"key","x":272,"y":0,"w":60,"h":36,"name":"VNAV","text":"VNAV","size":11.5},
+     {"type":"kit","kit":"key","x":0,"y":42,"w":60,"h":36,"name":"FIX","text":"FIX","size":11.5},
+     {"type":"kit","kit":"key","x":68,"y":42,"w":60,"h":36,"name":"LEGS","text":"LEGS","size":11.5},
+     {"type":"kit","kit":"key","x":136,"y":42,"w":60,"h":36,"name":"HOLD","text":"HOLD","size":11.5},
+     {"type":"kit","kit":"key","x":204,"y":42,"w":60,"h":36,"name":"FMC COMM","text":"FMC\nCOMM","size":10.5},
+     {"type":"kit","kit":"key","x":272,"y":42,"w":60,"h":36,"name":"PROG","text":"PROG","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":60,"h":36,"name":"INIT REF","events":["B747_8_FMC_${unit}_BTN_INIT"]},
+     {"type":"press","x":68,"y":0,"w":60,"h":36,"name":"RTE","events":["B747_8_FMC_${unit}_BTN_RTE"]},
+     {"type":"press","x":136,"y":0,"w":60,"h":36,"name":"DEP ARR","events":["B747_8_FMC_${unit}_BTN_DEPARR"]},
+     {"type":"press","x":204,"y":0,"w":60,"h":36,"name":"ATC","events":["B747_8_FMC_${unit}_BTN_ATC"]},
+     {"type":"press","x":272,"y":0,"w":60,"h":36,"name":"VNAV","events":["B747_8_FMC_${unit}_BTN_VNAV"]},
+     {"type":"press","x":0,"y":42,"w":60,"h":36,"name":"FIX","events":["B747_8_FMC_${unit}_BTN_FIX"]},
+     {"type":"press","x":68,"y":42,"w":60,"h":36,"name":"LEGS","events":["B747_8_FMC_${unit}_BTN_LEGS"]},
+     {"type":"press","x":136,"y":42,"w":60,"h":36,"name":"HOLD","events":["B747_8_FMC_${unit}_BTN_HOLD"]},
+     {"type":"press","x":204,"y":42,"w":60,"h":36,"name":"FMC COMM","events":["B747_8_FMC_${unit}_BTN_FMCCOMM"]},
+     {"type":"press","x":272,"y":42,"w":60,"h":36,"name":"PROG","events":["B747_8_FMC_${unit}_BTN_PROG"]}
+    ]},
+    {"type":"group","x":416,"y":396,"w":64,"h":36,"name":"EXEC","width":64,"height":36,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":64,"h":36,"name":"EXEC","text":"EXEC","size":12,"value":"[L:FMC_EXEC_ACTIVE]","color":"@white"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":64,"h":36,"name":"EXEC","events":["B747_8_FMC_${unit}_BTN_EXEC"]}
+    ]},
+    {"type":"group","x":14,"y":438,"w":128,"h":78,"name":"More pages","width":128,"height":78,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":60,"h":36,"name":"MENU","text":"MENU","size":11.5},
+     {"type":"kit","kit":"key","x":68,"y":0,"w":60,"h":36,"name":"NAV RAD","text":"NAV\nRAD","size":10.5},
+     {"type":"kit","kit":"key","x":0,"y":42,"w":60,"h":36,"name":"PREV PAGE","text":"PREV\nPAGE","size":10.5},
+     {"type":"kit","kit":"key","x":68,"y":42,"w":60,"h":36,"name":"NEXT PAGE","text":"NEXT\nPAGE","size":10.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":60,"h":36,"name":"MENU","events":["B747_8_FMC_${unit}_BTN_MENU"]},
+     {"type":"press","x":68,"y":0,"w":60,"h":36,"name":"NAV RAD","events":["B747_8_FMC_${unit}_BTN_NAVRAD"]},
+     {"type":"press","x":0,"y":42,"w":60,"h":36,"name":"PREV PAGE","events":["B747_8_FMC_${unit}_BTN_PREVPAGE"]},
+     {"type":"press","x":68,"y":42,"w":60,"h":36,"name":"NEXT PAGE","events":["B747_8_FMC_${unit}_BTN_NEXTPAGE"]}
+    ]},
+    {"type":"group","x":19,"y":525,"w":146,"h":186,"name":"Numbers","width":146,"height":186,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":42,"h":42,"name":"1","look":"round","text":"1","size":17},
+     {"type":"kit","kit":"key","x":52,"y":0,"w":42,"h":42,"name":"2","look":"round","text":"2","size":17},
+     {"type":"kit","kit":"key","x":104,"y":0,"w":42,"h":42,"name":"3","look":"round","text":"3","size":17},
+     {"type":"kit","kit":"key","x":0,"y":48,"w":42,"h":42,"name":"4","look":"round","text":"4","size":17},
+     {"type":"kit","kit":"key","x":52,"y":48,"w":42,"h":42,"name":"5","look":"round","text":"5","size":17},
+     {"type":"kit","kit":"key","x":104,"y":48,"w":42,"h":42,"name":"6","look":"round","text":"6","size":17},
+     {"type":"kit","kit":"key","x":0,"y":96,"w":42,"h":42,"name":"7","look":"round","text":"7","size":17},
+     {"type":"kit","kit":"key","x":52,"y":96,"w":42,"h":42,"name":"8","look":"round","text":"8","size":17},
+     {"type":"kit","kit":"key","x":104,"y":96,"w":42,"h":42,"name":"9","look":"round","text":"9","size":17},
+     {"type":"kit","kit":"key","x":0,"y":144,"w":42,"h":42,"name":".","look":"round","text":".","size":17},
+     {"type":"kit","kit":"key","x":52,"y":144,"w":42,"h":42,"name":"0","look":"round","text":"0","size":17},
+     {"type":"kit","kit":"key","x":104,"y":144,"w":42,"h":42,"name":"+/−","look":"round","text":"+/−","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":42,"h":42,"name":"1","events":["B747_8_FMC_${unit}_BTN_1"]},
+     {"type":"press","x":52,"y":0,"w":42,"h":42,"name":"2","events":["B747_8_FMC_${unit}_BTN_2"]},
+     {"type":"press","x":104,"y":0,"w":42,"h":42,"name":"3","events":["B747_8_FMC_${unit}_BTN_3"]},
+     {"type":"press","x":0,"y":48,"w":42,"h":42,"name":"4","events":["B747_8_FMC_${unit}_BTN_4"]},
+     {"type":"press","x":52,"y":48,"w":42,"h":42,"name":"5","events":["B747_8_FMC_${unit}_BTN_5"]},
+     {"type":"press","x":104,"y":48,"w":42,"h":42,"name":"6","events":["B747_8_FMC_${unit}_BTN_6"]},
+     {"type":"press","x":0,"y":96,"w":42,"h":42,"name":"7","events":["B747_8_FMC_${unit}_BTN_7"]},
+     {"type":"press","x":52,"y":96,"w":42,"h":42,"name":"8","events":["B747_8_FMC_${unit}_BTN_8"]},
+     {"type":"press","x":104,"y":96,"w":42,"h":42,"name":"9","events":["B747_8_FMC_${unit}_BTN_9"]},
+     {"type":"press","x":0,"y":144,"w":42,"h":42,"name":".","events":["B747_8_FMC_${unit}_BTN_DOT"]},
+     {"type":"press","x":52,"y":144,"w":42,"h":42,"name":"0","events":["B747_8_FMC_${unit}_BTN_0"]},
+     {"type":"press","x":104,"y":144,"w":42,"h":42,"name":"+/−","events":["B747_8_FMC_${unit}_BTN_PLUSMINUS"]}
+    ]},
+    {"type":"group","x":213,"y":443.5,"w":266,"h":286,"name":"Letters","width":266,"height":286,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":46,"h":41,"name":"A","text":"A","size":17},
+     {"type":"kit","kit":"key","x":55,"y":0,"w":46,"h":41,"name":"B","text":"B","size":17},
+     {"type":"kit","kit":"key","x":110,"y":0,"w":46,"h":41,"name":"C","text":"C","size":17},
+     {"type":"kit","kit":"key","x":165,"y":0,"w":46,"h":41,"name":"D","text":"D","size":17},
+     {"type":"kit","kit":"key","x":220,"y":0,"w":46,"h":41,"name":"E","text":"E","size":17},
+     {"type":"kit","kit":"key","x":0,"y":49,"w":46,"h":41,"name":"F","text":"F","size":17},
+     {"type":"kit","kit":"key","x":55,"y":49,"w":46,"h":41,"name":"G","text":"G","size":17},
+     {"type":"kit","kit":"key","x":110,"y":49,"w":46,"h":41,"name":"H","text":"H","size":17},
+     {"type":"kit","kit":"key","x":165,"y":49,"w":46,"h":41,"name":"I","text":"I","size":17},
+     {"type":"kit","kit":"key","x":220,"y":49,"w":46,"h":41,"name":"J","text":"J","size":17},
+     {"type":"kit","kit":"key","x":0,"y":98,"w":46,"h":41,"name":"K","text":"K","size":17},
+     {"type":"kit","kit":"key","x":55,"y":98,"w":46,"h":41,"name":"L","text":"L","size":17},
+     {"type":"kit","kit":"key","x":110,"y":98,"w":46,"h":41,"name":"M","text":"M","size":17},
+     {"type":"kit","kit":"key","x":165,"y":98,"w":46,"h":41,"name":"N","text":"N","size":17},
+     {"type":"kit","kit":"key","x":220,"y":98,"w":46,"h":41,"name":"O","text":"O","size":17},
+     {"type":"kit","kit":"key","x":0,"y":147,"w":46,"h":41,"name":"P","text":"P","size":17},
+     {"type":"kit","kit":"key","x":55,"y":147,"w":46,"h":41,"name":"Q","text":"Q","size":17},
+     {"type":"kit","kit":"key","x":110,"y":147,"w":46,"h":41,"name":"R","text":"R","size":17},
+     {"type":"kit","kit":"key","x":165,"y":147,"w":46,"h":41,"name":"S","text":"S","size":17},
+     {"type":"kit","kit":"key","x":220,"y":147,"w":46,"h":41,"name":"T","text":"T","size":17},
+     {"type":"kit","kit":"key","x":0,"y":196,"w":46,"h":41,"name":"U","text":"U","size":17},
+     {"type":"kit","kit":"key","x":55,"y":196,"w":46,"h":41,"name":"V","text":"V","size":17},
+     {"type":"kit","kit":"key","x":110,"y":196,"w":46,"h":41,"name":"W","text":"W","size":17},
+     {"type":"kit","kit":"key","x":165,"y":196,"w":46,"h":41,"name":"X","text":"X","size":17},
+     {"type":"kit","kit":"key","x":220,"y":196,"w":46,"h":41,"name":"Y","text":"Y","size":17},
+     {"type":"kit","kit":"key","x":0,"y":245,"w":46,"h":41,"name":"Z","text":"Z","size":17},
+     {"type":"kit","kit":"key","x":55,"y":245,"w":46,"h":41,"name":"SP","text":"SP","size":17},
+     {"type":"kit","kit":"key","x":110,"y":245,"w":46,"h":41,"name":"DEL","text":"DEL","size":11.5},
+     {"type":"kit","kit":"key","x":165,"y":245,"w":46,"h":41,"name":"/","text":"/","size":17},
+     {"type":"kit","kit":"key","x":220,"y":245,"w":46,"h":41,"name":"CLR","text":"CLR","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":46,"h":41,"name":"A","events":["B747_8_FMC_${unit}_BTN_A"]},
+     {"type":"press","x":55,"y":0,"w":46,"h":41,"name":"B","events":["B747_8_FMC_${unit}_BTN_B"]},
+     {"type":"press","x":110,"y":0,"w":46,"h":41,"name":"C","events":["B747_8_FMC_${unit}_BTN_C"]},
+     {"type":"press","x":165,"y":0,"w":46,"h":41,"name":"D","events":["B747_8_FMC_${unit}_BTN_D"]},
+     {"type":"press","x":220,"y":0,"w":46,"h":41,"name":"E","events":["B747_8_FMC_${unit}_BTN_E"]},
+     {"type":"press","x":0,"y":49,"w":46,"h":41,"name":"F","events":["B747_8_FMC_${unit}_BTN_F"]},
+     {"type":"press","x":55,"y":49,"w":46,"h":41,"name":"G","events":["B747_8_FMC_${unit}_BTN_G"]},
+     {"type":"press","x":110,"y":49,"w":46,"h":41,"name":"H","events":["B747_8_FMC_${unit}_BTN_H"]},
+     {"type":"press","x":165,"y":49,"w":46,"h":41,"name":"I","events":["B747_8_FMC_${unit}_BTN_I"]},
+     {"type":"press","x":220,"y":49,"w":46,"h":41,"name":"J","events":["B747_8_FMC_${unit}_BTN_J"]},
+     {"type":"press","x":0,"y":98,"w":46,"h":41,"name":"K","events":["B747_8_FMC_${unit}_BTN_K"]},
+     {"type":"press","x":55,"y":98,"w":46,"h":41,"name":"L","events":["B747_8_FMC_${unit}_BTN_L"]},
+     {"type":"press","x":110,"y":98,"w":46,"h":41,"name":"M","events":["B747_8_FMC_${unit}_BTN_M"]},
+     {"type":"press","x":165,"y":98,"w":46,"h":41,"name":"N","events":["B747_8_FMC_${unit}_BTN_N"]},
+     {"type":"press","x":220,"y":98,"w":46,"h":41,"name":"O","events":["B747_8_FMC_${unit}_BTN_O"]},
+     {"type":"press","x":0,"y":147,"w":46,"h":41,"name":"P","events":["B747_8_FMC_${unit}_BTN_P"]},
+     {"type":"press","x":55,"y":147,"w":46,"h":41,"name":"Q","events":["B747_8_FMC_${unit}_BTN_Q"]},
+     {"type":"press","x":110,"y":147,"w":46,"h":41,"name":"R","events":["B747_8_FMC_${unit}_BTN_R"]},
+     {"type":"press","x":165,"y":147,"w":46,"h":41,"name":"S","events":["B747_8_FMC_${unit}_BTN_S"]},
+     {"type":"press","x":220,"y":147,"w":46,"h":41,"name":"T","events":["B747_8_FMC_${unit}_BTN_T"]},
+     {"type":"press","x":0,"y":196,"w":46,"h":41,"name":"U","events":["B747_8_FMC_${unit}_BTN_U"]},
+     {"type":"press","x":55,"y":196,"w":46,"h":41,"name":"V","events":["B747_8_FMC_${unit}_BTN_V"]},
+     {"type":"press","x":110,"y":196,"w":46,"h":41,"name":"W","events":["B747_8_FMC_${unit}_BTN_W"]},
+     {"type":"press","x":165,"y":196,"w":46,"h":41,"name":"X","events":["B747_8_FMC_${unit}_BTN_X"]},
+     {"type":"press","x":220,"y":196,"w":46,"h":41,"name":"Y","events":["B747_8_FMC_${unit}_BTN_Y"]},
+     {"type":"press","x":0,"y":245,"w":46,"h":41,"name":"Z","events":["B747_8_FMC_${unit}_BTN_Z"]},
+     {"type":"press","x":55,"y":245,"w":46,"h":41,"name":"SP","events":["B747_8_FMC_${unit}_BTN_SP"]},
+     {"type":"press","x":110,"y":245,"w":46,"h":41,"name":"DEL","events":["B747_8_FMC_${unit}_BTN_DEL"]},
+     {"type":"press","x":165,"y":245,"w":46,"h":41,"name":"/","events":["B747_8_FMC_${unit}_BTN_DIV"]},
+     {"type":"press","x":220,"y":245,"w":46,"h":41,"name":"CLR","events":["B747_8_FMC_${unit}_BTN_CLR"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-787-lower", "name": "Boeing 787 lower display and keypad", "group": "Display frames", "theme": "brown", "width": 640, "height": 800,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wtb78x-mfd-3"},
+    {"id":"keypad","name":"Keypad (1 left, 2 right)","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":640,"h":800,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":25,"y":23,"w":590,"h":398,"name":"Opening"},
+    {"type":"display","x":32,"y":30,"w":576,"h":384,"name":"Display","display":"$display"},
+    {"type":"group","x":29,"y":436,"w":510,"h":36,"name":"Page keys","width":510,"height":36,"fields":[{"id":"keypad","name":"Keypad (1 left, 2 right)","kind":"number","value":"$keypad"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":66,"h":36,"name":"SYS","text":"SYS","size":11.5},
+     {"type":"kit","kit":"key","x":74,"y":0,"w":66,"h":36,"name":"CDU","text":"CDU","size":11.5},
+     {"type":"kit","kit":"key","x":148,"y":0,"w":66,"h":36,"name":"INFO","text":"INFO","size":11.5},
+     {"type":"kit","kit":"key","x":222,"y":0,"w":66,"h":36,"name":"CHKL","text":"CHKL","size":11.5},
+     {"type":"kit","kit":"key","x":296,"y":0,"w":66,"h":36,"name":"COMM","text":"COMM","size":11.5},
+     {"type":"kit","kit":"key","x":370,"y":0,"w":66,"h":36,"name":"PREV PAGE","text":"PREV\nPAGE","size":10.5},
+     {"type":"kit","kit":"key","x":444,"y":0,"w":66,"h":36,"name":"NEXT PAGE","text":"NEXT\nPAGE","size":10.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":66,"h":36,"name":"SYS","events":["AS01B_FMC_${keypad}_BTN_SYS"]},
+     {"type":"press","x":74,"y":0,"w":66,"h":36,"name":"CDU","events":["AS01B_FMC_${keypad}_BTN_CDU"]},
+     {"type":"press","x":148,"y":0,"w":66,"h":36,"name":"INFO","events":["AS01B_FMC_${keypad}_BTN_INFO"]},
+     {"type":"press","x":222,"y":0,"w":66,"h":36,"name":"CHKL","events":["AS01B_FMC_${keypad}_BTN_CHKL"]},
+     {"type":"press","x":296,"y":0,"w":66,"h":36,"name":"COMM","events":["AS01B_FMC_${keypad}_BTN_COMM"]},
+     {"type":"press","x":370,"y":0,"w":66,"h":36,"name":"PREV PAGE","events":["AS01B_FMC_${keypad}_BTN_PREVPAGE"]},
+     {"type":"press","x":444,"y":0,"w":66,"h":36,"name":"NEXT PAGE","events":["AS01B_FMC_${keypad}_BTN_NEXTPAGE"]}
+    ]},
+    {"type":"group","x":544,"y":436,"w":66,"h":36,"name":"EXEC","width":66,"height":36,"fields":[{"id":"keypad","name":"Keypad (1 left, 2 right)","kind":"number","value":"$keypad"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":66,"h":36,"name":"EXEC","text":"EXEC","size":12,"value":"[L:FMC_EXEC_ACTIVE]","color":"@white"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":66,"h":36,"name":"EXEC","events":["AS01B_FMC_${keypad}_BTN_EXEC"]}
+    ]},
+    {"type":"group","x":38,"y":500,"w":172,"h":222,"name":"Numbers","width":172,"height":222,"fields":[{"id":"keypad","name":"Keypad (1 left, 2 right)","kind":"number","value":"$keypad"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":48,"h":48,"name":"1","look":"round","text":"1","size":17},
+     {"type":"kit","kit":"key","x":62,"y":0,"w":48,"h":48,"name":"2","look":"round","text":"2","size":17},
+     {"type":"kit","kit":"key","x":124,"y":0,"w":48,"h":48,"name":"3","look":"round","text":"3","size":17},
+     {"type":"kit","kit":"key","x":0,"y":58,"w":48,"h":48,"name":"4","look":"round","text":"4","size":17},
+     {"type":"kit","kit":"key","x":62,"y":58,"w":48,"h":48,"name":"5","look":"round","text":"5","size":17},
+     {"type":"kit","kit":"key","x":124,"y":58,"w":48,"h":48,"name":"6","look":"round","text":"6","size":17},
+     {"type":"kit","kit":"key","x":0,"y":116,"w":48,"h":48,"name":"7","look":"round","text":"7","size":17},
+     {"type":"kit","kit":"key","x":62,"y":116,"w":48,"h":48,"name":"8","look":"round","text":"8","size":17},
+     {"type":"kit","kit":"key","x":124,"y":116,"w":48,"h":48,"name":"9","look":"round","text":"9","size":17},
+     {"type":"kit","kit":"key","x":0,"y":174,"w":48,"h":48,"name":".","look":"round","text":".","size":17},
+     {"type":"kit","kit":"key","x":62,"y":174,"w":48,"h":48,"name":"0","look":"round","text":"0","size":17},
+     {"type":"kit","kit":"key","x":124,"y":174,"w":48,"h":48,"name":"+/−","look":"round","text":"+/−","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":48,"h":48,"name":"1","events":["AS01B_FMC_${keypad}_BTN_1"]},
+     {"type":"press","x":62,"y":0,"w":48,"h":48,"name":"2","events":["AS01B_FMC_${keypad}_BTN_2"]},
+     {"type":"press","x":124,"y":0,"w":48,"h":48,"name":"3","events":["AS01B_FMC_${keypad}_BTN_3"]},
+     {"type":"press","x":0,"y":58,"w":48,"h":48,"name":"4","events":["AS01B_FMC_${keypad}_BTN_4"]},
+     {"type":"press","x":62,"y":58,"w":48,"h":48,"name":"5","events":["AS01B_FMC_${keypad}_BTN_5"]},
+     {"type":"press","x":124,"y":58,"w":48,"h":48,"name":"6","events":["AS01B_FMC_${keypad}_BTN_6"]},
+     {"type":"press","x":0,"y":116,"w":48,"h":48,"name":"7","events":["AS01B_FMC_${keypad}_BTN_7"]},
+     {"type":"press","x":62,"y":116,"w":48,"h":48,"name":"8","events":["AS01B_FMC_${keypad}_BTN_8"]},
+     {"type":"press","x":124,"y":116,"w":48,"h":48,"name":"9","events":["AS01B_FMC_${keypad}_BTN_9"]},
+     {"type":"press","x":0,"y":174,"w":48,"h":48,"name":".","events":["AS01B_FMC_${keypad}_BTN_DOT"]},
+     {"type":"press","x":62,"y":174,"w":48,"h":48,"name":"0","events":["AS01B_FMC_${keypad}_BTN_0"]},
+     {"type":"press","x":124,"y":174,"w":48,"h":48,"name":"+/−","events":["AS01B_FMC_${keypad}_BTN_PLUSMINUS"]}
+    ]},
+    {"type":"group","x":253,"y":493.5,"w":350,"h":286,"name":"Letters","width":350,"height":286,"fields":[{"id":"keypad","name":"Keypad (1 left, 2 right)","kind":"number","value":"$keypad"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":62,"h":41,"name":"A","text":"A","size":17},
+     {"type":"kit","kit":"key","x":72,"y":0,"w":62,"h":41,"name":"B","text":"B","size":17},
+     {"type":"kit","kit":"key","x":144,"y":0,"w":62,"h":41,"name":"C","text":"C","size":17},
+     {"type":"kit","kit":"key","x":216,"y":0,"w":62,"h":41,"name":"D","text":"D","size":17},
+     {"type":"kit","kit":"key","x":288,"y":0,"w":62,"h":41,"name":"E","text":"E","size":17},
+     {"type":"kit","kit":"key","x":0,"y":49,"w":62,"h":41,"name":"F","text":"F","size":17},
+     {"type":"kit","kit":"key","x":72,"y":49,"w":62,"h":41,"name":"G","text":"G","size":17},
+     {"type":"kit","kit":"key","x":144,"y":49,"w":62,"h":41,"name":"H","text":"H","size":17},
+     {"type":"kit","kit":"key","x":216,"y":49,"w":62,"h":41,"name":"I","text":"I","size":17},
+     {"type":"kit","kit":"key","x":288,"y":49,"w":62,"h":41,"name":"J","text":"J","size":17},
+     {"type":"kit","kit":"key","x":0,"y":98,"w":62,"h":41,"name":"K","text":"K","size":17},
+     {"type":"kit","kit":"key","x":72,"y":98,"w":62,"h":41,"name":"L","text":"L","size":17},
+     {"type":"kit","kit":"key","x":144,"y":98,"w":62,"h":41,"name":"M","text":"M","size":17},
+     {"type":"kit","kit":"key","x":216,"y":98,"w":62,"h":41,"name":"N","text":"N","size":17},
+     {"type":"kit","kit":"key","x":288,"y":98,"w":62,"h":41,"name":"O","text":"O","size":17},
+     {"type":"kit","kit":"key","x":0,"y":147,"w":62,"h":41,"name":"P","text":"P","size":17},
+     {"type":"kit","kit":"key","x":72,"y":147,"w":62,"h":41,"name":"Q","text":"Q","size":17},
+     {"type":"kit","kit":"key","x":144,"y":147,"w":62,"h":41,"name":"R","text":"R","size":17},
+     {"type":"kit","kit":"key","x":216,"y":147,"w":62,"h":41,"name":"S","text":"S","size":17},
+     {"type":"kit","kit":"key","x":288,"y":147,"w":62,"h":41,"name":"T","text":"T","size":17},
+     {"type":"kit","kit":"key","x":0,"y":196,"w":62,"h":41,"name":"U","text":"U","size":17},
+     {"type":"kit","kit":"key","x":72,"y":196,"w":62,"h":41,"name":"V","text":"V","size":17},
+     {"type":"kit","kit":"key","x":144,"y":196,"w":62,"h":41,"name":"W","text":"W","size":17},
+     {"type":"kit","kit":"key","x":216,"y":196,"w":62,"h":41,"name":"X","text":"X","size":17},
+     {"type":"kit","kit":"key","x":288,"y":196,"w":62,"h":41,"name":"Y","text":"Y","size":17},
+     {"type":"kit","kit":"key","x":0,"y":245,"w":62,"h":41,"name":"Z","text":"Z","size":17},
+     {"type":"kit","kit":"key","x":72,"y":245,"w":62,"h":41,"name":"SP","text":"SP","size":17},
+     {"type":"kit","kit":"key","x":144,"y":245,"w":62,"h":41,"name":"DEL","text":"DEL","size":11.5},
+     {"type":"kit","kit":"key","x":216,"y":245,"w":62,"h":41,"name":"/","text":"/","size":17},
+     {"type":"kit","kit":"key","x":288,"y":245,"w":62,"h":41,"name":"CLR","text":"CLR","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":62,"h":41,"name":"A","events":["AS01B_FMC_${keypad}_BTN_A"]},
+     {"type":"press","x":72,"y":0,"w":62,"h":41,"name":"B","events":["AS01B_FMC_${keypad}_BTN_B"]},
+     {"type":"press","x":144,"y":0,"w":62,"h":41,"name":"C","events":["AS01B_FMC_${keypad}_BTN_C"]},
+     {"type":"press","x":216,"y":0,"w":62,"h":41,"name":"D","events":["AS01B_FMC_${keypad}_BTN_D"]},
+     {"type":"press","x":288,"y":0,"w":62,"h":41,"name":"E","events":["AS01B_FMC_${keypad}_BTN_E"]},
+     {"type":"press","x":0,"y":49,"w":62,"h":41,"name":"F","events":["AS01B_FMC_${keypad}_BTN_F"]},
+     {"type":"press","x":72,"y":49,"w":62,"h":41,"name":"G","events":["AS01B_FMC_${keypad}_BTN_G"]},
+     {"type":"press","x":144,"y":49,"w":62,"h":41,"name":"H","events":["AS01B_FMC_${keypad}_BTN_H"]},
+     {"type":"press","x":216,"y":49,"w":62,"h":41,"name":"I","events":["AS01B_FMC_${keypad}_BTN_I"]},
+     {"type":"press","x":288,"y":49,"w":62,"h":41,"name":"J","events":["AS01B_FMC_${keypad}_BTN_J"]},
+     {"type":"press","x":0,"y":98,"w":62,"h":41,"name":"K","events":["AS01B_FMC_${keypad}_BTN_K"]},
+     {"type":"press","x":72,"y":98,"w":62,"h":41,"name":"L","events":["AS01B_FMC_${keypad}_BTN_L"]},
+     {"type":"press","x":144,"y":98,"w":62,"h":41,"name":"M","events":["AS01B_FMC_${keypad}_BTN_M"]},
+     {"type":"press","x":216,"y":98,"w":62,"h":41,"name":"N","events":["AS01B_FMC_${keypad}_BTN_N"]},
+     {"type":"press","x":288,"y":98,"w":62,"h":41,"name":"O","events":["AS01B_FMC_${keypad}_BTN_O"]},
+     {"type":"press","x":0,"y":147,"w":62,"h":41,"name":"P","events":["AS01B_FMC_${keypad}_BTN_P"]},
+     {"type":"press","x":72,"y":147,"w":62,"h":41,"name":"Q","events":["AS01B_FMC_${keypad}_BTN_Q"]},
+     {"type":"press","x":144,"y":147,"w":62,"h":41,"name":"R","events":["AS01B_FMC_${keypad}_BTN_R"]},
+     {"type":"press","x":216,"y":147,"w":62,"h":41,"name":"S","events":["AS01B_FMC_${keypad}_BTN_S"]},
+     {"type":"press","x":288,"y":147,"w":62,"h":41,"name":"T","events":["AS01B_FMC_${keypad}_BTN_T"]},
+     {"type":"press","x":0,"y":196,"w":62,"h":41,"name":"U","events":["AS01B_FMC_${keypad}_BTN_U"]},
+     {"type":"press","x":72,"y":196,"w":62,"h":41,"name":"V","events":["AS01B_FMC_${keypad}_BTN_V"]},
+     {"type":"press","x":144,"y":196,"w":62,"h":41,"name":"W","events":["AS01B_FMC_${keypad}_BTN_W"]},
+     {"type":"press","x":216,"y":196,"w":62,"h":41,"name":"X","events":["AS01B_FMC_${keypad}_BTN_X"]},
+     {"type":"press","x":288,"y":196,"w":62,"h":41,"name":"Y","events":["AS01B_FMC_${keypad}_BTN_Y"]},
+     {"type":"press","x":0,"y":245,"w":62,"h":41,"name":"Z","events":["AS01B_FMC_${keypad}_BTN_Z"]},
+     {"type":"press","x":72,"y":245,"w":62,"h":41,"name":"SP","events":["AS01B_FMC_${keypad}_BTN_SP"]},
+     {"type":"press","x":144,"y":245,"w":62,"h":41,"name":"DEL","events":["AS01B_FMC_${keypad}_BTN_DEL"]},
+     {"type":"press","x":216,"y":245,"w":62,"h":41,"name":"/","events":["AS01B_FMC_${keypad}_BTN_DIV"]},
+     {"type":"press","x":288,"y":245,"w":62,"h":41,"name":"CLR","events":["AS01B_FMC_${keypad}_BTN_CLR"]}
+    ]},
+    {"type":"group","x":38,"y":743,"w":172,"h":34,"name":"ENTER","width":172,"height":34,"fields":[{"id":"keypad","name":"Keypad (1 left, 2 right)","kind":"number","value":"$keypad"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":172,"h":34,"name":"ENTER","text":"ENTER","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":172,"h":34,"name":"ENTER","events":["AS01B_FMC_${keypad}_BTN_ENTER"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-cdu-proline", "name": "Pro Line 21 CDU (CJ4)", "group": "Display frames", "theme": "grey", "width": 500, "height": 760,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wt21-fmc-1"},
+    {"id":"unit","name":"Unit in the cockpit","kind":"number","value":"1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":500,"h":760,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":77,"y":25,"w":346,"h":333.2,"name":"Opening"},
+    {"type":"display","x":84,"y":32,"w":332,"h":319.2,"name":"Display","display":"$display"},
+    {"type":"group","x":26,"y":83.8,"w":448,"h":225.1,"name":"Line keys","width":448,"height":225.1,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":404,"y":0,"w":44,"h":24,"name":"Line 1 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":40.2,"w":44,"h":24,"name":"Line 2 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":404,"y":40.2,"w":44,"h":24,"name":"Line 2 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":80.5,"w":44,"h":24,"name":"Line 3 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":404,"y":80.5,"w":44,"h":24,"name":"Line 3 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":120.7,"w":44,"h":24,"name":"Line 4 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":404,"y":120.7,"w":44,"h":24,"name":"Line 4 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":160.9,"w":44,"h":24,"name":"Line 5 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":404,"y":160.9,"w":44,"h":24,"name":"Line 5 right","icon":"dash"},
+     {"type":"kit","kit":"key","x":0,"y":201.1,"w":44,"h":24,"name":"Line 6 left","icon":"dash"},
+     {"type":"kit","kit":"key","x":404,"y":201.1,"w":44,"h":24,"name":"Line 6 right","icon":"dash"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":24,"name":"Line 1 left","events":["CJ4_FMC_${unit}_BTN_L1"]},
+     {"type":"press","x":404,"y":0,"w":44,"h":24,"name":"Line 1 right","events":["CJ4_FMC_${unit}_BTN_R1"]},
+     {"type":"press","x":0,"y":40.2,"w":44,"h":24,"name":"Line 2 left","events":["CJ4_FMC_${unit}_BTN_L2"]},
+     {"type":"press","x":404,"y":40.2,"w":44,"h":24,"name":"Line 2 right","events":["CJ4_FMC_${unit}_BTN_R2"]},
+     {"type":"press","x":0,"y":80.5,"w":44,"h":24,"name":"Line 3 left","events":["CJ4_FMC_${unit}_BTN_L3"]},
+     {"type":"press","x":404,"y":80.5,"w":44,"h":24,"name":"Line 3 right","events":["CJ4_FMC_${unit}_BTN_R3"]},
+     {"type":"press","x":0,"y":120.7,"w":44,"h":24,"name":"Line 4 left","events":["CJ4_FMC_${unit}_BTN_L4"]},
+     {"type":"press","x":404,"y":120.7,"w":44,"h":24,"name":"Line 4 right","events":["CJ4_FMC_${unit}_BTN_R4"]},
+     {"type":"press","x":0,"y":160.9,"w":44,"h":24,"name":"Line 5 left","events":["CJ4_FMC_${unit}_BTN_L5"]},
+     {"type":"press","x":404,"y":160.9,"w":44,"h":24,"name":"Line 5 right","events":["CJ4_FMC_${unit}_BTN_R5"]},
+     {"type":"press","x":0,"y":201.1,"w":44,"h":24,"name":"Line 6 left","events":["CJ4_FMC_${unit}_BTN_L6"]},
+     {"type":"press","x":404,"y":201.1,"w":44,"h":24,"name":"Line 6 right","events":["CJ4_FMC_${unit}_BTN_R6"]}
+    ]},
+    {"type":"group","x":15,"y":377.5,"w":470.5,"h":71,"name":"Page keys","width":470.5,"height":71,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":54,"h":33,"name":"MSG","text":"MSG","size":11.5},
+     {"type":"kit","kit":"key","x":59.5,"y":0,"w":54,"h":33,"name":"DIR","text":"DIR","size":11.5},
+     {"type":"kit","kit":"key","x":119,"y":0,"w":54,"h":33,"name":"FPLN","text":"FPLN","size":11.5},
+     {"type":"kit","kit":"key","x":178.5,"y":0,"w":54,"h":33,"name":"LEGS","text":"LEGS","size":11.5},
+     {"type":"kit","kit":"key","x":238,"y":0,"w":54,"h":33,"name":"DEP ARR","text":"DEP\nARR","size":10.5},
+     {"type":"kit","kit":"key","x":297.5,"y":0,"w":54,"h":33,"name":"PERF","text":"PERF","size":11.5},
+     {"type":"kit","kit":"key","x":357,"y":0,"w":54,"h":33,"name":"DSPL MENU","text":"DSPL\nMENU","size":10.5},
+     {"type":"kit","kit":"key","x":416.5,"y":0,"w":54,"h":33,"name":"MFD ADV","text":"MFD\nADV","size":10.5},
+     {"type":"kit","kit":"key","x":0,"y":38,"w":54,"h":33,"name":"IDX","text":"IDX","size":11.5},
+     {"type":"kit","kit":"key","x":59.5,"y":38,"w":54,"h":33,"name":"TUN","text":"TUN","size":11.5},
+     {"type":"kit","kit":"key","x":119,"y":38,"w":54,"h":33,"name":"PREV PAGE","text":"PREV\nPAGE","size":10.5},
+     {"type":"kit","kit":"key","x":178.5,"y":38,"w":54,"h":33,"name":"NEXT PAGE","text":"NEXT\nPAGE","size":10.5},
+     {"type":"kit","kit":"key","x":238,"y":38,"w":54,"h":33,"name":"MFD DATA","text":"MFD\nDATA","size":10.5},
+     {"type":"kit","kit":"key","x":357,"y":38,"w":54,"h":33,"name":"CLR DEL","text":"CLR\nDEL","size":10.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":54,"h":33,"name":"MSG","events":["CJ4_FMC_${unit}_BTN_MSG"]},
+     {"type":"press","x":59.5,"y":0,"w":54,"h":33,"name":"DIR","events":["CJ4_FMC_${unit}_BTN_DIR"]},
+     {"type":"press","x":119,"y":0,"w":54,"h":33,"name":"FPLN","events":["CJ4_FMC_${unit}_BTN_FPLN"]},
+     {"type":"press","x":178.5,"y":0,"w":54,"h":33,"name":"LEGS","events":["CJ4_FMC_${unit}_BTN_LEGS"]},
+     {"type":"press","x":238,"y":0,"w":54,"h":33,"name":"DEP ARR","events":["CJ4_FMC_${unit}_BTN_DEPARR"]},
+     {"type":"press","x":297.5,"y":0,"w":54,"h":33,"name":"PERF","events":["CJ4_FMC_${unit}_BTN_PERF"]},
+     {"type":"press","x":357,"y":0,"w":54,"h":33,"name":"DSPL MENU","events":["CJ4_FMC_${unit}_BTN_DSPL_MENU"]},
+     {"type":"press","x":416.5,"y":0,"w":54,"h":33,"name":"MFD ADV","events":["CJ4_FMC_${unit}_BTN_MFD_ADV"]},
+     {"type":"press","x":0,"y":38,"w":54,"h":33,"name":"IDX","events":["CJ4_FMC_${unit}_BTN_IDX"]},
+     {"type":"press","x":59.5,"y":38,"w":54,"h":33,"name":"TUN","events":["CJ4_FMC_${unit}_BTN_TUN"]},
+     {"type":"press","x":119,"y":38,"w":54,"h":33,"name":"PREV PAGE","events":["CJ4_FMC_${unit}_BTN_PREVPAGE"]},
+     {"type":"press","x":178.5,"y":38,"w":54,"h":33,"name":"NEXT PAGE","events":["CJ4_FMC_${unit}_BTN_NEXTPAGE"]},
+     {"type":"press","x":238,"y":38,"w":54,"h":33,"name":"MFD DATA","events":["CJ4_FMC_${unit}_BTN_MFD_DATA"]},
+     {"type":"press","x":357,"y":38,"w":54,"h":33,"name":"CLR DEL","events":["CJ4_FMC_${unit}_BTN_CLR"]}
+    ]},
+    {"type":"group","x":431.5,"y":415.5,"w":54,"h":33,"name":"EXEC","width":54,"height":33,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":54,"h":33,"name":"EXEC","text":"EXEC","size":12,"value":"[L:FMC_EXEC_ACTIVE]","color":"@white"}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":54,"h":33,"name":"EXEC","events":["CJ4_FMC_${unit}_BTN_EXEC"]}
+    ]},
+    {"type":"group","x":20,"y":470,"w":152,"h":200,"name":"Numbers","width":152,"height":200,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":44,"h":44,"name":"1","look":"round","text":"1","size":17},
+     {"type":"kit","kit":"key","x":54,"y":0,"w":44,"h":44,"name":"2","look":"round","text":"2","size":17},
+     {"type":"kit","kit":"key","x":108,"y":0,"w":44,"h":44,"name":"3","look":"round","text":"3","size":17},
+     {"type":"kit","kit":"key","x":0,"y":52,"w":44,"h":44,"name":"4","look":"round","text":"4","size":17},
+     {"type":"kit","kit":"key","x":54,"y":52,"w":44,"h":44,"name":"5","look":"round","text":"5","size":17},
+     {"type":"kit","kit":"key","x":108,"y":52,"w":44,"h":44,"name":"6","look":"round","text":"6","size":17},
+     {"type":"kit","kit":"key","x":0,"y":104,"w":44,"h":44,"name":"7","look":"round","text":"7","size":17},
+     {"type":"kit","kit":"key","x":54,"y":104,"w":44,"h":44,"name":"8","look":"round","text":"8","size":17},
+     {"type":"kit","kit":"key","x":108,"y":104,"w":44,"h":44,"name":"9","look":"round","text":"9","size":17},
+     {"type":"kit","kit":"key","x":0,"y":156,"w":44,"h":44,"name":".","look":"round","text":".","size":17},
+     {"type":"kit","kit":"key","x":54,"y":156,"w":44,"h":44,"name":"0","look":"round","text":"0","size":17},
+     {"type":"kit","kit":"key","x":108,"y":156,"w":44,"h":44,"name":"+/−","look":"round","text":"+/−","size":11.5}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":44,"h":44,"name":"1","events":["CJ4_FMC_${unit}_BTN_1"]},
+     {"type":"press","x":54,"y":0,"w":44,"h":44,"name":"2","events":["CJ4_FMC_${unit}_BTN_2"]},
+     {"type":"press","x":108,"y":0,"w":44,"h":44,"name":"3","events":["CJ4_FMC_${unit}_BTN_3"]},
+     {"type":"press","x":0,"y":52,"w":44,"h":44,"name":"4","events":["CJ4_FMC_${unit}_BTN_4"]},
+     {"type":"press","x":54,"y":52,"w":44,"h":44,"name":"5","events":["CJ4_FMC_${unit}_BTN_5"]},
+     {"type":"press","x":108,"y":52,"w":44,"h":44,"name":"6","events":["CJ4_FMC_${unit}_BTN_6"]},
+     {"type":"press","x":0,"y":104,"w":44,"h":44,"name":"7","events":["CJ4_FMC_${unit}_BTN_7"]},
+     {"type":"press","x":54,"y":104,"w":44,"h":44,"name":"8","events":["CJ4_FMC_${unit}_BTN_8"]},
+     {"type":"press","x":108,"y":104,"w":44,"h":44,"name":"9","events":["CJ4_FMC_${unit}_BTN_9"]},
+     {"type":"press","x":0,"y":156,"w":44,"h":44,"name":".","events":["CJ4_FMC_${unit}_BTN_DOT"]},
+     {"type":"press","x":54,"y":156,"w":44,"h":44,"name":"0","events":["CJ4_FMC_${unit}_BTN_0"]},
+     {"type":"press","x":108,"y":156,"w":44,"h":44,"name":"+/−","events":["CJ4_FMC_${unit}_BTN_PLUSMINUS"]}
+    ]},
+    {"type":"group","x":212.5,"y":468.5,"w":267,"h":269,"name":"Letters","width":267,"height":269,"fields":[{"id":"unit","name":"Unit in the cockpit","kind":"number","value":"$unit"}], "parts": [
+     {"type":"kit","kit":"key","x":0,"y":0,"w":47,"h":39,"name":"A","text":"A","size":17},
+     {"type":"kit","kit":"key","x":55,"y":0,"w":47,"h":39,"name":"B","text":"B","size":17},
+     {"type":"kit","kit":"key","x":110,"y":0,"w":47,"h":39,"name":"C","text":"C","size":17},
+     {"type":"kit","kit":"key","x":165,"y":0,"w":47,"h":39,"name":"D","text":"D","size":17},
+     {"type":"kit","kit":"key","x":220,"y":0,"w":47,"h":39,"name":"E","text":"E","size":17},
+     {"type":"kit","kit":"key","x":0,"y":46,"w":47,"h":39,"name":"F","text":"F","size":17},
+     {"type":"kit","kit":"key","x":55,"y":46,"w":47,"h":39,"name":"G","text":"G","size":17},
+     {"type":"kit","kit":"key","x":110,"y":46,"w":47,"h":39,"name":"H","text":"H","size":17},
+     {"type":"kit","kit":"key","x":165,"y":46,"w":47,"h":39,"name":"I","text":"I","size":17},
+     {"type":"kit","kit":"key","x":220,"y":46,"w":47,"h":39,"name":"J","text":"J","size":17},
+     {"type":"kit","kit":"key","x":0,"y":92,"w":47,"h":39,"name":"K","text":"K","size":17},
+     {"type":"kit","kit":"key","x":55,"y":92,"w":47,"h":39,"name":"L","text":"L","size":17},
+     {"type":"kit","kit":"key","x":110,"y":92,"w":47,"h":39,"name":"M","text":"M","size":17},
+     {"type":"kit","kit":"key","x":165,"y":92,"w":47,"h":39,"name":"N","text":"N","size":17},
+     {"type":"kit","kit":"key","x":220,"y":92,"w":47,"h":39,"name":"O","text":"O","size":17},
+     {"type":"kit","kit":"key","x":0,"y":138,"w":47,"h":39,"name":"P","text":"P","size":17},
+     {"type":"kit","kit":"key","x":55,"y":138,"w":47,"h":39,"name":"Q","text":"Q","size":17},
+     {"type":"kit","kit":"key","x":110,"y":138,"w":47,"h":39,"name":"R","text":"R","size":17},
+     {"type":"kit","kit":"key","x":165,"y":138,"w":47,"h":39,"name":"S","text":"S","size":17},
+     {"type":"kit","kit":"key","x":220,"y":138,"w":47,"h":39,"name":"T","text":"T","size":17},
+     {"type":"kit","kit":"key","x":0,"y":184,"w":47,"h":39,"name":"U","text":"U","size":17},
+     {"type":"kit","kit":"key","x":55,"y":184,"w":47,"h":39,"name":"V","text":"V","size":17},
+     {"type":"kit","kit":"key","x":110,"y":184,"w":47,"h":39,"name":"W","text":"W","size":17},
+     {"type":"kit","kit":"key","x":165,"y":184,"w":47,"h":39,"name":"X","text":"X","size":17},
+     {"type":"kit","kit":"key","x":220,"y":184,"w":47,"h":39,"name":"Y","text":"Y","size":17},
+     {"type":"kit","kit":"key","x":0,"y":230,"w":47,"h":39,"name":"Z","text":"Z","size":17},
+     {"type":"kit","kit":"key","x":55,"y":230,"w":47,"h":39,"name":"SP","text":"SP","size":17},
+     {"type":"kit","kit":"key","x":110,"y":230,"w":47,"h":39,"name":"/","text":"/","size":17}
+    ], "areas": [
+     {"type":"press","x":0,"y":0,"w":47,"h":39,"name":"A","events":["CJ4_FMC_${unit}_BTN_A"]},
+     {"type":"press","x":55,"y":0,"w":47,"h":39,"name":"B","events":["CJ4_FMC_${unit}_BTN_B"]},
+     {"type":"press","x":110,"y":0,"w":47,"h":39,"name":"C","events":["CJ4_FMC_${unit}_BTN_C"]},
+     {"type":"press","x":165,"y":0,"w":47,"h":39,"name":"D","events":["CJ4_FMC_${unit}_BTN_D"]},
+     {"type":"press","x":220,"y":0,"w":47,"h":39,"name":"E","events":["CJ4_FMC_${unit}_BTN_E"]},
+     {"type":"press","x":0,"y":46,"w":47,"h":39,"name":"F","events":["CJ4_FMC_${unit}_BTN_F"]},
+     {"type":"press","x":55,"y":46,"w":47,"h":39,"name":"G","events":["CJ4_FMC_${unit}_BTN_G"]},
+     {"type":"press","x":110,"y":46,"w":47,"h":39,"name":"H","events":["CJ4_FMC_${unit}_BTN_H"]},
+     {"type":"press","x":165,"y":46,"w":47,"h":39,"name":"I","events":["CJ4_FMC_${unit}_BTN_I"]},
+     {"type":"press","x":220,"y":46,"w":47,"h":39,"name":"J","events":["CJ4_FMC_${unit}_BTN_J"]},
+     {"type":"press","x":0,"y":92,"w":47,"h":39,"name":"K","events":["CJ4_FMC_${unit}_BTN_K"]},
+     {"type":"press","x":55,"y":92,"w":47,"h":39,"name":"L","events":["CJ4_FMC_${unit}_BTN_L"]},
+     {"type":"press","x":110,"y":92,"w":47,"h":39,"name":"M","events":["CJ4_FMC_${unit}_BTN_M"]},
+     {"type":"press","x":165,"y":92,"w":47,"h":39,"name":"N","events":["CJ4_FMC_${unit}_BTN_N"]},
+     {"type":"press","x":220,"y":92,"w":47,"h":39,"name":"O","events":["CJ4_FMC_${unit}_BTN_O"]},
+     {"type":"press","x":0,"y":138,"w":47,"h":39,"name":"P","events":["CJ4_FMC_${unit}_BTN_P"]},
+     {"type":"press","x":55,"y":138,"w":47,"h":39,"name":"Q","events":["CJ4_FMC_${unit}_BTN_Q"]},
+     {"type":"press","x":110,"y":138,"w":47,"h":39,"name":"R","events":["CJ4_FMC_${unit}_BTN_R"]},
+     {"type":"press","x":165,"y":138,"w":47,"h":39,"name":"S","events":["CJ4_FMC_${unit}_BTN_S"]},
+     {"type":"press","x":220,"y":138,"w":47,"h":39,"name":"T","events":["CJ4_FMC_${unit}_BTN_T"]},
+     {"type":"press","x":0,"y":184,"w":47,"h":39,"name":"U","events":["CJ4_FMC_${unit}_BTN_U"]},
+     {"type":"press","x":55,"y":184,"w":47,"h":39,"name":"V","events":["CJ4_FMC_${unit}_BTN_V"]},
+     {"type":"press","x":110,"y":184,"w":47,"h":39,"name":"W","events":["CJ4_FMC_${unit}_BTN_W"]},
+     {"type":"press","x":165,"y":184,"w":47,"h":39,"name":"X","events":["CJ4_FMC_${unit}_BTN_X"]},
+     {"type":"press","x":220,"y":184,"w":47,"h":39,"name":"Y","events":["CJ4_FMC_${unit}_BTN_Y"]},
+     {"type":"press","x":0,"y":230,"w":47,"h":39,"name":"Z","events":["CJ4_FMC_${unit}_BTN_Z"]},
+     {"type":"press","x":55,"y":230,"w":47,"h":39,"name":"SP","events":["CJ4_FMC_${unit}_BTN_SP"]},
+     {"type":"press","x":110,"y":230,"w":47,"h":39,"name":"/","events":["CJ4_FMC_${unit}_BTN_DIV"]}
+    ]}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-airbus", "name": "Airbus display (PFD, ND, ECAM)", "group": "Display frames", "theme": "blue", "width": 460, "height": 460,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wasm-instrument-pfd"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":460,"h":460,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":23,"y":23,"w":414,"h":414,"name":"Opening"},
+    {"type":"display","x":30,"y":30,"w":400,"h":400,"name":"Display","display":"$display"}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-boeing", "name": "Boeing display", "group": "Display frames", "theme": "brown", "width": 760, "height": 520,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":"wt-737-max-pfd-1"}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":760,"h":520,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":21,"y":21,"w":718,"h":478,"name":"Opening"},
+    {"type":"display","x":28,"y":28,"w":704,"h":464,"name":"Display","display":"$display"}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-wide", "name": "Plain frame, wide", "group": "Display frames", "theme": "black", "width": 852, "height": 552,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":""}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":852,"h":552,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":19,"y":19,"w":814,"h":514,"name":"Opening"},
+    {"type":"display","x":26,"y":26,"w":800,"h":500,"name":"Display","display":"$display"}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-4-3", "name": "Plain frame, 4:3", "group": "Display frames", "theme": "black", "width": 692, "height": 532,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":""}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":692,"h":532,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":19,"y":19,"w":654,"h":494,"name":"Opening"},
+    {"type":"display","x":26,"y":26,"w":640,"h":480,"name":"Display","display":"$display"}
+   ],
+   "areas": []
+  },
+  {
+   "id": "frame-tall", "name": "Plain frame, tall", "group": "Display frames", "theme": "black", "width": 532, "height": 692,
+   "fields": [
+    {"id":"display","name":"Display","kind":"display","value":""}
+   ],
+   "parts": [
+    {"type":"kit","kit":"plate","x":0,"y":0,"w":532,"h":692,"name":"Plate"},
+    {"type":"kit","kit":"screen","x":19,"y":19,"w":494,"h":654,"name":"Opening"},
+    {"type":"display","x":26,"y":26,"w":480,"h":640,"name":"Display","display":"$display"}
+   ],
+   "areas": []
   }
  ]
 }
