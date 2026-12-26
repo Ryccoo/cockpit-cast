@@ -438,12 +438,12 @@ const Designer = (() => {
     for (const p of def.displays ?? []) { ctx.save(); ctx.translate(x + p.x * k, y + p.y * k); drawGlass(ctx, p.w * k, p.h * k, p, onCard); ctx.restore(); }
   }
   /// A component and the displays in it, drawn when one of them changed.
-  function redraw(ctx, w, hh, def, more, onCard, seen) {
-    const anew = C.redraw(ctx, w, hh, def, values, more, seen), news = CockpitGauges.changed((seen.glass ??= {}), (def.displays ?? []).flatMap((p) => glassNow(p.display)));
+  function redraw(ctx, w, hh, def, more, onCard, seen, V = values) {
+    const anew = C.redraw(ctx, w, hh, def, V, more, seen), news = CockpitGauges.changed((seen.glass ??= {}), (def.displays ?? []).flatMap((p) => glassNow(p.display)));
     if (anew || news) drawDisplays(ctx, w, hh, def, onCard);
   }
   let seen = {}; // of the drawing
-  function drawAnew() { seen = {}; for (const t of thumbs) t.done = false; }
+  function drawAnew() { seen = {}; for (const t of thumbs) Object.assign(t, { done: false, seen: {} }); }
   function frame() {
     drawThumbs();
     const cv = byId('dzCanvas');
@@ -479,7 +479,7 @@ const Designer = (() => {
   }
 
   // Pictures of components, on cards: drawn once, as in a flight where all is on. A picture (PNG) in one comes later.
-  let thumbs = [];           // [{ cv, def, done }]
+  let thumbs = [];           // [{ cv, def, seen, done }]
   const EXAMPLE = (key) => (/percent/i.test(key) ? 100 : /psi|celsius|knots|feet/i.test(key) ? 75 : /degrees/i.test(key) ? 45 : /gallons|pounds/i.test(key) ? 18 : key[0] === '[' ? 1 : 60);
   /// The words on a component, for the search: what it is called, what is printed on it, what it works.
   const printed = (c) => [...c.fields.map((f) => (['text', 'control'].includes(f.kind) ? f.value : '')), ...c.parts.flatMap((p) => (p.type === 'group' ? printed(p) : [p.text, p.title]))];
@@ -490,7 +490,7 @@ const Designer = (() => {
   const example = { get: (f, fb = 0) => formulaOf(f)?.eval(EXAMPLE) ?? fb };
   function card(c, onclick, sub = null) {
     const cv = h('canvas');
-    thumbs.push({ cv, def: C.resolve(c), done: false });
+    thumbs.push({ cv, def: C.resolve(c), seen: {}, done: false });
     return h('button', { type: 'button', class: 'dzcard', title: c.note ?? c.name, onclick }, cv, h('span', {}, c.name), sub && h('small', {}, sub));
   }
   function drawThumbs() {
@@ -501,8 +501,7 @@ const Designer = (() => {
       let waits = false;
       const dpr = sizeCanvas(t.cv), ctx = t.cv.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      C.draw(ctx, t.cv.clientWidth, t.cv.clientHeight, t.def, example, { dpr, picture: (a) => { const p = picture(a); waits ||= !p; return p; } });
-      drawDisplays(ctx, t.cv.clientWidth, t.cv.clientHeight, t.def, true);
+      redraw(ctx, t.cv.clientWidth, t.cv.clientHeight, t.def, { dpr, picture: (a) => { const p = picture(a); waits ||= !p; return p; } }, true, t.seen, example);
       t.done = !waits && !(t.def.displays ?? []).some((p) => !pictureOf(p.display) && (!catalog || savedPics[p.display]?.loading));
     }
   }

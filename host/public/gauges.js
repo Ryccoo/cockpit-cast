@@ -527,12 +527,12 @@
   const shown = (k, v) => (k === 'localTime' || k === 'zuluTime' ? Math.floor(v) : v); // a clock moves once a second
 
   /// A piece of a layout (button, knob, panel, label or gauge), drawn only when it would look different from the last
-  /// time; seen remembers that. True when it was drawn. key: what stands for its options, where they are edited in
+  /// time; seen remembers that (another canvas is empty, so it is drawn there). True when it was drawn. key: what stands for its options, where they are edited in
   /// place. Nothing is drawn again without a change: a bezel of 60 pieces, drawn 60 times a second, left an old tablet
   /// no time for the video in it.
   function redraw(ctx, w, h, g, { pressed = false, dim = false, knob = {}, unit = 1, dpr = 1, V = null, key = g.options }, seen) {
     const { type, options } = g, bezel = { button: [pressed, dim], knob: KNOB_STATE.map((k) => knob[k]), panel: [], label: [unit] }[type];
-    const news = changed(seen, [type, key, w, h, dpr, ...(bezel ?? [V.live])]);
+    const news = changed(seen, [ctx, type, key, w, h, dpr, ...(bezel ?? [V.live])]);
     if (!news && (bezel || seen.values.every(([read, k, fb, v]) => same(shown(k, V[read](k, fb)), shown(k, v))))) return false;
     if (type === 'button') drawButton(ctx, w, h, options, { pressed, dim });
     else if (type === 'knob') drawKnob(ctx, w, h, options, knob);

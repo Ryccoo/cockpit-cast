@@ -280,7 +280,7 @@ frame('frame-cdu-proline', 'Pro Line 21 CDU (CJ4)', 500, 760, 'grey', [DISPLAY('
 // ---- displays without keys ----
 const plain = (id, name, width, height, theme, display, edge = 26) => frame(id, name, width, height, theme, [DISPLAY(display)], (b) => b.screen(edge, edge, width - 2 * edge, height - 2 * edge));
 plain('frame-airbus', 'Airbus display (PFD, ND, ECAM)', 460, 460, 'blue', 'wasm-instrument-pfd', 30);
-plain('frame-boeing', 'Boeing display', 760, 520, 'brown', 'wt-737-max-pfd', 28);
+plain('frame-boeing', 'Boeing display', 760, 520, 'brown', 'wt-737-max-pfd-1', 28);
 plain('frame-wide', 'Plain frame, wide', 852, 552, 'black', '');
 plain('frame-4-3', 'Plain frame, 4:3', 692, 532, 'black', '');
 plain('frame-tall', 'Plain frame, tall', 532, 692, 'black', '');

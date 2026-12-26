@@ -185,8 +185,12 @@
     const b = p.bind?.[prop];
     return b?.v ? mapValue(b.map, V.get(b.v, 0), !!b.step) : fb;
   };
-  const boundNumber = (p, prop, V, fb) => num(bound(p, prop, V, fb), fb);
-  const boundColor = (p, prop, V, fb) => { const c = bound(p, prop, V, p[prop] ?? fb); return typeof c === 'string' ? c : p[prop] ?? fb; };
+  /// What a part shows of a value: look(V). redraw() keeps these to see whether the part would look different now. A
+  /// number that is no more than slack away does not: values of the sim are never quite still. (What is seen counts,
+  /// not the value: the last bit of a flap's way can be the step that turns its light on. As in the app.)
+  const shows = (V, look, slack = 0) => (V.shows ? V.shows(look, slack) : look(V));
+  const boundNumber = (p, prop, V, fb, slack = 0.01) => (p.bind?.[prop]?.v ? shows(V, (now) => num(bound(p, prop, now, fb), fb), slack) : num(fb));
+  const boundColor = (p, prop, V, fb) => { const own = p[prop] ?? fb; return p.bind?.[prop]?.v ? shows(V, (now) => { const c = bound(p, prop, now, own); return typeof c === 'string' ? c : own; }) : own; };
 
   /// A number as people read it: factor, decimals, leading zeros; or the word for it (names).
   function format(v, { names, factor = 1, decimals = 0, pad = 0 } = {}) {
@@ -298,7 +302,7 @@
   }
   function text(c, p, V, px) {
     let s = p.text ?? '';
-    if (p.value) s = (s || '{}').replace('{}', () => format(V.get(p.value, 0), p));
+    if (p.value) { const own = s || '{}'; s = shows(V, (now) => own.replace('{}', () => format(now.get(p.value, 0), p))); }
     const size = num(p.size, 20), align = ['left', 'right'].includes(p.align) ? p.align : 'center', lines = s.split('\n');
     const x = align === 'left' ? p.x : align === 'right' ? p.x + p.w : p.x + p.w / 2;
     const color = boundColor(p, 'color', V, '#ffffff');
@@ -312,7 +316,7 @@
     const line = num(p.line, 10), r = Math.min(p.w, p.h) / 2 - line / 2, min = num(p.min), max = num(p.max, 100);
     const at = (v) => num(p.from, -120) + (near(max, min) ? 0 : clamp((v - min) / (max - min), 0, 1)) * (num(p.to, 120) - num(p.from, -120));
     const from = at(num(p.start, min)), to = at(num(p.end, max));
-    const end = from + (to - from) * clamp(boundNumber(p, 'reveal', V, 1), 0, 1);
+    const end = from + (to - from) * clamp(boundNumber(p, 'reveal', V, 1, 0.0005), 0, 1);
     const color = boundColor(p, 'color', V, '#ffffff');
     if (r <= 0 || near(end, from) || color === 'none') return;
     Object.assign(c, { strokeStyle: color, lineWidth: line, lineCap: 'butt' });
@@ -340,7 +344,7 @@
   }
   // A strip of numbers that moves behind a window: the value is at the middle. Taller than wide: up and down.
   function tape(c, p, V) {
-    const v = V.get(p.value, 0), upright = p.h >= p.w, len = upright ? p.h : p.w, span = num(p.span, 100), per = len / span, size = num(p.size, 16);
+    const upright = p.h >= p.w, len = upright ? p.h : p.w, span = num(p.span, 100), v = shows(V, (now) => now.get(p.value, 0), span * 0.0002), per = len / span, size = num(p.size, 16);
     const major = num(p.major, 20), minor = num(p.minor, major) || major, color = boundColor(p, 'color', V, '#ffffff'), line = num(p.line, 2), end = p.side === 'end', wrap = num(p.wrap);
     // (Beyond a thousand million marks a number has no room for one more: it would never end.)
     if (color === 'none' || !(span > 0) || !(minor > 0) || span / minor > 400 || !(Math.abs(v / minor) < 1e9)) return;
@@ -372,8 +376,8 @@
   }
 
   function drawPart(c, p, V, px, picture) {
-    if (p.bind?.show?.v && !boundNumber(p, 'show', V, 1)) return;
-    const opacity = clamp(num(p.opacity, 1) * boundNumber(p, 'opacity', V, 1), 0, 1);
+    if (p.bind?.show?.v && !shows(V, (now) => !!num(bound(p, 'show', now, 1), 1))) return;
+    const opacity = clamp(num(p.opacity, 1) * boundNumber(p, 'opacity', V, 1, 0.0005), 0, 1);
     if (opacity <= 0) return;
     c.save();
     c.globalAlpha *= opacity;
@@ -385,7 +389,7 @@
     }
     if (p.bind?.reveal?.v && p.type !== 'arc') {
       // Only a share of it shows, from one side: a bar.
-      const part = clamp(boundNumber(p, 'reveal', V, 1), 0, 1), from = p.revealFrom ?? 'bottom', w = p.w * part, h = p.h * part;
+      const part = clamp(boundNumber(p, 'reveal', V, 1, 0.0005), 0, 1), from = p.revealFrom ?? 'bottom', w = p.w * part, h = p.h * part;
       c.beginPath();
       if (from === 'left') c.rect(p.x, p.y, w, p.h);
       else if (from === 'right') c.rect(p.x + p.w - w, p.y, w, p.h);
@@ -437,14 +441,16 @@
     c.restore();
   }
 
-  /// The same, but only when something in it is not as it was last time (a screen has many of these). seen: {} at first,
-  /// kept by the caller for this canvas. Returns whether it was drawn.
+  /// The same, but only when it would look different from last time (a screen has many of these). seen: {} at first,
+  /// kept by the caller. Returns whether it was drawn.
   function redraw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}, seen) {
-    const how = [w, h, dpr, V.live, ...lit.map((l) => def.areas.indexOf(l.area) + l.how)].join();
-    if (seen.def === def && seen.how === how && [...seen.values].every(([f, v]) => V.get(f, 0) === v) && [...seen.pictures].every(([a, img]) => picture(a) === img)) return false;
-    Object.assign(seen, { def, how, values: new Map(), pictures: new Map() });
-    const once = (map, k, read) => { if (!map.has(k)) map.set(k, read(k)); return map.get(k); };
-    draw(c, w, h, def, { live: V.live, get: (f) => once(seen.values, f, () => V.get(f, 0)) }, { lit, dpr, picture: picture && ((a) => once(seen.pictures, a, picture)) });
+    const how = [w, h, dpr, V.live, ...lit.flatMap(({ area: a, how }) => [a.x, a.y, a.w, a.h, how])].join();
+    const still = ({ look, slack, was }) => { const now = look(V); return Object.is(now, was) || (typeof now === 'number' && Math.abs(now - was) <= slack); };
+    // (Another canvas is empty, whatever was drawn on the last one.)
+    if (seen.on === c && seen.def === def && seen.how === how && seen.looks.every(still) && [...seen.pictures].every(([a, img]) => picture(a) === img)) return false;
+    Object.assign(seen, { on: c, def, how, looks: [], pictures: new Map() });
+    const shown = (look, slack) => { const was = look(V); seen.looks.push({ look, slack, was }); return was; };
+    draw(c, w, h, def, { live: V.live, shows: shown }, { lit, dpr, picture: picture && ((a) => { if (!seen.pictures.has(a)) seen.pictures.set(a, picture(a)); return seen.pictures.get(a); }) });
     return true;
   }
 

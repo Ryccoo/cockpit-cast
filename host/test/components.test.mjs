@@ -129,7 +129,8 @@ test('drawn again only when something in it has changed', () => {
   const values = { a: 1, b: 1 }, V = { live: true, get: (f) => values[f] ?? 0 }, all = { a: null };
   const picture = (a) => all[a];
   const def = { width: 10, height: 10, parts: [{ type: 'text', value: 'a', x: 0, y: 0, w: 9, h: 9 }, { type: 'image', asset: 'a', x: 0, y: 0, w: 9, h: 9 }], areas: [{ type: 'press', x: 0, y: 0, w: 5, h: 5 }] };
-  const c = new Proxy({ measureText: () => ({ width: 1 }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  const canvas = () => new Proxy({ measureText: () => ({ width: 1 }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  let c = canvas();
   const seen = {}, again = (o = {}) => C.redraw(c, o.w ?? 10, 10, o.def ?? def, V, { picture, lit: o.lit ?? [], dpr: o.dpr ?? 1 }, seen);
   const once = (what, o) => { assert.equal(again(o), true, what); assert.equal(again(o), false, `${what}: once`); };
   once('the first time');
@@ -147,12 +148,39 @@ test('drawn again only when something in it has changed', () => {
   once('larger', { w: 20 });
   once('a screen with smaller pixels', { w: 20, dpr: 2 });
   once('another component', { w: 20, dpr: 2, def: { ...def } });
+  once('as before');
+  c = canvas(); once('another canvas, which is empty');
+  // (touch.js gives a slider's area as a copy that reaches further.)
+  once('one slider', { lit: [{ area: { ...def.areas[0] }, how: 'pressed' }] });
+  once('another slider', { lit: [{ area: { ...def.areas[0], x: 5 }, how: 'pressed' }] });
   // A part that does not show: what decides that is watched, and what it would show too once it does.
   values.on = 0;
   const hidden = { ...def, parts: [{ ...def.parts[0], bind: { show: { v: 'on' } } }] };
   once('hidden', { def: hidden });
   values.on = 1; once('shown', { def: hidden });
   values.a = 3; once('its value', { def: hidden });
+});
+
+test('values of the sim are never quite still: only what can be seen counts', () => {
+  const values = { v: 24.31, on: 0, turn: 10 }, V = { live: true, get: (f) => values[f] ?? 0 }, seen = {}, part = { x: 0, y: 0, w: 9, h: 9 };
+  const c = new Proxy({ measureText: () => ({ width: 1 }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  const def = { width: 10, height: 10, areas: [], parts: [
+    { ...part, type: 'text', value: 'v', decimals: 1 },
+    { ...part, type: 'rect', fill: '#000000', bind: { fill: { v: 'on', map: [[0, '#000000'], [1, '#20c060']] }, opacity: { v: 'on', map: [[0, 0.5], [1, 1]], step: true } } },
+    { ...part, type: 'rect', fill: '#ffffff', bind: { rotate: { v: 'turn' } } },
+  ] };
+  const again = () => C.redraw(c, 10, 10, def, V, {}, seen);
+  assert.equal(again(), true);
+  let times = 0;
+  for (let i = 0; i < 100; i++) { values.v = 24.31 + 0.02 * Math.sin(i); values.turn = 10 + 0.004 * Math.sin(i); values.on = 0.0001 * Math.random(); if (again()) times++; }
+  assert.equal(times, 0, 'a noisy number that reads the same, and a needle that shakes less than anyone sees');
+  values.v = 24.36; assert.deepEqual([again(), again()], [true, false], 'another digit');
+  values.turn = 10.02; assert.deepEqual([again(), again()], [true, false], 'the needle moves');
+  for (let i = 0; i < 10; i++) { values.turn += 0.005; times += again(); }
+  assert.ok(times >= 3, 'a needle that creeps');
+  // The last bit of the way turns the light on, however small it is.
+  values.on = 0.99999; again();
+  values.on = 1; assert.deepEqual([again(), again()], [true, false], 'the step of a table');
 });
 
 test('fields used many times do not make a small component a huge one', (t) => {

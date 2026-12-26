@@ -59,8 +59,9 @@ blue grey or brown grey. **Plate colour**, below the drawing in the builder, giv
 
 A frame is a glass display with the keys and knobs of its unit around it, as one component. In **Layouts**, choose **Insert
 gauge, display or component…**, then **Display frames**. On an empty layout it becomes as large as fits. At the right,
-choose which **Display** is in it. When you take the display of the second unit in the cockpit (its name ends in 2), the
-keys go to that unit too.
+choose which **Display** is in it. A cockpit can have some units twice (GNS, GTN,
+radios, touch controllers, CDUs). When you take the display of the second one (its name ends in 2), the keys go to it too;
+the 787 has a **Keypad** setting for that instead.
 
 | Frame | For |
 |---|---|

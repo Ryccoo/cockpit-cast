@@ -123,7 +123,8 @@ Host to client:
   "capture": { "connected": true, "source": "capture.dll", "pid": 42164, "injector": "connected" },
   "hook": { "connected": true, "pages": 2, "displays": ["mfd", "pfd"] },
   "update": { "current": "0.1.0", "latest": "0.2.0", "available": true, "url": "https://github.com/...",
-              "state": "available", "error": null, "canInstall": true } }
+              "state": "available", "error": null, "canInstall": true },
+  "efb": { "popOut": false, "apps": "small" } }   // the two EFB settings (see setEfbPopOut and setEfbApps)
 { "type": "update" }   // the host is installing a new version: clients that can, update themselves too
 { "type": "error", "message": "unknown display 'xyz'" }
 { "type": "control", "enabled": true, "allowed": false, "reason": "device" }   // after hello and on change

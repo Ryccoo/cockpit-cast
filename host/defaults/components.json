@@ -4675,7 +4675,7 @@
   {
    "id": "frame-boeing", "name": "Boeing display", "group": "Display frames", "theme": "brown", "width": 760, "height": 520,
    "fields": [
-    {"id":"display","name":"Display","kind":"display","value":"wt-737-max-pfd"}
+    {"id":"display","name":"Display","kind":"display","value":"wt-737-max-pfd-1"}
    ],
    "parts": [
     {"type":"kit","kit":"plate","x":0,"y":0,"w":760,"h":520,"name":"Plate"},
