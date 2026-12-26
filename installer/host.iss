@@ -11,7 +11,7 @@
 ; Learned displays, layouts and logs live in %LOCALAPPDATA%\CockpitCast (kept on uninstall unless chosen).
 
 #ifndef AppVersion
-  #define AppVersion "0.6.0-beta.1"
+  #define AppVersion "0.6.0-beta.2"
 #endif
 
 [Setup]
