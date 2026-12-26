@@ -23,6 +23,23 @@ void main() {
     paintDial({'min': 0, 'max': 1e12, 'majorStep': 5, 'minorStep': 1});
   });
 
+  test('a clock is drawn once a second, also late in the day', () {
+    final values = GaugeValues()..setVars(['localTime']);
+    final clock = ClockGauge(values, {}, values);
+    var times = 0;
+    for (var i = 0; i < 100; i++) {
+      final now = 86000 + i / 10;
+      values.push([now]);
+      values.push([now]); // nothing in between to glide over
+      if (!clock.stale) continue;
+      final recorder = ui.PictureRecorder();
+      clock.paint(ui.Canvas(recorder), const ui.Size(400, 400));
+      recorder.endRecording().dispose();
+      times++;
+    }
+    expect(times, 10);
+  });
+
   for (final step in [0, -10]) {
     test('majorStep $step: no labels, no endless loop', () {
       paintDial({'min': 0, 'max': 100, 'majorStep': step});

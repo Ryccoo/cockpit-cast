@@ -131,8 +131,8 @@
         if (a.type === 'turn') {
           const st = states.get(name) ?? { ring: 'outer', outer: 0, inner: 0, pushed: false };
           states.set(name, st);
-          lit.push({ area: a, how: () => (st.pushed ? 'pressed' : st.selected ? 'selected' : null) });
           const inner = a.incInner?.length || a.decInner?.length;
+          lit.push({ area: a, how: () => (st.pushed ? 'pressed' : !st.selected ? null : inner ? st.ring : 'selected') });
           stops.push(knob(el, { outer: { inc: a.inc, dec: a.dec }, inner: inner ? { inc: a.incInner, dec: a.decInner } : undefined, push: a.push?.length ? a.push : undefined }, st));
           return;
         }

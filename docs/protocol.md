@@ -108,6 +108,7 @@ Client to host:
 { "type": "pointer", "display": "wtg3000-gtc-1", "kind": "down", "x": 0.31, "y": 0.97 }   // a finger on a display with "touch": down, move, up or cancel; x and y are fractions of the picture
 { "type": "zoom", "display": "efb-tablet-ui", "steps": 1, "x": 0.5, "y": 0.4 }   // two fingers there moved apart (steps 1 to 10: zoom in) or together (-1 to -10)
 { "type": "setEfbPopOut", "on": true }   // Settings' "Pop out the EFB automatically"; accepted from the sim PC only
+{ "type": "setEfbApps", "size": "medium" }   // Settings' "Size of apps on the popped-out EFB": small, medium or large; accepted from the sim PC only
 { "type": "setControl", "on": true }   // Settings' "Cockpit controls"; accepted from the sim PC only
 { "type": "setControlAllowAll", "on": true }   // Settings' "Allow all devices"; accepted from the sim PC only
 ```
@@ -179,6 +180,8 @@ Client to host:
 // to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).
 // "component": something people built themselves (see "Components"); values: its fields on this layout.
 // { "type": "component", "options": { "component": "toggle-switch", "values": { "label": "PITOT" } } }
+// A glass display in a component comes as a glass item after it, with "of": the id of the component's item. The host makes
+// these when it sends layouts; "saveLayout" leaves them out.
 { "type": "resetLayouts" }
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
 { "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no picture grabs

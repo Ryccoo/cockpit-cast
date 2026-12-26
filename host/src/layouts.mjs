@@ -321,8 +321,10 @@ function validate(l) {
   };
   const width = num(l.width, 'width', 100, 10000);
   const height = num(l.height, 'height', 100, 10000);
-  if (!Array.isArray(l.gauges) || l.gauges.length > 128) throw new Error('gauges must be a list of at most 128');
-  const gauges = l.gauges.map((g, i) => {
+  // (Not the glass items that belong to a component: expand() in components.mjs makes those for screens.)
+  const own = Array.isArray(l.gauges) ? l.gauges.filter((g) => g?.of === undefined) : null;
+  if (!own || own.length > 128) throw new Error('gauges must be a list of at most 128');
+  const gauges = own.map((g, i) => {
     if (!GAUGE_TYPES.has(g?.type)) throw new Error(`gauge ${i + 1}: unknown type '${g?.type}'`);
     return {
       id: String(g.id ?? `g${i + 1}`).slice(0, 64),

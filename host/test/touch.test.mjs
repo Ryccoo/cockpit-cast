@@ -186,11 +186,12 @@ test('a knob in a component: a drag turns it, a tap selects it, held it is pushe
   p.el.fire('pointermove', 50, 100 - 18 * 2 - 1);
   p.el.fire('pointerup', 50, 60);
   assert.deepEqual(p.sent.splice(0), [press('UP'), press('UP')]);
-  assert.equal(p.how(), 'selected');
+  assert.equal(p.how(), 'outer', 'which of its two rings a drag turns');
   const again = p.put();
-  assert.equal(again.how(), 'selected');
+  assert.equal(again.how(), 'outer');
   again.el.fire('pointerdown', 50, 100); // a tap: the inner ring
   again.el.fire('pointerup', 50, 100);
+  assert.equal(again.how(), 'inner');
   again.el.fire('pointerdown', 50, 100);
   again.el.fire('pointermove', 50, 100 + 18);
   again.el.fire('pointerup', 50, 118);

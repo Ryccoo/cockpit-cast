@@ -5,7 +5,8 @@
 // must get right (both test suites read it).
 //
 // The host sends screens components already filled in: only the simple parts below, with plain colours. Ready-made
-// parts and colour names (kit.js) are turned into those by resolve().
+// parts and colour names (kit.js) are turned into those by resolve(). The glass displays in it ({ type: 'display', x, y,
+// w, h, display: its id, fit }) come apart from its parts, as displays: the host makes glass items of the layout of them.
 //
 // Component: { id, name, group, width, height, fields: [{ id, name, kind, value }], parts: [...], areas: [...] }
 // Strings may hold $field, replaced by the value given where the component is placed. A part of type 'group' is a
@@ -88,7 +89,7 @@
 
   /// A ready-made part (kit.js) or a group as simple parts; a simple one as it is. What the part follows, its parts follow.
   function simple(p) {
-    if (p.type === 'group') return p.parts.flatMap(simple).map((q) => resized(q, inGroup(p)));
+    if (p.type === 'group') return p.parts.flatMap(simple).map((q) => resized(p.theme ? colored(q, p.theme) : q, inGroup(p)));
     if (p.type !== 'kit') return [p];
     const pivot = pivotOf(p), { rotate, x, y, opacity, show, ...looks } = p.bind ?? {}, moves = { rotate, x, y };
     return (globalThis.CockpitKit?.PARTS[p.kit]?.make(p) ?? []).map(({ main, still, ...c }) => {
@@ -107,25 +108,55 @@
   const COLORED = ['fill', 'stroke', 'color'];
   // Screens know only colours like #20c060; what is none of these (a field may hold anything) is not drawn.
   const inColor = (c, theme) => { const s = globalThis.CockpitKit?.color(c, theme) ?? c; return /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s) ? s : 'none'; };
-  // Only what lies on the component can be touched: the display app takes no finger beside it.
+  /// A simple part with plain colours.
+  function colored(p, theme) {
+    const q = { ...p };
+    for (const k of COLORED) if (typeof q[k] === 'string') q[k] = inColor(q[k], theme);
+    if (!q.bind) return q;
+    q.bind = { ...q.bind };
+    for (const k of COLORED) if (q.bind[k]?.map) q.bind[k] = { ...q.bind[k], map: q.bind[k].map.map(([v, c]) => [v, inColor(c, theme)]) };
+    return q;
+  }
+  // Only what lies on the component can be touched: the display app takes no finger beside it. A display is kept on it too.
   function onIt(def, a) {
     const x = Math.max(0, a.x), y = Math.max(0, a.y);
     return { ...a, x, y, w: Math.min(def.width, a.x + a.w) - x, h: Math.min(def.height, a.y + a.h) - y };
   }
   /// A filled-in component as it is drawn: only simple parts and plain colours. theme: kit.js.
   function plain(def, theme) {
-    const parts = def.parts.flatMap(simple);
-    for (const p of parts) {
-      for (const k of COLORED) if (typeof p[k] === 'string') p[k] = inColor(p[k], theme);
-      if (!p.bind) continue;
-      p.bind = { ...p.bind };
-      for (const k of COLORED) if (p.bind[k]?.map) p.bind[k] = { ...p.bind[k], map: p.bind[k].map.map(([v, c]) => [v, inColor(c, theme)]) };
-    }
-    return { ...def, parts: JSON.parse(JSON.stringify(parts)), areas: areasOf(def).map((a) => onIt(def, a)).filter((a) => a.w > 0 && a.h > 0) };
+    const all = def.parts.flatMap(simple), displays = all.filter((p) => p.type === 'display').map((p) => onIt(def, p)).filter((p) => p.w > 0 && p.h > 0);
+    const parts = all.filter((p) => p.type !== 'display').map((p) => colored(p, theme));
+    return { ...def, parts: JSON.parse(JSON.stringify(parts)), areas: areasOf(def).map((a) => onIt(def, a)).filter((a) => a.w > 0 && a.h > 0), ...(displays.length ? { displays } : {}) };
   }
   /// Both: the component as screens get it.
   /// theme: the layout's plate; a component can have its own instead.
   const resolve = (component, given, theme) => plain(fill(component, given), component.theme ?? theme);
+
+  /// Two of the same instrument have two displays, "...-1" and "...-2": the keys of a frame go with the display chosen for
+  /// it. What two fields of it become then, if it has them: unit (a number), which one its keys name, and keys (a text), how
+  /// those start ("AS430", for the second "AS430_2").
+  function unitOf(fields, display) {
+    const n = /-(\d)$/.exec(display ?? '')?.[1] ?? '1', out = {};
+    for (const f of fields) {
+      if (f.id === 'unit' && f.kind === 'number') out.unit = n;
+      if (f.id === 'keys' && f.kind === 'text') out.keys = String(f.value).replace(/_\d$/, '') + (n === '1' ? '' : `_${n}`);
+    }
+    return out;
+  }
+
+  /// The group at place i of a component as its parts and touch areas, each where it is now, for one's own design. The
+  /// group's settings become what they are now; one that is a setting of the component around it stays that ("${unit}").
+  function apart(component, i) {
+    const now = fill(component).parts[i], kept = fill({ ...component, fields: (component.fields ?? []).map((f) => ({ ...f, value: `\${${f.id}}` })) }).parts[i];
+    // (Not in a group inside it: that one sees the settings around it only through its own, which are filled in here.)
+    const both = (a, b) => {
+      if (typeof a === 'string') return typeof b === 'string' ? b : a;
+      if (Array.isArray(a)) return a.map((x, n) => both(x, b?.[n]));
+      return a && typeof a === 'object' && a.type !== 'group' ? Object.fromEntries(Object.entries(a).map(([k, x]) => [k, both(x, b?.[k])])) : a;
+    };
+    const own = (k) => now[k].map((q, n) => resized(both(q, kept[k][n]), inGroup(now)));
+    return { parts: own('parts'), areas: own('areas') };
+  }
 
   /// Every formula a filled-in component needs from the host.
   function formulas(def) {
@@ -379,8 +410,9 @@
     return { k, x: (w - def.width * k) / 2, y: (h - def.height * k) / 2 };
   }
 
+  const INNER_RING = 0.58; // of a knob with two rings: how large the inner one is (kit.js draws it so)
   /// Draws a filled-in component in w x h. V: { get(formula, fallback) }; picture(asset): a loaded image or null;
-  /// lit: touch areas to mark, [{ area, how: 'pressed' | 'selected' }]. V.live === false: the values are old, and it says so.
+  /// lit: touch areas to mark, [{ area, how: 'pressed' | 'selected' | 'outer' | 'inner' (that ring of a knob) }]. V.live === false: the values are old, and it says so.
   function draw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}) {
     c.clearRect(0, 0, w, h);
     const { k, x, y } = place(def, w, h);
@@ -388,8 +420,13 @@
     c.translate(x, y); c.scale(k, k);
     for (const p of def.parts) drawPart(c, p, V, k * dpr, picture);
     for (const { area: a, how } of lit) {
-      c.fillStyle = how === 'selected' ? 'rgba(41,204,92,0.3)' : 'rgba(255,255,255,0.14)';
-      box(c, a.x, a.y, a.w, a.h, Math.min(a.w, a.h) * (a.type === 'turn' ? 0.5 : 0.12));
+      c.fillStyle = how === 'pressed' ? 'rgba(255,255,255,0.14)' : 'rgba(41,204,92,0.3)';
+      if (how === 'outer' || how === 'inner') {
+        const cx = a.x + a.w / 2, cy = a.y + a.h / 2, r = Math.min(a.w, a.h) / 2, inner = r * INNER_RING;
+        c.beginPath();
+        c.arc(cx, cy, how === 'inner' ? inner : r, 0, Math.PI * 2);
+        if (how === 'outer') c.arc(cx, cy, inner, 0, Math.PI * 2, true);
+      } else box(c, a.x, a.y, a.w, a.h, Math.min(a.w, a.h) * (a.type === 'turn' ? 0.5 : 0.12));
       c.fill();
     }
     if (V.live === false && formulas(def).length) {
@@ -483,5 +520,5 @@
   /// An event with {} replaced by the number. Key events take whole numbers.
   const eventWith = (event, v) => event.replaceAll('{}', String(event.startsWith('K:') ? Math.round(v) : Number(v.toFixed(6))));
 
-  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith };
+  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith, unitOf, apart, INNER_RING };
 }

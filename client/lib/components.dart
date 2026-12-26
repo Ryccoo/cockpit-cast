@@ -743,25 +743,40 @@ class ComponentItem extends StatelessWidget {
         },
         onPress: onPress,
         selection: selection,
-        face: ({required pushed, required selected}) => _Mark(pushed ? _pressedMark : selected ? _selectedMark : null, 0.5),
+        face: ({required pushed, required selected, required ring}) => _Mark(pushed ? _pressedMark : selected ? _selectedMark : null, 0.5, ring: pushed ? null : ring),
       );
 }
 
+const _innerRing = 0.58; // of a knob with two rings (components.js: INNER_RING)
 const _pressedMark = Color(0x24FFFFFF), _selectedMark = Color(0x4D29CC5C);
 
 /// Shows over a touch area that a finger is on it, or that a drag anywhere turns it.
 class _Mark extends CustomPainter {
-  _Mark(this.color, this.round);
+  _Mark(this.color, this.round, {this.ring});
   final Color? color;
   final double round;
 
+  /// The ring of a knob with two that a drag turns: 'outer' or 'inner'.
+  final String? ring;
+
   @override
   void paint(Canvas canvas, Size size) {
-    if (color case final color?) canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.shortestSide * round)), Paint()..color = color);
+    if (color case final color?) {
+      final paint = Paint()..color = color, r = size.shortestSide / 2, middle = size.center(Offset.zero);
+      Rect circle(double r) => Rect.fromCircle(center: middle, radius: r);
+      switch (ring) {
+        case 'inner':
+          canvas.drawCircle(middle, r * _innerRing, paint);
+        case 'outer':
+          canvas.drawPath(Path()..fillType = PathFillType.evenOdd..addOval(circle(r))..addOval(circle(r * _innerRing)), paint);
+        default:
+          canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.shortestSide * round)), paint);
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(_Mark old) => old.color != color || old.round != round;
+  bool shouldRepaint(_Mark old) => old.color != color || old.round != round || old.ring != ring;
 }
 
 /// A touch area that is no knob. One finger at a time on it; more areas can have one each.

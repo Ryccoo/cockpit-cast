@@ -108,6 +108,7 @@ const Designer = (() => {
     Number: () => ({ type: 'text', ...size(80, 30), value: '{ias}', size: 22, color: '@green', font: 'mono' }),
     'Round scale': () => ({ type: 'scale', ...size(Math.min(d.width, d.height) * 0.9), from: -130, to: 130, min: 0, max: 100, major: 20, minor: 5, size: 14, color: '@white' }),
     Arc: () => ({ type: 'arc', ...size(80), from: -130, to: 130, line: 8, color: '@green' }),
+    Display: () => ({ type: 'display', ...size(160, 120), display: displayGroups()[0]?.[1][0] ?? 'pfd' }),
     Strip: () => ({ type: 'tape', ...size(60, 140), value: '{ias}', span: 100, major: 20, minor: 10, size: 14, color: '@white' }),
   };
   const ADD_AREAS = {
@@ -116,7 +117,7 @@ const Designer = (() => {
     'Turn': () => ({ type: 'turn', ...size(70), inc: [], dec: [] }),
     'Slide': () => ({ type: 'slide', ...size(50, 120), min: 0, max: 100, step: 1, events: [] }),
   };
-  const PART_NAMES = { rect: 'Rectangle', ellipse: 'Circle', path: 'Shape', text: 'Text', image: 'Picture', arc: 'Arc', scale: 'Round scale', tape: 'Strip of numbers' };
+  const PART_NAMES = { display: 'Display', rect: 'Rectangle', ellipse: 'Circle', path: 'Shape', text: 'Text', image: 'Picture', arc: 'Arc', scale: 'Round scale', tape: 'Strip of numbers' };
   const AREA_NAMES = { press: 'Press', choose: 'Positions', turn: 'Turn', slide: 'Slide' };
   const isArea = (p) => p.type in AREA_NAMES;
   const kindOf = (p) => (p.type === 'kit' ? KIT.PARTS[p.kit].name : p.type === 'group' ? 'Control' : PART_NAMES[p.type] || AREA_NAMES[p.type]);
@@ -129,6 +130,7 @@ const Designer = (() => {
   const NUMBERS = [['decimals', 'Digits after the point', 'num', '0'], ['pad', 'Digits before it, at least', 'num', '0'], ['factor', 'Multiplied by', 'num', '1'], ['names', 'Words for values', 'names']];
   const TEXT = [['size', 'Text size', 'num', '20'], ['color', 'Colour', 'color']];
   const FORMS = {
+    display: [['display', 'Display', 'display'], ['fit', 'Shape', 'pick', [['contain', 'Keep, show all'], ['cover', 'Keep, fill (cuts edges)'], ['fill', 'Stretch']]]],
     rect: [['radius', 'Round corners', 'num', '0'], ...LOOK],
     ellipse: LOOK,
     path: [['points', 'Shape', 'points'], ['closed', 'Closed', 'check', true], ...LOOK],
@@ -191,10 +193,17 @@ const Designer = (() => {
       c || (when && ONE_VALUE.test(value)) ? h('span', { class: 'row tight' }, pickInput(c?.[2] ?? '', COMPARE, (op) => put(value, op, c?.[3] ?? 0)), c ? numInput(+c[3], (n) => put(value, c[2], n), '', { need: true }) : null) : null,
       value ? live(show(value)) : null);
   }
+  /// settings: those of the component that hold a display, to choose from too ("$display").
+  const displayInput = (v, set, settings = []) => {
+    const own = [...new Set([...settings.map((f) => `$${f.id}`), .../\$/.test(v ?? '') ? [v] : []])], opt = (id, name) => { const o = h('option', { value: id }, name); o.selected = id === v; return o; };
+    return h('select', { onchange: (e) => set(e.target.value) }, v ? null : h('option', { value: '' }, 'Choose a display…'),
+      own.length ? h('optgroup', { label: 'A setting of this component' }, own.map((id) => opt(id, settings.find((f) => `$${f.id}` === id)?.name ?? id))) : null,
+      displayGroups(own.includes(v) ? '' : v).map(([what, ids]) => h('optgroup', { label: what }, ids.map((id) => opt(id, dname(id))))));
+  };
   const isWhen = (name) => /\bwhen$/i.test(name);
   const controlInput = (v, set, show = (x) => x) => h('span', { class: 'col' },
-    h('span', { class: 'row tight' }, h('input', { value: v ?? '', spellcheck: 'false', placeholder: 'B:… or L:…', onchange: (e) => set(e.target.value.trim()) }), h('button', { type: 'button', class: 'small', title: 'Find it in the cockpit, by moving it', onclick: () => find('control', set) }, 'Find…')),
-    v ? live(show(`[${v}]`)) : h('span', { class: 'live bad' }, 'None yet: Find… shows them.'));
+    h('span', { class: 'row tight' }, h('input', { value: v ?? '', spellcheck: 'false', title: v ?? '', placeholder: 'B:… or L:…', onchange: (e) => set(e.target.value.trim()) }), h('button', { type: 'button', class: 'small', title: 'Find it in the cockpit, by moving it', onclick: () => find('control', set) }, 'Find…')),
+    v ? h('span', { class: 'dznow' }, /^B:\w+$/i.test(v) ? h('span', {}, plainName(v.slice(2))) : null, live(show(`[${v}]`))) : h('span', { class: 'live bad' }, 'None yet: Find… shows them.'));
   const goodEvent = (e) => /\$/.test(e) || !!CockpitEvents.parse(C.eventWith(e, 1));
   const eventInput = (v, set, { remove = null, fill = (x) => x } = {}) => h('span', { class: 'row tight dzev' },
     h('input', { value: v ?? '', spellcheck: 'false', class: v && !goodEvent(v) ? 'wrong' : '', title: v && !goodEvent(v) ? 'The sim cannot take this event' : v ?? '', placeholder: 'B:… K:… or a key', onchange: (e) => set(e.target.value.trim()) }),
@@ -423,13 +432,25 @@ const Designer = (() => {
   const values = { get: (f, fb = 0) => (dataMode === 'demo' ? formulaOf(f)?.eval(demo) ?? fb : V.get(f, fb)) };
   /// The values of the cockpit in these formulas, each once: [{ key, formula }].
   const cockpitValues = (list) => [...new Map(list.flatMap((f) => formulaOf(f)?.refs ?? []).map((r) => [r.key, { key: r.key, formula: r.kind === 'gauge' ? `{${r.key}}` : r.key }])).values()];
+  /// The glass displays in a component, over its drawing. (On a screen they are items of the layout.)
+  function drawDisplays(ctx, w, hh, def, onCard = false) {
+    const { k, x, y } = C.place(def, w, hh);
+    for (const p of def.displays ?? []) { ctx.save(); ctx.translate(x + p.x * k, y + p.y * k); drawGlass(ctx, p.w * k, p.h * k, p, onCard); ctx.restore(); }
+  }
+  /// A component and the displays in it, drawn when one of them changed.
+  function redraw(ctx, w, hh, def, more, onCard, seen) {
+    const anew = C.redraw(ctx, w, hh, def, values, more, seen), news = CockpitGauges.changed((seen.glass ??= {}), (def.displays ?? []).flatMap((p) => glassNow(p.display)));
+    if (anew || news) drawDisplays(ctx, w, hh, def, onCard);
+  }
+  let seen = {}; // of the drawing
+  function drawAnew() { seen = {}; for (const t of thumbs) t.done = false; }
   function frame() {
     drawThumbs();
     const cv = byId('dzCanvas');
     if (!d || !cv?.isConnected) return;
     const dpr = sizeCanvas(cv), ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    C.draw(ctx, cv.clientWidth, cv.clientHeight, drawn, values, { picture, dpr, lit: (trying?.lit ?? []).map(({ area, how }) => ({ area, how: how() })).filter((l) => l.how) });
+    redraw(ctx, cv.clientWidth, cv.clientHeight, drawn, { picture, dpr, lit: (trying?.lit ?? []).map(({ area, how }) => ({ area, how: how() })).filter((l) => l.how) }, false, seen);
     // The frames follow the parts as values move them.
     for (const b of boxes) {
       const p = b.filled(), n = (prop) => { const x = p.bind?.[prop]; const v = x?.v ? C.mapValue(x.map, values.get(x.v, 0), !!x.step) : 0; return Number.isFinite(v) ? v : 0; };
@@ -440,8 +461,8 @@ const Designer = (() => {
   function showNow() {
     for (const el of document.querySelectorAll('[data-now]')) {
       const f = el.dataset.now;
-      const text = !f ? '' : errors[f] ? errors[f] : dataMode === 'demo' ? `Demo: ${short(values.get(f))}` : V.live ? `Now: ${short(values.get(f))}` : 'No data: is a flight loaded?';
-      if (el.textContent !== text) { el.textContent = text; el.classList.toggle('bad', !!errors[f]); }
+      const text = !f ? '' : errors[f] ? errors[f] : dataMode === 'demo' ? `Demo: ${short(values.get(f))}` : V.live ? `Now: ${short(values.get(f))}` : 'No data without a flight';
+      if (el.textContent !== text) { el.textContent = text; el.classList.toggle('bad', !!errors[f]); el.classList.toggle('idle', !errors[f] && dataMode !== 'demo' && !V.live); }
     }
     // Why something of a component on a layout does not work, when no line above says it.
     for (const el of document.querySelectorAll('[data-wrong]')) {
@@ -481,7 +502,8 @@ const Designer = (() => {
       const dpr = sizeCanvas(t.cv), ctx = t.cv.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       C.draw(ctx, t.cv.clientWidth, t.cv.clientHeight, t.def, example, { dpr, picture: (a) => { const p = picture(a); waits ||= !p; return p; } });
-      t.done = !waits;
+      drawDisplays(ctx, t.cv.clientWidth, t.cv.clientHeight, t.def, true);
+      t.done = !waits && !(t.def.displays ?? []).some((p) => !pictureOf(p.display) && (!catalog || savedPics[p.display]?.loading));
     }
   }
   /// The library by its groups, people's own first: [[group, components]].
@@ -510,7 +532,7 @@ const Designer = (() => {
   }
   function renderBar() {
     byId('dzTitle').replaceChildren(h('b', {}, d?.name ?? ''), h('small', { class: dirty ? 'dirty' : '' }, dirty ? 'Unsaved changes' : fresh ? 'New, not saved yet' : savedNow ? 'Saved' : ''));
-    byId('dzPut').replaceChildren(h('option', { value: '' }, 'Put it on a layout…'), ...layouts.map((l) => h('option', { value: l.id }, l.name)), h('option', { value: '+' }, 'A new layout'));
+    byId('dzPut').replaceChildren(h('option', { value: '' }, 'Put on a layout…'), ...layouts.map((l) => h('option', { value: l.id }, l.name)), h('option', { value: '+' }, 'A new layout'));
     for (const b of document.querySelectorAll('#dzTry button')) b.classList.toggle('on', (b.dataset.try === '1') === !!trying);
     byId('dzSave').disabled = !dirty && !fresh;
     byId('dzRevert').disabled = !dirty;
@@ -714,7 +736,7 @@ const Designer = (() => {
     const out = sel.filter(over);
     if (!out.length) return;
     if (out.some((p) => p.type === 'group')) { const { width, height } = d; grow(out); return note(d.width > width || d.height > height ? 'It is larger now, so that all of it shows.' : '', true); }
-    note(`${out.length > 1 ? 'Some parts are' : `"${nameOf(out[0])}" is`} partly outside: it is cut off there.`, false, ['Make it all larger', () => { grow(out.filter((p) => [...d.parts, ...d.areas].includes(p))); edited(); }]);
+    note(`${out.length > 1 ? 'Some parts are' : `"${nameOf(out[0])}" is`} partly outside: ${out.every((p) => p.type === 'display') ? 'a display gets smaller there' : 'it is cut off there'}.`, false, ['Make it all larger', () => { grow(out.filter((p) => [...d.parts, ...d.areas].includes(p))); edited(); }]);
   }
   /// Makes the component large enough for these; to the left and up by moving everything the other way.
   function grow(list) {
@@ -759,7 +781,7 @@ const Designer = (() => {
     formAbout = about;
   }
   let formAbout = '';       // what the form on the page is about
-  const opened = new Set(); // the fields unfolded
+  const opened = new Set(); // the settings with their name and kind shown
   /// The component's name or group. The title on the plate follows the name, until it is another one.
   function rename(k, v) {
     if (k === 'name' && !v) return renderForm();
@@ -771,20 +793,26 @@ const Designer = (() => {
   function componentForm() {
     const text = (k, name, max) => label(name, h('input', { value: d[k], maxlength: max, onchange: (e) => rename(k, e.target.value.trim()) }));
     const came = readyMade[d.id];
-    const field = (f, i) => h('details', { class: 'grp', open: opened.has(f.id), ontoggle: (e) => { if (e.target.open) opened.add(f.id); else opened.delete(f.id); } }, h('summary', {}, f.name, h('small', {}, ` $${f.id}`)),
-      label('Name', h('input', { value: f.name, maxlength: 60, onchange: (e) => { f.name = e.target.value; edited(); } })),
-      label('Short name', h('input', { value: f.id, spellcheck: 'false', onchange: (e) => renameField(f, e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_')) })),
-      label('Kind', pickInput(f.kind, [['text', 'Text'], ['number', 'Number'], ['control', 'Control in the cockpit'], ['value', 'Value'], ['event', 'Event'], ['color', 'Colour']], (v) => { f.kind = v; edited(); })),
-      label('Starts with', fieldInput(f, f.value, (v) => { f.value = String(v ?? ''); edited(); }, fillAll)),
-      h('button', { class: 'small danger', onclick: () => { d.fields.splice(i, 1); edited(); } }, 'Remove'));
-    return [h('h2', {}, 'Component'), text('name', 'Name', 80), text('group', 'Group in the list', 40),
+    const kinds = [['text', 'Text'], ['number', 'Number'], ['control', 'Cockpit control'], ['value', 'Value'], ['event', 'Event'], ['color', 'Colour'], ['display', 'Glass display']];
+    // One row for each setting: what it starts with. What only a builder changes is behind its button.
+    const setting = (f) => h('div', { class: 'dzset' },
+      fieldRow(f, fieldInput(f, f.value, (v, all) => { if (f.kind === 'control') chose(d, f, v ?? '', all); else { choseDisplay(d, f, v); f.value = String(v ?? ''); } edited(); }, fillAll)),
+      h('button', { type: 'button', class: 'icon', title: 'Its name and kind, or remove it', 'aria-expanded': String(opened.has(f.id)), onclick: () => { if (!opened.delete(f.id)) opened.add(f.id); renderForm(); } }, '\u22EF'),
+      opened.has(f.id) ? h('div', { class: 'dzdef' },
+        label('Called', h('input', { value: f.name, maxlength: 60, onchange: (e) => { f.name = e.target.value; edited(); } })),
+        label('Kind', pickInput(f.kind, kinds, (v) => { f.kind = v; edited(); })),
+        label('Short name', h('input', { value: f.id, spellcheck: 'false', onchange: (e) => renameField(f, e.target.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_')) })),
+        h('div', { class: 'hint' }, `Write $${f.id} in a part or a touch area: this setting then stands there.`),
+        h('button', { type: 'button', class: 'small danger', onclick: () => { d.fields.splice(d.fields.indexOf(f), 1); edited(); } }, 'Remove this setting')) : null);
+    const add = h('button', { type: 'button', class: 'small', onclick: () => { let n = 1; while (d.fields.some((f) => f.id === `field${n}`)) n++; opened.add(`field${n}`); d.fields.push({ id: `field${n}`, name: `Setting ${n}`, kind: 'text', value: '' }); edited(); } }, '+ Add a setting');
+    const settings = d.fields.length
+      ? [h('h2', {}, 'Settings'), h('div', { class: 'hint' }, 'What it starts with. Each copy on a layout or a panel can have its own.'), ...fieldsShown(d).map(setting), ...positionsTable(d), h('div', { class: 'row', style: 'margin-top:8px' }, add)]
+      : [h('details', { class: 'grp', style: 'margin-top:16px' }, h('summary', {}, 'Settings ', h('small', {}, 'for one design with many uses')), h('div', { class: 'hint' }, 'What can be different each time it is used: a name, the switch it works, a colour.'), add)];
+    const about = [h('h2', {}, 'Component'), text('name', 'Name', 80), text('group', 'Group in the list', 40),
       label('Size', h('span', { class: 'row tight' }, numInput(d.width, (v) => { resize(+v, d.height); edited(); }), '×', numInput(d.height, (v) => { resize(d.width, +v); edited(); }))),
-      ...positionsTable(d),
-      came ? h('div', { class: 'hint' }, 'This one came with CockpitCast. A change to it shows on every layout that has it (panels keep their own copy). For one of your own, make a copy first: Duplicate.', came === 'changed' ? h('div', { class: 'row', style: 'margin-top:6px' }, armed(h('button', { class: 'small' }, 'Put it back as it came'), 'Click again: your changes to it go', () => { if (send({ type: 'restoreComponents', ids: [d.id] })) replaced = d.id; else note(AWAY); })) : null) : null,
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: copy }, 'Duplicate'), h('button', { title: 'A file with this component and its pictures, to give to other people', onclick: () => (dirty || fresh ? note('Save it first.', false, ['Save', save]) : download({ components: [d.id] }, d.id)) }, 'Export'), armed(h('button', { class: 'danger' }, 'Delete'), came ? 'Click again to delete' : 'Click again: it is gone for good', removeWhole)),
-      h('details', { class: 'grp', style: 'margin-top:16px' }, h('summary', {}, 'Settings of its own', h('small', {}, d.fields.length ? ` ${d.fields.length}` : ' for one design with many uses')),
-      h('div', { class: 'hint' }, 'What can be different each time it is used: its name, the switch it works, a colour. What stands here is what it starts with.'),
-      ...d.fields.map(field), h('div', { class: 'hint' }, 'For your own: write $ and the short name wherever the setting goes, also inside a longer text ($label).'), h('button', { class: 'small', onclick: () => { let n = 1; while (d.fields.some((f) => f.id === `field${n}`)) n++; opened.add(`field${n}`); d.fields.push({ id: `field${n}`, name: `Setting ${n}`, kind: 'text', value: '' }); edited(); } }, '+ Add a setting'))].filter(Boolean);
+      h('div', { class: 'row', style: 'margin-top:10px' }, came ? null : h('button', { onclick: copy }, 'Duplicate'), h('button', { title: 'A file with this component and its pictures, to give to other people', onclick: () => (dirty || fresh ? note('Save it first.', false, ['Save', save]) : download({ components: [d.id] }, d.id)) }, 'Export'), armed(h('button', { class: 'danger' }, 'Delete'), came ? 'Click again to delete' : 'Click again: it is gone for good', removeWhole))];
+    return [came ? h('div', { class: 'dzcame' }, 'This one came with CockpitCast. A change shows on every layout that has it. To make one of your own from it:', h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { class: 'small', title: 'Makes a copy that is yours', onclick: copy }, 'Duplicate'), came === 'changed' ? armed(h('button', { class: 'small' }, 'Put it back as it came'), 'Click again: your changes to it go', () => { if (send({ type: 'restoreComponents', ids: [d.id] })) replaced = d.id; else note(AWAY); }) : null)) : null,
+      ...(d.fields.length ? [...settings, ...about] : [...about, ...settings])].filter(Boolean);
   }
   function renameField(f, id) {
     if (!/^[a-z][a-z0-9_]*$/.test(id) || id.length > 32 || d.fields.some((x) => x !== f && x.id === id)) { note('A short name starts with a letter and is used once.'); return renderForm(); }
@@ -802,12 +830,13 @@ const Designer = (() => {
     edited();
   }
   /// The input for a field of this kind. fill: what a formula in it is with the fields filled in.
-  function fieldInput(f, v, set, fill) {
+  function fieldInput(f, v, set, fill, settings) {
     if (f.kind === 'number') return numInput(v, set, '', { need: true });
     if (f.kind === 'color') return colorInput(v, set);
     if (f.kind === 'control') return controlInput(v, set, fill);
     if (f.kind === 'value') return valueInput(v, set, fill, isWhen(f.name));
     if (f.kind === 'event') return eventInput(v, set, { fill });
+    if (f.kind === 'display') return displayInput(v, set, settings);
     return h('input', { value: v ?? '', maxlength: 400, onchange: (e) => set(e.target.value) });
   }
   /// A button that acts on the second click, within 8 s, but not on a double click. (Drawn again for something else, it
@@ -843,23 +872,25 @@ const Designer = (() => {
       if (kind === 'points') return label(name, h('span', { class: 'col' }, pickInput('', [['', 'Drag the corners, or take one'], ...Object.keys(SHAPES).map((n) => [n, n])], (n) => { if (n) set(k)(SHAPES[n]); }),
         h('span', { class: 'row tight' }, h('button', { class: 'small', onclick: () => { const q = p.points, a = q.at(-1) ?? [0, 0], b = q[0] ?? [1, 1]; set(k)([...q, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]); } }, '+ Corner'), p.points.length > 2 ? h('button', { class: 'small', onclick: () => set(k)(p.points.slice(0, -1)) }, '− Corner') : null)));
       if (kind === 'asset') return label(name, h('button', { class: 'small', onclick: () => choosePicture((asset) => set(k)(asset)) }, 'Choose another…'));
+      if (kind === 'display') return label(name, displayInput(v, set(k), d.fields.filter((f) => f.kind === 'display')));
       if (kind === 'positions') return positionsForm(p, set(k));
       return label(name, h('input', { value: v ?? '', maxlength: 200, placeholder: extra ?? '', onchange: (e) => set(k)(e.target.value || undefined) }));
     };
     const at = (k) => numInput(p[k], (v) => set(k)(v ?? 0), '', 'wh'.includes(k) ? { least: LEAST, need: true } : { need: true }), where = [label('Position', h('span', { class: 'row tight' }, at('x'), at('y'))), label('Size', h('span', { class: 'row tight' }, at('w'), at('h')))];
     if (p.type === 'group') return [h('h2', {}, p.name || kindOf(p)),
-      ...(p.fields.length ? fieldsShown(p).map((f) => fieldRow(f, fieldInput(f, f.value, (v, all) => { if (f.kind === 'control') chose(p, f, v, all); else f.value = String(v ?? ''); edited(); }, fillWith(p, {}, C.valuesOf(d))))) : [h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.')]),
+      ...(p.fields.length ? fieldsShown(p).map((f) => fieldRow(f, fieldInput(f, f.value, (v, all) => { if (f.kind === 'control') chose(p, f, v, all); else { choseDisplay(p, f, v); f.value = String(v ?? ''); } edited(); }, fillWith(p, {}, C.valuesOf(d)), d.fields.filter((x) => x.kind === 'display')))) : [h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.')]),
       ...positionsTable(p),
       h('h2', {}, 'Place'), ...where, partButtons(),
       moreHint(),
       h('div', { class: 'hint' }, 'To change how it looks or what a touch does: ', h('button', { class: 'small', title: 'It becomes parts and touch areas that you can change one by one. Its settings become what they are now.', onclick: () => breakUp(p) }, 'Take it apart'))];
     return [h('h2', {}, isArea(p) ? `Touch area: ${AREA_NAMES[p.type]}` : kindOf(p)),
+      p.type === 'display' ? h('div', { class: 'hint' }, 'A glass display of the cockpit. On a screen it lies over the rest of the component.') : null,
       p.type === 'kit' && KIT.PARTS[p.kit].note ? h('div', { class: 'hint' }, KIT.PARTS[p.kit].note) : null,
       isArea(p) ? h('div', { class: 'hint' }, { press: 'A finger presses it. With "When let go" it acts while held, and lets go by itself if the screen is lost.', choose: 'A tap puts the control in a position.', turn: 'A drag turns it, like the knobs of a layout: up or right is right. A tap selects it.', slide: 'A drag moves it from where it is now.' }[p.type]) : null,
       label('Name', h('input', { value: p.name ?? '', maxlength: 40, placeholder: String(nameOf(p) ?? ''), onchange: (e) => set('name')(e.target.value.trim() || undefined) })),
       ...where,
       ...(p.type === 'kit' ? KIT.PARTS[p.kit].fields : FORMS[p.type]).map(input),
-      ...(isArea(p) ? [] : [label('Angle', numInput(p.rotate, set('rotate'), '0')), label('Opacity', numInput(p.opacity, set('opacity'), '1')), h('h2', {}, 'Follows a value'), ...bindForms(p)]),
+      ...(isArea(p) || p.type === 'display' ? [] : [label('Angle', numInput(p.rotate, set('rotate'), '0')), label('Opacity', numInput(p.opacity, set('opacity'), '1')), h('h2', {}, 'Follows a value'), ...bindForms(p)]),
       partButtons(),
       isBack(p) ? label('Colour', plateInput()) : null,
       p.type === 'kit' ? h('div', { class: 'hint' }, 'Do you need another shape? ', h('button', { class: 'small', title: 'The part becomes shapes that you can change one by one. Settings it used ($name) become what they are now.', onclick: () => breakUp(p) }, 'Take it apart')) : null];
@@ -911,8 +942,8 @@ const Designer = (() => {
 
   /// A ready-made part as the shapes it is made of, or a control as its parts and touch areas, for one's own design.
   function breakUp(p) {
-    const i = d.parts.indexOf(p), f = filled.parts[i], own = (list) => JSON.parse(JSON.stringify(list.map((q) => C.resized(q, C.inGroup(f))))), areas = p.type === 'group' ? own(f.areas) : [];
-    const parts = p.type === 'group' ? own(f.parts) : JSON.parse(JSON.stringify(C.simple(f))).map((q, n) => ({ ...q, name: `${nameOf(p)} ${n + 1}`.slice(0, 40) }));
+    const i = d.parts.indexOf(p), { parts, areas } = JSON.parse(JSON.stringify(p.type === 'group' ? C.apart(d, i) : { parts: C.simple(filled.parts[i]).map((q, n) => ({ ...q, name: `${nameOf(p)} ${n + 1}`.slice(0, 40) })), areas: [] }));
+    if (p.theme && d.parts.length === 1) d.theme = p.theme; // alone here: its own plate colour stays
     d.parts.splice(i, 1, ...parts);
     d.areas.push(...areas);
     sel = [...parts, ...areas];
@@ -961,7 +992,7 @@ const Designer = (() => {
       for (const p of known) shift(p, at === 'x' ? by : 0, at === 'y' ? by : 0);
       edited();
     };
-    return h('div', { class: 'row', style: 'margin-top:12px' }, sel.length > 1 ? [h('button', { title: 'All at the same height as the largest one', onclick: () => lineUp('y', 'h') }, 'In a row'), h('button', { title: 'All under each other, as the widest one', onclick: () => lineUp('x', 'w') }, 'In a column')] : null, h('button', { title: 'In the middle, left to right', onclick: middle('x', 'w', 'width') }, 'Middle ↔'), h('button', { title: 'In the middle, up and down', onclick: middle('y', 'h', 'height') }, 'Middle ↕'), h('button', { onclick: duplicate }, 'Duplicate'), h('button', { class: 'danger', onclick: remove }, 'Remove'));
+    return h('div', { class: 'dzdo' }, sel.length > 1 ? [h('button', { title: 'All at the same height as the largest one', onclick: () => lineUp('y', 'h') }, 'In a row'), h('button', { title: 'All under each other, as the widest one', onclick: () => lineUp('x', 'w') }, 'In a column')] : null, h('button', { title: 'In the middle, left to right', onclick: middle('x', 'w', 'width') }, 'Middle ↔'), h('button', { title: 'In the middle, up and down', onclick: middle('y', 'h', 'height') }, 'Middle ↕'), h('button', { onclick: duplicate }, 'Duplicate'), h('button', { class: 'danger', onclick: remove }, 'Remove'));
   }
   /// The middles of all selected ones on one line with that of the largest, and none on another.
   function lineUp(at, len) {
@@ -991,7 +1022,7 @@ const Designer = (() => {
     stopTrying();
     const from = clone(c), plate = d.parts.some((p) => p.kit === 'plate');
     const parts = plate ? nude(from.parts) : from.parts;
-    const g = { type: 'group', name: c.name.slice(0, 40), ...room(c.width, c.height), w: c.width, h: c.height, width: c.width, height: c.height, fields: from.fields, parts, areas: from.areas };
+    const g = { type: 'group', name: c.name.slice(0, 40), ...room(c.width, c.height), w: c.width, h: c.height, width: c.width, height: c.height, ...(from.theme && !plate ? { theme: from.theme } : {}), fields: from.fields, parts, areas: from.areas };
     d.parts.push(g);
     sel = [g];
     side = 'part';
@@ -1016,6 +1047,10 @@ const Designer = (() => {
     // A selector gets as many positions as the control was seen in.
     if (list && seen.length > KIT.MOST) note(TOO_MANY(seen.length));
     else if (list && seen.length > 1 && seen.length !== list.length) remake(c, seen.map((x, i) => ({ n: list[i]?.n, name: short(x), value: short(x) })));
+  }
+  /// Another display for a frame (a component, or one on this one): its keys go with it.
+  function choseDisplay(c, f, v) {
+    if (f.kind === 'display' && !/\$/.test(v ?? '')) for (const [id, x] of Object.entries(C.unitOf(c.fields, v))) c.fields.find((q) => q.id === id).value = x;
   }
   /// The name written at a control goes with the control, unless a person wrote another. now(id): what a field is.
   function named(c, now, f, v) {
@@ -1232,10 +1267,10 @@ const Designer = (() => {
     if (!filledIn.has(key)) { if (filledIn.size > 500) filledIn.clear(); const c = lib.find((x) => x.id === options?.component); filledIn.set(key, c ? C.resolve(c, options.values, theme) : null); }
     return filledIn.get(key);
   }
-  function drawItem(ctx, w, hh, options, dpr, theme) {
+  function drawItem(ctx, w, hh, options, dpr, theme, onCard, seen) {
     const def = defOf(options, theme);
-    if (def) C.draw(ctx, w, hh, def, values, { picture, dpr });
-    else C.drawMissing(ctx, w, hh, options?.component ?? '');
+    if (def) redraw(ctx, w, hh, def, { picture, dpr }, onCard, seen);
+    else if (CockpitGauges.changed(seen, [options?.component, w, hh, dpr])) C.drawMissing(ctx, w, hh, options?.component ?? '');
   }
   /// What a layout keeps when a control was chosen for the field f: the control, the values of its positions, its name.
   function controlValues(c, options, f, v, all) {
@@ -1254,7 +1289,7 @@ const Designer = (() => {
     const c = lib.find((x) => x.id === options().component), put = (values) => { set(values); layoutForm(box, options, set); };
     if (!c) return patchKids(box, [h('div', { class: 'hint' }, 'This component is not here any more.')]);
     const { values } = options(), fill = fillWith(c, values);
-    patchKids(box, [...c.fields.map((f) => label(f.name, fieldInput(f, values?.[f.id] ?? f.value, (v, all) => put(f.kind === 'control' ? controlValues(c, options, f, v, all) : { [f.id]: v === undefined ? '' : String(v) }), fill))),
+    patchKids(box, [...c.fields.map((f) => label(f.name, fieldInput(f, values?.[f.id] ?? f.value, (v, all) => put(f.kind === 'control' ? controlValues(c, options, f, v, all) : { [f.id]: v === undefined ? '' : String(v), ...(f.kind === 'display' ? C.unitOf(c.fields.map((x) => ({ ...x, value: options().values?.[x.id] ?? x.value })), v) : {}) }), fill))),
       c.fields.length ? null : h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.'),
       h('div', { class: 'live bad', 'data-wrong': JSON.stringify(C.formulas(defOf(options()))) }),
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { title: 'Changes it everywhere it is used', onclick: () => { setTab('components'); open(c.id); } }, 'Change how it is built…'))].filter(Boolean));
@@ -1329,7 +1364,12 @@ const Designer = (() => {
   });
 
   return {
-    onComponents, onSaved, onError, onErrors, onRecorded, open, bar: renderBar, frame, askForValues, defOf, drawItem, layoutForm, chooseControl, download, upload,
+    onComponents, onSaved, onError, onErrors, onRecorded, open, bar: renderBar, frame, drawAnew, askForValues, defOf, drawItem, layoutForm, chooseControl, download, upload,
+    /// The glass displays in a component on a layout, and in the one being built: their ids.
+    displaysOf: (options) => (defOf(options)?.displays ?? []).map((p) => p.display),
+    get displays() { return (drawn?.displays ?? []).map((p) => p.display); },
+    /// It is a frame around a display, also when none is chosen yet.
+    hasDisplay: (id) => !!defOf({ component: id, values: {} })?.displays,
     list: () => lib,
     get dirty() { return dirty; },
     /// Of components: those people made or changed first.

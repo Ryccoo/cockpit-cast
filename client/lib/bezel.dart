@@ -460,7 +460,7 @@ class KnobItem extends StatefulWidget {
   final KnobSelection? selection;
 
   /// Drawn in place of the bezel knob: a component draws its own.
-  final CustomPainter Function({required bool pushed, required bool selected})? face;
+  final CustomPainter Function({required bool pushed, required bool selected, required String? ring})? face;
 
   @override
   State<KnobItem> createState() => _KnobItemState();
@@ -614,7 +614,7 @@ class _KnobItemState extends State<KnobItem> {
         onTap: () {},
         onVerticalDragStart: (_) {},
         onHorizontalDragStart: (_) {},
-        child: CustomPaint(painter: widget.face?.call(pushed: _pushed, selected: _selected) ?? KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed, selected: _selected), size: Size.infinite),
+        child: CustomPaint(painter: widget.face?.call(pushed: _pushed, selected: _selected, ring: _dual ? _ring : null) ?? KnobPainter(_o, ring: _ring, outer: _outer, inner: _inner, pushed: _pushed, selected: _selected), size: Size.infinite),
       ),
     );
   }

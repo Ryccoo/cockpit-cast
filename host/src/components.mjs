@@ -3,7 +3,8 @@
 // (defaults/components.json) are made with the same builder: a place to start, to change or to delete.
 //
 // A layout holds { type: 'component', options: { component: id, values: { field: value } } }. Screens get it with
-// options.def, the component with its fields filled in, so they need to know nothing else (expand()).
+// options.def, the component with its fields filled in, so they need to know nothing else (expand()). A glass display
+// in a component becomes a glass item of the layout, over the component: screens show it like any other.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ import { compile } from './values.mjs';
 import { parseEvent } from './control.mjs';
 import { makeLog } from './log.mjs';
 
-const { resolve, formulas, eventWith } = globalThis.CockpitComponents;
+const { resolve, formulas, eventWith, place: placeIn } = globalThis.CockpitComponents;
 const KIT = globalThis.CockpitKit;
 const log = makeLog('components');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'components.json');
@@ -24,14 +25,16 @@ const MAX_BYTES = 256 * 1024; // one component
 const MAX_DRAWN = 1024 * 1024; // one component as screens get it, its fields filled in
 const MAX_LAYOUT = 8 * MAX_DRAWN; // all of a layout
 const MAX_DEPTH = 4;          // components inside components
+const MAX_DISPLAYS = 32;      // glass displays in all components of a layout
 export const MAX_ASSET = 4 * 1024 * 1024;
 export const ASSET = /^[0-9a-f]{40}\.(png|jpg|webp)$/;
 
 const FIELD_ID = /^[a-z][a-z0-9_]{0,31}$/;
 const COLOR = /^(?:none|#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$/;
 // control: a control or variable of the aircraft (B:NAME, L:NAME), shown as [$field] and set as $field:1.
-export const FIELD_KINDS = ['text', 'number', 'control', 'value', 'event', 'color'];
-const PARTS = ['group', 'kit', 'rect', 'ellipse', 'path', 'text', 'image', 'arc', 'scale', 'tape'];
+// display: the id of a glass display.
+export const FIELD_KINDS = ['text', 'number', 'control', 'value', 'event', 'color', 'display'];
+const PARTS = ['group', 'kit', 'display', 'rect', 'ellipse', 'path', 'text', 'image', 'arc', 'scale', 'tape'];
 const AREAS = ['press', 'choose', 'turn', 'slide'];
 const BINDS = ['rotate', 'x', 'y', 'opacity', 'show', 'reveal', 'fill', 'stroke', 'color'];
 
@@ -104,6 +107,8 @@ const BOX = { x: place, y: place, w: number(0, 10000), h: number(0, 10000), name
 const SHAPE = { fill: color, stroke: color, line: number(0, 1000), shade: one('flat', 'soft', 'raised', 'sunken', 'round', 'dome', 'metal', 'tube', 'ridge', 'drum'), bevel: number(0, 100), shadow: number(0, 200), glow: number(0, 200) };
 const NUMBERS = { names: table((v) => String(v ?? '').slice(0, 40)), factor: any, decimals: number(0, 6), pad: number(0, 12) };
 const PART = {
+  // A glass display of the cockpit. It cannot turn, fade or follow a value: screens show it over the component.
+  display: { display: string(64), fit: one('contain', 'cover', 'fill') },
   rect: { ...SHAPE, radius: number(0, 5000) },
   ellipse: SHAPE,
   path: { ...SHAPE, points: list(200, 'points', point), closed: flag },
@@ -124,6 +129,9 @@ const AREA = {
   slide: { value: formula, min: any, max: any, step: number(0, 1e9), events },
 };
 
+/// Its own plate, whatever the layout's (or that of the component around it).
+const theme = one(...Object.keys(KIT.THEMES));
+
 /// What a component and a group (a component inside it) have: size, fields, parts, touch areas.
 function body(c, depth = 1) {
   if (depth > MAX_DEPTH) throw new Error(`a component inside a component: at most ${MAX_DEPTH} deep`);
@@ -131,11 +139,11 @@ function body(c, depth = 1) {
   const ofType = (types, checks, common, what) => (p, at) => {
     const where = p?.name ? `${at} (${String(p.name).slice(0, 40)})` : at;
     if (!types.includes(p?.type)) throw new Error(`${where}: unknown ${what} "${p?.type}"`);
-    if (p.type === 'group') return { type: 'group', x: 0, y: 0, w: 10, h: 10, ...clean(p, BOX, where), ...body(p, depth + 1) };
+    if (p.type === 'group') return { type: 'group', x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, theme }, where), ...body(p, depth + 1) };
     const kit = p.type === 'kit' ? { kit: p.kit } : {};
     if (p.type === 'kit' && !Object.hasOwn(KIT_CHECKS, p.kit)) throw new Error(`${where}: unknown ready-made part "${p.kit}"`);
     const needs = p.type === 'path' ? { points: [] } : p.type === 'choose' ? { positions: [] } : {}; // the builder and the screens count on these
-    return { type: p.type, ...kit, ...needs, x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, ...common, ...(kit.kit ? KIT_CHECKS[kit.kit] : checks[p.type]) }, where) };
+    return { type: p.type, ...kit, ...needs, x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, ...(p.type === 'display' ? {} : common), ...(kit.kit ? KIT_CHECKS[kit.kit] : checks[p.type]) }, where) };
   };
   const out = {
     width: size(c.width, 'width'),
@@ -146,7 +154,7 @@ function body(c, depth = 1) {
       return { id: f.id, name: String(f.name ?? f.id).slice(0, 60), kind: FIELD_KINDS.includes(f.kind) ? f.kind : 'text', value: String(f.value ?? '').slice(0, 400), ...(former.length ? { former } : {}) };
     })(c.fields ?? [], 'field'),
     parts: list(200, 'parts', ofType(PARTS, PART, ALL_PARTS, 'part'))(c.parts ?? [], 'part'),
-    areas: list(40, 'touch areas', ofType(AREAS, AREA, {}, 'touch area'))(c.areas ?? [], 'touch area'),
+    areas: list(100, 'touch areas', ofType(AREAS, AREA, {}, 'touch area'))(c.areas ?? [], 'touch area'),
   };
   if (new Set(out.fields.map((f) => f.id)).size !== out.fields.length) throw new Error('two fields have the same short name');
   return out;
@@ -157,8 +165,8 @@ export function validate(c) {
   if (!c || typeof c !== 'object') throw new Error('a component must be an object');
   const id = String(c.id ?? '').trim();
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) throw new Error('component id must be 1-64 characters: a-z, 0-9, - or _');
-  const theme = one(...Object.keys(KIT.THEMES))(c.theme); // its own plate, whatever the layout's
-  const out = { id, name: String(c.name ?? id).slice(0, 80), group: String(c.group ?? '').slice(0, 40), ...(theme ? { theme } : {}), ...body(c) };
+  const own = theme(c.theme);
+  const out = { id, name: String(c.name ?? id).slice(0, 80), group: String(c.group ?? '').slice(0, 40), ...(own ? { theme: own } : {}), ...body(c) };
   if (JSON.stringify(out).length > MAX_BYTES) throw new Error('the component is too large');
   if (JSON.stringify(resolve(out)).length > MAX_DRAWN) throw new Error('the component is too large with its fields filled in');
   return out;
@@ -227,17 +235,22 @@ export class ComponentStore extends LayoutStore {
     }) };
   }
 
-  /// Layouts as screens get them: each component item with the component itself, its fields filled in.
+  /// Layouts as screens get them: each component item with the component itself, its fields filled in, and after it the
+  /// glass displays in it (of: the item they belong to; layouts.mjs never keeps those).
   expand(layouts) {
     return layouts.map((as) => {
       if (!as.gauges.some((g) => g.type === 'component')) return as;
       const l = this.named(as); // (the layouts could not be written when a field got another name)
-      let left = MAX_LAYOUT;
-      return { ...l, gauges: l.gauges.map((g) => {
+      let left = MAX_LAYOUT, more = MAX_DISPLAYS;
+      return { ...l, gauges: l.gauges.flatMap((g) => {
         if (g.type !== 'component') return g;
-        const { def, size } = this.drawnAs(g.options, l.theme);
+        const { def, size, displays = [] } = this.drawnAs(g.options, l.theme);
         left -= size;
-        return { ...g, options: { ...g.options, def: left < 0 ? null : def } };
+        const item = { ...g, options: { ...g.options, def: left < 0 ? null : def } };
+        if (!item.options.def) return item;
+        const at = placeIn(def, g.w, g.h), r2 = (v) => Math.round(v * 100) / 100, shown = displays.slice(0, more);
+        more -= shown.length;
+        return [item, ...shown.map((d, i) => ({ id: `${g.id}/display${i + 1}`, type: 'glass', x: r2(g.x + at.x + d.x * at.k), y: r2(g.y + at.y + d.y * at.k), w: r2(d.w * at.k), h: r2(d.h * at.k), options: { display: d.display, fit: d.fit ?? 'contain' }, of: g.id }))];
       }) };
     });
   }
@@ -253,8 +266,8 @@ export class ComponentStore extends LayoutStore {
     let d = known.get(key);
     if (!d) {
       try {
-        const def = resolve(c, values, theme), size = JSON.stringify(def).length;
-        d = size > MAX_DRAWN ? { def: null, size: 0 } : { def, size };
+        const { displays, ...def } = resolve(c, values, theme), size = JSON.stringify(def).length;
+        d = size > MAX_DRAWN ? { def: null, size: 0 } : { def, size, displays: displays?.filter((x) => x.display) };
       } catch (e) {
         d = { def: null, size: 0 };
       }

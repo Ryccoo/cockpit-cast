@@ -266,6 +266,10 @@ test('the EFB pop-out setting: off by default, switched on from the sim PC, in t
   await app.next((m) => m.type === 'status' && m.efb?.popOut === true);
   app.send({ type: 'setEfbPopOut', on: false });
   await app.next((m) => m.type === 'status' && m.efb?.popOut === false);
+  app.send({ type: 'setEfbApps', size: 'large' });
+  await app.next((m) => m.type === 'status' && m.efb?.apps === 'large');
+  app.send({ type: 'setEfbApps', size: 'small' });
+  await app.next((m) => m.type === 'status' && m.efb?.apps === 'small');
 });
 
 test('a touch: only displays the hook says take one, from a screen to the page that holds it', async (t) => {

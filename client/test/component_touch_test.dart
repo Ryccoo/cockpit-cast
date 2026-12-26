@@ -3,6 +3,7 @@
 import 'package:cockpitcast/bezel.dart';
 import 'package:cockpitcast/components.dart';
 import 'package:cockpitcast/gauges/gauge_values.dart';
+import 'package:cockpitcast/host_connection.dart';
 import 'package:cockpitcast/layout_view.dart';
 import 'package:cockpitcast/overlay_gesture.dart';
 import 'package:cockpitcast/protocol.dart';
@@ -473,6 +474,22 @@ void main() {
       expect(p.take(), isEmpty, reason: 'deselected 5 s after it was last used');
     });
 
+    testWidgets('the mark on a knob with two rings says which one a drag turns', (tester) async {
+      Finder mark() => find.byWidgetPredicate((w) => w is CustomPaint && w.painter.toString().contains('_Mark'));
+      const green = Color(0x4D29CC5C);
+      final p = await show(tester, [area('turn', {'inc': ['INC'], 'dec': ['DEC'], 'incInner': ['FINE_INC'], 'decInner': ['FINE_DEC']})]);
+      expect(mark(), paintsNothing);
+      await tester.tapAt(p.at(50, 50));
+      await tester.pump();
+      final r = tester.getSize(mark()).width / 2;
+      expect(mark(), paints..path(color: green, includes: [Offset(r, r * 0.1)], excludes: [Offset(r, r), Offset(r, r * 0.5)]));
+      await tester.tapAt(p.at(50, 50));
+      await tester.pump();
+      expect(mark(), paints..circle(x: r, y: r, radius: r * 0.58, color: green));
+      await tester.pump(const Duration(seconds: 6));
+      expect(mark(), paintsNothing);
+    });
+
     testWidgets('a second tap switches to the inner ring, when it has one', (tester) async {
       final p = await show(tester, [area('turn', {'inc': ['INC'], 'dec': ['DEC'], 'incInner': ['FINE_INC'], 'decInner': []})]);
       await tester.tapAt(p.at(50, 50));
@@ -510,6 +527,34 @@ void main() {
     expect(p.take(), ['release c#2/0']);
     await tester.pump(ms * 200);
   });
+
+  for (final touch in [false, true]) {
+    testWidgets('a key under the display of a frame: ${touch ? 'the display takes the finger' : 'it can be pressed, as in the browser'}', (tester) async {
+      final feed = DisplayFeed('pfd'), pressed = <String>[], touched = <String>[];
+      addTearDown(feed.dispose);
+      await tester.pumpWidget(MaterialApp(
+        home: LayoutView(
+          layout: GaugeLayout(id: 'l', name: 'l', width: 800, height: 600, gauges: [
+            LayoutGauge(id: 'c', type: 'component', x: 0, y: 0, w: 400, h: 200, options: {
+              'def': {'width': 400, 'height': 200, 'parts': const [], 'areas': [area('press', {'events': ['KEY']})]},
+            }),
+            LayoutGauge(id: 'c/display1', type: 'glass', x: 0, y: 0, w: 400, h: 200, options: {'display': 'pfd'}),
+          ]),
+          values: GaugeValues(),
+          feedFor: (_) => feed,
+          takesTouch: (_) => touch,
+          onTouch: (id, kind, at) => touched.add(kind),
+          onZoom: (id, steps, at) {},
+          onPress: pressed.addAll,
+          canPress: true,
+        ),
+      ));
+      await tester.tapAt(const Offset(50, 50));
+      expect(pressed, touch ? isEmpty : ['KEY']);
+      expect(touched, isEmpty, reason: 'it has no picture yet to press on');
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
 
   testWidgets('a component the host does not have: a note in its place, and no areas', (tester) async {
     final values = GaugeValues();

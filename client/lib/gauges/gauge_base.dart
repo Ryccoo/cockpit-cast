@@ -54,6 +54,9 @@ abstract class GaugePainter extends LivePainter {
   bool _drawnLive = false;
   int _drawnGeneration = -1;
 
+  /// A clock moves once a second, so only whole seconds count.
+  static double _shown(String key, double v) => key == 'localTime' || key == 'zuluTime' ? v.floorToDouble() : v;
+
   /// True when a value this gauge drew has changed since its last paint (or it was never painted):
   /// only then does it need drawing again.
   @override
@@ -61,9 +64,9 @@ abstract class GaugePainter extends LivePainter {
     final drawn = _drawn;
     if (drawn == null || _drawnLive != values.live || _drawnGeneration != values.generation) return true;
     for (final e in drawn.entries) {
-      final now = values.peek(e.key);
+      final now = _shown(e.key, values.peek(e.key)), was = _shown(e.key, e.value);
       // Changes far below what a needle or a digit shows do not count (noisy sim values).
-      if (now != e.value && (now - e.value).abs() > 1e-4 * math.max(1, e.value.abs())) return true;
+      if (now != was && (now - was).abs() > 1e-4 * math.min(1000, math.max(1, was.abs()))) return true;
     }
     return false;
   }

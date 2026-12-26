@@ -545,6 +545,10 @@ export class ClientServer {
         if (!c.local) this.send(c, { type: 'error', message: 'the EFB pop-out can be changed only on the sim PC' });
         else this.efb?.setPopOut(!!msg.on);
         break;
+      case 'setEfbApps': // Settings' "Apps on the EFB"; pages on this PC only
+        if (!c.local) this.send(c, { type: 'error', message: 'the EFB pop-out can be changed only on the sim PC' });
+        else this.efb?.setApps(msg.size);
+        break;
       case 'setScreens':
         try {
           this.screens?.setAssignments(msg.screens, msg.aircraft);

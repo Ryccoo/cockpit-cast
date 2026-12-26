@@ -86,6 +86,9 @@ function Send-SimKeys($Keys) {
   [Windows.Forms.SendKeys]::SendWait($Keys)
 }
 
+# Are these words in the sim's menu now?
+function Test-Menu($Words) { "$(node "$SimTools\page.mjs" eval mainUi 'document.body.innerText')" -match $Words }
+
 # To the main menu; about 3 minutes.
 function Start-Sim {
   if (Get-Process FlightSimulator2024 -ErrorAction SilentlyContinue) { throw 'the sim runs already' }
@@ -107,7 +110,7 @@ function Stop-Sim {
 # From the main menu into the cockpit on a runway. Aircraft: part of its name, as in the sim's search field.
 function Start-Flight([Parameter(Mandatory)]$Aircraft, [Parameter(Mandatory)]$Airport) {
   # Free Flight. The menu takes no clicks for a while after the start: look which one is open.
-  for ($i = 0; "$(node "$SimTools\page.mjs" eval mainUi 'document.body.innerText')" -notmatch 'Flight Conditions'; $i++) {
+  for ($i = 0; -not (Test-Menu 'Flight Conditions'); $i++) {
     if ($i -ge 5) { throw 'the sim is not in its main menu, or it does not react' }
     Send-SimClick 480 560; Start-Sleep 10
   }
@@ -116,11 +119,16 @@ function Start-Flight([Parameter(Mandatory)]$Aircraft, [Parameter(Mandatory)]$Ai
   Send-SimClick 200 155; Start-Sleep 8                        # the aircraft page
   Send-SimClick 690 221; Start-Sleep 1; Send-SimKeys ('{END}{BS 25}' + $Aircraft); Start-Sleep 5; Save-Screen 'aircraft'
   Send-SimClick 628 320; Start-Sleep 4                        # the first aircraft found
-  Send-SimClick 95 862; Start-Sleep 5; Save-Screen 'map'      # back to the map
+  # Back to the map (its button does not always take a click; the first Escape may only leave the search field).
+  for ($i = 0; -not (Test-Menu 'Flight Conditions'); $i++) { if ($i -ge 6) { throw 'the aircraft page does not close: see the pictures' }; Send-SimKeys '{ESC}'; Start-Sleep 4 }
+  Save-Screen 'map'
   Send-SimClick 1400 862                                      # Start
-  for ($i = 0; (Get-SimPages) -notmatch 'VCockpit0'; $i++) { if ($i -ge 40) { throw 'no cockpit after 200 s: see the pictures' }; Start-Sleep 5 }
-  Start-Sleep 35
-  Send-SimClick 1420 862; Start-Sleep 12                      # Ready to fly
+  for ($i = 0; (Get-SimPages) -notmatch 'VCockpit\d'; $i++) { if ($i -ge 40) { throw 'no cockpit after 200 s: see the pictures' }; Start-Sleep 5 }
+  # Ready to fly: a large aircraft takes longer to get there.
+  for ($i = 0; -not (Test-Menu 'Ready to fly'); $i++) { if ($i -ge 40) { throw 'the flight does not get ready: see the pictures' }; Start-Sleep 5 }
+  # The words can go away for a moment while the button appears: the flight has begun when they are gone twice in a row. Sometimes
+  # the button takes no click, only the space bar.
+  for ($i = $gone = 0; $gone -lt 2 -and $i -lt 10; $i++) { if (Test-Menu 'Ready to fly') { $gone = 0; Send-SimClick 1420 862; Start-Sleep 2; if (Test-Menu 'Ready to fly') { Send-SimKeys ' ' } } else { $gone++ }; Start-Sleep 6 }
   Save-Screen 'cockpit'
 }
 
