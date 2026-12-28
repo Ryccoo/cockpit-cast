@@ -592,8 +592,9 @@ export class ClientServer {
   turnPage(c, layout) {
     if (c.kind === 'editor') return 'A page button works on a screen: here it turns nothing.';
     if (!c.screen) return 'This device shows one layout or display of its own choice, not a screen. Choose a screen on it, then page buttons work.';
+    const shown = () => JSON.stringify(this.screens?.list().find((s) => s.id === c.screen)?.show), before = shown();
     const why = this.screens?.turnPage(c.screen, layout) ?? null;
-    if (!why) this.turned.set(c.screen, Date.now());
+    if (shown() !== before) this.turned.set(c.screen, Date.now()); // (not for the button of the page that is there already)
     return why;
   }
 

@@ -161,8 +161,12 @@ export class Screens extends EventEmitter {
     return this.normal().map((s) => { const page = this.pageOf(s); return page ? { ...s, show: { kind: 'layout', id: page.id }, page: true } : s; });
   }
 
+  /// The sim is closed: nothing to show anywhere, whatever was assigned. (Its last aircraft may still be known.)
+  closed() { return this.mode === 'waiting' && !this.sim.status().connected; }
+
   /// The page a person turned this screen to, as long as it counts.
   pageOf(s) {
+    if (this.closed()) return null;
     const page = s && this.pages.get(s.id);
     return page && page.from === this.placeOf(s) && this.layoutDisplays(page.id) ? page : null;
   }
@@ -187,8 +191,7 @@ export class Screens extends EventEmitter {
 
   /// What each screen shows when nobody turned a page.
   normal() {
-    // The sim is closed: nothing to show anywhere, whatever was assigned.
-    const closed = this.mode === 'waiting' && !this.sim.status().connected;
+    const closed = this.closed();
     const present = closed ? new Set() : this.hook.present();
     const aircraft = closed ? null : this.sim.status().aircraft ?? null;
     const own = { ...((aircraft && this.perAircraft[aircraft]) || {}) }, custom = new Set(Object.keys(own));

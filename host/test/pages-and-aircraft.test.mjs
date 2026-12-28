@@ -129,6 +129,11 @@ test('the second tap of a double tap presses nothing on the new page', async (t)
   h.later(); a.say({ type: 'press', event: 'H:X' });
   assert.deepEqual(h.pressed, ['H:Y', 'H:X']);
 });
+test('the button of the page that is there already: nothing changes, and the next press counts', async (t) => {
+  const h = await make(t), a = h.device({ screen: '1' });
+  for (const to of ['home', '']) { a.turn(to); a.say({ type: 'press', event: 'H:X' }); }
+  assert.deepEqual([h.pressed, h.shown()[0]], [['H:X', 'H:X'], 'home']);
+});
 test('a double tap where the new page has a page button too: it stays on the new page', async (t) => {
   const h = await make(t), a = h.device({ screen: '1' });
   a.turn('two');
@@ -164,8 +169,10 @@ test('a page goes away with another aircraft, another choice, the sim closed, or
   turned(); h.sim.set({ aircraft: 'b' }); assert.equal(h.shown()[0], 'home');
   h.sim.set({ aircraft: 'a' }); assert.equal(h.shown()[0], 'home', 'and it does not come back');
   turned(); h.screens.setAssignments([{ id: '1', name: '1', steam: 'three' }, { id: '2', name: '2', steam: 'home' }]); assert.equal(h.shown()[0], 'three');
-  turned(); h.sim.set({ connected: false, inFlight: false, aircraft: null }); assert.equal(h.screens.list()[0].show.kind, 'waiting');
-  h.sim.set({ connected: true, inFlight: true, aircraft: 'a' }); assert.equal(h.shown()[0], 'three');
+  // (The real sim's status keeps the last aircraft when it closes.)
+  turned(); h.sim.set({ connected: false, inFlight: false }); assert.deepEqual(h.shown(), ['waiting', 'waiting']);
+  h.later(); a.turn('two'); assert.equal(h.shown()[0], 'waiting', 'a press that comes just after it');
+  h.sim.set({ connected: true, inFlight: true }); assert.equal(h.shown()[0], 'three');
   turned(); h.layouts.delete('two'); h.screens.update(); assert.equal(h.shown()[0], 'three');
 });
 test('a page button that cannot work says why', async (t) => {

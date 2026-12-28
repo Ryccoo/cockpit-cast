@@ -833,8 +833,9 @@ const Designer = (() => {
     if (!/^[a-z][a-z0-9_]*$/.test(id) || id.length > 32 || d.fields.some((x) => x !== f && x.id === id)) { note('A short name starts with a letter and is used once.'); return renderForm(); }
     // Everywhere it is used too: in parts, touch areas and the fields after it. A control on this component has fields of
     // its own: where one of them has the same short name, that one is meant.
-    const old = uses(f.id, 'gi');
-    const walk = (v) => (typeof v === 'string' ? v.replace(old, `\${${id}}`) : Array.isArray(v) ? v.map(walk) : v?.type === 'group' ? inside(v) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v);
+    // (A page has a second value, $page_here.)
+    const old = uses(f.id, 'gi'), lit = uses(`${f.id}_here`, 'gi'), named = (v) => (f.kind === 'layout' ? v.replace(lit, `\${${id}_here}`) : v);
+    const walk = (v) => (typeof v === 'string' ? named(v.replace(old, `\${${id}}`)) : Array.isArray(v) ? v.map(walk) : v?.type === 'group' ? inside(v) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v);
     const inside = (g) => {
       const at = (id) => g.fields.findIndex((x) => x.id === id), own = at(f.id), value = (id, v) => (own >= 0 && at(id) > own ? v : walk(v));
       return { ...g, fields: g.fields.map((x) => ({ ...x, value: value(x.id, x.value) })), ...(g.also ? { also: g.also.map((a) => ({ ...a, values: Object.fromEntries(Object.entries(a.values).map(([k, v]) => [k, value(k, v)])) })) } : {}), ...(g.fields.some((x) => x.id === f.id) ? {} : { parts: walk(g.parts), areas: walk(g.areas) }) };
@@ -896,7 +897,7 @@ const Designer = (() => {
     };
     const at = (k) => numInput(p[k], (v) => set(k)(v ?? 0), '', 'wh'.includes(k) ? { least: LEAST, need: true } : { need: true }), where = [label('Position', h('span', { class: 'row tight' }, at('x'), at('y'))), label('Size', h('span', { class: 'row tight' }, at('w'), at('h')))];
     if (p.type === 'group') return [h('h2', {}, p.name || kindOf(p)),
-      ...(p.fields.length ? fieldsShown(p).map((f) => fieldRow(f, fieldInput(f, f.value, (v, all) => { if (GOES.includes(f.kind)) { chose(p, f, String(v ?? ''), all); knownFor(p, f, v); } else { choseDisplay(p, f, v); f.value = String(v ?? ''); } edited(); }, fillWith(p, {}, C.valuesOf(d)), d.fields.filter((x) => x.kind === 'display')))) : [h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.')]),
+      ...(p.fields.length ? fieldsShown(p).map((f) => fieldRow(f, fieldInput(f, f.value, (v, all) => { if (GOES.includes(f.kind)) { chose(p, f, String(v ?? ''), all); knownFor(p, f, v, p); } else { choseDisplay(p, f, v); f.value = String(v ?? ''); } edited(); }, fillWith(p, {}, C.valuesOf(d)), d.fields.filter((x) => x.kind === 'display')))) : [h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.')]),
       ...positionsTable(p),
       ...othersForm(p, {}, p, (use) => { delete p.for; Object.assign(p, use); edited(); }, C.valuesOf(d)),
       h('h2', {}, 'Place'), ...where, partButtons(),
@@ -1059,7 +1060,7 @@ const Designer = (() => {
     if (!f) return pointAt(byId('dzForm'), g.fields.find((x) => x.kind === 'layout')?.id);
     find(f.kind, (v, all) => {
       chose(g, f, v, all);
-      knownFor(g, f, v);
+      knownFor(g, f, v, g);
       edited();
       // Its name goes with it; the field is ready for another.
       pointAt(byId('dzForm'), 'label');
@@ -1135,14 +1136,18 @@ const Designer = (() => {
   const AIMS = ['control', 'event', 'value'];
   const differs = (c, given) => c.fields.filter((f) => (AIMS.includes(f.kind) ? !/\$/.test(given?.[f.id] ?? f.value) : f.kind === 'number' && uses(f.id).test(JSON.stringify(c.areas))));
   /// An aircraft's own variable (L:) was chosen: it is right for the loaded one. Whether another one has it, the sim does not say.
-  /// (Where there are others, only if nothing says yet what it is for, and none of them is for the loaded one.)
-  function knownFor(use, f, v) {
-    const here = loaded.aircraft, free = !use.also?.length || (!use.for?.length && !use.also.some((a) => a.for?.includes(here)));
-    if (here && free && AIMS.includes(f.kind) && /\bL:/.test(v ?? '')) use.for = [here];
+  /// (Where there are others, only if nothing says yet what it is for, and none of them is for the loaded one.) Any other
+  /// control in its place is for no aircraft in particular. c: the component or control, given: what a layout says.
+  function knownFor(use, f, v, c, given) {
+    if (f !== aimOf(differs(c, given))) return;
+    const here = loaded.aircraft, own = here && /\bL:/.test(v ?? '');
+    if (!use.also?.length) { if (own) use.for = [here]; else delete use.for; } else if (own && !use.for?.length && !use.also.some((a) => a.for?.includes(here))) use.for = [here];
   }
+  /// The setting it is all about: what it moves, else what it sends, else what it shows.
+  const aimOf = (fields) => AIMS.map((k) => fields.find((f) => f.kind === k)).find(Boolean);
   /// use: { also, for } of a control in a component or of a component on a layout; put(use): the changed one.
   function othersForm(c, given, use, put, outside = {}) {
-    const fields = differs(c, given), aim = AIMS.map((k) => fields.find((f) => f.kind === k)).find(Boolean), also = use.also ?? [], here = loaded.aircraft;
+    const fields = differs(c, given), aim = aimOf(fields), also = use.also ?? [], here = loaded.aircraft;
     if (!aim) return [];
     const all = [{ for: use.for }, ...also], now = C.chosen(c, given, use, outside, where), at = (i, f) => all[i].values?.[f.id] ?? given?.[f.id] ?? f.value;
     // There is one for the loaded aircraft: a person named it, or the aircraft has its controls. Then the next one is for another aircraft.
@@ -1367,17 +1372,17 @@ const Designer = (() => {
   /// (One of the person's own knows it already.)
   function chooseControl(options, set) {
     const c = lib.find((x) => x.id === options().component), f = readyMade[c?.id] === 'same' && asks(c);
-    if (f) find(f.kind, (v, all) => { set(controlValues(c, options, f, v, all), known(options(), f, v)); if (f.kind === 'value') pointAt(byId('compFields'), 'label'); }, whichFor(c));
+    if (f) find(f.kind, (v, all) => { set(controlValues(c, options, f, v, all), known(c, options(), f, v)); if (f.kind === 'value') pointAt(byId('compFields'), 'label'); }, whichFor(c));
     else pointAt(byId('compFields'), c?.fields.find((x) => x.kind === 'layout')?.id);
   }
   /// { also, for } of these options, once v was chosen in the loaded aircraft.
-  const known = ({ also, for: names }, f, v) => { const use = { also, for: names }; knownFor(use, f, v); return use; };
+  const known = (c, { values, also, for: names }, f, v) => { const use = { also, for: names }; knownFor(use, f, v, c, values); return use; };
   /// Shows the settings of a component on a layout in box. options(): what the layout says; set({ field: value, ... }, { also, for }).
   function layoutForm(box, options, set) {
     const c = lib.find((x) => x.id === options().component), put = (values, use) => { set(values, use); layoutForm(box, options, set); };
     if (!c) return patchKids(box, [h('div', { class: 'hint' }, 'This component is not here any more.')]);
     const { values } = options(), fill = fillWith(c, values);
-    patchKids(box, [...c.fields.map((f) => fieldRow(f, fieldInput(f, values?.[f.id] ?? f.value, (v, all) => put(GOES.includes(f.kind) ? controlValues(c, options, f, v, all) : { [f.id]: v === undefined ? '' : String(v), ...(f.kind === 'display' ? C.unitOf(c.fields.map((x) => ({ ...x, value: options().values?.[x.id] ?? x.value })), v) : {}) }, known(options(), f, v)), fill))),
+    patchKids(box, [...c.fields.map((f) => fieldRow(f, fieldInput(f, values?.[f.id] ?? f.value, (v, all) => put(GOES.includes(f.kind) ? controlValues(c, options, f, v, all) : { [f.id]: v === undefined ? '' : String(v), ...(f.kind === 'display' ? C.unitOf(c.fields.map((x) => ({ ...x, value: options().values?.[x.id] ?? x.value })), v) : {}) }, known(c, options(), f, v)), fill))),
       ...othersForm(c, values, options(), (use) => put({}, use)),
       c.fields.length ? null : h('div', { class: 'hint' }, 'There is nothing to choose: it works as it is.'),
       h('div', { class: 'live bad', 'data-wrong': JSON.stringify(C.formulas(defOf(options()))) }),
