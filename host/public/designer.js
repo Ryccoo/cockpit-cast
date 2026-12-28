@@ -1127,25 +1127,28 @@ const Designer = (() => {
     const fields = differs(c, given), aim = AIMS.map((k) => fields.find((f) => f.kind === k)).find(Boolean), also = use.also ?? [], here = loaded.aircraft;
     if (!aim) return [];
     const all = [{ for: use.for }, ...also], now = C.chosen(c, given, use, outside, where), at = (i, f) => all[i].values?.[f.id] ?? given?.[f.id] ?? f.value;
+    // There is one for the loaded aircraft: a person named it, or the aircraft has its controls. Then the next one is for another aircraft.
+    const its = C.controlsIn(c, C.valuesOf(c, { ...given, ...all[now].values }, outside)), served = all.some((a) => a.for?.includes(here)) || (its.length > 0 && its.every((n) => where.cockpit.has(n)));
+    const next = here && !served ? here : null;
     const save = (list) => put({ also: list.slice(1), ...(list[0].for?.length ? { for: list[0].for } : {}) });
     /// These, with the one at place i the only one that is for the loaded aircraft.
     const claim = (list, i) => list.map(({ for: names = [], ...a }, j) => { const l = [...names.filter((n) => n !== here), ...(i === j ? [here] : [])]; return l.length ? { ...a, for: l } : a; });
     const add = () => find(aim.kind, (v, seen) => {
       const values = { [aim.id]: v, ...Object.fromEntries(aim.kind === 'control' ? positionFields(c, aim.id).map((f, i) => [f.id, String(i)]) : []), ...learned(c, aim.id, seen) };
-      save(here ? claim([...all, { values }], all.length) : [...all, { values }]);
-    }, `${c.name}: ${{ control: 'which control is it', event: 'what does it send', value: 'what does it show' }[aim.kind]} in ${here ? `the ${acName(here)}` : 'the other aircraft'}?`);
+      save(next ? claim([...all, { values }], all.length) : [...all, { values }]);
+    }, `${c.name}: ${{ control: 'which control is it', event: 'what does it send', value: 'what does it show' }[aim.kind]} in ${next ? `the ${acName(next)}` : 'the other aircraft'}?`);
     const chip = (i, name) => h('span', { class: 'chip' }, acName(name), h('button', { type: 'button', class: 'icon', title: `Not for the ${acName(name)}`, onclick: () => save(all.map(({ for: names, ...a }, j) => { const l = names?.filter((n) => i !== j || n !== name); return l?.length ? { ...a, for: l } : a; })) }, '×'));
-    const card = (a, i) => h('div', { class: `dzbind${here && i === now ? ' now' : ''}` },
+    const card = (a, i) => h('div', { class: `dzbind other${i ? '' : ' main'}${here && i === now ? ' now' : ''}` },
       h('div', { class: 'row tight' }, h('b', { style: 'flex:1' }, i ? plainName(String(at(i, aim)).replace(/^\[|\]$/g, '').replace(/^[BLK]:/, '')) || 'Nothing yet' : 'The one above'), here && i === now ? h('span', { class: 'live' }, 'used now') : null,
         i ? h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => save(all.filter((_x, j) => j !== i)) }, '×') : null),
       a.for?.length ? h('div', { class: 'chips' }, 'For ', a.for.map((n) => chip(i, n))) : null,
       i ? fields.map((f) => fieldRow(f, fieldInput(f, at(i, f), (v, seen) => save(all.with(i, { ...a, values: { ...a.values, [f.id]: String(v ?? ''), ...(f === aim ? learned(c, f.id, seen) : {}) } })), fillWith(c, { ...given, ...a.values }, outside)))) : null,
       here && !a.for?.includes(here) && also.length ? h('button', { type: 'button', class: 'small', title: 'Whatever else could be used there', onclick: () => save(claim(all, i)) }, `Use it in the ${acName(here)}`) : null);
     const thing = aim.kind === 'value' ? 'value' : 'control', hint = also.length ? 'Each aircraft uses the one that is for it. An aircraft with none uses the first whose control (B:) it has.'
-      : here ? `Does this not work in the ${acName(here)}? Add the ${thing} it has there: each aircraft then uses its own.`
-      : `Aircraft can have different names for the same ${thing}. With the other aircraft loaded, add its name here: each aircraft then uses its own.`;
+      : next ? `Does this not work in the ${acName(next)}? Add the ${thing} it has there: each aircraft then uses its own.`
+      : `Another aircraft can have another name for this ${thing}. Load that aircraft and add its name here: each aircraft then uses its own.`;
     return [h('h2', {}, 'Other aircraft'), h('div', { class: 'hint' }, hint), ...(also.length ? all.map(card) : []),
-      also.length < 16 ? h('button', { type: 'button', class: 'small', onclick: add }, here ? `+ Add one for the ${acName(here)}…` : '+ Add one for another aircraft…') : null].filter(Boolean);
+      also.length < 16 ? h('button', { type: 'button', class: 'small', onclick: add }, next ? `+ Add one for the ${acName(next)}…` : '+ Add one for another aircraft…') : null].filter(Boolean);
   }
   function add(p, area) {
     if (!d) return;

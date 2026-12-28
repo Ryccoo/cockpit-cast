@@ -9,11 +9,14 @@ This is the full reference. New to it? Start with the
 
 - [Make a panel](#make-a-panel)
 - [Only one switch?](#only-one-switch)
+- [Lights that tell you something](#lights-that-tell-you-something)
+- [Pages: more than one layout on a screen](#pages-more-than-one-layout-on-a-screen)
 - [Display frames](#display-frames)
 - [Parts and touch areas: your own design](#parts-and-touch-areas-your-own-design)
 - [Values: what a part shows or follows](#values-what-a-part-shows-or-follows)
 - [Events: what a touch sends](#events-what-a-touch-sends)
 - [Settings: one component for many switches](#settings-one-component-for-many-switches)
+- [Other aircraft: one layout for all of them](#other-aircraft-one-layout-for-all-of-them)
 - [The look](#the-look)
 - [Give it to other people](#give-it-to-other-people)
 - [For developers](#for-developers)
@@ -58,6 +61,35 @@ a layout many times, each with its own name and control.
 
 **Colour of the plates** in a layout's settings gives all its components, plates and frames the same colour: graphite,
 black, light grey, blue grey or brown grey. **Plate colour**, below the drawing in the builder, gives one component its own.
+
+## Lights that tell you something
+
+*Indicator light* and *Lit words* (group **Lights**) only show: a touch on them does nothing. CockpitCast asks what the light
+shows. Move the switch in the cockpit and click it in the list, or choose a value such as *Beacon light*. The light takes
+that name; write another one at **Name**. **Lit when** can also compare: *is below* 10 for low fuel. A light needs no
+permission in *Cockpit controls*.
+
+## Pages: more than one layout on a screen
+
+A **Page button** (group **Pages**) shows another layout on the screen it is on: lights on one page, fuel and gear on the next.
+
+![Three pages on one screen: the button of the page you see is lit](images/pages.gif)
+
+1. Make a layout for each page.
+2. On each, insert *Page button* and choose the layout at **Goes to**. The button takes the name of that layout. *Back* goes to
+   what the screen shows normally.
+3. In **Screens**, choose the first page for the screen. The others need no screen.
+
+The button of the page you see is lit, so you can put the same row of buttons on all pages. **Copy** and **Paste** do that.
+
+- A page button turns its own screen, on every device that shows that screen. Other screens stay as they are.
+- It changes nothing in the sim. It works with *Cockpit controls* off, and on devices that may not press.
+- The screen goes back to its normal content with another aircraft, when the sim closes, and when you choose something
+  else for it in **Screens**.
+- It needs a screen. A device that shows a layout of its own choice (not *Screen 1*, *Screen 2*…) has no pages.
+- A screen that shows only a glass display has no place for a button. Put the display and the button on a layout, and choose
+  that layout for the screen.
+- **Export** of a layout has the pages its buttons go to in the same file.
 
 ## Display frames
 
@@ -161,7 +193,7 @@ the list is open. An aircraft's own variables (`L:`) are not in it, also not whe
 of an add-on often has a list).
 
 Which names an aircraft has differs. The names that start with `B:` belong to one aircraft: the anti-ice switch
-of one is not that of the other. Settings (below) make one component fit both.
+of one is not that of the other. [Other aircraft](#other-aircraft-one-layout-for-all-of-them) makes one switch fit both.
 
 ## Events: what a touch sends
 
@@ -190,7 +222,7 @@ sends its position again and again (often flaps) puts it back at once.
 ## Settings: one component for many switches
 
 *Pitot heat* and *Beacon* are the same component. What differs is a **setting**: a name and a kind (text, number,
-control, value, event, colour or glass display). They stand at the top under **Component**, each with what it starts
+control, value, event, colour, glass display or page). They stand at the top under **Component**, each with what it starts
 with. **+ Add a setting** makes one, and **⋯** beside it shows its name, its kind and its short name. In a part,
 `$label` stands for the setting with the short name `label`. Each copy on a layout or on a panel has
 its own values for them, so one switch does for a whole overhead panel.
@@ -199,7 +231,38 @@ A setting of the kind *control* holds a name such as `B:LIGHTING_BEACON_1`: writ
 `$control:1` to set it. A setting may use the ones above it: *Lit when* can be `[$control] > 0`, so that you only have
 to choose the control.
 
+A setting of the kind *page* holds a layout: an event `CC:PAGE:$page` shows it, and `$page_here` is 1 on that layout and
+0 on others.
+
 You can change a short name at any time: the component and your layouts follow.
+
+## Other aircraft: one layout for all of them
+
+The same light switch can be `B:LIGHTING_BEACON_1` in one aircraft and `L:BEACON_SW` in the next one. One switch on your layout
+can have a name for each:
+
+![A beacon switch with a second control, for another aircraft](images/components-aircraft.png)
+
+1. Load the other aircraft and open your layout. When the switch does not work there, click it.
+2. At the right, under **Other aircraft**, press **+ Add one for the …** and choose the control, as for the first one. (Where
+   the switch already works, the button says **+ Add one for another aircraft…**.)
+3. **Save.** From now on each aircraft uses its own. The one marked *used now* is for the loaded aircraft.
+
+The values of the positions can differ too: they stand below the control. Everything else (name, colour, place) is the same in
+all aircraft. A light, a gauge and a button have the same section, and so has each control on a panel in **Components**.
+
+Which one is used, in this order:
+
+1. The one that is **For** the loaded aircraft. What you add in an aircraft where the switch does not work
+   is for that one; × at its name takes it off.
+2. In an aircraft that no one is for: the first whose controls (`B:`) that aircraft has.
+3. Else the first that is for no aircraft in particular, else the first one you made.
+
+So two aircraft that both have `B:` names need no choice. Whether an aircraft has an `L:` variable, the sim does not tell:
+load that aircraft and press **Use it in the …** on the one that works there.
+
+One control can have 16 of these. A panel or switch that is completely different in an aircraft is better on a layout of its own:
+**Screens** has a column for each aircraft.
 
 ## The look
 

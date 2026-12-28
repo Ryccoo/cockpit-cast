@@ -85,6 +85,8 @@
   .kit button { display: flex; text-align: center; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 11px; line-height: 1.2; background: #0f1012; }
   .kit canvas { width: 78px; height: 54px; }
   .swatches { display: flex; flex-wrap: wrap; gap: 3px; } .swatches button { width: 17px; height: 17px; padding: 0; border-radius: 4px; } .swatches button.on { outline: 2px solid var(--sel); }
+  /* What another aircraft has: that this one does not have it is no error. */
+  .other:not(.now) .live.bad, :has(> .other.now:not(.main)) > :not(.other) .live.bad { color: var(--muted); }
   .dzbind.now { border-color: var(--accent); } .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-size: 12px; color: var(--muted); margin: 4px 0; }
   .chip { display: inline-flex; align-items: center; gap: 2px; background: #ffffff12; color: var(--text); border-radius: 10px; padding: 0 2px 0 8px; } .chip button.icon { border: 0; background: none; padding: 0 5px; }
   .dzgroup { color: var(--muted); font-size: 12px; margin: 8px 0 2px; }

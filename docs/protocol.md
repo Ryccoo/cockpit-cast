@@ -91,12 +91,13 @@ Client to host:
 
 ```json
 { "type": "hello", "client": "Cockpit Pi left", "protocol": 1,
-  "device": "Cockpit Pi left", "window": "Window 1", "role": "display", "shows": "screen 1: Six-pack",
+  "device": "Cockpit Pi left", "window": "Window 1", "role": "display", "shows": "screen 1: Six-pack", "screen": "1",
   "version": "0.2.1", "platform": "linux",
   "deviceId": "q3J9xY0b2LmN4pQ7rS1tUw", "tab": "k3f9x0" }   // all but client and protocol: optional (the monitor's app list)
                                           // tab: random for each page of a browser: two tabs are two fingers
                                           // deviceId: random, kept by the device (8-64 of A-Z a-z 0-9 _ -); its permission to press cockpit controls
-{ "type": "shows", "shows": "screen 1: PFD" }   // what this window shows changed
+                                          // screen: the id of the screen it shows, if it shows one: page buttons turn that one
+{ "type": "shows", "shows": "screen 1: PFD", "screen": "1" }   // what this window shows changed (no screen: a layout or display of its own choice)
 { "type": "subscribe", "display": "pfd", "maxFps": 30 }
 { "type": "unsubscribe", "display": "pfd" }
 { "type": "installUpdate" }   // update banner in the editor or monitor; accepted from the sim PC only
@@ -152,6 +153,9 @@ Host to client:
   `AP_VS_VAR_INC`/`_DEC`, FLC `AP_SPD_VAR_DEC`/`_INC` (nose up = slower), else `AP_PITCH_REF_INC_UP`/`_DN`. H-events and key events with at most one number go
   through the hook; `B:`, `L:` and the other key events, and key events in a cockpit without a page of ours, go over
   SimConnect (`host/src/simValues.mjs`). At most 60 presses a second per connection; more are dropped silently.
+  `CC:PAGE:<layout id>` in a `press` does not go to the cockpit: it shows that layout on the connection's `screen` (`CC:PAGE:`
+  alone: what the screen shows normally) until the aircraft or the screen's own choice changes. It needs no permission. For
+  0.4 s after it, other presses from devices on that screen are dropped (the second tap of a double tap).
   A connection holds at most 10 controls (`hold`). Any other refusal is
   answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
   would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
@@ -209,7 +213,7 @@ Host to client:
 { "type": "data", "t": 1764000000000, "v": [105.2, -2.5, 0.0, 4512.0] }
 { "type": "layouts", "layouts": [ { "id": "six-pack", "name": "Six-pack", "width": 1200, "height": 800, "gauges": [] } ] }
 { "type": "screens", "screens": [ { "id": "1", "name": "Screen 1", "mode": "glass", "show": { "kind": "display", "id": "pfd" } },
-                                  { "id": "2", "name": "Screen 2", "mode": "steam", "show": { "kind": "layout", "id": "engine-radios" }, "custom": false } ],
+                                  { "id": "2", "name": "Screen 2", "mode": "steam", "show": { "kind": "layout", "id": "engine-radios" }, "custom": false, "page": true } ],   // page: a page button turned the screen to this layout
   "aircraft": "asobo_c152", "perAircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } },
   "knownAircraft": ["asobo_c152", "asobo_tbm930"],
   "aircraftNames": { "asobo_c152": "Cessna 152 Asobo" },
@@ -424,6 +428,7 @@ Host to client:
 ```json
 { "type": "components", "components": [], "readyMade": { "knob": "same" } }   // readyMade: those that came with CockpitCast: same, changed or deleted here
 { "type": "componentSaved", "id": "my-switch" }
+{ "type": "cockpit", "aircraft": "asobo_c172sp_g1000", "controls": ["LIGHTING_BEACON_1"], "all": true }   // after subscribeComponents and on change: the loaded aircraft and its controls (B:); all: no more of them will come
 { "type": "dataErrors", "errors": { "[NO SUCH NAME, bool]": "the sim does not know this value (check the name and the unit)" } }   // after the first dataVars, and on change (also when there are none any more). Where a control stands is not known then: a slider does not move, and a tap to the next position does nothing
 { "type": "recorded", "kind": "control", "name": "FUEL_SELECTOR_1", "key": "[B:FUEL_SELECTOR_1]", "value": 2, "was": 1 }   // kind "value": one of the common sim variables
 ```
@@ -432,6 +437,10 @@ Host to client:
   simple parts (`rect`, `ellipse`, `path`, `text`, `image`, `arc`, `scale`, `tape`) and plain colours. Screens draw that and
   need to know nothing else. `def` is missing when the component is deleted: the screen says so. A layout's optional
   `theme` (`black`, `grey`, `blue`, `brown`), or the component's own, is already in those colours.
+- **Other aircraft.** Beside `values`, a component item's options (and a group in a component) can have `also`: up to 16
+  `{ "values": { "control": "L:BEACON_SW" }, "for": ["aircraft"] }`, and `for` for its own values. The host puts the values for the
+  loaded aircraft in `def` (`chosen()` in `host/public/components.js`), and sends `layouts` again when that changes one. Screens
+  need not know.
 - **Values.** Where a part has a value it is a formula of sim values (`host/public/values.js`), for example
   `[GEAR HANDLE POSITION, bool]`. The screen puts the formulas of its layout in `subscribeData`'s `vars` (at most 1024),
   and sends the message again when they change. `dataVars` then lists the gauges' values followed by those formulas; `data`
