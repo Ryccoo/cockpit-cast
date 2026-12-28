@@ -144,6 +144,28 @@ test('a layout for glass cockpits: shown when the cockpit has one of its display
   assert.deepEqual(shows(sc), { 1: 'display:gps', 2: 'layout:engine' });
 });
 
+test('a layout for glass cockpits: never stays in the next aircraft', (t) => {
+  const screens = [{ id: '1', glassLayout: 'both', steam: 'six' }];
+  for (const screenMode of ['auto', 'glass']) {
+    const { sc, sim } = make(t, { screens, present: ['pfd'], layoutDisplays, screenMode });
+    sc.registry.d = [...REGISTRY.slice(0, 2), { id: 'eicas', primary: true, tags: ['EICAS'] }];
+    assert.equal(shows(sc)[1], 'layout:both');
+    sim.set({ aircraft: 'test_airbus' }); // the pages of the one before are still open
+    sc.hook.ids = new Set(['eicas']);
+    sim.set({});
+    assert.equal(shows(sc)[1], 'display:eicas', screenMode);
+    sc.hook.ids = new Set();
+    sim.set({ aircraft: 'test_c172' });
+    assert.notEqual(shows(sc)[1], 'layout:both', `${screenMode}: not before its displays are there`);
+  }
+});
+
+test('a layout for glass cockpits leaves the other displays for the other screens', (t) => {
+  const displays = (id) => ({ left: ['pfd'], both: ['pfd', 'mfd'] })[id] ?? null, at = (glassLayout) => shows(make(t, { screens: [{ id: '1', glassLayout }, { id: '2', steam: 'six' }], present: ['pfd', 'mfd'], layoutDisplays: displays }).sc);
+  assert.deepEqual(at('left'), { 1: 'layout:left', 2: 'display:mfd' });
+  assert.deepEqual(at('both'), { 1: 'layout:both', 2: 'display:pfd' }, 'none is left: better the same than a steam layout');
+});
+
 test('a layout for glass cockpits: not in a steam cockpit, not over a choice for the aircraft, and not once it is deleted', (t) => {
   const screens = [{ id: '1', glassLayout: 'both', steam: 'six' }], choice = { test_c172: { 1: { kind: 'display', id: 'mfd' } } };
   assert.deepEqual(shows(make(t, { screens, sim: new FakeSim({ liveForSec: 60 }), layoutDisplays }).sc), { 1: 'layout:six' });

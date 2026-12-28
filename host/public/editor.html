@@ -184,7 +184,7 @@
   .sctable th { background: var(--panel); font-weight: 600; }
   .sctable .sc { position: sticky; left: 0; background: var(--panel); z-index: 1; min-width: 210px; }
   .sctable td.custom { box-shadow: inset 3px 0 0 var(--accent); }
-  .sctable label.f { grid-template-columns: 48px 1fr; }
+  .sctable label.f { grid-template-columns: 90px 1fr; }
   .sctable label.f.local { grid-template-columns: 78px 1fr; margin-top: 8px; }
   .sctable .an { overflow-wrap: anywhere; }
   .sctable .row { margin-top: 6px; }
@@ -261,9 +261,11 @@
   /* The middle, the thirds or the quarters of the layout: under the items, and over them during a drag. */
   .guides { position: absolute; inset: 0; pointer-events: none; } .dragging > .guides { z-index: 3; } .guides i { position: absolute; background: #4aa8ff80; }
   .guides .v, .marks .v { top: 0; bottom: 0; width: 1px; } .guides .h, .marks .h { left: 0; right: 0; height: 1px; }
-  #layouts, #items { max-height: 38vh; overflow: auto; } #layouts .item { flex: none; padding: 6px 10px; } #items .item { flex: none; padding: 3px 8px; font-size: 13px; } #items .item.in { margin-left: 16px; }
+  main > aside:first-child { display: flex; flex-direction: column; overflow: hidden; } main > aside:first-child > * { flex: none; }
+  main #layouts, main #items { flex: 0 1 auto; min-height: 90px; overflow: auto; } #layouts .item { flex: none; padding: 6px 10px; } #items .item { flex: none; padding: 3px 8px; font-size: 13px; } #items .item.in { margin-left: 16px; }
   .item > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; } .item.before { box-shadow: 0 -2px 0 var(--accent); } .item.after { box-shadow: 0 2px 0 var(--accent); }
-  .item .updown { display: none; flex: none; gap: 2px; margin: -1px 0; } .item:hover .updown, #layouts .active .updown { display: inline-flex; } .item .updown button { padding: 0 5px; font-size: 10px; line-height: 16px; }
+  .errover { position: relative; z-index: 6; height: 0; } .errover .err { position: absolute; left: 50%; transform: translateX(-50%); top: 4px; width: max-content; max-width: 94%; min-height: 0; padding: 4px 12px; border-radius: 6px; background: #26282c; } .errover .err:empty { display: none; }
+  .updown { display: inline-flex; gap: 2px; } .updown button { padding: 2px 7px; font-size: 10px; } h2 .updown { float: right; margin-top: -4px; } details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 3px 0; } details.more .row { margin-top: 6px; }
   .tools { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 8px; } .tools button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 7px; font-size: 12px; } .tools svg { width: 16px; height: 16px; fill: currentColor; display: block; } .tools + .hint, .toolsfor { margin: 6px 0 2px; }
   textarea { width: 100%; background: #0c0d0f; color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; font: inherit; resize: vertical; } textarea:focus { outline: 1px solid var(--accent); }
   .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -314,7 +316,7 @@
   #insert details.grp.now { border-color: var(--accent); }
   .insertbtn { width: 100%; padding: 10px; font-weight: 600; }
   #cropCv { width: 100%; display: block; background: #000; border-radius: 4px; cursor: crosshair; touch-action: none; margin: 6px 0; }
-  @media (max-width: 900px) { main, #componentsPage { grid-template-columns: 1fr !important; flex: none; } #dzStage { min-height: 50vh; } aside { border: 0; } .stagewrap { height: 60vh; } }
+  @media (max-width: 900px) { main #layouts, main #items { max-height: 38vh; } main, #componentsPage { grid-template-columns: 1fr !important; flex: none; } #dzStage { min-height: 50vh; } aside { border: 0; } .stagewrap { height: 60vh; } }
 </style>
 </head>
 <body>
@@ -356,18 +358,19 @@
 </div></section>
 <main>
   <aside>
-    <h2>Layouts</h2>
+    <h2>Layouts <span class="updown"><button id="layUp" title="The selected layout one place up. Or drag it.">▲</button><button id="layDown" title="The selected layout one place down. Or drag it.">▼</button></span></h2>
     <div id="layouts" class="list"></div>
     <div class="row" style="margin-top:8px">
-      <button id="btnNew">New</button>
-      <button id="btnDup">Duplicate</button>
-      <button id="btnDel" class="danger">Delete</button>
+      <button id="btnNew" title="A new, empty layout">New</button>
+      <button id="btnDup" title="A copy of the whole layout">Duplicate</button>
+      <button id="btnDel" class="danger" title="Deletes the whole layout">Delete</button>
     </div>
+    <details class="more"><summary>More</summary>
     <div class="row"><button id="btnImport" title="Take in a layout or component somebody gave you">Import…</button><button id="btnExport" title="A file with this layout and its components and pictures, to give to other people">Export</button><button id="btnSort" title="Sort the layouts by name. To put them in your own order, drag them.">Sort A–Z</button></div>
     <div class="row"><button id="btnReset" class="danger">Reset all to defaults</button></div>
-
-    <div class="hint" style="margin-top:14px">Which screen shows which layout: <a href="#screens" data-go="screens" style="color:inherit">Screens</a>.</div>
-    <h2 title="The first one is in front of all others">On this layout, front to back</h2>
+    </details>
+    <div class="hint" style="margin-top:8px">Which screen shows which layout: <a href="#screens" data-go="screens" style="color:inherit">Screens</a>.</div>
+    <h2 title="The first one is in front of all others">Items, front to back <span class="updown"><button id="itemUp" title="The selected items one step to the front (Ctrl+])">▲</button><button id="itemDown" title="The selected items one step back (Ctrl+[)">▼</button></span></h2>
     <div id="items" class="list"></div>
   </aside>
 
@@ -377,14 +380,13 @@
       <button id="btnRevert" disabled title="Back to what was saved">Revert</button>
       <button id="btnUndo" disabled title="Undo (Ctrl+Z)">Undo</button>
       <button id="btnRedo" disabled title="Redo (Ctrl+Y)">Redo</button>
-      <span id="dirty" class="dirty"></span>
       <span class="grow"></span>
       <span class="seg" title="Where the needles get their values"><button data-mode="live">Live data</button><button data-mode="demo">Demo</button></span>
       <label>Grid <select id="grid"><option value="0">off</option><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
       <label title="Lines on the layout that items snap to, as they do to the edges and the middle of other items. Hold Alt to place something freely.">Guides <select id="guides"><option value="0">off</option><option value="2" selected>middle</option><option value="3">thirds</option><option value="4">quarters</option></select></label>
-      <label title="Round gauges stay round when resized, and several items together keep their shape (a single display can have any shape)"><input type="checkbox" id="square" checked> keep round</label>
+      <label title="Round gauges stay round when resized, and several items together keep their shape (a single display can have any shape)"><input type="checkbox" id="square" checked> keep shape</label>
     </div>
-    <div class="err" id="err" style="padding:0 12px"></div>
+    <div class="errover"><div class="err" id="err"></div></div>
     <div class="stagewrap" id="stagewrap"><div class="empty">Loading layouts from the host...</div></div>
   </section>
 
@@ -465,8 +467,8 @@
   </div>
   <div class="body">
     <div class="hint" style="max-width:920px;margin-top:0">Each row is a physical screen: a display app shows it when started with <code>--screen &lt;id&gt;</code> (or with the screen chosen in its Settings).
-      <b>All aircraft:</b> glass cockpits show what is chosen under <b>Glass</b> (<i>Automatic</i>: the cockpit's own displays in order, PFD first); other aircraft show the <b>Layout</b>.
-      A layout chosen under Glass shows in every cockpit that has one of its displays; the others show their own displays.
+      <b>Glass cockpits</b> show the display or layout that you choose here (<i>Automatic</i>: their own displays in order, PFD first). A layout shows in every cockpit that has one of its displays.
+      <b>Other aircraft</b> show their layout.
       <b>An aircraft column</b> overrides that while the aircraft is loaded. The loaded aircraft always has a column.</div>
     <div class="scwrap"><table class="sctable" id="scTable"></table></div>
     <details class="doc dispbox" id="dispBox">
@@ -963,12 +965,12 @@ requestAnimationFrame(drawLoop);
 function captionOf(g) {
   const o = g.options || {};
   if (g.type === 'glass') return `${displayNames[o.display] || (o.display || '?').toUpperCase()}${o.crop ? ' (part)' : ''}`;
-  if (g.type === 'dial') return [o.label, o.var ? `(${o.var})` : ''].filter(Boolean).join(' ') || 'Dial';
+  if (g.type === 'dial') return o.label || o.var || 'Dial';
   if (g.type === 'cdi') return `VOR / ILS ${o.nav || 1}`;
   if (g.type === 'clock') return o.zone === 'zulu' ? 'Clock (UTC)' : 'Clock';
   if (g.type === 'button') return `Button ${o.label || o.event || ''}`;
   if (g.type === 'knob') return `Knob ${o.label || ''}`;
-  if (g.type === 'panel') return o.style === 'recess' ? 'Screen recess' : 'Bezel plate';
+  if (g.type === 'panel') return { recess: 'Screen recess', frame: 'Raised frame' }[o.style] ?? 'Bezel plate';
   if (g.type === 'label') return `Text ${o.text || ''}`;
   if (g.type === 'component') return Designer.list().find((c) => c.id === o.component)?.name ?? o.component;
   return TYPES[g.type] || g.type;
@@ -1026,7 +1028,7 @@ function connect() {
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
     else if (m.type === 'error') { noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
-    else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left: under Layout for aircraft with round gauges, under Glass for those with glass displays (G1000).' : '', true); putThere = null; }
+    else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); putThere = null; }
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
 }
@@ -1045,7 +1047,7 @@ function onLayouts(list) {
   for (const l of layouts) { l.gauges = l.gauges.filter((g) => g.of === undefined); for (const g of l.gauges) if (g.type === 'component') delete g.options.def; }
   if (leaving === 'all' || (leaving && !layouts.some((l) => l.id === leaving))) { if (leaving === 'all' || leaving === currentId) { currentId = null; dirty = false; } leaving = null; }
   // (One that another window deleted stays while there are changes to it.)
-  if (!layouts.some((l) => l.id === currentId) && !(draft && dirty)) { currentId = layouts[0]?.id ?? null; draft = null; }
+  if (!layouts.some((l) => l.id === currentId) && !(draft && dirty)) { dragging?.(); closeMenu(); currentId = layouts[0]?.id ?? null; draft = null; sel = []; }
   // (The same as it was, e.g. another layout was saved: a choice under way for something on it still finds it.)
   if (!draft || (!dirty && !saving && JSON.stringify(draft) !== JSON.stringify(stored()))) loadDraft();
   else if (dirty && !saving) elsewhere();
@@ -1113,6 +1115,8 @@ function stillThere() {
   sel = sel.filter((id) => draft?.gauges.some((g) => g.id === id));
   if (!sel.length || !draft.gauges.some((g) => g.group === inside)) inside = null;
 }
+/// Is there something to save? (Also while it is not known if what was sent is saved.)
+const changedHere = () => sent !== null || textOf(draft) !== textOf(stored());
 /// After every change: a step for Undo. kind: small changes of the same kind right after each other are one step.
 function markDirty(kind = '') {
   const now = JSON.stringify(draft);
@@ -1124,7 +1128,7 @@ function markDirty(kind = '') {
     stepAt = performance.now();
     last = now;
   }
-  dirty = textOf(draft) !== textOf(stored());
+  dirty = changedHere();
   renderToolbar();
   renderLayouts();
   renderItems();
@@ -1135,7 +1139,7 @@ function step(from, to) {
   last = from.pop();
   draft = JSON.parse(last);
   stepKind = '';
-  dirty = textOf(draft) !== textOf(stored());
+  dirty = changedHere();
   stillThere();
   renderAll();
 }
@@ -1144,12 +1148,10 @@ function step(from, to) {
 function renderLayouts() {
   $('layouts').innerHTML = (draft && !stored() ? [...layouts, draft] : layouts).map((l) => {
     const used = screens.filter((s) => s.steam === l.id || s.glassLayout === l.id).map((s) => s.id).join(', ');
-    return `<div class="item ${l.id === currentId ? 'active' : ''}" data-id="${esc(l.id)}" draggable="true"><span>${esc(l.id === currentId && draft ? draft.name : l.name)}${l.id === currentId && dirty ? ' *' : ''}</span><small>${used ? 'screen ' + esc(used) : ''}</small>${STEP_BUTTONS}</div>`;
+    return `<div class="item ${l.id === currentId ? 'active' : ''}" data-key="${esc(l.id)}" draggable="true"><span>${esc(l.id === currentId && draft ? draft.name : l.name)}${l.id === currentId && dirty ? ' *' : ''}</span><small>${used ? 'screen ' + esc(used) : ''}</small></div>`;
   }).join('');
   for (const el of $('layouts').querySelectorAll('.item')) {
-    const { id } = el.dataset;
-    el.onclick = () => selectLayout(id);
-    stepButtons(el, (by) => { const list = layouts.map((l) => l.id), i = list.indexOf(id), j = i + by; if (i < 0 || j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; orderLayouts(list); });
+    const id = el.dataset.key;
     // Dragged to another place in the list: it goes above or below the one under the mouse.
     const below = (e) => { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
     const unmark = () => el.classList.remove('before', 'after');
@@ -1170,13 +1172,29 @@ function renderLayouts() {
   $('btnDel').disabled = !draft || layouts.length <= 1;
   $('btnDup').disabled = !draft;
 }
+/// Clicks on the rows of a list. (Not onclick of the row: what was typed in a field counts when the field loses the focus,
+/// and the list may be made anew then, in the middle of the click.)
+function onRow(box, run) {
+  let down = null;
+  const rowAt = (e) => (e.button === 0 && !e.target.closest('button') && e.target.closest('.item')?.dataset.key) || null;
+  box.addEventListener('pointerdown', (e) => { down = rowAt(e); });
+  box.addEventListener('pointerup', (e) => { const key = rowAt(e); if (key !== null && key === down) run(key, e); down = null; });
+}
+onRow($('layouts'), (id) => selectLayout(id));
 let draggedLayout = null;
 /// The host keeps the order, for every window and for the lists in Screens.
 function orderLayouts(ids) { if (!send({ type: 'orderLayouts', ids })) showErr(AWAY); }
 $('btnSort').onclick = () => orderLayouts([...layouts].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((l) => l.id));
-/// Small up and down buttons in a list, for one place up or down.
-const STEP_BUTTONS = '<span class="updown"><button data-by="-1" title="Up">\u25B2</button><button data-by="1" title="Down">\u25BC</button></span>';
-function stepButtons(el, move) { for (const b of el.querySelectorAll('.updown button')) b.onclick = (e) => { e.stopPropagation(); move(+b.dataset.by); }; }
+function moveLayout(by) {
+  const list = layouts.map((l) => l.id), i = list.indexOf(currentId), j = i + by;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  orderLayouts(list);
+}
+$('layUp').onclick = () => moveLayout(-1);
+$('layDown').onclick = () => moveLayout(1);
+$('itemUp').onclick = () => arrange('order:forward');
+$('itemDown').onclick = () => arrange('order:backward');
 function selectLayout(id) {
   if (id === currentId) return;
   if (dirty && !confirmLeave()) return;
@@ -1184,12 +1202,15 @@ function selectLayout(id) {
   sel = [];
   loadDraft();
 }
+const DOUBLE = 600;         // ms: a second click this soon belongs to the first one, it is not a yes
 let leaveArmed = 0;
 function confirmLeave() {
   // Two clicks within 3 s discard unsaved changes (no blocking browser dialogs).
-  if (Date.now() - leaveArmed < 3000) return true;
+  const since = Date.now() - leaveArmed;
+  if (since < 4000) return since > DOUBLE;
   leaveArmed = Date.now();
-  showErr('Unsaved changes: click again to discard them, or Save first.');
+  showErr('Unsaved changes: Save first, or click again to discard them.');
+  setTimeout(() => { if ($('err').textContent.startsWith('Unsaved changes:')) showErr(''); }, 4000);
   return false;
 }
 function uniqueId(base) {
@@ -1226,10 +1247,11 @@ armButton($('btnReset'), 'Really reset?', () => { if (send({ type: 'resetLayouts
 
 function armButton(btn, armedText, action) {
   const text = btn.textContent;
-  let timer = null;
+  let timer = null, at = 0;
   const off = () => { clearTimeout(timer); btn.classList.remove('armed'); btn.textContent = text; };
   btn.onclick = () => {
-    if (btn.classList.contains('armed')) { off(); action(); return; }
+    if (btn.classList.contains('armed')) { if (Date.now() - at > DOUBLE) { off(); action(); } return; }
+    at = Date.now();
     btn.classList.add('armed'); btn.textContent = armedText;
     timer = setTimeout(off, 3000);
   };
@@ -1314,8 +1336,8 @@ function renderScreens(force) {
         <button class="icon danger" data-del="${i}" title="Remove this screen" ${screensDraft.length <= 1 ? 'disabled' : ''}>×</button></div>
         <div class="sub">id <b>${esc(d.id)}</b> · <span data-status="${esc(d.id)}">${statusText(d.id)}</span></div>
         ${localControls(d, i)}${webLink(d)}</td>
-      <td><label class="f" title="For glass cockpits: one display, or a layout">Glass <select data-i="${i}" data-k="glass">${glassOpts}</select></label>
-        <label class="f" title="For aircraft without glass displays">Layout <select data-i="${i}" data-k="steam">${steamOpts}</select></label></td>`;
+      <td><label class="f" title="For aircraft with glass displays: one display, or a layout">Glass cockpits <select data-i="${i}" data-k="glass">${glassOpts}</select></label>
+        <label class="f" title="For aircraft without glass displays">Other aircraft <select data-i="${i}" data-k="steam">${steamOpts}</select></label></td>`;
     for (const a of cols) {
       const mine = aircraftDraft[a]?.[d.id];
       const cur = mine ? `${mine.kind}:${mine.id}` : '';
@@ -1614,10 +1636,10 @@ function updateAppsSub() {
 // ---- toolbar ----
 function renderToolbar() {
   $('btnSave').disabled = !dirty || saving;
+  $('btnSave').title = saving ? 'Saving…' : dirty ? 'There are unsaved changes (Ctrl+S)' : 'All is saved';
   $('btnRevert').disabled = !dirty;
   $('btnUndo').disabled = !undo.length;
   $('btnRedo').disabled = !redo.length;
-  $('dirty').textContent = saving ? 'Saving…' : dirty ? 'Unsaved changes' : '';
 }
 $('btnSave').onclick = save;
 // (Revert is a step like any other: Undo brings the changes back.)
@@ -1649,6 +1671,8 @@ const pickedGroup = () => { const all = picked(), name = all[0]?.group; return !
 function select(ids, group = null) {
   sel = ids;
   inside = ids.length ? group : null;
+  stepKind = ''; // what is done next is a step of its own
+  if ($('err').classList.contains('good')) showErr(''); // it was about what was selected
   renderStage(); renderProps(); renderItems();
 }
 /// A click on an item: takes its whole group, unless one is inside that group. more: added to what is selected, or taken out.
@@ -1662,24 +1686,33 @@ function pick(g, more = false) {
 function edited(kind) { markDirty(kind); renderStage(); renderProps(); }
 
 function placeEl(el, g, scale) { Object.assign(el.style, { left: g.x * scale + 'px', top: g.y * scale + 'px', width: g.w * scale + 'px', height: g.h * scale + 'px' }); }
-function buildLayout(container, layout, scale, editable, list) {
+/// was: the items shown before, by id. An item keeps its canvas with what is drawn on it, so that a click or a move draws nothing again.
+function buildLayout(container, layout, scale, editable, list, was = null) {
   for (const g of layout.gauges) {
-    const el = document.createElement('div');
+    const old = was?.get(g.id), kept = old?.g.type === g.type ? old : null, el = kept?.el ?? document.createElement('div');
+    if (!kept) el.innerHTML = '<div class="cap"><span></span></div><canvas></canvas>';
     // Buttons, knobs and bezel parts show what they are themselves: their name only when selected.
     el.className = 'g' + (editable && sel.includes(g.id) ? ' sel' : '') + (['button', 'knob', 'panel', 'label', 'component'].includes(g.type) ? ' quiet' : '');
     placeEl(el, g, scale);
-    el.innerHTML = `<div class="cap"><span>${esc(captionOf(g))}</span></div><canvas></canvas>`;
+    el.querySelector('.cap span').textContent = captionOf(g);
     if (editable) {
-      // A plate lies under everything: a drag on it selects what is on it. Once selected (by a click), it moves.
-      el.onpointerdown = (e) => (g.type === 'panel' && !g.group && !sel.includes(g.id) ? startBox(e, g) : startDrag(e, g));
+      el.onpointerdown = (e) => (isBackground(g) ? startBox(e, g) : startDrag(e, g));
       stageEls.set(g, el);
     }
     container.appendChild(el);
-    list.push({ canvas: el.querySelector('canvas'), g, theme: layout.theme });
+    list.push({ canvas: el.querySelector('canvas'), el, g, theme: layout.theme, seen: kept?.seen });
   }
 }
+/// A drag on this draws a box, to select what lies on it: a plate, or a large item with others on it. Once it is selected (by a
+/// click) it moves, unless it fills the layout: then there is nowhere to go.
+function isBackground(g) {
+  if (g.group) return false;
+  const { width: W, height: H } = draft, over = (x) => x.x < g.x + g.w && x.x + x.w > g.x && x.y < g.y + g.h && x.y + x.h > g.y;
+  if (g.type !== 'panel' && (g.w * g.h < (W * H) / 2 || !draft.gauges.slice(draft.gauges.indexOf(g) + 1).some(over))) return false;
+  return !sel.includes(g.id) || (g.x <= 0 && g.y <= 0 && g.x + g.w >= W && g.y + g.h >= H);
+}
 function renderStage() {
-  const wrap = $('stagewrap');
+  const wrap = $('stagewrap'), was = new Map(drawList.map((it) => [it.g.id, it]));
   drawList = [];
   stageEls = new Map();
   if (!draft) { stage = null; wrap.innerHTML = '<div class="empty">No layout selected.</div>'; return; }
@@ -1699,7 +1732,7 @@ function renderStage() {
   guides.className = 'guides';
   for (let i = 1; i < parts; i++) guides.insertAdjacentHTML('beforeend', `<i class="v" style="left:${(i / parts) * 100}%"></i><i class="h" style="top:${(i / parts) * 100}%"></i>`);
   stage.append(guides);
-  buildLayout(stage, draft, scale, true, drawList);
+  buildLayout(stage, draft, scale, true, drawList, was);
   const marks = document.createElement('div');
   marks.className = 'marks';
   stage.append(marks);
@@ -1777,18 +1810,18 @@ function startDrag(e, g, mode = 'move') {
   const items = picked(), from = items.map(clone), box = items.length ? Arrange.bounds(items) : null;
   const { width: W, height: H } = draft, guided = +$('guides').value;
   const lines = guided ? Arrange.lines(draft, guided, draft.gauges.filter((x) => !sel.includes(x.id))) : { x: [], y: [] };
-  const reach = 7 / +stage.dataset.scale;
+  const middles = { x: Arrange.middles(W, guided), y: Arrange.middles(H, guided) }, reach = 7 / +stage.dataset.scale;
   const show = (at) => { for (const it of items) { const el = stageEls.get(it); if (el) placeEl(el, it, +stage.dataset.scale); } renderMarks(at); };
   follow(e, {
     move(dx, dy, ev) {
       if (!items.length) return;
       dirty = true; // (from now on: layouts that the host sends meanwhile do not take the place of this one)
-      const near = (places, list) => (ev.altKey ? null : Arrange.nearest(places, list, reach)), free = (v) => (ev.altKey ? Math.round(v) : snap(v));
+      const near = (places, list, middles) => (ev.altKey ? null : Arrange.nearest(places, list, reach, middles)), free = (v) => (ev.altKey ? Math.round(v) : snap(v));
       let sx, sy;
       if (mode === 'move') {
         const x0 = box.x + dx, y0 = box.y + dy;
-        sx = near([x0, x0 + box.w / 2, x0 + box.w], lines.x);
-        sy = near([y0, y0 + box.h / 2, y0 + box.h], lines.y);
+        sx = near([x0, x0 + box.w / 2, x0 + box.w], lines.x, middles.x);
+        sy = near([y0, y0 + box.h / 2, y0 + box.h], lines.y, middles.y);
         // (What is larger than the layout can be moved over it.)
         const x = clamp(sx ? x0 + sx.by : free(x0), Math.min(0, W - box.w), Math.max(0, W - box.w)), y = clamp(sy ? y0 + sy.by : free(y0), Math.min(0, H - box.h), Math.max(0, H - box.h));
         items.forEach((it, i) => { it.x = Math.round(from[i].x + x - box.x); it.y = Math.round(from[i].y + y - box.y); });
@@ -1825,11 +1858,11 @@ function startDrag(e, g, mode = 'move') {
       if (had) pick(g);
       if (again && g.type === 'label') typeText();
     },
-    giveUp() { items.forEach((it, i) => Object.assign(it, clone(from[i]))); dirty = textOf(draft) !== textOf(stored()); show(); },
+    giveUp() { items.forEach((it, i) => Object.assign(it, clone(from[i]))); dirty = changedHere(); show(); },
   });
 }
-/// A box drawn from here selects what it touches; a plate (or a group's plate) only when it is all in the box. A click selects the plate
-/// it was on, or nothing.
+/// A box drawn from here selects what it touches; a plate, and the background it was started on, only when all of it is in the box.
+/// A click selects that background, or nothing.
 function startBox(e, plate = null) {
   if (e.button !== 0 || dragging || !draft) return;
   document.activeElement?.blur?.();
@@ -1839,7 +1872,7 @@ function startBox(e, plate = null) {
   follow(e, {
     move(dx, dy) {
       const b = { x: Math.min(x0, x0 + dx), y: Math.min(y0, y0 + dy), w: Math.abs(dx), h: Math.abs(dy) };
-      const touched = (g) => (g.type === 'panel' ? g.x >= b.x && g.y >= b.y && g.x + g.w <= b.x + b.w && g.y + g.h <= b.y + b.h : g.x < b.x + b.w && g.x + g.w > b.x && g.y < b.y + b.h && g.y + g.h > b.y);
+      const touched = (g) => (g.type === 'panel' || g === plate ? g.x >= b.x && g.y >= b.y && g.x + g.w <= b.x + b.w && g.y + g.h <= b.y + b.h : g.x < b.x + b.w && g.x + g.w > b.x && g.y < b.y + b.h && g.y + g.h > b.y);
       ids = Arrange.whole(draft.gauges, draft.gauges.filter(touched).map((g) => g.id));
       light();
       renderMarks({ box: b });
@@ -1854,21 +1887,24 @@ function startBox(e, plate = null) {
 }
 
 // ---- the items as a list: the one in front of all others first ----
+const itemRows = new Map();  // key of a row -> what a click on it does
+onRow($('items'), (key, e) => itemRows.get(key)?.(e));
 function renderItems() {
   const box = $('items'), top = box.scrollTop;
   box.innerHTML = '';
+  itemRows.clear();
   if (!draft) return;
   const row = (cls, name, ids, group, note = '') => {
     const el = document.createElement('div'), on = ids.every((id) => sel.includes(id));
     el.className = `item ${cls}${on ? ' active' : ''}`;
-    el.innerHTML = `<span title="${esc(name)}">${esc(name)}</span>${note ? `<small>${esc(note)}</small>` : ''}${STEP_BUTTONS}`;
-    el.onclick = (e) => {
+    el.innerHTML = `<span title="${esc(name)}">${esc(name)}</span>${note ? `<small>${esc(note)}</small>` : ''}`;
+    el.dataset.key = ids.join(' ');
+    itemRows.set(el.dataset.key, (e) => {
       const more = e.shiftKey || e.ctrlKey || e.metaKey;
       if (!more || (group ?? null) !== inside) return select(more && !group ? Arrange.whole(draft.gauges, [...sel, ...ids]) : ids, group);
       const all = on ? sel.filter((id) => !ids.includes(id)) : [...sel, ...ids];
       select(all, group);
-    };
-    stepButtons(el, (by) => { draft.gauges = Arrange.order(draft.gauges, ids, by < 0 ? 'forward' : 'backward'); edited(); });
+    });
     el.onpointerenter = () => { for (const [g, x] of stageEls) x.classList.toggle('hover', ids.includes(g.id)); };
     el.onpointerleave = () => { for (const x of stageEls.values()) x.classList.remove('hover'); };
     box.append(el);
@@ -1895,6 +1931,7 @@ function room(n) {
 function arrange(what) {
   if (!draft || !sel.length || dragging) return;
   const [kind, how] = what.split(':');
+  if (kind === 'group' && inside) return; // it is in one
   if (kind === 'order') draft.gauges = Arrange.order(draft.gauges, sel, how);
   else if (kind === 'group') { draft.gauges = Arrange.tidy(Arrange.group(draft.gauges, sel)); inside = null; }
   else if (kind === 'ungroup') { draft.gauges = Arrange.tidy(Arrange.ungroup(draft.gauges, sel)); inside = null; }
@@ -2099,7 +2136,7 @@ let insertKey = '';            // what renderInsert last drew, to skip identical
 $('insFilter').oninput = () => renderInsert();
 function renderInsert() {
   const filter = $('insFilter').value.trim().toLowerCase();
-  const key = JSON.stringify([catalog, Object.values(displayInfo).map((d) => [d.id, d.live, d.width, d.height]), filter, dataMode, insertEngine, Designer.list()]);
+  const key = JSON.stringify([catalog, Object.values(displayInfo).map((d) => [d.id, d.live, d.width, d.height]), filter, dataMode, insertEngine, plateColor(draft?.theme), Designer.list()]);
   if (key === insertKey && insertList.length) return;
   insertKey = key;
   insertList = [];
@@ -2222,7 +2259,7 @@ function newItem(type, options) {
   let w = type === 'dial' ? 200 : 300, h = w, fill = false;
   if (type === 'button') { w = 96; h = 42; }
   if (type === 'knob') w = h = options?.inner ? 130 : 100;
-  if (type === 'label') { const s = CockpitGauges.labelSize(measure, options); w = s.w + 20; h = s.h + 6; }
+  if (type === 'label') { options.size = Math.max(14, Math.round(Math.min(draft.width, draft.height) / 20)); const s = CockpitGauges.labelSize(measure, options); w = s.w + 20; h = s.h + 6; }
   if (type === 'component') { const c = Designer.list().find((x) => x.id === options.component); w = c?.width ?? 100; h = c?.height ?? 100; fill = Designer.hasDisplay(c?.id) && !draft.gauges.length; const k = Math.min(fill ? Infinity : 1, draft.width / w, draft.height / h); w = Math.round(w * k); h = Math.round(h * k); }
   const plate = type === 'panel' && options?.style === 'bezel';
   if (type === 'panel') { w = plate ? draft.width : Math.min(400, draft.width); h = plate ? draft.height : Math.min(300, draft.height); }
@@ -2236,7 +2273,7 @@ function newItem(type, options) {
   for (let y = 0; y + h <= draft.height && !found; y += 50)
     for (let x = 0; x + w <= draft.width; x += 50)
       if (!draft.gauges.some((g) => x < g.x + g.w && x + w > g.x && y < g.y + g.h && y + h > g.y)) { px = x; py = y; found = true; break; }
-  if (!found && !plate) { const by = 25 * (crowded++ % 12); px = clamp(by, 0, Math.max(0, draft.width - w)); py = clamp(by, 0, Math.max(0, draft.height - h)); }
+  if (!found && !plate) { const by = 25 * (crowded++ % 8); px = clamp(Math.round((draft.width - w) / 2) + by, 0, Math.max(0, draft.width - w)); py = clamp(Math.round((draft.height - h) / 2) + by, 0, Math.max(0, draft.height - h)); }
   if (fill) { px = Math.round((draft.width - w) / 2); py = Math.round((draft.height - h) / 2); } // a frame alone: as large as fits, in the middle
   const g = { id: Arrange.newId(draft.gauges, type), type, x: plate ? 0 : px, y: plate ? 0 : py, w, h, options: options ?? (type === 'dial' ? clone(PRESETS['Fuel left']) : type === 'cdi' ? { nav: 1 } : {}) };
   // Items are drawn in list order: a plate goes under everything, a frame or a recess on the plates and under the rest.
@@ -2269,7 +2306,7 @@ function renderProps() {
   let h = `<h2>Layout</h2>
     <label class="f">Name <input id="lName" value="${esc(draft.name)}"></label>
     <label class="f">Size <span class="row" style="flex-wrap:nowrap"><input id="lW" type="number" value="${draft.width}" min="100" max="10000"> × <input id="lH" type="number" value="${draft.height}" min="100" max="10000"></span></label>
-    <div class="hint">The whole layout is scaled to fit each screen, keeping this shape. 1200 × 800 suits a 3:2 screen; use 1280 × 720 for 16:9 or 1024 × 768 for 4:3.</div>
+    <div class="hint">Type the size of your screen, for example 1920 × 1080. On a screen of another size it is scaled to fit.</div>
     ${draft.gauges.some((x) => x.type === 'component' || isPlate(x)) ? `<label class="f" title="All plates and frames on this layout, and the plates of its components (except those with a colour of their own)">Colour of the plates <select id="lTheme">${Object.entries(CockpitKit.THEMES).map(([k, t]) => `<option value="${k}" ${k === (draft.theme || 'graphite') ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}`;
   if (many) h += manyProps();
   else if (!g) {
@@ -2316,10 +2353,12 @@ function renderProps() {
       if (el.type === 'checkbox') g.options[k] = el.checked;
       else if (el.value === '') delete g.options[k];
       else g.options[k] = el.dataset.num ? +el.value : el.value;
-      if (g.type === 'label') growLabel(g);
+      if (g.type === 'label') { growLabel(g); showNumbers(); }
       markDirty(); renderStage(); if (el.dataset.rerender) renderProps();
     };
   }
+  const words = p.querySelector('textarea[data-o="text"]');
+  if (words) words.oninput = () => { g.options.text = words.value; growLabel(g); showNumbers(); markDirty('words'); renderStage(); };
   for (const el of p.querySelectorAll('[data-range]')) {
     el.onchange = () => {
       const k = el.dataset.range, [a, b] = [...p.querySelectorAll(`[data-range="${k}"]`)].map((i) => i.value);
@@ -2376,7 +2415,7 @@ function setColor(items, color) { for (const g of items) { g.options = { ...g.op
 /// The colour of these plates, or of these texts.
 function colorField(items) {
   const text = items[0].type === 'label', now = items[0].options.color ?? '', same = items.every((g) => (g.options.color ?? '') === now);
-  const list = text ? [['', 'White'], ['#16181b', 'Black'], ...['green', 'amber', 'red', 'blue', 'cyan', 'magenta'].map((c) => [CockpitKit.color(`@${c}`), CockpitKit.NAMES[c]])] : Object.entries(CockpitKit.THEMES).map(([k, t]) => [plateColor(k), t.name]);
+  const list = text ? [['', 'White'], ['#16181b', 'Black'], ['#ffe14d', 'Yellow'], ...['green', 'amber', 'red', 'blue', 'cyan', 'magenta'].map((c) => [CockpitKit.color(`@${c}`), CockpitKit.NAMES[c]])] : Object.entries(CockpitKit.THEMES).map(([k, t]) => [plateColor(k), t.name]);
   const own = same && !list.some(([c]) => c === now);
   return `<label class="f">Colour <span class="row" style="flex-wrap:nowrap"><select data-colors>${same ? '' : '<option selected disabled>(different)</option>'}${list.map(([c, n]) => `<option value="${c}" ${same && c === now ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="own" ${own ? 'selected' : ''}>Your own…</option></select>${own ? `<input type="color" class="swatch" data-color value="${esc(now)}">` : ''}</span></label>`;
 }
@@ -2408,21 +2447,28 @@ function manyProps() {
     ${all.every(isPlate) || all.every((g) => g.type === 'label') ? colorField(all) : ''}
 `;
 }
+/// Place and size as they are now, in the fields. (The fields stay: a new one would not have the focus, and the next key would
+/// be meant for the items.)
+function showNumbers() {
+  const all = picked(), b = all.length === 1 ? all[0] : Arrange.bounds(all);
+  for (const el of $('props').querySelectorAll('[data-b], [data-g]')) el.value = b[el.dataset.b ?? el.dataset.g];
+}
 function wireMany(p) {
   const name = $('groupName');
   if (name) name.onchange = () => {
     const old = pickedGroup(), others = Arrange.groupNames(draft.gauges.filter((g) => g.group !== old)), now = name.value.trim() && Arrange.free(name.value.trim(), others);
     if (now) for (const g of picked()) g.group = now;
-    edited();
+    name.value = now || old;
+    markDirty(); renderStage();
   };
   for (const el of p.querySelectorAll('[data-b]')) el.onchange = () => {
     const all = picked(), b = Arrange.bounds(all), k = el.dataset.b, v = +el.value;
-    if (el.value === '' || !Number.isFinite(v)) return renderProps();
+    if (el.value === '' || !Number.isFinite(v)) return showNumbers();
     const to = { ...b, [k]: k === 'w' || k === 'h' ? Math.max(16, v) : v };
     if ($('square').checked && k === 'w') to.h = (b.h * to.w) / b.w;
     if ($('square').checked && k === 'h') to.w = (b.w * to.h) / b.h;
     Arrange.fit(all, b, to);
-    edited();
+    markDirty(); renderStage(); showNumbers();
   };
 }
 // A button: its label, the cockpit event it presses (pick from the list or type any name) and a Test button

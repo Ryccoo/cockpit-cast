@@ -119,6 +119,24 @@ test('a grid has cells of a sensible shape, and its rows are as the items stood'
   assert.deepEqual(['1', '2', '3', '4'].map((id) => [by(list, id).x < 600, by(list, id).y < 450]), [[true, true], [false, true], [true, false], [false, false]]);
 });
 
+test('columns, rows and grid one after the other: the order stays', () => {
+  const list = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, type: 'dial', x: (i % 3) * 400, y: Math.floor(i / 3) * 400, w: 400, h: 400 })), ids = list.map((g) => g.id), start = JSON.stringify(list);
+  for (const how of ['columns', 'grid', 'rows', 'grid', 'columns', 'rows', 'grid']) A.split(list, ids, how, { width: 1200, height: 800 });
+  assert.equal(JSON.stringify(list), start);
+});
+
+test('taken out of the middle of a group, an item is drawn after it: the list never says something else than the drawing', () => {
+  const list = ['a', 'b', 'c', 'd'].map((id) => ({ id, type: 'dial', x: 0, y: 0, w: 10, h: 10, ...(id === 'd' ? {} : { group: 'G' }) })), out = A.ungroup(list, ['b']);
+  assert.deepEqual(out.map((g) => g.id), ['a', 'c', 'b', 'd']);
+  assert.deepEqual(A.units(out).flat(), out);
+});
+
+test('the middle of a third is for the middle of an item only', () => {
+  assert.deepEqual(A.middles(1200, 3), [200, 600, 1000]);
+  assert.deepEqual(A.nearest([52, 202, 352], [0, 400], 7, [200]), { by: -2, at: 200 });
+  assert.equal(A.nearest([199, 299, 399], [0, 410], 7, [200]), null);
+});
+
 test('resizing several keeps them together: what touches still touches, and text grows too', () => {
   const list = [item('a', 100, 100, 33, 100), item('b', 133, 100, 34, 100), item('t', 167, 100, 33, 20, { type: 'label', options: { text: 'N', size: 20 } })];
   A.fit(list, A.bounds(list), { x: 100, y: 100, w: 150, h: 150 });

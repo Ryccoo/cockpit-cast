@@ -53,7 +53,8 @@
   }
   /// A group of one is none.
   const tidy = (gauges) => { const alone = new Set(units(gauges).filter((u) => u.length === 1).map(([g]) => g.id)); return ungroup(gauges, [...alone]); };
-  const ungroup = (gauges, ids) => gauges.map((g) => { if (!ids.includes(g.id) || !g.group) return g; const { group: _, ...loose } = g; return loose; });
+  /// These items out of their group. One from the middle of it is drawn right after the group then: nothing is between its items.
+  const ungroup = (gauges, ids) => units(gauges.map((g) => { if (!ids.includes(g.id) || !g.group) return g; const { group: _, ...loose } = g; return loose; })).flat();
 
   /// Moves the chosen entries of a list: to the end ('front'), one on ('forward'), one back ('backward') or to the
   /// start ('back').
@@ -122,17 +123,21 @@
       return { x, y, w: at(c + 1, cols, w) - x, h: at(r + 1, rows, h) - y };
     });
   }
-  /// Divides the whole layout between what is chosen, in the order it stands there now (left to right, or top to bottom).
+  /// Divides the whole layout between what is chosen, in the order it stands there now: row by row, each from left to right.
   /// A display fills its part (its picture keeps its own shape in it), and so does a plate; all else keeps its shape and
   /// stands in the middle.
   function split(gauges, ids, how, layout, inside = false) {
-    const list = chosenUnits(gauges, ids, inside).map((u) => ({ u, b: bounds(u) })), mid = ({ b }, a) => (a === 'x' ? b.x + b.w / 2 : b.y + b.h / 2);
-    if (how === 'grid') {
-      // Rows first: those whose middle is inside the first one's height stand beside it.
-      const left = [...list].sort((a, b) => mid(a, 'y') - mid(b, 'y')), sorted = [];
-      while (left.length) { const { b } = left[0], row = left.filter((o) => mid(o, 'y') <= b.y + b.h); sorted.push(...row.sort((a, c) => mid(a, 'x') - mid(c, 'x'))); left.splice(0, left.length, ...left.filter((o) => !row.includes(o))); }
-      list.splice(0, list.length, ...sorted);
-    } else list.sort((a, b) => mid(a, how === 'columns' ? 'x' : 'y') - mid(b, how === 'columns' ? 'x' : 'y'));
+    const mid = ({ b }, a) => (a === 'x' ? b.x + b.w / 2 : b.y + b.h / 2), list = [];
+    let left = chosenUnits(gauges, ids, inside).map((u) => ({ u, b: bounds(u) })).sort((a, b) => mid(a, 'y') - mid(b, 'y'));
+    while (left.length) {
+      // Those whose middle is inside the height of the first one stand beside it.
+      const { b } = left[0], row = left.filter((o) => mid(o, 'y') <= b.y + b.h);
+      list.push(...row.sort((a, c) => mid(a, 'x') - mid(c, 'x')));
+      left = left.filter((o) => !row.includes(o));
+    }
+    // Side by side already, only not quite in line: from left to right.
+    const above = list.some((o) => list.some((p) => p !== o && mid(o, 'x') >= p.b.x && mid(o, 'x') <= p.b.x + p.b.w));
+    if (how === 'columns' && !above) list.sort((a, b) => mid(a, 'x') - mid(b, 'x'));
     cells(list.length, how, layout.width, layout.height).forEach((c, i) => {
       const { u, b } = list[i];
       if (u.length === 1 && ['glass', 'panel'].includes(u[0].type)) return Object.assign(u[0], c);
@@ -147,10 +152,15 @@
     const own = (size) => [0, size, ...Array.from({ length: parts - 1 }, (_, i) => (size * (i + 1)) / parts)];
     return { x: [...new Set([...own(layout.width), ...others.flatMap((g) => [g.x, g.x + g.w / 2, g.x + g.w])])], y: [...new Set([...own(layout.height), ...others.flatMap((g) => [g.y, g.y + g.h / 2, g.y + g.h])])] };
   }
-  /// The nearest line to one of these places, not farther than reach: { by: how far to move, at: the line }, or null.
-  function nearest(places, list, reach) {
+  /// The middle of each part of the layout, for the middle of an item: a gauge in the middle of the left third.
+  const middles = (size, parts) => Array.from({ length: parts }, (_, i) => (size * (i + 0.5)) / parts);
+  /// The nearest line to one of these places (start, middle and end of an item), not farther than reach: { by: how far to
+  /// move, at: the line }, or null. middles: lines for the middle only.
+  function nearest(places, list, reach, middles = []) {
     let best = null;
-    for (const p of places) for (const at of list) if (Math.abs(at - p) <= reach && (!best || Math.abs(at - p) < Math.abs(best.by))) best = { by: at - p, at };
+    const see = (p, at) => { if (Math.abs(at - p) <= reach && (!best || Math.abs(at - p) < Math.abs(best.by))) best = { by: at - p, at }; };
+    for (const p of places) for (const at of list) see(p, at);
+    for (const at of middles) see(places[1], at);
     return best;
   }
 
@@ -172,5 +182,5 @@
     return items;
   }
 
-  globalThis.CockpitArrange = { bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, nearest, copied, pasted };
+  globalThis.CockpitArrange = { bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, middles, nearest, copied, pasted };
 }

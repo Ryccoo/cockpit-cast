@@ -435,8 +435,8 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   - Draw a box around several items to move, resize or line them up together. **Group** keeps them together; a
     double-click reaches one item of a group. In the Insert window, tick several to insert them in one go.
   - **Columns**, **Rows** and **Grid** divide the layout between the selected items: two displays side by side, or three
-    thirds, without any sums. While you drag, items snap to the middle (or the thirds or quarters: **Guides**) of the
-    layout and to the edges of other items.
+    thirds, without any sums. While you drag, items snap to the middle of the layout (or to thirds or quarters:
+    **Guides**), to the middle of each part, and to the edges of other items.
   - **Copy and paste** also works from one layout to another: the items keep their place. **Undo** takes back any change.
   - The list at the left shows what is in front of what. Drag layouts in their list to put them in your own order.
 
@@ -449,9 +449,9 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
   set to *Screen N* follows these choices.
-  - **All aircraft:** the normal rules. Glass cockpits show what is chosen under *Glass*: a glass display, a layout, or
-    *Automatic* (the cockpit's own displays, PFD first). Other aircraft show the chosen layout. A layout chosen under
-    *Glass* shows in every cockpit that has one of its displays; the others show their own displays.
+  - **All aircraft:** the normal rules. Under *Glass cockpits*, choose a glass display, a layout, or *Automatic* (the
+    cockpit's own displays, PFD first). A layout shows there in every cockpit that has one of its displays; the others
+    show their own displays. Under *Other aircraft*, choose the layout for aircraft with round gauges.
   - **One column per aircraft** with its own choices: give any screen a layout or glass display for
     that aircraft, for example a layout made just for the TBM 930 on screen 2. Whenever that aircraft
     is loaded, those screens show it straight away; cells left on *Same as all aircraft* keep the
