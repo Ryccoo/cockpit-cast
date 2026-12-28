@@ -145,6 +145,16 @@ test('a typed number: the shape stays, nothing goes out of sight, and no size th
   for (const nothing of ['', 'abc', 'Infinity']) assert.equal(typed('w', nothing, true), '100,50,300,150');
 });
 
+test('a typed number for several items: the host takes each of them', () => {
+  const layout = { width: 1200, height: 800 };
+  const type = (list, ...typed) => { for (const [k, text, keep = false] of typed) { const b = A.bounds(list); A.fit(list, b, A.typed(b, k, text, keep, layout, list)); } return list; };
+  const pair = () => [item('a', 0, 0, 200, 200), item('b', 300, 300, 200, 200)];
+  for (const steps of [[['w', '2400'], ['x', '1190']], [['x', '1190'], ['w', '2400']], [['h', '1600'], ['y', '9999']], [['y', '790'], ['h', '9999']], [['x', '1190'], ['w', '9999', true]], [['x', '-9999'], ['w', '9999']]]) {
+    for (const g of type(pair(), ...steps)) assert.ok(g.x >= -1200 && g.x <= 2400 && g.y >= -800 && g.y <= 1600 && g.w >= 10 && g.w <= 2400 && g.h >= 10 && g.h <= 1600, `${JSON.stringify(steps)}: ${JSON.stringify(g)}`);
+  }
+  assert.deepEqual(type(pair(), ['x', '100']).map((g) => g.x), [100, 400]);
+});
+
 test('the middle of a third is for the middle of an item only', () => {
   assert.deepEqual(A.middles(1200, 3), [200, 600, 1000]);
   assert.deepEqual(A.nearest([52, 202, 352], [0, 400], 7, [200]), { by: -2, at: 200 });

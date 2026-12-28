@@ -1031,7 +1031,7 @@ function connect() {
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
-    else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
+    else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
     else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(m.id === putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); if (m.id === putThere) putThere = null; }
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
@@ -1052,7 +1052,7 @@ function onLayouts(list) {
   if (leaving === 'all' || (leaving && !layouts.some((l) => l.id === leaving))) { if (leaving === 'all') kept.clear(); if (leaving === 'all' || leaving === currentId) { currentId = null; dirty = false; } leaving = null; }
   for (const [id, k] of kept) if (textOf(k.draft) === textOf(layouts.find((l) => l.id === id))) kept.delete(id); // saved meanwhile
   // (One that another window deleted stays while there are changes to it, also one that is still being typed.)
-  if (currentId && !stored() && $('props').contains(document.activeElement)) document.activeElement.blur();
+  if (currentId && !stored() && !dirty && $('props').contains(document.activeElement)) sameField(() => document.activeElement.blur());
   if (!layouts.some((l) => l.id === currentId) && !(draft && dirty)) { dragging?.(); closeMenu(); currentId = layouts[0]?.id ?? null; draft = null; sel = []; }
   // (The same as it was, e.g. another layout was saved: a choice under way for something on it still finds it.)
   if (!draft || (!dirty && !saving && !asStored())) loadDraft();
@@ -1084,13 +1084,19 @@ function onLayoutSaved(id) {
     currentId = id;
     return loadDraft();
   }
+  const away = kept.get(id);
+  if (away?.saving) { // another layout was opened before this answer
+    if (JSON.stringify(away.draft) === away.sent) kept.delete(id);
+    else Object.assign(away, { base: textOf(layouts.find((l) => l.id === id)), sent: null, saving: false });
+    return renderLayouts();
+  }
   if (id !== currentId || !draft || sent === null) return;
   const asSent = JSON.stringify(draft) === sent;
   sent = null;
   saving = told = false;
   base = textOf(stored());
   // (Changed again meanwhile: that is still to be saved.)
-  if (asSent && !asStored()) return sameField(() => loadDraft(true));
+  if (asSent && !asStored()) return loadDraft(true);
   dirty = textOf(draft) !== base;
   renderToolbar();
   renderLayouts();
@@ -1100,6 +1106,7 @@ function noAnswer() {
   if (pendingSelect) putThere = null;
   pendingSelect = leaving = null;
   saving = false;
+  for (const k of kept.values()) k.saving = false;
   renderToolbar();
 }
 const AWAY = 'CockpitCast does not answer: nothing was saved. It connects again by itself; then try once more.';
@@ -1113,8 +1120,8 @@ function toEdit(l) {
 function keepDraft() {
   dragging?.();
   if (!draft || !dirty) return;
-  kept.set(currentId, { draft, undo, redo, base });
-  showErr(`"${draft.name}" is not saved yet (*). Your changes stay with it: open it again to go on, or to save them.`, true);
+  kept.set(currentId, { draft, undo, redo, base, sent, saving });
+  if (!saving || JSON.stringify(draft) !== sent) showErr(`"${draft.name}" is not saved yet (*). Your changes stay with it: open it again to go on, or to save them.`, true);
 }
 /// Opens the layout currentId. keep: the steps for Undo stay (it is the same layout still).
 function loadDraft(keep = false) {
@@ -1127,13 +1134,14 @@ function loadDraft(keep = false) {
   if (back) ({ undo, redo } = back);
   else if (!keep) { undo = []; redo = []; }
   base = back?.base ?? textOf(l);
-  sent = null;
+  sent = back?.sent ?? null;
+  saving = back?.saving ?? false;
+  told = false;
   dirty = !!back && changedHere();
-  saving = told = false;
   disarm(); // "Delete?" was asked about another one
   stillThere();
   renderAll();
-  if (back) elsewhere();
+  if (back && !saving) elsewhere();
 }
 /// Only what the draft still has can be selected.
 function stillThere() {
@@ -1667,9 +1675,16 @@ $('btnSave').onclick = save;
 function saveTyped() { sameField(() => { document.activeElement?.blur?.(); save(); }); }
 /// The field with the focus has it afterwards too, also when it was made anew: the next key is not meant for the selected item.
 function sameField(run) {
-  const fields = () => [...$('props').querySelectorAll('input, select, textarea')], at = document.activeElement, i = fields().indexOf(at);
+  const fields = () => [...$('props').querySelectorAll('input, select, textarea')], at = document.activeElement, i = fields().indexOf(at), { selectionStart: from, selectionEnd: to } = at;
   run();
-  if (document.activeElement !== at) (at.isConnected ? at : fields()[i])?.focus();
+  if (document.activeElement === at) return;
+  if (at.isConnected) return at.focus();
+  const now = fields()[i];
+  if (now?.type !== at.type) return;
+  now.focus();
+  // The cursor too. (A field for a number does not tell where it is: there it goes to the end.)
+  if (typeof from === 'number') now.setSelectionRange(from, to);
+  else if (now.type === 'number') { const text = now.value; now.value = ''; now.value = text; }
 }
 // (Revert is a step like any other: Undo brings the changes back.)
 $('btnRevert').onclick = () => {
@@ -2351,7 +2366,14 @@ function componentOf(g) {
   return [() => it().options, (values) => { const { options } = it(); options.values = { ...options.values, ...values }; markDirty(`values ${g.id}`); renderStage(); }];
 }
 
+let propsOf = '';             // the layout and the items that the settings are about
+/// The settings at the right. Made again for the same items, the field with the focus keeps it.
 function renderProps() {
+  const now = `${currentId} ${sel}`, same = now === propsOf;
+  propsOf = now;
+  if (same) sameField(drawProps); else drawProps();
+}
+function drawProps() {
   const p = $('props');
   if (!draft) { p.innerHTML = ''; return; }
   const g = only(), many = !g && sel.length > 0;
@@ -2442,7 +2464,7 @@ function renderProps() {
       if (v) r[dir] = v; else delete r[dir];
       if (ring === 'inner' && !r.inc && !r.dec) delete g.options.inner;
     }
-    markDirty(); renderStage(); renderProps();
+    markDirty(); renderStage(); setTimeout(renderProps); // (after Tab: first the focus is in the next field)
   };
   const test = $('bTest');
   if (test) test.onclick = () => {
@@ -2518,8 +2540,9 @@ function wireMany(p) {
   };
   for (const el of p.querySelectorAll('[data-b]')) el.onchange = () => {
     const all = picked(), b = Arrange.bounds(all);
-    Arrange.fit(all, b, Arrange.typed(b, el.dataset.b, el.value, $('square').checked, draft));
-    markDirty(); renderStage(); showNumbers();
+    const to = Arrange.typed(b, el.dataset.b, el.value, $('square').checked, draft, all);
+    if (textOf(to) !== textOf(b)) { Arrange.fit(all, b, to); markDirty(); renderStage(); }
+    showNumbers();
   };
 }
 // A button: its label, the cockpit event it presses (pick from the list or type any name) and a Test button

@@ -182,14 +182,17 @@
     return items;
   }
 
-  /// Where a box goes when this is typed as its x, y, w or h: never out of sight, and no larger than the host takes.
-  function typed({ x, y, w, h }, k, text, keepShape, { width: W, height: H }) {
-    const to = { x, y, w, h }, v = Number(text);
+  /// Where a box goes when this is typed as its x, y, w or h: never out of sight, and nothing that the host refuses, also not
+  /// for the items in the box.
+  function typed({ x, y, w, h }, k, text, keepShape, { width: W, height: H }, items = []) {
+    const to = { x, y, w, h }, v = Number(text), farX = Math.max(0, ...items.map((g) => g.x - x)), farY = Math.max(0, ...items.map((g) => g.y - y));
     if (text === '' || !Number.isFinite(v)) return to;
-    if (k === 'x') to.x = Math.round(clamp(v, Math.max(-W, 10 - w), W - 10));
-    else if (k === 'y') to.y = Math.round(clamp(v, Math.max(-H, 10 - h), H - 10));
+    if (k === 'x') to.x = Math.round(clamp(v, Math.max(-W, 10 - w), Math.min(W - 10, 2 * W - farX)));
+    else if (k === 'y') to.y = Math.round(clamp(v, Math.max(-H, 10 - h), Math.min(H - 10, 2 * H - farY)));
     else {
-      const mine = k === 'w', f = clamp(v / to[k], 10 / (keepShape ? Math.min(w, h) : to[k]), Math.min(keepShape || mine ? (2 * W) / w : Infinity, keepShape || !mine ? (2 * H) / h : Infinity));
+      // (One less for the last item: its place is rounded.)
+      const mine = k === 'w', most = (size, at, far, all) => Math.min((2 * all) / size, far ? (2 * all - 1 - at) / far : Infinity);
+      const f = clamp(v / to[k], 10 / (keepShape ? Math.min(w, h) : to[k]), Math.min(keepShape || mine ? most(w, x, farX, W) : Infinity, keepShape || !mine ? most(h, y, farY, H) : Infinity));
       if (keepShape || mine) to.w = Math.round(w * f);
       if (keepShape || !mine) to.h = Math.round(h * f);
     }
