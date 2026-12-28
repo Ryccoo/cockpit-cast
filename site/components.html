@@ -92,9 +92,9 @@
         <li>Add more the same way. Drag them where you want them; the plate grows when it is full.</li>
         <li>Press <span class="ui">Try it</span>, with <span class="ui">Live data</span> on: the mouse is now a finger, and a click moves the switch in the cockpit. With <span class="ui">Demo</span> nothing goes to the sim.</li>
         <li>Choose <span class="ui">Put on a layout…</span> › <i>A new layout</i>. This saves the panel and makes a layout with it.</li>
-        <li>In <span class="ui">Screens</span>, choose that layout for a screen: see <a href="#screen">Put it on a screen</a>.</li>
+        <li>In <span class="ui">Screens</span>, choose that layout for a screen and press <span class="ui">Save</span>: see <a href="#screen">Put it on a screen</a>.</li>
       </ol>
-      <div class="tip"><b>Only one switch?</b> Then you need no panel. In <span class="ui">Layouts</span>, press <span class="ui">Insert gauge, display or component…</span> and take it from there.</div>
+      <div class="tip"><b>Only one switch?</b> Then you need no panel. In <span class="ui">Layouts</span>, press <span class="ui">Insert gauge, display or component…</span> and take it from there. For a selector that does not have three positions, make it in <span class="ui">Components</span> first: only there you can add and remove positions.</div>
     </section>
 
     <section id="find">
@@ -106,13 +106,13 @@
         <li>Move the control in the sim. <b>Move it through all its positions</b>, so that CockpitCast learns the value of each one.</li>
         <li>Click it in the green box.</li>
       </ol>
-      <p>A <b>selector</b> gets one position for each value it saw, 10 at most. Then write what each position is called: LEFT, BOTH, RIGHT. Add or remove positions with <span class="ui">+ Add a position</span> and <span class="ui">×</span>.</p>
-      <p>Below the green box are all controls the aircraft tells about, and values that every aircraft has. The search field finds them by name: <i>fuel</i>, <i>light</i>, <i>gear</i>.</p>
+      <p>In the builder, a <b>selector</b> gets one position for each value it saw. (It can have 10 at most: with more, its positions stay as they were.) Then write what each position is called: LEFT, BOTH, RIGHT. Add or remove positions with <span class="ui">+ Add a position</span> and <span class="ui">×</span>.</p>
+      <p>Below the green box are all controls the aircraft tells about. When you look for a value or an event, the ones that every aircraft has are there too. The search field finds them by name: <i>fuel</i>, <i>light</i>, <i>gear</i>.</p>
       <h3>When it does not come up</h3>
       <ul>
         <li><b>More than one thing moves.</b> The last one that moved is on top. Move your switch once more.</li>
         <li><b>Nothing comes up.</b> Some aircraft, often add-on airliners, keep a switch in a variable of their own (an <code>L:</code> variable), which the sim does not announce. The guide of the add-on often has a list of names: <a href="#type">type it yourself</a>.</li>
-        <li><b>Another aircraft, another name.</b> The names of controls belong to one aircraft. The beacon switch of one may not work in another. The gear lever, the flap lever and the parking brake under <span class="ui">Add</span> are made for all aircraft.</li>
+        <li><b>Another aircraft, another name.</b> The names of controls belong to one aircraft. The beacon switch of one may not work in another. The gear lever and the parking brake under <span class="ui">Add</span> are made for all aircraft. The flap lever has four positions (UP, 10, 20, FULL), as in a Cessna 172: for other flaps, <span class="ui">Take it apart</span> and change them.</li>
       </ul>
     </section>
 
@@ -129,7 +129,7 @@
           <tr><td>Something that works while you hold it: starter, test</td><td><i>Button to hold</i></td></tr>
           <tr><td>A knob you turn: heading, altitude</td><td><i>Knob to turn</i> (tap it, then drag)</td></tr>
           <tr><td>A lever or a dimmer</td><td><i>Lever to slide</i></td></tr>
-          <tr><td>Gear, flaps, parking brake</td><td><i>Landing gear lever and lights</i>, <i>Flap lever</i>, <i>Parking brake</i>: they work without a choice</td></tr>
+          <tr><td>Gear, flaps, parking brake</td><td><i>Landing gear lever and lights</i>, <i>Flap lever</i>, <i>Parking brake</i>: they work without a choice (the flap lever is made for flaps with four positions)</td></tr>
           <tr><td>Something you only read</td><td><i>Lit words</i>, <i>Number with a name</i>, <i>Round gauge</i>, <i>Two bars</i>, <i>Strip of numbers</i>, <i>Landing gear lights</i></td></tr>
         </tbody>
       </table></div>
@@ -144,7 +144,7 @@
         <thead><tr><th>Write</th><th>It does</th></tr></thead>
         <tbody>
           <tr><td><code>K:AP_MASTER</code></td><td>A key event of the sim. Best for what every aircraft has: autopilot, gear, flaps</td></tr>
-          <tr><td><code>K:PARKING_BRAKE_SET:1</code></td><td>The same with a number; up to five, with <code>:</code> between them</td></tr>
+          <tr><td><code>K:PARKING_BRAKE_SET:1</code></td><td>The same with a whole number; up to five, with <code>:</code> between them</td></tr>
           <tr><td><code>B:LIGHTING_BEACON_1:1</code></td><td>Puts a control of the aircraft in a position</td></tr>
           <tr><td><code>B:LIGHTING_BEACON_1:!</code></td><td>Switches it over: on, off, on</td></tr>
           <tr><td><code>B:SOME_KNOB:+=5</code> <code>B:SOME_KNOB:-=5</code></td><td>Turns it by a number</td></tr>
@@ -184,9 +184,11 @@
         <li>Add a <i>Push button</i> and write its name.</li>
         <li>Press <span class="ui">Take it apart</span>. The button is now a part (what you see) and a touch area (what a finger does).</li>
         <li>At the left, under <span class="ui">Touch areas</span>, click <i>Press</i>.</li>
-        <li>Under <span class="ui">When pressed</span>, press <span class="ui">+ Add</span> for each event, eight at most. They are sent in this order.</li>
+        <li>Under <span class="ui">When pressed</span> is still the event the button came with: <code>K:AP_MASTER</code>, the autopilot. Remove it with <span class="ui">×</span>.</li>
+        <li>Press <span class="ui">+ Add</span> for each event of your own, eight at most, and choose or type it in the window that opens. They are sent in this order.</li>
+        <li>At the left, click <i>Button</i> and change <span class="ui">Lit when</span>: it still follows the autopilot.</li>
       </ol>
-      <p><span class="ui">When let go</span> has the events for the moment you lift your finger, and <span class="ui">Held: again each (ms)</span> repeats them while you hold.</p>
+      <p><span class="ui">When let go</span> has the events for the moment you lift your finger. <span class="ui">Held: again each (ms)</span> sends the events of <i>When pressed</i> again and again while you hold; it works only when <i>When let go</i> is empty.</p>
     </section>
 
     <section id="design">
@@ -202,15 +204,15 @@
 
     <section id="settings">
       <h2>One design, many switches</h2>
-      <p>You built a switch and need it ten times, each with another name and another control? Give it <b>settings</b>: <span class="ui">Component</span> › <span class="ui">Settings for one design with many uses</span> › <span class="ui">+ Add a setting</span>. In its parts and events, write <code>$</code> and the setting's short name in place of the text or control. On a layout or a panel, each copy then asks for its own. This is how the ready-made ones work: open one to look at it.</p>
+      <p>You built a switch and need it ten times, each with another name and another control? Give it <b>settings</b>: <span class="ui">Component</span> › <span class="ui">Settings for one design with many uses</span> › <span class="ui">+ Add a setting</span>. Choose its <span class="ui">Kind</span>: <i>Text</i> for the name, <i>Cockpit control</i> for the control. In the parts and events, write <code>$</code> and the setting's short name in place of the text or control. On a layout or a panel, each copy then has its own. This is how the ready-made ones work: open one to look at it.</p>
       <p>How to write them is in the <a href="https://github.com/Ryccoo/cockpit-cast/blob/main/docs/components.md#settings-one-component-for-many-switches">full reference</a>.</p>
     </section>
 
     <section id="screen">
       <h2>Put it on a screen</h2>
       <ol>
-        <li>In the builder, <span class="ui">Put on a layout…</span> puts the component on a new layout or on one you have. On the layout you can move it, change its size and add gauges or glass displays.</li>
-        <li>In <span class="ui">Screens</span>, choose the layout for a screen. <b>In an aircraft with glass displays</b> (a G1000 Cessna), screens show those first: choose your layout in the column of that aircraft. See <a href="guides.html#aircraft">Per-aircraft screens</a>.</li>
+        <li>In the builder, <span class="ui">Put on a layout…</span> puts the component on a new layout or on one you have. On the layout you can move it, change its size and add gauges or glass displays. Then press <span class="ui">Save</span> there.</li>
+        <li>In <span class="ui">Screens</span>, choose the layout for a screen. <b>In an aircraft with glass displays</b> (a G1000 Cessna), screens show those first: choose your layout in the column of that aircraft. Press <span class="ui">Save</span>. See <a href="guides.html#aircraft">Per-aircraft screens</a>.</li>
         <li>Open the screen: on <a href="guides.html#local">a monitor of the sim PC</a>, in <a href="guides.html#browser">a web browser</a> on a tablet, or in <a href="guides.html#devices">the display app</a>.</li>
         <li>A device other than the sim PC also needs your permission to press: <span class="ui">Devices</span> › <span class="ui">Allow control</span>, once per device.</li>
       </ol>
@@ -241,6 +243,7 @@
         <li>Is <span class="ui">Settings</span> › <span class="ui">Cockpit controls</span> on? Is the device allowed in <span class="ui">Devices</span>?</li>
         <li>In the builder, is <span class="ui">Live data</span> on? In <span class="ui">Demo</span> nothing goes to the sim.</li>
         <li>Press <span class="ui">▶</span> beside the event. If the cockpit does not move, the name is wrong for this aircraft: use <span class="ui">Find…</span> again.</li>
+        <li>A switch or a selector has no <span class="ui">▶</span>. Look at the value under <span class="ui">Control in the cockpit</span> while you move the switch in the cockpit. If it stays the same, use <span class="ui">Find…</span> again.</li>
       </ul>
       <h3>The switch goes back at once</h3>
       <p>Hardware on your desk may hold it: a switch or lever that sends its position again and again (often flaps) puts the cockpit back.</p>

@@ -186,8 +186,8 @@ Installed copies update themselves; there is no need to download a new installer
   source show that a new release exists but do not install it.
 - **Beta versions** (for testers): test versions published before a release. Nobody gets them unless
   they switch them on: *Beta versions* in the CockpitCast window's Settings (on the sim PC), and
-  *Settings > Updates > Get beta versions* in the display app. A beta updates to the final release by
-  itself.
+  *Settings > Updates > Get beta versions* in the display app. When the final release is out, a beta
+  offers it like any other update.
 
 To build from source instead, follow the quick start below.
 

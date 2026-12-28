@@ -27,8 +27,9 @@ This is the full reference. New to it? Start with the
    light, a gauge.
 3. For a switch, CockpitCast asks which control of the cockpit it moves. **Move that control in the cockpit** and click
    it in the list. Move a switch through all its positions: CockpitCast then knows their values too. (Without a flight,
-   close the window and choose it later with **Find…**.) A gear lever, a flap lever or a parking brake works at once: it
-   is the same in every aircraft.
+   close the window and choose it later with **Find…**.) A gear lever or a parking brake works at once: it is the same
+   in every aircraft. So does the flap lever, for flaps with four positions (UP, 10, 20, FULL): for others, **Take it
+   apart** and change them.
 4. Write its name, and drag it where you want it. The panel grows when it is full, or when you put something over its
    edge. **Selector** has a list of positions: add or remove some, and write what each is called.
 5. **Try it:** the mouse is now a finger. A knob is tapped first; then a drag up or to the right is more. With **Demo**
