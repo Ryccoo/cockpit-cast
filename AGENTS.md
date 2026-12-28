@@ -278,15 +278,15 @@ say so, and start the installed CockpitCast again when the user wants to fly.
 - A message between parts changed: update `docs/protocol.md`, both ends, and the smoke test.
 - Something users see or set changed: update the README (and the window's Help text if it is a fix).
 - A new setting or environment switch: document it in `docs/development.md` or the README.
-- Versions live in three places that must match: `host/package.json`, `client/pubspec.yaml`,
-  `client/lib/about.dart` (the release workflow checks).
+- The version is in six files that must match: they are named in `docs/development.md`, "Making a release".
 
 ## Commits and pull requests
 
 - One topic per commit. The message says what changed and why, in plain sentences.
 - Run the tests before committing. Do not commit build output, logs, `node_modules` or local settings.
 - `main` is protected: every change goes through a branch and a pull request.
-- Do not push, tag or publish a release unless the maintainer asked for it.
+- Do not push, tag or publish a release unless the maintainer asked for it. How a beta or a release is made, step by
+  step with the commands: `docs/development.md`, "Making a release". Follow that list; do not work it out again.
 - No links to private sessions or chats, and no advertising lines of a coding tool, in commits, pull
   requests, issues or files.
 - First-time contributors sign the [CLA](CLA.md) (the CLA check on the pull request says how; `.github/cla.mjs`).

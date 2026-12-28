@@ -157,26 +157,76 @@ be built with a higher version (host/package.json, client/pubspec.yaml and clien
 - `config/displays.json` (built-in displays) feeds both the hook build and the host. Learned displays
   need no rebuild: the host sends the hook its table at runtime.
 - The hook is the stock `BaseInstrument.js` with our code appended: rebuild it after every sim update.
-- The version is in three places: `host/package.json`, `client/pubspec.yaml` and `client/lib/about.dart`
-  (`appVersion`, which the client's updater compares). The release workflow refuses a tag that differs.
+- The version is in six files, see [Making a release](#making-a-release). The release workflow refuses a tag that
+  differs from `host/package.json`, `client/pubspec.yaml` or `client/lib/about.dart` (`appVersion`, which the client's
+  updater compares).
+
+## Making a release
+
+Only when the maintainer asks for it. The same steps for a beta (`0.6.0-beta.4`) and a release (`0.6.0`); the
+commands are for Git Bash, with `gh` logged in.
+
+1. **Before.** Everything that belongs in it is merged. The README, `docs/protocol.md` and `site/guides.html` describe
+   it; in the guide, what only a beta has is marked `<span class="badge">Beta</span>`. For a release, take those marks away.
+2. **The version**, on a branch of its own. It is in six files; the number after the `+` in `client/pubspec.yaml`
+   goes up by one each time.
+
+   ```
+   git checkout main && git pull && git checkout -b release-0.6.0-beta.4
+   sed -i 's/0\.6\.0-beta\.3+24/0.6.0-beta.4+25/; s/0\.6\.0-beta\.3/0.6.0-beta.4/' client/lib/about.dart \
+     client/pubspec.yaml host/package.json host/package-lock.json installer/client.iss installer/host.iss
+   git diff --stat        # 6 files, 7 lines
+   ```
+
+   Commit it as "Version 0.6.0-beta.4", push, open a pull request with that title, wait for its checks
+   (`gh pr checks <number> --watch`), and merge it (`gh pr merge <number> --merge`).
+3. **The tag**, on the merged `main`. It starts the release workflow, which runs all tests again, builds, and publishes
+   (about 10 minutes). A tag with a suffix becomes a pre-release.
+
+   ```
+   git checkout main && git pull
+   git tag v0.6.0-beta.4 && git push origin v0.6.0-beta.4
+   sleep 10               # until the run is in the list
+   gh run watch $(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId') --exit-status
+   ```
+
+4. **The notes.** GitHub lists the pull requests. Put above that, for users: what is new, what is fixed, whether saved
+   layouts stay as they are, and whether the display app must be updated too.
+
+   ```
+   gh release view v0.6.0-beta.4 --json body -q .body > list.md
+   cat new.md list.md > notes.md && gh release edit v0.6.0-beta.4 --notes-file notes.md
+   ```
+
+5. **Check it.** Nine files are attached; a beta is marked as a pre-release and the latest release is still the last one
+   that is not a beta; the website shows the new text (`pages.yml` publishes it after a merge that changes `site/` or
+   `docs/images/`).
+
+   ```
+   gh release view v0.6.0-beta.4 --json isPrerelease,assets -q '.isPrerelease, (.assets | length)'
+   gh release view --json tagName -q .tagName        # without a tag: the latest
+   ```
+
+6. **Afterwards.** Answers on issues or in the forum only when the maintainer asks. When a step here was wrong or
+   missing, correct this list.
+
+If the workflow fails before it publishes: correct the cause with a pull request, then move the tag
+(`git tag -f`, `git push -f origin <tag>`). Never move the tag of a release that is published: make the next version.
 
 ## Beta releases
 
-A beta is a test version for your own machines (and testers) before everyone gets it.
+A beta is a test version for your own machines (and testers) before everyone gets it. How to make one:
+[Making a release](#making-a-release).
 
-1. Set the version to e.g. `0.2.5-beta.1` in the three places (`host/package.json`,
-   `client/pubspec.yaml` as `0.2.5-beta.1+N`, `client/lib/about.dart`), commit, and push the tag
-   `v0.2.5-beta.1`.
-2. The release workflow publishes it as a GitHub **pre-release**. GitHub's "latest release" never
-   returns a pre-release, so the website's download buttons and normal copies' update checks keep
-   offering the last release.
-3. Copies with beta versions switched on see it and update to it:
-   - host: the *beta versions* switch on the monitor page (sim PC only); saved in
-     `%LOCALAPPDATA%\CockpitCast\update-settings.json`, or `COCKPITCAST_UPDATE_CHANNEL=beta`;
-   - display app: *Settings > Updates > Get beta versions*.
-   They read the release list (`/releases`) instead of `/releases/latest` and take the newest version.
-4. When it's good, set the version to `0.2.5` and tag `v0.2.5`. A beta counts as older than its
-   release (`0.2.5-beta.1 < 0.2.5`, as in semver; `beta.2 < beta.10`), so beta copies update to it too.
+- GitHub's "latest release" never returns a pre-release, so the website's download buttons and normal copies'
+  update checks keep offering the last release.
+- Copies with beta versions switched on see it and update to it:
+  - host: the *beta versions* switch on the monitor page (sim PC only); saved in
+    `%LOCALAPPDATA%\CockpitCast\update-settings.json`, or `COCKPITCAST_UPDATE_CHANNEL=beta`;
+  - display app: *Settings > Updates > Get beta versions*.
+  They read the release list (`/releases`) instead of `/releases/latest` and take the newest version.
+- A beta counts as older than its release (`0.2.5-beta.1 < 0.2.5`, as in semver; `beta.2 < beta.10`), so beta
+  copies update to the release too.
 
 The order is in `newer()` (`host/src/updater.mjs`) and `newerVersion()` (`client/lib/updater.dart`),
 tested in `client/test/version_test.dart`.
