@@ -190,6 +190,10 @@ const depends = (c, what) => what(c) || c.parts.some((p) => p.type === 'group' &
 const hasPage = (c) => c.fields.some((f) => f.kind === 'layout'), hasOthers = (c) => Array.isArray(c.also) && c.also.length > 0;
 /// The same component, its page buttons with the layouts that page(id) gives.
 const withPages = (c, page) => ({ ...c, fields: c.fields.map((f) => (f.kind === 'layout' ? { ...f, value: page(f.value) } : f)), parts: c.parts.map((p) => (p.type === 'group' ? withPages(p, page) : p)) });
+// A page written out in an event, in a component or a button of a layout.
+const PAGE_EVENT = /"CC:PAGE:([A-Za-z0-9_-]{1,64})"/g;
+const pageEvents = (x) => [...JSON.stringify(x).matchAll(PAGE_EVENT)].map((m) => m[1]);
+const withPageEvents = (x, page) => JSON.parse(JSON.stringify(x).replace(PAGE_EVENT, (_m, id) => `"CC:PAGE:${page(id)}"`));
 /// The layouts that the page buttons in a component go to.
 const pagesIn = (c, values = {}) => [...c.fields.flatMap((f) => (f.kind === 'layout' ? [values[f.id] ?? f.value] : [])), ...c.parts.flatMap((p) => (p.type === 'group' ? pagesIn(p) : []))].filter(Boolean);
 
@@ -323,7 +327,7 @@ export class ComponentStore extends LayoutStore {
   withTheirPages(layouts, all) {
     const out = [...layouts];
     for (const l of out) {
-      const pages = l.gauges.flatMap((g) => { const c = g.type === 'component' && this.get(g.options.component); return c ? valuesIn(g.options).flatMap((values) => pagesIn(c, { ...g.options.values, ...values })) : []; });
+      const pages = l.gauges.flatMap((g) => { const c = g.type === 'component' && this.get(g.options.component); return [...pageEvents([g, c || null]), ...(c ? valuesIn(g.options).flatMap((values) => pagesIn(c, { ...g.options.values, ...values })) : [])]; });
       for (const id of pages) { const next = !out.some((x) => x.id === id) && all.find((x) => x.id === id); if (next) out.push(next); }
     }
     return out;
@@ -382,8 +386,8 @@ export class ComponentStore extends LayoutStore {
     const kinds = new Map(cs.map((c, i) => [component.put[i], new Set(c.fields.filter((f) => f.kind === 'layout').map((f) => f.id))]));
     const goes = (g) => { const own = kinds.get(g.options?.component); return own?.size ? { ...g, options: withValues(g.options, (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, own.has(k) ? page(v) : v]))) } : g; };
     // Then each store is written and told once.
-    this.saveAll(component.fresh.map((c) => withPages(c, page)));
-    try { layouts.saveAll(layout.fresh.map((l) => ({ ...l, gauges: l.gauges.map(goes) }))); } catch (e) {
+    this.saveAll(component.fresh.map((c) => withPageEvents(withPages(c, page), page)));
+    try { layouts.saveAll(layout.fresh.map((l) => withPageEvents({ ...l, gauges: l.gauges.map(goes) }, page))); } catch (e) {
       if (this.layouts !== before[0]) try { this.persist(...before); } catch (x) { log.warn(`the components of a file whose layouts could not be saved stay here: ${x.message}`); }
       throw e;
     }

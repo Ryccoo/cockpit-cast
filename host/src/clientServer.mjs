@@ -526,7 +526,8 @@ export class ClientServer {
       case 'press': { // a button on a CockpitCast screen: { event: 'AS1000_PFD_SOFTKEYS_3' }, or { events: [...] } of one touch
         const all = [].concat(msg.events ?? msg.event), page = all.find(isPage), rest = page === undefined ? all : all.filter((e) => !isPage(e));
         const refuse = (why) => this.send(c, { type: 'pressRefused', event: eventName(all[0]), message: why });
-        if (rest.length && !this.justTurned(c)) {
+        if (this.justTurned(c)) break;
+        if (rest.length) {
           const why = this.control ? this.control.press(c, page === undefined ? msg.events ?? msg.event : rest) : 'pressing cockpit controls is not available';
           // Quietly dropped when pressed too fast (a knob turned quickly): the next press gets through.
           if (why && why !== 'too many presses') refuse(why);
@@ -537,7 +538,7 @@ export class ClientServer {
       }
       case 'hold': { // a control held down on a component: { id, down: [events], up: [events] }
         if (this.justTurned(c)) break;
-        const why = this.control ? this.control.hold(c, msg) : 'pressing cockpit controls is not available';
+        const why = [].concat(msg.down, msg.up).some(isPage) ? 'This button goes to a page and also has something under "When let go". Remove that: only one of the two works.' : this.control ? this.control.hold(c, msg) : 'pressing cockpit controls is not available';
         if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: eventName(msg.down?.[0]), message: why });
         break;
       }
@@ -596,7 +597,8 @@ export class ClientServer {
     return why;
   }
 
-  /// The second tap of a double tap on a page button lands on whatever the new page has there: it presses nothing.
+  /// The second tap of a double tap on a page button lands on whatever the new page has there: it presses nothing, and
+  /// turns no page.
   justTurned(c) {
     return Date.now() - (this.turned.get(c.screen) ?? 0) < TURN_MS;
   }

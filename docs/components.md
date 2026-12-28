@@ -86,6 +86,7 @@ The button of the page you see is lit, so you can put the same row of buttons on
 - It changes nothing in the sim. It works with *Cockpit controls* off, and on devices that may not press.
 - The screen goes back to its normal content with another aircraft, when the sim closes, and when you choose something
   else for it in **Screens**.
+- A button that goes to a page cannot also have something under **When let go**.
 - It needs a screen. A device that shows a layout of its own choice (not *Screen 1*, *Screen 2*…) has no pages.
 - A screen that shows only a glass display has no place for a button. Put the display and the button on a layout, and choose
   that layout for the screen.

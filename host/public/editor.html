@@ -2753,7 +2753,7 @@ function putOnLayout(id, component) {
   putThere = id;
   showErr('It is on the layout. Drag it to its place, then Save.', true);
 }
-window.addEventListener('componentschanged', () => { if (document.body.dataset.tab === 'layouts') { renderStage(); renderProps(); } if ($('insert').classList.contains('open')) renderInsert(); });
+window.addEventListener('componentschanged', () => { if (document.body.dataset.tab === 'layouts') { renderStage(); Designer.afterTyping(renderProps); } if ($('insert').classList.contains('open')) renderInsert(); });
 
 // ---- keyboard ----
 window.addEventListener('keydown', (e) => {

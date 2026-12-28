@@ -487,7 +487,8 @@ builder to put them on panels of your own, for any aircraft:
 - **One layout for all your aircraft:** a switch can have another control in each aircraft.
 - **Export and import** components and layouts as a file.
 
-They work in the browser, in the display app and on local screens. Touching them needs *Cockpit controls*, as above.
+They work in the browser, in the display app and on local screens. Touching them needs *Cockpit controls*, as above
+(not for lights and page buttons).
 How to build one, step by step with pictures: [cockpitcast.ludvigh.dev/components.html](https://cockpitcast.ludvigh.dev/components.html).
 Everything in detail: [docs/components.md](docs/components.md).
 

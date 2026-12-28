@@ -31,6 +31,9 @@ test('an aircraft nobody named: the first whose controls it has, also one that w
 test('an aircraft with none of them: one that may work there, not one made for another aircraft', () => {
   assert.equal(which(use([['L:A', 'a'], ['L:ANY']]), cockpit('new', ['Z'])), 2);
   assert.equal(which(use([['L:A', 'a']]), cockpit('new', ['Z'])), 0, 'none: its own ones, which say what is missing');
+  // Its own one is an L: name too, made for another aircraft.
+  assert.equal(which(use([['L:NEXT']], ['a']), cockpit('new', ['Z']), { control: 'L:A' }), 1);
+  assert.equal(which(use([['L:NEXT', 'b']], ['a']), cockpit('new', ['Z']), { control: 'L:A' }), 0);
 });
 test('not known yet what the aircraft has, no aircraft, or nothing for others: its own ones', () => {
   const u = use([['B:X'], ['L:A', 'a']]);
@@ -126,6 +129,36 @@ test('the second tap of a double tap presses nothing on the new page', async (t)
   h.later(); a.say({ type: 'press', event: 'H:X' });
   assert.deepEqual(h.pressed, ['H:Y', 'H:X']);
 });
+test('a double tap where the new page has a page button too: it stays on the new page', async (t) => {
+  const h = await make(t), a = h.device({ screen: '1' });
+  a.turn('two');
+  assert.deepEqual(a.turn(''), []);
+  assert.equal(h.shown()[0], 'two');
+  let told = 0;
+  h.screens.on('change', () => told++);
+  for (let i = 0; i < 500; i++) a.turn(i % 2 ? 'two' : 'three');
+  assert.equal(told, 0, 'and nobody can make the screens change all the time');
+  h.later(); a.turn('');
+  assert.equal(h.shown()[0], 'home');
+});
+test('a page stays while a display of the cockpit goes dark, and other screens change', async (t) => {
+  const h = await make(t), a = h.device({ screen: '1' });
+  h.layouts.save(layout('glass', { id: 'g', type: 'glass', x: 0, y: 0, w: 90, h: 90, options: { display: 'pfd' } }));
+  const present = new Set(['pfd']);
+  h.screens.hook.present = () => present;
+  h.screens.registry.get = (id) => (id === 'pfd' ? { id, primary: true, tags: ['PFD'] } : null);
+  h.screens.setAssignments([{ id: '1', name: '1', glassLayout: 'glass' }, { id: '2', name: '2', steam: 'home' }]);
+  assert.equal(h.shown()[0], 'glass');
+  a.turn('two');
+  present.clear(); h.screens.update();
+  assert.equal(h.shown()[0], 'two');
+  present.add('pfd'); h.screens.update();
+  assert.equal(h.shown()[0], 'two');
+  h.screens.setAssignments([{ id: '1', name: 'other name', glassLayout: 'glass' }, { id: '2', name: '2', steam: 'three' }]);
+  assert.equal(h.shown()[0], 'two', 'nobody chose anything else for this one');
+  h.later(); a.turn('');
+  assert.equal(h.shown()[0], 'glass');
+});
 test('a page goes away with another aircraft, another choice, the sim closed, or when its layout is deleted', async (t) => {
   const h = await make(t), a = h.device({ screen: '1' }), turned = () => { h.later(); a.turn('two'); assert.equal(h.shown()[0], 'two'); };
   turned(); h.sim.set({ aircraft: 'b' }); assert.equal(h.shown()[0], 'home');
@@ -142,6 +175,8 @@ test('a page button that cannot work says why', async (t) => {
   assert.match(h.device({ screen: '9' }).turn('two')[0], /not one of the screens/);
   assert.match(h.device({ screen: '1', client: 'Layout editor' }).turn('two')[0], /on a screen/);
   assert.match(h.device({ screen: { toString: 1 } }).turn('two')[0], /not a screen/);
+  const held = a.say({ type: 'hold', id: 'x', down: ['CC:PAGE:two'], up: ['H:X'] }).find((m) => m.type === 'pressRefused');
+  assert.match(held.message, /When let go/);
   assert.deepEqual(h.shown(), ['home', 'home']);
 });
 test('a display app before this version: its screen is in the text for people', async (t) => {
@@ -203,6 +238,25 @@ test('a file with a layout has the pages its buttons go to, and elsewhere the bu
   assert.deepEqual(at(put[0]).gauges.find((g) => g.id === 'sw').options.also, home[0].gauges.find((g) => g.id === 'sw').options.also);
   assert.equal(at('two').width, 640);
 });
+test('the same file again adds nothing', async (t) => {
+  const from = await make(t), all = from.layouts.list(), file = JSON.parse(JSON.stringify(from.components.exportFile({ layouts: from.components.withTheirPages(all.filter((l) => l.id === 'home'), all) })));
+  const dir = scratch(t), layouts = new LayoutStore(dir), components = new ComponentStore(dir);
+  assert.equal(components.importFile(file, layouts).added, 3);
+  assert.equal(components.importFile(file, layouts).added, 0);
+});
+test('a page written out in an event, in a button of a layout or in a component, goes with the file too', async (t) => {
+  const { layouts, components } = await make(t), typed = { id: 'typed', name: 'typed', width: 90, height: 90, fields: [], parts: [], areas: [{ type: 'press', x: 0, y: 0, w: 9, h: 9, events: ['CC:PAGE:three'] }] };
+  components.save(typed);
+  layouts.save(layout('x', { id: 'b', type: 'button', x: 0, y: 0, w: 90, h: 90, options: { label: 'P', event: 'CC:PAGE:two' } }, item('c', 'typed')));
+  const all = layouts.list(), file = JSON.parse(JSON.stringify(components.exportFile({ layouts: components.withTheirPages(all.filter((l) => l.id === 'x'), all) })));
+  assert.deepEqual(file.layouts.map((l) => l.id), ['x', 'two', 'three']);
+  const dir = scratch(t), there = new LayoutStore(dir), parts = new ComponentStore(dir);
+  there.saveAll([{ ...layout('two'), width: 640 }, { ...layout('three'), width: 640 }]);
+  const put = parts.importFile(file, there), x = there.list().find((l) => l.id === put.layouts[0]);
+  assert.equal(x.gauges[0].options.event, `CC:PAGE:${put.layouts[1]}`);
+  assert.deepEqual(parts.get('typed').areas[0].events, [`CC:PAGE:${put.layouts[2]}`]);
+  assert.ok(put.layouts[1] !== 'two' && put.layouts[2] !== 'three');
+});
 test('two pages that go to each other: the file has each once', async (t) => {
   const { layouts, components } = await make(t);
   layouts.saveAll([layout('x', item('a', 'page-button', { page: 'y' })), layout('y', item('a', 'page-button', { page: 'x' }))]);
@@ -212,4 +266,18 @@ test('a page button is lit on its own page and asks the sim for nothing', async 
   const { components } = await make(t), def = (id) => components.drawnAs({ component: 'page-button', values: { page: 'two' } }, { id }).def;
   assert.deepEqual(C.formulas(def('two')), []);
   assert.notDeepEqual(def('two'), def('home'));
+});
+test('controls and page buttons on a panel: saved, and right in each aircraft and on each layout', (t) => {
+  const dir = scratch(t), store = new ComponentStore(dir), of = (id, value) => ({ id, name: id, kind: id === 'page' ? 'layout' : 'control', value });
+  const group = (field, more) => ({ type: 'group', x: 0, y: 0, w: 40, h: 40, width: 40, height: 40, fields: [field], parts: [{ type: 'text', x: 0, y: 0, w: 9, h: 9, text: field.id === 'page' ? '$page_here' : '$control' }], areas: [{ type: 'press', x: 0, y: 0, w: 9, h: 9, events: [field.id === 'page' ? 'CC:PAGE:$page' : '$control:1'] }], ...more });
+  store.save({ id: 'panel', name: 'panel', width: 100, height: 100, fields: [], areas: [], parts: [group(of('control', 'B:ONE'), { also: [{ values: { control: 'L:TWO' }, for: ['b'] }], for: ['a'] }), group(of('page', 'two'))] });
+  const again = new ComponentStore(dir), saved = again.get('panel').parts;
+  assert.deepEqual([saved[0].also, saved[0].for, 'also' in saved[1]], [[{ values: { control: 'L:TWO' }, for: ['b'] }], ['a'], false]);
+  const drawn = (id) => JSON.stringify(again.drawnAs({ component: 'panel', values: {} }, { id }).def);
+  assert.match(drawn('one'), /B:ONE:1/);
+  assert.match(drawn('one'), /"text":"0"/);
+  assert.match(drawn('two'), /"text":"1"/);
+  again.setCockpit({ aircraft: 'b', controls: new Set(), all: true });
+  assert.match(drawn('one'), /L:TWO:1/);
+  assert.doesNotMatch(drawn('one'), /B:ONE/);
 });

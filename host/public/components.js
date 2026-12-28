@@ -67,7 +67,7 @@
     if (its) return its.i;
     // In an aircraft nobody named: the first whose controls it has; else the first that may work there.
     for (const a of list) a.had = controlsIn(component, valuesOf(component, { ...given, ...a.values }, outside)).map((name) => has(name));
-    return (list.find((a) => a.had.length && a.had.every((h) => h === true)) ?? list.find((a) => (!a.i || !a.named.length) && !a.had.includes(false)) ?? list[0]).i;
+    return (list.find((a) => a.had.length && a.had.every((h) => h === true)) ?? list.find((a) => !a.named.length && !a.had.includes(false)) ?? list[0]).i;
   }
   /// given, with what is different in the loaded aircraft.
   function inAircraft(component, given, use, outside, where) {

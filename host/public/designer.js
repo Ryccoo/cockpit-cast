@@ -44,6 +44,11 @@ const Designer = (() => {
     if (checked !== undefined && old.checked !== checked) old.checked = checked;
   }
   const byId = (id) => document.getElementById(id);
+  // What somebody types now and no form has taken yet: a form is made again after that, not under it.
+  let typing = null;
+  document.addEventListener('input', (e) => { typing = e.target; }, true);
+  for (const type of ['change', 'focusout']) document.addEventListener(type, (e) => { if (e.target === typing) typing = null; }, true);
+  function afterTyping(render) { if (typing?.isConnected) typing.addEventListener('focusout', () => setTimeout(render), { once: true }); else render(); }
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const api = async (path, body) => {
     const r = await fetch(path, body === undefined ? {} : { method: 'POST', body: body instanceof Blob ? body : JSON.stringify(body) }).catch(() => { throw new Error('CockpitCast does not answer'); });
@@ -248,7 +253,7 @@ const Designer = (() => {
     loaded = { aircraft, controls, all };
     where = { cockpit: C.cockpitOf(loaded) };
     layoutsChanged();
-    if (d && !dragging) { fillIn(); askForValues(); render(); }
+    if (d && !dragging) afterTyping(() => { if (d) { fillIn(); askForValues(); render(); } });
   }
   /// A component as text: the same for the same content, in whatever order it is written.
   const textOf = (c) => JSON.stringify(c, (k, v) => (k === 'was' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
@@ -896,7 +901,7 @@ const Designer = (() => {
       ...othersForm(p, {}, p, (use) => { delete p.for; Object.assign(p, use); edited(); }, C.valuesOf(d)),
       h('h2', {}, 'Place'), ...where, partButtons(),
       moreHint(),
-      h('div', { class: 'hint' }, 'To change how it looks or what a touch does: ', h('button', { class: 'small', title: 'It becomes parts and touch areas that you can change one by one. Its settings become what they are now.', onclick: () => breakUp(p) }, 'Take it apart'))];
+      stays(p) ? h('div', { class: 'hint' }, stays(p)) : h('div', { class: 'hint' }, 'To change how it looks or what a touch does: ', h('button', { class: 'small', title: 'It becomes parts and touch areas that you can change one by one. Its settings become what they are now.', onclick: () => breakUp(p) }, 'Take it apart'))];
     return [h('h2', {}, isArea(p) ? `Touch area: ${AREA_NAMES[p.type]}` : kindOf(p)),
       p.type === 'display' ? h('div', { class: 'hint' }, 'A glass display of the cockpit. On a screen it lies over the rest of the component.') : null,
       p.type === 'kit' && KIT.PARTS[p.kit].note ? h('div', { class: 'hint' }, KIT.PARTS[p.kit].note) : null,
@@ -907,7 +912,7 @@ const Designer = (() => {
       ...(isArea(p) || p.type === 'display' ? [] : [label('Angle', numInput(p.rotate, set('rotate'), '0')), label('Opacity', numInput(p.opacity, set('opacity'), '1')), h('h2', {}, 'Follows a value'), ...bindForms(p)]),
       partButtons(),
       isBack(p) ? label('Colour', plateInput()) : null,
-      p.type === 'kit' ? h('div', { class: 'hint' }, 'Do you need another shape? ', h('button', { class: 'small', title: 'The part becomes shapes that you can change one by one. Settings it used ($name) become what they are now.', onclick: () => breakUp(p) }, 'Take it apart')) : null];
+      p.type === 'kit' && !stays(p) ? h('div', { class: 'hint' }, 'Do you need another shape? ', h('button', { class: 'small', title: 'The part becomes shapes that you can change one by one. Settings it used ($name) become what they are now.', onclick: () => breakUp(p) }, 'Take it apart')) : null];
   }
   /// The plate's colour: the layout's choice, or always this one.
   const plateInput = () => pickInput(d.theme ?? '', [['', 'As the layout has it'], ...Object.entries(KIT.THEMES).map(([k, t]) => [k, t.name])], setTheme);
@@ -923,10 +928,12 @@ const Designer = (() => {
     const same = (parts) => textOf([c.width, c.height, c.parts, c.areas]) === textOf([made.width, made.height, parts, made.areas]);
     return same(made.parts) || same(nude(made.parts)) ? positions : null;
   }
+  /// Its own values and those for other aircraft.
+  const valuesFor = ({ values, also }) => [values ?? {}, ...(also ?? []).map((a) => a.values)];
   /// Makes the selector c again with these positions. One that stays keeps its number, and so what layouts say for it; a
   /// new one gets a number that nothing here or on a layout had. Its other settings stay.
   function remake(c, positions) {
-    const now = (id) => c.fields.find((f) => f.id === id), used = [...c.fields, ...(c === d ? origin.fields : [])].map((f) => f.id).concat(c === d ? layouts.flatMap((l) => l.gauges.filter((g) => g.options?.component === d.id).flatMap((g) => Object.keys(g.options.values ?? {}))) : []);
+    const now = (id) => c.fields.find((f) => f.id === id), used = [...c.fields, ...(c === d ? origin.fields : [])].map((f) => f.id).concat(c === d ? layouts.flatMap((l) => l.gauges.filter((g) => g.options?.component === d.id).flatMap((g) => valuesFor(g.options).flatMap(Object.keys))) : valuesFor(c).flatMap(Object.keys));
     let last = Math.max(0, ...used.filter((id) => /^[nv]\d+$/.test(id)).map((id) => +id.slice(1)));
     const made = KIT.selector({ label: now('label')?.value ?? '', control: now('control')?.value ?? '', positions: positions.map((p) => ({ ...p, n: p.n ?? ++last })) });
     const own = selectorOf(c)?.flatMap((p) => [`n${p.n}`, `v${p.n}`]) ?? [], theirs = c.fields.filter((f) => !own.includes(f.id) && !made.fields.some((m) => m.id === f.id));
@@ -954,6 +961,13 @@ const Designer = (() => {
       list.length < KIT.MOST ? h('button', { type: 'button', class: 'small', onclick: () => put([...list, { name: String(list.length), value: Math.max(...list.map((p) => +p.value || 0)) + 1 }]) }, '+ Add a position') : null].filter(Boolean);
   }
 
+  /// Why p cannot be taken apart, or ''. (Its pieces have no other aircraft and no page: they would be what they are now.)
+  function stays(p) {
+    if (p.type !== 'group') return /_here\b/.test(JSON.stringify(p)) ? 'It is lit on its page: it stays whole.' : '';
+    if (p.also?.length) return 'To take it apart, first remove what it has under Other aircraft.';
+    if (p.fields.some((f) => f.kind === 'layout')) return 'To change how it looks, open it by itself: it is in the list at the left.';
+    return p.parts.map((q) => (q.type === 'group' ? stays(q) : '')).find(Boolean) ?? '';
+  }
   /// A ready-made part as the shapes it is made of, or a control as its parts and touch areas, for one's own design.
   function breakUp(p) {
     const i = d.parts.indexOf(p), { parts, areas } = JSON.parse(JSON.stringify(p.type === 'group' ? C.apart(d, i) : { parts: C.simple(filled.parts[i]).map((q, n) => ({ ...q, name: `${nameOf(p)} ${n + 1}`.slice(0, 40) })), areas: [] }));
@@ -1121,7 +1135,11 @@ const Designer = (() => {
   const AIMS = ['control', 'event', 'value'];
   const differs = (c, given) => c.fields.filter((f) => (AIMS.includes(f.kind) ? !/\$/.test(given?.[f.id] ?? f.value) : f.kind === 'number' && uses(f.id).test(JSON.stringify(c.areas))));
   /// An aircraft's own variable (L:) was chosen: it is right for the loaded one. Whether another one has it, the sim does not say.
-  function knownFor(use, f, v) { if (AIMS.includes(f.kind) && /\bL:/.test(v ?? '') && loaded.aircraft) use.for = [loaded.aircraft]; }
+  /// (Where there are others, only if nothing says yet what it is for, and none of them is for the loaded one.)
+  function knownFor(use, f, v) {
+    const here = loaded.aircraft, free = !use.also?.length || (!use.for?.length && !use.also.some((a) => a.for?.includes(here)));
+    if (here && free && AIMS.includes(f.kind) && /\bL:/.test(v ?? '')) use.for = [here];
+  }
   /// use: { also, for } of a control in a component or of a component on a layout; put(use): the changed one.
   function othersForm(c, given, use, put, outside = {}) {
     const fields = differs(c, given), aim = AIMS.map((k) => fields.find((f) => f.kind === k)).find(Boolean), also = use.also ?? [], here = loaded.aircraft;
@@ -1322,11 +1340,16 @@ const Designer = (() => {
 
   // ---- what the Layouts section uses ----
   const filledIn = new Map(); // component and values, as text -> filled in
-  function layoutsChanged() { filledIn.clear(); window.dispatchEvent(new Event('componentschanged')); }
+  let filledBefore = new Map(); // the same, before something changed: what is still the same is not drawn again
+  function layoutsChanged() { filledBefore = new Map([...(filledBefore.size > 500 ? [] : filledBefore), ...filledIn]); filledIn.clear(); window.dispatchEvent(new Event('componentschanged')); }
   /// A layout's component, filled in for drawing; null when there is no such component. layout: its id.
   function defOf(options, theme, layout) {
     const key = JSON.stringify([options, theme, layout]);
-    if (!filledIn.has(key)) { if (filledIn.size > 500) filledIn.clear(); const c = lib.find((x) => x.id === options?.component); filledIn.set(key, c ? C.resolve(c, options.values, theme, options, { ...where, layout }) : null); }
+    if (!filledIn.has(key)) {
+      if (filledIn.size > 500) filledIn.clear();
+      const c = lib.find((x) => x.id === options?.component), def = c ? C.resolve(c, options.values, theme, options, { ...where, layout }) : null, was = filledBefore.get(key);
+      filledIn.set(key, was && JSON.stringify(was) === JSON.stringify(def) ? was : def);
+    }
     return filledIn.get(key);
   }
   function drawItem(ctx, w, hh, options, dpr, { theme, layout }, onCard, seen) {
@@ -1430,7 +1453,7 @@ const Designer = (() => {
   });
 
   return {
-    onComponents, onCockpit, onSaved, onError, onErrors, onRecorded, open, bar: renderBar, frame, drawAnew, askForValues, defOf, drawItem, layoutForm, chooseControl, download, upload,
+    afterTyping, onComponents, onCockpit, onSaved, onError, onErrors, onRecorded, open, bar: renderBar, frame, drawAnew, askForValues, defOf, drawItem, layoutForm, chooseControl, download, upload,
     /// The glass displays in a component on a layout, and in the one being built: their ids.
     displaysOf: (options) => (defOf(options)?.displays ?? []).map((p) => p.display),
     get displays() { return (drawn?.displays ?? []).map((p) => p.display); },

@@ -27,7 +27,7 @@
 // are not handed out again to the screens that fill themselves in automatically.
 //
 // Pages: a button on a layout can show another layout on the screen it is pressed on (turnPage()), until a button goes
-// back, or what the screen shows normally changes (another aircraft, another choice, the sim closed). Not saved.
+// back, or until another aircraft, another choice for the screen, or the sim closed. Not saved.
 //
 // Emits 'change' with the list whenever any screen's content changes.
 
@@ -89,7 +89,7 @@ export class Screens extends EventEmitter {
     this.registry = registry;
     this.instruments = instruments;
     this.aircraft = null;
-    this.pages = new Map(); // screen id -> { id: the layout a person turned to, from: what the screen showed normally (text) }
+    this.pages = new Map(); // screen id -> { id: the layout a person turned to, from: placeOf() then }
     registry.on('change', () => this.update());
     instruments?.on('change', () => this.update());
     this.mode = cfg.screenMode === 'glass' || cfg.screenMode === 'steam' ? cfg.screenMode : 'waiting';
@@ -161,14 +161,18 @@ export class Screens extends EventEmitter {
     return this.normal().map((s) => { const page = this.pageOf(s); return page ? { ...s, show: { kind: 'layout', id: page.id }, page: true } : s; });
   }
 
-  /// The page a person turned this screen to, while the screen would still show what it did then.
+  /// The page a person turned this screen to, as long as it counts.
   pageOf(s) {
     const page = s && this.pages.get(s.id);
-    return page && page.from === this.normalText(s) && this.layoutDisplays(page.id) ? page : null;
+    return page && page.from === this.placeOf(s) && this.layoutDisplays(page.id) ? page : null;
   }
 
-  /// In another aircraft a page is not kept, even where the screen shows the same as before.
-  normalText(s) { return JSON.stringify([this.sim.status().aircraft ?? null, s.show]); }
+  /// The aircraft and what people chose for this screen in it. (Not what it shows: a display that goes dark for a moment
+  /// does not turn the page back.)
+  placeOf(s) {
+    const { aircraft } = this.sim.status();
+    return JSON.stringify([aircraft ?? null, this.perAircraft[aircraft]?.[s.id] ?? null, s.glass, s.glassLayout, s.steam]);
+  }
 
   /// Shows this layout on this screen; '': what it shows normally. Returns null, or why not (a message for people).
   turnPage(screen, layout) {
@@ -176,7 +180,7 @@ export class Screens extends EventEmitter {
     if (!s) return 'This button turns the page of a screen, and this is not one of the screens of CockpitCast.';
     if (layout && !this.layoutDisplays(layout)) return 'The layout this button goes to is not there any more. Choose another one for it in the layout editor.';
     if (!layout || (s.show.kind === 'layout' && s.show.id === layout)) this.pages.delete(s.id);
-    else this.pages.set(s.id, { id: layout, from: this.normalText(s) });
+    else this.pages.set(s.id, { id: layout, from: this.placeOf(s) });
     this.update();
     return null;
   }
