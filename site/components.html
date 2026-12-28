@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build your own controls: CockpitCast guides</title>
+<meta name="description" content="Build your own switches, buttons, knobs, lights and gauges for MSFS on a touch screen: find a cockpit switch by moving it, type your own events and formulas, and put panels on any screen.">
+<meta property="og:title" content="Build your own cockpit controls with CockpitCast">
+<meta property="og:description" content="Switches, buttons, knobs, lights and gauges for MSFS on a touch screen, put together with the mouse.">
+<meta property="og:image" content="https://cockpitcast.ludvigh.dev/images/window-components.png">
+<meta property="og:url" content="https://cockpitcast.ludvigh.dev/components.html">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="guides.css">
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img class="logo" src="logo.svg" alt="" width="30" height="30">
+      CockpitCast
+    </a>
+    <div class="links">
+      <a href="./#features">Features</a>
+      <a href="./#download">Download</a>
+      <a class="on" href="guides.html">Guides</a>
+      <a href="https://github.com/Ryccoo/cockpit-cast">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<div class="layout">
+  <aside class="toc">
+    <b>Your own controls</b>
+    <a href="#how">How it works</a>
+    <a href="#before">Before you start</a>
+    <a href="#first">Your first panel</a>
+    <a href="#find">Find a cockpit control</a>
+    <a href="#which">Which one to take</a>
+    <a href="#type">Type it yourself</a>
+    <a href="#lights">Lights, numbers, gauges</a>
+    <a href="#several">One button, several actions</a>
+    <a href="#design">Your own design</a>
+    <a href="#settings">One design, many switches</a>
+    <a href="#screen">Put it on a screen</a>
+    <a href="#frames">Display frames</a>
+    <a href="#share">Share with others</a>
+    <a href="#problems">Problems</a>
+    <b>More</b>
+    <a href="guides.html">All guides</a>
+  </aside>
+
+  <main>
+    <h1>Build your own controls <span class="badge">Beta</span></h1>
+    <p class="lead">Switches, buttons, knobs, levers, lights and gauges on a touch screen, for any aircraft. You put them together with the mouse, and no code is needed.</p>
+
+    <div class="tip warn"><b>Only in the beta version.</b> Everything on this page needs CockpitCast 0.6.0-beta.2 or newer; the latest normal release does not have it yet. To get it, tick <span class="ui">Beta versions</span> in <span class="ui">Settings</span> of the CockpitCast window and install the update it then offers, or take the newest <i>Pre-release</i> from <a href="https://github.com/Ryccoo/cockpit-cast/releases">GitHub Releases</a>. A web browser on a tablet or phone needs nothing more. The display app on another device needs the beta too (<span class="ui">Get beta versions</span> in its Settings).</div>
+
+    <figure><img src="images/window-components.png" alt="The Components section: a panel with switches, a fuel selector, gear lights, a push button and a heading knob, and the settings of the fuel selector at the right" width="1400" height="831"><figcaption>The <b>Components</b> section: what is on the panel at the left, the panel in the middle, the chosen control's settings at the right.</figcaption></figure>
+
+    <section id="how">
+      <h2>How it works</h2>
+      <p class="sub">Four words are enough.</p>
+      <div class="scroll"><table>
+        <tbody>
+          <tr><td><b>Component</b></td><td>One control or instrument: a switch, a fuel selector, a gear lever, a gauge. About 20 come ready to use, and you can build others.</td></tr>
+          <tr><td><b>Panel</b></td><td>A component with several others on one plate, like the light switches of your aircraft. You make it once.</td></tr>
+          <tr><td><b>Layout</b></td><td>The picture a screen shows. It can have your panels next to steam gauges and glass displays. The same component can be on many layouts.</td></tr>
+          <tr><td><b>Screen</b></td><td>The place where you see and touch it: a monitor, a tablet, a phone.</td></tr>
+        </tbody>
+      </table></div>
+      <p>A control does two things. It <b>shows</b> what the cockpit says: when the switch in the cockpit moves, yours moves too. And it <b>sends</b> something to the sim when you touch it. For the ready-made switches one choice does both: which control of the cockpit it is.</p>
+    </section>
+
+    <section id="before">
+      <h2>Before you start</h2>
+      <ol>
+        <li>Start CockpitCast and the sim, and <b>load a flight in the aircraft you want to build for</b>. CockpitCast asks the aircraft which controls it has. (You can also build without a flight, and choose the controls later.)</li>
+        <li>Open <span class="ui">Settings</span> in the CockpitCast window and switch on <span class="ui">Cockpit controls</span>. It is off until you do, and until then nothing you build can change anything in the sim.</li>
+        <li>Open <span class="ui">Components</span>.</li>
+      </ol>
+    </section>
+
+    <section id="first">
+      <h2>Your first panel</h2>
+      <ol>
+        <li>Press <span class="ui">New panel</span>. You get an empty plate.</li>
+        <li>At the right, under <span class="ui">Add</span>, click <i>Switch</i>. CockpitCast asks: <i>Which control of the cockpit does it move?</i></li>
+        <li><b>Go to the sim and move that switch</b>, for example the beacon light. It comes up in the green box. Click it. The switch on your panel is now the beacon switch, and its name is on it.</li>
+        <li>Add more the same way. Drag them where you want them; the plate grows when it is full.</li>
+        <li>Press <span class="ui">Try it</span>, with <span class="ui">Live data</span> on: the mouse is now a finger, and a click moves the switch in the cockpit. With <span class="ui">Demo</span> nothing goes to the sim.</li>
+        <li>Choose <span class="ui">Put on a layout…</span> › <i>A new layout</i>. This saves the panel and makes a layout with it.</li>
+        <li>In <span class="ui">Screens</span>, choose that layout for a screen: see <a href="#screen">Put it on a screen</a>.</li>
+      </ol>
+      <div class="tip"><b>Only one switch?</b> Then you need no panel. In <span class="ui">Layouts</span>, press <span class="ui">Insert gauge, display or component…</span> and take it from there.</div>
+    </section>
+
+    <section id="find">
+      <h2>Find a cockpit control</h2>
+      <p class="sub">You do not need to know any names: move the control in the cockpit, and CockpitCast sees which one it was.</p>
+      <figure class="mid"><img src="images/components-find.png" alt="The Find window: the fuel selector was moved in the cockpit and is in the green box with the positions 1, 0 and 2; below it are all controls of the aircraft" width="760" height="440" loading="lazy"><figcaption>The fuel selector was turned through all its positions. It is in the green box, with the value of each one.</figcaption></figure>
+      <ol>
+        <li>The window opens by itself when you add a switch or a selector. Later, <span class="ui">Find…</span> beside a setting opens it again.</li>
+        <li>Move the control in the sim. <b>Move it through all its positions</b>, so that CockpitCast learns the value of each one.</li>
+        <li>Click it in the green box.</li>
+      </ol>
+      <p>A <b>selector</b> gets one position for each value it saw, 10 at most. Then write what each position is called: LEFT, BOTH, RIGHT. Add or remove positions with <span class="ui">+ Add a position</span> and <span class="ui">×</span>.</p>
+      <p>Below the green box are all controls the aircraft tells about, and values that every aircraft has. The search field finds them by name: <i>fuel</i>, <i>light</i>, <i>gear</i>.</p>
+      <h3>When it does not come up</h3>
+      <ul>
+        <li><b>More than one thing moves.</b> The last one that moved is on top. Move your switch once more.</li>
+        <li><b>Nothing comes up.</b> Some aircraft, often add-on airliners, keep a switch in a variable of their own (an <code>L:</code> variable), which the sim does not announce. The guide of the add-on often has a list of names: <a href="#type">type it yourself</a>.</li>
+        <li><b>Another aircraft, another name.</b> The names of controls belong to one aircraft. The beacon switch of one may not work in another. The gear lever, the flap lever and the parking brake under <span class="ui">Add</span> are made for all aircraft.</li>
+      </ul>
+    </section>
+
+    <section id="which">
+      <h2>Which one to take</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>In the cockpit</th><th>Take</th></tr></thead>
+        <tbody>
+          <tr><td>A switch with ON and OFF</td><td><i>Switch</i>, <i>Rocker switch</i>, or <i>Switch under a cover</i> (the first tap opens the cover, the second one switches)</td></tr>
+          <tr><td>A switch with OFF, AUTO, ON</td><td><i>Switch with three positions</i></td></tr>
+          <tr><td>A knob with fixed positions: fuel, magnetos</td><td><i>Selector</i>, <i>Ignition switch</i></td></tr>
+          <tr><td>An airliner's button with FAULT and ON in it</td><td><i>Button with two lights</i></td></tr>
+          <tr><td>A key that does one thing: AP, NAV, HDG</td><td><i>Push button</i></td></tr>
+          <tr><td>Something that works while you hold it: starter, test</td><td><i>Button to hold</i></td></tr>
+          <tr><td>A knob you turn: heading, altitude</td><td><i>Knob to turn</i> (tap it, then drag)</td></tr>
+          <tr><td>A lever or a dimmer</td><td><i>Lever to slide</i></td></tr>
+          <tr><td>Gear, flaps, parking brake</td><td><i>Landing gear lever and lights</i>, <i>Flap lever</i>, <i>Parking brake</i>: they work without a choice</td></tr>
+          <tr><td>Something you only read</td><td><i>Lit words</i>, <i>Number with a name</i>, <i>Round gauge</i>, <i>Two bars</i>, <i>Strip of numbers</i>, <i>Landing gear lights</i></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="type">
+      <h2>Type it yourself</h2>
+      <p class="sub">Every field with <span class="ui">Find…</span> beside it is also a text field. You can write in it what the list does not have.</p>
+      <figure class="side"><img src="images/components-push.png" alt="The settings of a push button: it sends K:AP_MASTER and is lit when the autopilot is on" width="600" height="700" loading="lazy"><figcaption>A <i>Push button</i>: what it <b>sends</b>, and when it is <b>lit</b>.</figcaption></figure>
+      <h3>What a touch sends</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Write</th><th>It does</th></tr></thead>
+        <tbody>
+          <tr><td><code>K:AP_MASTER</code></td><td>A key event of the sim. Best for what every aircraft has: autopilot, gear, flaps</td></tr>
+          <tr><td><code>K:PARKING_BRAKE_SET:1</code></td><td>The same with a number; up to five, with <code>:</code> between them</td></tr>
+          <tr><td><code>B:LIGHTING_BEACON_1:1</code></td><td>Puts a control of the aircraft in a position</td></tr>
+          <tr><td><code>B:LIGHTING_BEACON_1:!</code></td><td>Switches it over: on, off, on</td></tr>
+          <tr><td><code>B:SOME_KNOB:+=5</code> <code>B:SOME_KNOB:-=5</code></td><td>Turns it by a number</td></tr>
+          <tr><td><code>L:MY_SWITCH:1</code></td><td>Sets a variable of the aircraft; <code>!</code>, <code>+=</code> and <code>-=</code> work here too</td></tr>
+          <tr><td><code>AS1000_PFD_SOFTKEYS_3</code></td><td>A key of a cockpit display (an <i>H-event</i>)</td></tr>
+        </tbody>
+      </table></div>
+      <p><span class="ui">▶</span> beside the field sends it to the sim at once, so you see if it is right. In a field called <span class="ui">Control in the cockpit</span>, write only the name: <code>L:MY_SWITCH</code> or <code>B:LIGHTING_BEACON_1</code>.</p>
+      <p>Lists of names: the sim's <a href="https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Event_IDs.htm">key events</a> (write <code>K:</code> in front) and <a href="https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm">simulation variables</a>, and the guide of your aircraft for its own <code>L:</code> variables.</p>
+      <div class="tip"><b>No scripts.</b> An event cannot have a condition or a delay, and no program code runs. That is on purpose: a component you get from somebody else can only show values and send the events listed in it.</div>
+    </section>
+
+    <section id="lights">
+      <h2>Lights, numbers and gauges</h2>
+      <p>What a part shows is a value of the sim, or a small formula. <span class="ui">Find…</span> puts the value there; for <i>Lit when</i>, choose <i>is on</i>, <i>is below</i>, <i>is above</i> and a number below it. Or write it yourself:</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Write</th><th>It is</th></tr></thead>
+        <tbody>
+          <tr><td><code>[AUTOPILOT MASTER, bool]</code></td><td>A simulation variable and its unit</td></tr>
+          <tr><td><code>[GENERAL ENG RPM:2, rpm]</code></td><td>The same for engine 2: the number belongs to the name</td></tr>
+          <tr><td><code>[B:FUEL_SELECTOR_1]</code></td><td>The position of a control of the aircraft</td></tr>
+          <tr><td><code>[L:MY_SWITCH]</code></td><td>A variable of the aircraft</td></tr>
+        </tbody>
+      </table></div>
+      <p>Put them together with <code>+ - * /</code>, <code>== != &lt; &gt; &lt;= &gt;=</code>, <code>&amp;&amp;</code> (and), <code>||</code> (or), <code>!</code> (not) and <code>a ? b : c</code>. On is 1, off is 0. Some examples for <i>Lit when</i>:</p>
+<pre><code>[FUEL TOTAL QUANTITY, gallons] &lt; 10                                       low fuel
+[GEAR LEFT POSITION, percent] &gt; 0 &amp;&amp; [GEAR LEFT POSITION, percent] &lt; 100  the wheel moves
+[L:MY_SWITCH] == 2                                                         the switch is in position 2</code></pre>
+      <p>Under the field you see the value now. When something in it cannot work, the editor says so above the drawing. All functions are in the <a href="https://github.com/Ryccoo/cockpit-cast/blob/main/docs/components.md#values-what-a-part-shows-or-follows">full reference</a>.</p>
+    </section>
+
+    <section id="several">
+      <h2>One button, several actions</h2>
+      <p class="sub">For example a LIGHTS button that switches three lights with one tap.</p>
+      <figure><img src="images/components-several.png" alt="A push button taken apart: its touch area sends three events when pressed" width="1400" height="831" loading="lazy"><figcaption>One tap on LIGHTS: nav lights off, taxi light on, beacon switched over.</figcaption></figure>
+      <ol>
+        <li>Add a <i>Push button</i> and write its name.</li>
+        <li>Press <span class="ui">Take it apart</span>. The button is now a part (what you see) and a touch area (what a finger does).</li>
+        <li>At the left, under <span class="ui">Touch areas</span>, click <i>Press</i>.</li>
+        <li>Under <span class="ui">When pressed</span>, press <span class="ui">+ Add</span> for each event, eight at most. They are sent in this order.</li>
+      </ol>
+      <p><span class="ui">When let go</span> has the events for the moment you lift your finger, and <span class="ui">Held: again each (ms)</span> repeats them while you hold.</p>
+    </section>
+
+    <section id="design">
+      <h2>Your own design</h2>
+      <p>When the ready-made ones do not fit, build a component from its pieces. Under <span class="ui">Add</span>, below <i>Ready to use</i>:</p>
+      <ul>
+        <li><b>Parts</b>: levers, knobs, lights, numbers and the marks of a gauge, in the same look as everything else. Each part can <b>follow a value</b>: turn, move, fade, change its colour or show only sometimes.</li>
+        <li><b>Touch areas</b>: where a finger acts, and how: <i>Press</i>, <i>Positions</i>, <i>Turn</i>, <i>Slide</i>. Lay one over what you built. For <i>Positions</i>, <span class="ui">Find them in the cockpit…</span> makes the list for you.</li>
+        <li><b>Shapes, pictures, displays</b>: draw anything, use your own pictures, or put a glass display in.</li>
+      </ul>
+      <p>The easiest start is a ready-made control that is nearly right: <span class="ui">Take it apart</span> and change it. <span class="ui">Undo</span> takes back every step.</p>
+    </section>
+
+    <section id="settings">
+      <h2>One design, many switches</h2>
+      <p>You built a switch and need it ten times, each with another name and another control? Give it <b>settings</b>: <span class="ui">Component</span> › <span class="ui">Settings for one design with many uses</span> › <span class="ui">+ Add a setting</span>. In its parts and events, write <code>$</code> and the setting's short name in place of the text or control. On a layout or a panel, each copy then asks for its own. This is how the ready-made ones work: open one to look at it.</p>
+      <p>How to write them is in the <a href="https://github.com/Ryccoo/cockpit-cast/blob/main/docs/components.md#settings-one-component-for-many-switches">full reference</a>.</p>
+    </section>
+
+    <section id="screen">
+      <h2>Put it on a screen</h2>
+      <ol>
+        <li>In the builder, <span class="ui">Put on a layout…</span> puts the component on a new layout or on one you have. On the layout you can move it, change its size and add gauges or glass displays.</li>
+        <li>In <span class="ui">Screens</span>, choose the layout for a screen. <b>In an aircraft with glass displays</b> (a G1000 Cessna), screens show those first: choose your layout in the column of that aircraft. See <a href="guides.html#aircraft">Per-aircraft screens</a>.</li>
+        <li>Open the screen: on <a href="guides.html#local">a monitor of the sim PC</a>, in <a href="guides.html#browser">a web browser</a> on a tablet, or in <a href="guides.html#devices">the display app</a>.</li>
+        <li>A device other than the sim PC also needs your permission to press: <span class="ui">Devices</span> › <span class="ui">Allow control</span>, once per device.</li>
+      </ol>
+      <p>When you change a component later, every layout that has it changes too. Controls that you put on a panel are copies: they stay as they are.</p>
+    </section>
+
+    <section id="frames">
+      <h2>Display frames</h2>
+      <p class="sub">A glass display with the keys and knobs of its real unit around it, in one piece.</p>
+      <figure><img src="images/display-frames.png" alt="The display frames in the Insert window: G1000, GNS, GTN, G3X, G3000, radios, Airbus MCDU, Boeing CDU" width="1100" height="812" loading="lazy"><figcaption>Some of the 28 frames: general aviation units, radios, touch controllers, and the MCDU and CDU of airliners.</figcaption></figure>
+      <ol>
+        <li>In <span class="ui">Layouts</span>, press <span class="ui">New</span>, then <span class="ui">Insert gauge, display or component…</span> › <span class="ui">Display frames</span>, and click one.</li>
+        <li>At the right, choose which <span class="ui">Display</span> of the cockpit is in it.</li>
+        <li>Save the layout and choose it for a screen.</li>
+      </ol>
+      <p>A frame that stays black shows a display this aircraft does not have: choose its <span class="ui">Display</span> again while the aircraft is loaded. Which frames were tested in a cockpit, and what to know about single units, is in the <a href="https://github.com/Ryccoo/cockpit-cast/blob/main/docs/components.md#display-frames">list of frames</a>.</p>
+    </section>
+
+    <section id="share">
+      <h2>Share with others</h2>
+      <p><span class="ui">Component</span> › <span class="ui">Export</span> saves a component as one file, with its pictures. In <span class="ui">Layouts</span>, <span class="ui">Export</span> saves a layout with everything on it. <span class="ui">Import…</span> takes such a file in. It never replaces what you have: something with the same name gets a number behind it.</p>
+    </section>
+
+    <section id="problems">
+      <h2>Problems</h2>
+      <h3>I touch it and nothing happens</h3>
+      <ul>
+        <li>Is <span class="ui">Settings</span> › <span class="ui">Cockpit controls</span> on? Is the device allowed in <span class="ui">Devices</span>?</li>
+        <li>In the builder, is <span class="ui">Live data</span> on? In <span class="ui">Demo</span> nothing goes to the sim.</li>
+        <li>Press <span class="ui">▶</span> beside the event. If the cockpit does not move, the name is wrong for this aircraft: use <span class="ui">Find…</span> again.</li>
+      </ul>
+      <h3>The switch goes back at once</h3>
+      <p>Hardware on your desk may hold it: a switch or lever that sends its position again and again (often flaps) puts the cockpit back.</p>
+      <h3>It says NO DATA</h3>
+      <p>The sim gives no values: no flight is loaded, or the connection to the sim PC is gone.</p>
+      <h3>I changed a ready-made one and want it back</h3>
+      <p>Open it: <span class="ui">Component</span> › <span class="ui">Put it back as it came</span>.</p>
+      <p>This is a beta: if something is wrong or missing, please <a href="https://github.com/Ryccoo/cockpit-cast/issues">tell us on GitHub</a>, with the name of the aircraft. So far it was tested in MSFS 2024, not in MSFS 2020.</p>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>CockpitCast · free software under the <a href="https://github.com/Ryccoo/cockpit-cast/blob/main/LICENSE">GPL-3.0</a> · <a href="https://github.com/Ryccoo/cockpit-cast">source on GitHub</a> · <a href="https://ko-fi.com/richardludvigh">support it on Ko-fi</a></span>
+    <span>Microsoft Flight Simulator is a trademark of Microsoft Corporation. Not affiliated with Microsoft or Asobo Studio.</span>
+  </div>
+</footer>
+</body>
+</html>

@@ -469,7 +469,8 @@ builder to put them on panels of your own, for any aircraft:
 - **Export and import** components and layouts as a file.
 
 They work in the browser, in the display app and on local screens. Touching them needs *Cockpit controls*, as above.
-How to build one: [docs/components.md](docs/components.md).
+How to build one, step by step with pictures: [cockpitcast.ludvigh.dev/components.html](https://cockpitcast.ludvigh.dev/components.html).
+Everything in detail: [docs/components.md](docs/components.md).
 
 ## Local screens (displays on the sim PC itself)
 
