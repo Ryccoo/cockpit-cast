@@ -12,57 +12,7 @@
 <meta name="theme-color" content="#0d1117">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<style>
-  :root { --bg: #0d1117; --panel: #161b22; --panel2: #1c2230; --line: #2a3140; --text: #e6edf3; --muted: #9aa4b2; --accent: #2ecc71; --amber: #f0b429; --cyan: #4cc9f0; }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  a { color: var(--cyan); }
-  img { max-width: 100%; height: auto; display: block; }
-  nav { position: sticky; top: 0; z-index: 10; background: #0d1117e6; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-  nav .wrap { display: flex; align-items: center; gap: 20px; height: 56px; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
-  nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; }
-  nav .links { margin-left: auto; display: flex; gap: 18px; }
-  nav .links a { color: var(--muted); text-decoration: none; font-size: 15px; }
-  nav .links a:hover, nav .links a.on { color: var(--text); }
-  .logo { width: 30px; height: 30px; }
-  .layout { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 40px; }
-  aside.toc { position: sticky; top: 76px; align-self: start; padding: 32px 0; font-size: 14px; }
-  aside.toc b { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
-  aside.toc a { display: block; color: var(--muted); text-decoration: none; padding: 5px 10px; border-left: 2px solid var(--line); }
-  aside.toc a:hover { color: var(--text); border-left-color: var(--accent); }
-  main { padding: 32px 0 80px; min-width: 0; }
-  h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.15; margin: 0 0 10px; }
-  .lead { color: var(--muted); font-size: 18px; margin: 0 0 8px; }
-  section { padding: 36px 0 8px; border-top: 1px solid var(--line); margin-top: 32px; scroll-margin-top: 64px; }
-  h2 { font-size: 26px; margin: 0 0 6px; }
-  h3 { font-size: 18px; margin: 22px 0 6px; }
-  p, li { color: #cfd6de; }
-  .sub { color: var(--muted); margin: 0 0 14px; }
-  ol, ul { padding-left: 22px; }
-  li { margin: 6px 0; }
-  b { color: var(--text); }
-  code, kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: 14px; }
-  .ui { color: var(--text); font-weight: 600; white-space: nowrap; }
-  figure { margin: 18px 0 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  figcaption { padding: 10px 14px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
-  .tip { background: #142019; border: 1px solid #245c3a; border-radius: 10px; padding: 12px 16px; margin: 16px 0; color: #cfe9d8; font-size: 15px; }
-  .tip b { color: #8ce0ad; }
-  .warn { background: #241d10; border-color: #6b5320; color: #ecdcb8; }
-  .warn b { color: var(--amber); }
-  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 14px 0; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 15px; }
-  th { color: var(--muted); font-weight: 600; font-size: 14px; background: var(--panel2); }
-  tr:last-child td { border-bottom: 0; }
-  .btn { display: inline-block; padding: 10px 16px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid var(--accent); background: var(--accent); color: #06210f; }
-  footer { border-top: 1px solid var(--line); padding: 28px 0 60px; color: var(--muted); font-size: 14px; }
-  footer .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
-  @media (max-width: 860px) {
-    .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
-    aside.toc { position: static; padding: 20px 0 0; }
-    nav .links a:not(.on) { display: none; }
-  }
-</style>
+<link rel="stylesheet" href="guides.css">
 </head>
 <body>
 
@@ -93,6 +43,7 @@
     <a href="#browser">In a web browser</a>
     <a href="#layouts">Steam gauge layouts</a>
     <a href="#controls">Buttons, knobs and bezels</a>
+    <a href="#own">Build your own controls <span class="badge">Beta</span></a>
     <a href="#aircraft">Per-aircraft screens</a>
     <a href="#updates">Sim updates and the add-on</a>
     <a href="#cockpitcast-updates">CockpitCast updates</a>
@@ -245,8 +196,23 @@
       <p>Displays that take the mouse in the cockpit, such as the touch controllers of the TBM 930 or the sim's tablet, take a finger on your screens too: tap, hold and drag as in the cockpit. This needs the same permission as the buttons. Two fingers that move apart or together zoom, where the sim zooms with the mouse wheel. A short tap with two fingers opens the CockpitCast menu.</p>
       <h3 id="efb">The sim's tablet (EFB)</h3>
       <p>Choose <i>EFB Tablet UI</i> for a screen, and open that screen on a real tablet. A finger scrolls its lists and moves its maps, a pinch zooms them. Typing text does not work yet. Its picture in the cockpit is small, so it is scaled up. For a sharper picture, switch on <span class="ui">Pop out the EFB automatically</span> in <span class="ui">Settings</span>: while a screen shows the tablet, the sim opens it in its own window, and CockpitCast minimizes that window.</p>
+      <p><span class="badge">Beta</span> Are the apps from other makers too small on the popped-out tablet? <span class="ui">Settings</span> › <span class="ui">Size of apps on the popped-out EFB</span> makes them larger. The sim's own pages keep their size.</p>
       <h3>Your own buttons</h3>
       <p>In <span class="ui">Layouts</span>, insert a <i>button</i> or <i>knob</i> and pick its event from the list (G1000 NXi keys and knobs, autopilot) or type one. <span class="ui">Test</span> presses it in the sim. <i>Bezel plate</i>, <i>screen recess</i> and <i>label</i> items give a layout the look of a real unit.</p>
+      <p>Switches, selectors, levers and lights that move with the cockpit are in the beta: see <a href="#own">Build your own controls</a>.</p>
+    </section>
+
+    <section id="own">
+      <h2>Build your own controls <span class="badge">Beta</span></h2>
+      <p class="sub">Panels of switches, buttons, knobs, lights and gauges for your touch screen, for any aircraft.</p>
+      <figure><a href="components.html"><img src="images/window-components.png" alt="The Components section: a panel with switches, a fuel selector, gear lights, a push button and a heading knob" width="1400" height="831" loading="lazy"></a><figcaption>The <b>Components</b> section: click controls together on a panel, and put the panel on any screen.</figcaption></figure>
+      <ul>
+        <li><b>Find a switch by moving it:</b> move it in the cockpit, and CockpitCast knows which one it is and which positions it has.</li>
+        <li><b>Or type it yourself:</b> key events, H-events, the aircraft's own variables, and small formulas for lights and gauges.</li>
+        <li><b>Display frames:</b> 28 glass units with their keys and knobs around them, from the G1000 to the MCDU of an Airbus.</li>
+      </ul>
+      <p><a class="btn" href="components.html">Read the guide</a></p>
+      <p>This is in the beta version (0.6.0-beta.2 and newer), not in the latest normal release yet. How to get it: <a href="#cockpitcast-updates">CockpitCast updates</a>.</p>
     </section>
 
     <section id="aircraft">
@@ -271,7 +237,7 @@
 
     <section id="cockpitcast-updates">
       <h2>CockpitCast updates</h2>
-      <p>CockpitCast checks for new versions by itself. When one is out, the status bar says so; <span class="ui">Settings</span> > <span class="ui">Install and restart</span> updates the sim PC and every Windows display PC with the installed display app. <span class="ui">Beta versions</span> in Settings also offers test versions before a release.</p>
+      <p>CockpitCast checks for new versions by itself. When one is out, the status bar says so; <span class="ui">Settings</span> > <span class="ui">Install and restart</span> updates the sim PC and every Windows display PC with the installed display app. <span class="ui">Beta versions</span> in Settings also offers test versions before a release. They have the parts of these guides marked <span class="badge">Beta</span>. When the normal release is out, a beta offers it like any other update. The display app has its own switch: <span class="ui">Get beta versions</span> in its Settings.</p>
     </section>
 
     <section id="help">

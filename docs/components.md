@@ -4,6 +4,9 @@ A component is an instrument or a control you build yourself: a fuel selector, a
 anti-ice panel of an airliner, a round gauge that CockpitCast does not have. You build it once, in the
 **Components** section of the CockpitCast window, and put it on any layout, as often as you like.
 
+This is the full reference. New to it? Start with the
+[step-by-step guide](https://cockpitcast.ludvigh.dev/components.html) on the website.
+
 - [Make a panel](#make-a-panel)
 - [Only one switch?](#only-one-switch)
 - [Display frames](#display-frames)
@@ -24,8 +27,9 @@ anti-ice panel of an airliner, a round gauge that CockpitCast does not have. You
    light, a gauge.
 3. For a switch, CockpitCast asks which control of the cockpit it moves. **Move that control in the cockpit** and click
    it in the list. Move a switch through all its positions: CockpitCast then knows their values too. (Without a flight,
-   close the window and choose it later with **Find…**.) A gear lever, a flap lever or a parking brake works at once: it
-   is the same in every aircraft.
+   close the window and choose it later with **Find…**.) A gear lever or a parking brake works at once: it is the same
+   in every aircraft. So does the flap lever, for flaps with four positions (UP, 10, 20, FULL): for others, **Take it
+   apart** and change them.
 4. Write its name, and drag it where you want it. The panel grows when it is full, or when you put something over its
    edge. **Selector** has a list of positions: add or remove some, and write what each is called.
 5. **Try it:** the mouse is now a finger. A knob is tapped first; then a drag up or to the right is more. With **Demo**
@@ -152,8 +156,9 @@ They can be put together: `+ - * / %`, `== != < <= > >=`, `&&` `||` `!`, `a ? b 
 A setting such as *Lit when* often compares one value with a number. Choose the value with **Find…**, then *is below*,
 *is above* or another one, and the number. **Find…** later changes only the value; the rest of what you wrote stays.
 
-**Find…** lists common values by name, the controls of the loaded aircraft, and whatever moves in the cockpit while the
-list is open. A name that is not in it (from the guide of an add-on, for example) can be typed there.
+**Find…** lists common values by name, the controls of the loaded aircraft, and which of those move in the cockpit while
+the list is open. An aircraft's own variables (`L:`) are not in it, also not when they move: type the name there (the guide
+of an add-on often has a list).
 
 Which names an aircraft has differs. The names that start with `B:` belong to one aircraft: the anti-ice switch
 of one is not that of the other. Settings (below) make one component fit both.
@@ -168,6 +173,9 @@ of one is not that of the other. Settings (below) make one component fit both.
 | `L:SOME_SWITCH:2` | Sets a variable of the aircraft, in the same ways |
 | `K:PARKING_BRAKE_SET:1` | A key event of the sim, with up to five whole numbers |
 | `AS1000_PFD_SOFTKEYS_3` | A key of a cockpit display (an H-event) |
+
+**Press** sends up to eight events with one tap, in their order. *Push button* has one: **Take it apart** to give it more.
+An event cannot have a condition or a delay.
 
 **▶** beside an event sends it to the sim now. For a switch of the cockpit take its `B:` name: the switch then
 moves in the cockpit too, and it works in the same way in every state. Use `K:` for what every aircraft has

@@ -1,0 +1,62 @@
+/* The guides pages: guides.html and components.html. */
+:root { --bg: #0d1117; --panel: #161b22; --panel2: #1c2230; --line: #2a3140; --text: #e6edf3; --muted: #9aa4b2; --accent: #2ecc71; --amber: #f0b429; --cyan: #4cc9f0; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--cyan); }
+img { max-width: 100%; height: auto; display: block; }
+nav { position: sticky; top: 0; z-index: 10; background: #0d1117e6; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 20px; height: 56px; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; }
+nav .links { margin-left: auto; display: flex; gap: 18px; }
+nav .links a { color: var(--muted); text-decoration: none; font-size: 15px; }
+nav .links a:hover, nav .links a.on { color: var(--text); }
+.logo { width: 30px; height: 30px; }
+.layout { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 40px; }
+aside.toc { position: sticky; top: 76px; align-self: start; padding: 32px 0; font-size: 14px; }
+aside.toc b { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
+aside.toc a { display: block; color: var(--muted); text-decoration: none; padding: 5px 10px; border-left: 2px solid var(--line); }
+aside.toc a:hover { color: var(--text); border-left-color: var(--accent); }
+main { padding: 32px 0 80px; min-width: 0; }
+h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.15; margin: 0 0 10px; }
+.lead { color: var(--muted); font-size: 18px; margin: 0 0 8px; }
+section { padding: 36px 0 8px; border-top: 1px solid var(--line); margin-top: 32px; scroll-margin-top: 64px; }
+h2 { font-size: 26px; margin: 0 0 6px; }
+h3 { font-size: 18px; margin: 22px 0 6px; }
+p, li { color: #cfd6de; }
+.sub { color: var(--muted); margin: 0 0 14px; }
+ol, ul { padding-left: 22px; }
+li { margin: 6px 0; }
+b { color: var(--text); }
+code, kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: 14px; }
+.ui { color: var(--text); font-weight: 600; white-space: nowrap; }
+figure { margin: 18px 0 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+figcaption { padding: 10px 14px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+.tip { background: #142019; border: 1px solid #245c3a; border-radius: 10px; padding: 12px 16px; margin: 16px 0; color: #cfe9d8; font-size: 15px; }
+.tip b { color: #8ce0ad; }
+.warn { background: #241d10; border-color: #6b5320; color: #ecdcb8; }
+.warn b { color: var(--amber); }
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 14px 0; }
+th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 15px; }
+th { color: var(--muted); font-weight: 600; font-size: 14px; background: var(--panel2); }
+tr:last-child td { border-bottom: 0; }
+.btn { display: inline-block; padding: 10px 16px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid var(--accent); background: var(--accent); color: #06210f; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 60px; color: var(--muted); font-size: 14px; }
+footer .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  aside.toc { position: static; padding: 20px 0 0; }
+  nav .links a:not(.on) { display: none; }
+}
+
+/* "Beta": in the test versions only, not in the latest release yet. */
+.badge { display: inline-block; vertical-align: middle; background: #241d10; border: 1px solid #6b5320; color: var(--amber); border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; letter-spacing: .03em; line-height: 1.6; }
+aside.toc .badge { font-size: 10px; padding: 0 7px; margin-left: 4px; }
+h1 .badge { font-size: 16px; padding: 2px 14px; }
+aside.toc a + b { margin-top: 20px; }
+figure.side { max-width: 420px; }
+figure.mid { max-width: 762px; }
+pre { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre code { background: none; border: 0; padding: 0; }
+.scroll { overflow-x: auto; }
+.scroll code { white-space: nowrap; }
