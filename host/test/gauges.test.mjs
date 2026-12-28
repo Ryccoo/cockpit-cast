@@ -93,6 +93,85 @@ test('a steam gauge: again when a value it shows changes, or the data stops, and
   }
 });
 
+const NAV = { hdg: 90, hdgBug: 100, nav1Obs: 20, nav1Cdi: 30, nav1Gsi: 5, nav1ToFrom: 1, nav1HasNav: 1, nav1HasGs: 1, nav2Obs: 40, nav2Cdi: -30, nav2ToFrom: 2, nav2HasNav: 1,
+  gpsObs: 60, gpsCdi: 10, gpsGsi: 3, gpsToFrom: 1, gpsHasNav: 1, gpsHasGs: 1, gpsDist: 9, gpsDrives: 1, navSelected: 2 };
+test('a VOR indicator and an HSI: the radio or the GPS they are set to, or what the cockpit shows', () => {
+  /// Which values are read for these options, without their ends: nav1Obs is nav1.
+  const source = (type, options, values = {}) => {
+    const read = new Set(), all = { ...NAV, ...values };
+    redraw(canvas(), 200, 200, { type, options }, { V: { live: true, get: (k, fb = 0) => (read.add(k), all[k] ?? fb), knows: () => true } }, {});
+    return [...new Set([...read].map((k) => /^(nav\d|gps)[A-Z]/.exec(k)?.[1]).filter(Boolean))].filter((s) => read.has(`${s}Obs`)).join();
+  };
+  for (const type of ['cdi', 'hsi']) {
+    assert.equal(source(type, {}), 'nav1', 'as before there was a choice');
+    assert.equal(source(type, { nav: 1 }), 'nav1');
+    assert.equal(source(type, { nav: 2 }), 'nav2');
+    assert.equal(source(type, { source: 'gps' }), 'gps');
+    assert.equal(source(type, { source: 'gps' }, { gpsDrives: 0 }), 'gps', 'whatever the CDI key says');
+    assert.equal(source(type, { source: 'auto' }), 'gps');
+    assert.equal(source(type, { source: 'auto' }, { gpsDrives: 0 }), 'nav2');
+    assert.equal(source(type, { source: 'auto' }, { gpsDrives: 0, navSelected: 1 }), 'nav1');
+    assert.equal(source(type, { source: 'auto' }, { gpsDrives: 0, navSelected: 0 }), 'nav1', 'an aircraft that does not say which');
+    assert.equal(source(type, { source: 'later', nav: 2 }), 'nav2', 'a source of a newer version: the radio');
+  }
+});
+
+test('a VOR indicator and an HSI: drawn again for the values of their source only', () => {
+  for (const [type, options, own, others] of [['cdi', { nav: 1 }, 'nav1', 'gps'], ['cdi', { source: 'gps' }, 'gps', 'nav1'], ['hsi', { source: 'gps' }, 'gps', 'nav1'], ['hsi', { nav: 1 }, 'nav1', 'gps']]) {
+    const values = { ...NAV }, V = { live: true, get: (k, fb = 0) => values[k] ?? fb, knows: () => true }, seen = {}, c = canvas();
+    const again = () => redraw(c, 200, 200, { type, options }, { V }, seen);
+    assert.deepEqual([again(), again()], [true, false], type);
+    for (const k of ['Obs', 'Cdi', 'Gsi', 'ToFrom', 'HasNav', 'HasGs']) {
+      values[others + k] = 77;
+      assert.equal(again(), false, `${type} ${own}: ${others + k}`);
+    }
+    values.gpsDist = 8.9;
+    assert.equal(again(), false, `${type}: the distance is not on it`);
+    for (const [k, v] of [['Obs', 200], ['Cdi', -50], ['Gsi', 60], ['ToFrom', 2], ['HasGs', 0], ['HasNav', 0]]) {
+      values[own + k] = v;
+      assert.deepEqual([again(), again()], [true, false], `${type}: ${own + k}`);
+    }
+  }
+});
+
+test('the needles point to where the course and the glide path are (measured in the sim, on an ILS and a GPS approach)', () => {
+  /// The lines and the filled shapes: each as its points.
+  const shapes = (type, values) => {
+    const all = { hdg: 0, nav1Obs: 0, nav1HasNav: 1, nav1ToFrom: 1, nav1HasGs: 1, ...values }, out = [];
+    let points = [];
+    const c = { beginPath: () => (points = []), moveTo: (x, y) => points.push([x, y]), lineTo: (x, y) => points.push([x, y]), stroke: () => out.push(points), fill: () => out.push(points), fillRect: (x, y, w, h) => out.push([[x, y], [x + w, y + h]]) };
+    redraw(new Proxy(c, { get: (t, k) => (/Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : t[k] ?? (() => {})), set: (t, k, v) => ((t[k] = v), true) }), 400, 400, { type, options: { nav: 1 } }, { V: { live: true, get: (k, fb = 0) => all[k] ?? fb, knows: () => true } }, {});
+    return out;
+  };
+  const near = (a, b) => Math.abs(a - b) < 0.01, some = (list, ...points) => list.some((s) => points.every(([x, y], i) => s[i] && near(s[i][0], x) && near(s[i][1], y)));
+  // Above the glide path and left of the course: the sim says more than 0 for both. Fly down and to the right.
+  const over = { nav1Cdi: 63.5, nav1Gsi: 63.5 };
+  assert.ok(some(shapes('cdi', over), [55, -120], [55, 120]), 'the course is to the right');
+  assert.ok(some(shapes('cdi', over), [-120, 55], [120, 55]), 'the glide path is below');
+  assert.ok(some(shapes('hsi', over), [32, -58], [40, 58]), 'HSI: the course is to the right');
+  assert.ok(some(shapes('hsi', over), [-85, 25]), 'HSI: the glide path is below');
+  assert.ok(some(shapes('cdi', { nav1Gsi: -127 }), [-120, -110], [120, -110]), 'far under it: the needle is up');
+  assert.ok(some(shapes('hsi', { nav1Gsi: -127 }), [-85, -50]));
+});
+
+test('no signal or no route: a red flag, and the HSI has no deviation bar', () => {
+  /// The colours that something is filled with.
+  const fills = (type, options, values) => {
+    const used = [], all = { ...NAV, ...values };
+    const c = new Proxy({}, { get: (t, k) => (/Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : k === 'fillRect' ? () => used.push(`rect ${t.fillStyle}`) : k === 'fill' ? () => used.push(t.fillStyle) : k in t ? t[k] : () => {}), set: (t, k, v) => ((t[k] = v), true) });
+    redraw(c, 200, 200, { type, options }, { V: { live: true, get: (k, fb = 0) => all[k] ?? fb, knows: () => true } }, {});
+    return used.map(String); // (a gradient is no colour)
+  };
+  const red = '#e0322b', magenta = '#e868e0', bars = (l) => l.filter((f) => f === `rect ${magenta}`).length;
+  for (const off of [{ gpsHasNav: 0 }, { gpsToFrom: 0 }]) {
+    assert.ok(fills('cdi', { source: 'gps' }, off).includes(`rect ${red}`));
+    assert.ok(fills('hsi', { source: 'gps' }, off).includes(red));
+    assert.equal(bars(fills('hsi', { source: 'gps' }, off)), 1, 'only the tail of the course pointer');
+  }
+  assert.equal(bars(fills('hsi', { source: 'gps' }, {})), 2);
+  assert.ok(![...fills('hsi', { source: 'gps' }, {}), ...fills('cdi', { source: 'gps' }, {})].some((f) => f.includes(red)));
+});
+
 test('a gauge that creeps is drawn as soon as the change can be seen', () => {
   const V = { live: true, v: 100, get: (k, fb = 0) => (k === 'ias' ? V.v : fb), knows: () => false }, seen = {}, c = canvas(), g = { type: 'asi', options: {} };
   let times = 0;

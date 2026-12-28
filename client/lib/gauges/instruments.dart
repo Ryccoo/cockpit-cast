@@ -1,6 +1,6 @@
 // KEEP IN SYNC with the layout editor's browser copy: host/public/gauges.js (same design and maths).
 // The gauge library. Each type is a painter working in a 400 x 400 space (see gauge_base.dart).
-// Types (layout "type" field): asi, attitude, altimeter, turn, heading, vsi, dial, cdi, adf, clock.
+// Types (layout "type" field): asi, attitude, altimeter, turn, heading, vsi, dial, cdi, hsi, adf, clock.
 // Values come from GaugeValues by the keys in host/src/simvars.mjs.
 // Parts that only turn or slide are drawn once as sprites (GaugePainter.sprite) and then placed.
 
@@ -31,6 +31,8 @@ GaugePainter? makeGauge(String type, GaugeValues v, Map<String, dynamic> o, List
       return DialGauge(v, o, repaint);
     case 'cdi':
       return CdiGauge(v, o, repaint);
+    case 'hsi':
+      return HsiGauge(v, o, repaint);
     case 'adf':
       return AdfGauge(v, o, repaint);
     case 'clock':
@@ -534,12 +536,27 @@ class DialGauge extends GaugePainter {
   }
 }
 
-// ---------------- VOR / ILS (CDI) ----------------
-// options: nav (1 or 2)
-class CdiGauge extends GaugePainter {
-  CdiGauge(super.values, super.options, super.repaint);
+/// What a VOR indicator and an HSI show: a NAV radio or the GPS.
+mixin NavSource on GaugePainter {
+  /// Whose course and needle: 'nav1', 'nav2' or 'gps', the first part of the names of its values. Option source: 'gps', or
+  /// 'auto': what the cockpit's CDI shows; without it the radio of option nav.
+  String navSource() {
+    final source = options['source'];
+    if (source == 'gps' || (source == 'auto' && values.flag('gpsDrives'))) return 'gps';
+    return 'nav${source == 'auto' ? (values.get('navSelected').round() == 2 ? 2 : 1) : opt('nav', 1).round()}';
+  }
 
-  String get n => '${opt('nav', 1).round()}';
+  /// 1: to, 2: from, 0: no signal or no route (the red flag).
+  int toFrom(String src) => values.flag('${src}HasNav') ? values.get('${src}ToFrom').round() : 0;
+
+  /// A needle's place, from -1 to 1 (the sim says -127 to 127). Above 0: the course is to the right, the glide path is below.
+  double deviation(String key) => (values.get(key) / 127).clamp(-1.0, 1.0);
+}
+
+// ---------------- VOR / ILS (CDI) ----------------
+// options: nav (1 or 2), source ('gps', 'auto'; see NavSource)
+class CdiGauge extends GaugePainter with NavSource {
+  CdiGauge(super.values, super.options, super.repaint);
 
   @override
   void drawFace(Canvas c) {
@@ -557,9 +574,9 @@ class CdiGauge extends GaugePainter {
 
   @override
   void drawDynamic(Canvas c) {
-    final obs = values.get('nav${n}Obs');
+    final src = navSource();
     c.save();
-    c.rotate(-obs * _deg);
+    c.rotate(-values.get('${src}Obs') * _deg);
     sprite(c, 'card', Rect.fromCircle(center: Offset.zero, radius: 184), (c) {
       for (var d = 0; d < 360; d += 5) {
         final major = d % 10 == 0;
@@ -573,11 +590,10 @@ class CdiGauge extends GaugePainter {
       }
     });
     c.restore();
-    drawText(c, 'VOR $n', const Offset(-84, -84), 17, color: kGrey);
+    drawText(c, src == 'gps' ? 'GPS' : 'VOR ${src.substring(3)}', const Offset(-84, -84), 17, color: kGrey);
 
-    final hasNav = values.flag('nav${n}HasNav');
-    // Deviation needle: CDI -127..127 = full scale (5 dots).
-    final dev = (values.get('nav${n}Cdi') / 127).clamp(-1.0, 1.0) * 110;
+    // Deviation needle: full scale is 5 dots.
+    final dev = deviation('${src}Cdi') * 110;
     final needle = Paint()
       ..color = kWhite
       ..strokeWidth = 7
@@ -586,12 +602,11 @@ class CdiGauge extends GaugePainter {
       ..color = const Color(0x55000000)
       ..strokeWidth = 7);
     c.drawLine(Offset(dev, -120), Offset(dev, 120), needle);
-    if (values.flag('nav${n}HasGs')) {
-      final gs = (values.get('nav${n}Gsi') / 127).clamp(-1.0, 1.0) * 110;
-      c.drawLine(Offset(-120, -gs), Offset(120, -gs), needle);
+    if (values.flag('${src}HasGs')) {
+      final gs = deviation('${src}Gsi') * 110;
+      c.drawLine(Offset(-120, gs), Offset(120, gs), needle);
     }
-    final toFrom = values.get('nav${n}ToFrom').round(); // 0 off, 1 to, 2 from
-    final flag = !hasNav || toFrom == 0 ? 0 : toFrom;
+    final flag = toFrom(src);
     sprite(c, 'flag', const Rect.fromLTRB(40, 36, 114, 100), tag: flag, (c) {
       if (flag == 0) {
         c.save();
@@ -629,6 +644,103 @@ class CdiGauge extends GaugePainter {
       ..lineTo(-9, 180)
       ..lineTo(9, 180)
       ..close(), Paint()..color = kWhite);
+  }
+}
+
+// ---------------- HSI ----------------
+// The compass card turns with the heading, and on it the course pointer: its middle part is the deviation bar. In the
+// colour of the source, as on a glass display: magenta for the GPS, green for a radio.
+class HsiGauge extends GaugePainter with NavSource {
+  HsiGauge(super.values, super.options, super.repaint);
+
+  @override
+  void drawFace(Canvas c) {}
+
+  Path _shape(List<Offset> points) => Path()..addPolygon(points, true);
+
+  @override
+  void drawDynamic(Canvas c) {
+    final src = navSource(), flag = toFrom(src), color = src == 'gps' ? kMagenta : kGreen;
+    final fill = Paint()..color = color;
+    c.save();
+    c.rotate(-values.get('hdg') * _deg);
+    sprite(c, 'card', Rect.fromCircle(center: Offset.zero, radius: 184), (c) {
+      for (var d = 0; d < 360; d += 5) {
+        final major = d % 10 == 0;
+        drawTick(c, (d - 90) * _deg, major ? 158 : 168, 182, major ? 4 : 2.5);
+      }
+      for (var d = 0; d < 360; d += 30) {
+        c.save();
+        c.rotate(d * _deg);
+        drawText(c, _compassLabel(d), const Offset(0, -138), d % 90 == 0 ? 30 : 24);
+        c.restore();
+      }
+    });
+    c.save();
+    c.rotate(values.get('hdgBug') * _deg);
+    sprite(c, 'bug', const Rect.fromLTRB(-20, -186, 20, -164), (c) => c.drawPath(_shape(const [
+      Offset(-18, -184), Offset(18, -184), Offset(18, -166), Offset(8, -166), Offset(0, -174), Offset(-8, -166), Offset(-18, -166),
+    ]), Paint()..color = kOrange));
+    c.restore();
+
+    // The course pointer with the dots for the deviation bar.
+    c.rotate(values.get('${src}Obs') * _deg);
+    sprite(c, 'pointer', const Rect.fromLTRB(-80, -124, 80, 122), tag: color, (c) {
+      final dot = Paint()
+        ..color = kWhite
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5;
+      for (final x in const [-72.0, -36.0, 36.0, 72.0]) {
+        c.drawCircle(Offset(x, 0), 5, dot);
+      }
+      c.drawPath(_shape(const [
+        Offset(0, -122), Offset(-14, -94), Offset(-4, -94), Offset(-4, -64), Offset(4, -64), Offset(4, -94), Offset(14, -94),
+      ]), fill);
+      c.drawRect(const Rect.fromLTWH(-4, 64, 8, 56), fill);
+    });
+    if (flag != 0) {
+      c.drawRect(Rect.fromLTWH(deviation('${src}Cdi') * 72 - 4, -58, 8, 116), fill);
+      final s = flag == 1 ? -1.0 : 1.0; // towards the pointer's head, or its tail
+      c.drawPath(_shape([Offset(0, 54 * s), Offset(-13, 32 * s), Offset(13, 32 * s)]), Paint()..color = kWhite);
+    }
+    c.restore();
+
+    if (values.flag('${src}HasGs')) {
+      sprite(c, 'glide', const Rect.fromLTRB(-108, -62, -80, 62), (c) {
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-106, -60, 24, 120), const Radius.circular(5)), Paint()..color = _box);
+        final dot = Paint()
+          ..color = kWhite
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2;
+        for (final y in const [-50.0, -25.0, 25.0, 50.0]) {
+          c.drawCircle(Offset(-94, y), 3.5, dot);
+        }
+        c.drawLine(const Offset(-103, 0), const Offset(-85, 0), Paint()
+          ..color = kWhite
+          ..strokeWidth = 2.5);
+      });
+      final gs = deviation('${src}Gsi') * 50;
+      c.drawPath(_shape([Offset(-85, gs), Offset(-94, gs - 9), Offset(-103, gs), Offset(-94, gs + 9)]), fill);
+    }
+    final name = src == 'gps' ? 'GPS' : 'NAV ${src.substring(3)}';
+    sprite(c, 'source', const Rect.fromLTRB(24, 50, 88, 80), tag: '$name $flag', (c) {
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(26, 52, 60, 26), const Radius.circular(5)), Paint()..color = flag == 0 ? kRed : _box);
+      drawText(c, name, const Offset(56, 65), 17, color: flag == 0 ? kWhite : color);
+    });
+  }
+
+  static const _box = Color(0xFF0D0D0F);
+
+  @override
+  void drawTop(Canvas c) {
+    c.drawPath(_shape(const [Offset(0, -154), Offset(-11, -184), Offset(11, -184)]), Paint()..color = kOrange); // the heading is read here
+    final aircraft = Paint()
+      ..color = kOrange
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round;
+    c.drawLine(const Offset(0, -26), const Offset(0, 26), aircraft);
+    c.drawLine(const Offset(-26, -4), const Offset(26, -4), aircraft);
+    c.drawLine(const Offset(-11, 21), const Offset(11, 21), aircraft);
   }
 }
 

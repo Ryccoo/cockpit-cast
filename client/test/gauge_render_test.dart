@@ -12,7 +12,7 @@ import 'package:cockpitcast/gauges/instruments.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const types = ['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock'];
+const types = ['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'hsi', 'adf', 'clock'];
 const vars = ['ias', 'pitch', 'bank', 'alt', 'baro', 'turnRate', 'ball', 'hdg', 'hdgBug', 'vs', 'adfCard', 'adfRadial', 'adfSignal', 'battMaster', 'vs0', 'vs1', 'vne', 'rpm'];
 const sample = [95.0, 4.0, 12.0, 4500.0, 29.92, 1.5, 0.1, 123.0, 140.0, 500.0, 0.0, 45.0, 1.0, 1.0, 40.0, 48.0, 163.0, 2300.0];
 
@@ -81,5 +81,82 @@ void main() {
     expect(g.stale, isTrue);
     await _paint(g);
     expect(g.stale, isFalse);
+  });
+
+  const nav = {
+    'hdg': 90.0, 'nav1Obs': 20.0, 'nav1Cdi': 30.0, 'nav1Gsi': 5.0, 'nav1ToFrom': 1.0, 'nav1HasNav': 1.0, 'nav1HasGs': 1.0, 'nav2Obs': 40.0, 'nav2ToFrom': 2.0, 'nav2HasNav': 1.0, //
+    'gpsObs': 350.0, 'gpsCdi': 10.0, 'gpsGsi': 3.0, 'gpsToFrom': 1.0, 'gpsHasNav': 1.0, 'gpsHasGs': 1.0, 'gpsDist': 9.0, 'gpsDrives': 1.0, 'navSelected': 2.0,
+  };
+  GaugeValues told([Map<String, double> other = const {}]) {
+    final sent = {...nav, ...other};
+    return GaugeValues()
+      ..setVars([...sent.keys])
+      ..push([...sent.values])
+      ..push([...sent.values]);
+  }
+
+  for (final type in ['cdi', 'hsi']) {
+    test('$type: the radio or the GPS it is set to, or what the cockpit shows', () {
+      String source(Map<String, dynamic> options, [Map<String, double> other = const {}]) => (makeGauge(type, told(other), options, ChangeNotifier())! as NavSource).navSource();
+      expect(source({}), 'nav1');
+      expect(source({'nav': 2}), 'nav2');
+      expect(source({'source': 'gps'}, {'gpsDrives': 0}), 'gps');
+      expect(source({'source': 'auto'}), 'gps');
+      expect(source({'source': 'auto'}, {'gpsDrives': 0}), 'nav2');
+      expect(source({'source': 'auto'}, {'gpsDrives': 0, 'navSelected': 1}), 'nav1');
+      expect(source({'source': 'auto'}, {'gpsDrives': 0, 'navSelected': 0}), 'nav1');
+      expect(source({'source': 'later', 'nav': 2}), 'nav2');
+    });
+
+    test('$type: drawn again for the values of its source only', () async {
+      final v = told(), g = makeGauge(type, v, const {'source': 'gps'}, ChangeNotifier())!;
+      Future<bool> after(String key, double value) async {
+        final now = {...nav, key: value};
+        v
+          ..push([...now.values])
+          ..push([...now.values]);
+        return g.stale;
+      }
+
+      await _paint(g);
+      expect(g.stale, isFalse);
+      for (final key in ['nav1Obs', 'nav1Cdi', 'nav1HasNav', 'gpsDist', 'navSelected', 'gpsDrives']) {
+        expect(await after(key, 3), isFalse, reason: key);
+      }
+      for (final (key, value) in [('gpsObs', 10.0), ('gpsCdi', -20.0), ('gpsGsi', 40.0), ('gpsToFrom', 2.0), ('gpsHasNav', 0.0), ('gpsHasGs', 0.0)]) {
+        expect(await after(key, value), isTrue, reason: key);
+      }
+      for (final flag in [{'gpsHasNav': 0.0}, {'gpsToFrom': 0.0}, {'gpsToFrom': 2.0}]) {
+        await _paint(makeGauge(type, told(flag), const {'source': 'gps'}, ChangeNotifier())!);
+      }
+    });
+  }
+
+  test('the needles point to where the course and the glide path are', () async {
+    // Above the glide path and left of the course the sim says more than 0 for both: fly down and to the right.
+    final v = told({'hdg': 0, 'nav1Obs': 0, 'nav1Cdi': 63.5, 'nav1Gsi': 63.5});
+    Future<bool Function(double x, double y)> bright(String type) async {
+      final rec = ui.PictureRecorder();
+      makeGauge(type, v, const {'nav': 1}, ChangeNotifier())!.paint(ui.Canvas(rec), const ui.Size(400, 400));
+      final img = await rec.endRecording().toImage(400, 400);
+      final px = (await img.toByteData())!;
+      return (x, y) => px.getUint8(((200 + y).round() * 400 + (200 + x).round()) * 4 + 1) > 120; // (green: white and the radio's colour have it)
+    }
+
+    final cdi = await bright('cdi'), hsi = await bright('hsi');
+    expect([cdi(55, -100), cdi(-55, -100)], [true, false], reason: 'the course is to the right');
+    expect([cdi(-95, 55), cdi(-95, -55)], [true, false], reason: 'the glide path is below');
+    expect([hsi(36, -45), hsi(-36, -45)], [true, false], reason: 'HSI: the course is to the right');
+    expect([hsi(-94, 25), hsi(-94, -25)], [true, false], reason: 'HSI: the glide path is below');
+  });
+
+  test('a course moves the short way round, through north', () {
+    var now = 0;
+    final v = GaugeValues(clock: () => now)..setVars(['gpsObs']);
+    v.push([350]);
+    now = 100;
+    v.push([10]);
+    now = 150; // half way between the two
+    expect(v.peek('gpsObs') % 360, closeTo(0, 0.01));
   });
 }

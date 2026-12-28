@@ -1,7 +1,8 @@
 // Engines 2 to 4 (src/simvars.mjs, src/sim.mjs): read beside the other gauge values, never in their way.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIMVARS } from '../src/simvars.mjs';
+import fs from 'node:fs';
+import { SIMVARS, ENGINE_KEYS } from '../src/simvars.mjs';
 import { SimMonitor } from '../src/sim.mjs';
 import { FakeData } from '../src/fakeData.mjs';
 
@@ -9,22 +10,83 @@ const at = (key) => SIMVARS.findIndex((v) => v.key === key);
 
 test('the values of engines 2 to 4: same variable and unit, another engine; the others keep their places', () => {
   assert.deepEqual([SIMVARS[at('rpm3')].name, SIMVARS[at('oilTemp4')].name], ['GENERAL ENG RPM:3', SIMVARS[at('oilTemp')].name.replace(':1', ':4')]);
-  assert.equal(SIMVARS.filter((v) => v.engine).length, 18);
-  assert.equal(SIMVARS.findIndex((v) => v.engine), SIMVARS.length - 18, 'after all others: a client goes by the place');
+  assert.deepEqual([SIMVARS[at('torque2')].name, SIMVARS[at('propPct4')].name], ['TURB ENG MAX TORQUE PERCENT:2', 'PROP MAX RPM PERCENT:4']);
+  const others = SIMVARS.filter((v) => v.engine), all = 3 * ENGINE_KEYS.length;
+  assert.equal(others.length, all);
+  assert.equal(SIMVARS.findIndex((v) => v.engine), SIMVARS.length - all, 'after all others: a client goes by the place');
   assert.equal(new Set(SIMVARS.map((v) => v.key)).size, SIMVARS.length);
-  for (const v of SIMVARS.filter((x) => x.engine)) assert.match(v.name, new RegExp(`:${v.engine}$`), v.key);
+  for (const v of others) assert.match(v.name, new RegExp(`:${v.engine}$`), v.key);
 });
 
+test('the editor offers another engine for the same values', () => {
+  const page = fs.readFileSync(new URL('../public/editor.html', import.meta.url), 'utf8');
+  const listed = [...page.match(/const ENGINE_KEYS = \[(.*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual([...listed].sort(), [...ENGINE_KEYS].sort());
+  const known = new RegExp(`^(${listed.join('|')})([2-4])?$`);
+  for (const v of SIMVARS) assert.equal(known.exec(v.key)?.[2], v.engine && String(v.engine), v.key);
+});
+
+/// What the sim sends for these values, in the order it was asked for them: value(v) for each.
+const FIRST = SIMVARS.filter((v) => !v.engine), OTHERS = SIMVARS.filter((v) => v.engine);
+const sent = (list, value) => { const left = list.map(value); return { readFloat64: () => (left.length ? left.shift() : assert.fail('read more than was sent')) }; };
+/// A value of its own for each variable (not for those that are worked out).
+const own = (v) => 1 + SIMVARS.indexOf(v);
+const plain = SIMVARS.filter((v) => !v.from);
+
 test('from the sim: all values in their places, those of the other engines as they were last told', () => {
-  const sim = new SimMonitor(), got = [], numbers = (list) => ({ readFloat64: () => list.shift() });
+  const sim = new SimMonitor(), got = [];
   sim.on('data', (v) => got.push(v));
-  const first = SIMVARS.filter((v) => !v.engine).map((_, i) => i + 1), others = SIMVARS.filter((v) => v.engine).map((_, i) => 100 + i);
-  sim.onGauges(numbers([...first]));
-  assert.deepEqual(got.at(-1), [...first, ...others.map(() => 0)], 'nothing told about the other engines');
-  sim.onEngines(numbers([...others]));
-  sim.onGauges(numbers([...first]));
-  assert.deepEqual(got.at(-1), [...first, ...others]);
+  sim.onGauges(sent(FIRST, own));
+  for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], v.engine ? 0 : own(v), `${v.key}: nothing told about the other engines`);
+  sim.onEngines(sent(OTHERS, own));
+  sim.onGauges(sent(FIRST, own));
+  for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], own(v), v.key);
   assert.equal(got.length, 2, 'a change of the other engines goes with the next picture');
+});
+
+test('values the sim does not know are 0, and do not move the others', () => {
+  const sim = new SimMonitor(), got = [], missing = ['map', 'gpsCdi', 'torque3'].map((k) => SIMVARS[at(k)]);
+  sim.on('data', (v) => got.push(v));
+  missing.forEach((v, i) => sim.defSendIds.set(100 + i, v));
+  for (const id of [100, 101, 102, 999]) sim.onException({ exception: 7, sendId: id }); // (999: about something else)
+  sim.onEngines(sent(OTHERS.filter((v) => !missing.includes(v)), own));
+  sim.onGauges(sent(FIRST.filter((v) => !missing.includes(v)), own));
+  for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], missing.includes(v) ? 0 : own(v), v.key);
+});
+
+test('the GPS: to or from by the side the waypoint is on; no route without a distance, whatever else it says', () => {
+  const told = (values) => {
+    const sim = new SimMonitor();
+    let v;
+    sim.on('data', (d) => (v = d));
+    sim.onGauges(sent(FIRST, ({ key }) => values[key] ?? 0));
+    return [v[at('gpsHasNav')], v[at('gpsToFrom')]];
+  };
+  const on = { gpsHasNav: 1, gpsDist: 12, gpsObs: 5 }; // (gpsToFrom is read as the bearing to the waypoint)
+  assert.deepEqual(told({ ...on, gpsToFrom: 6 }), [1, 1], 'ahead');
+  assert.deepEqual(told({ ...on, gpsToFrom: 290 }), [1, 1], 'ahead, across north');
+  assert.deepEqual(told({ ...on, gpsToFrom: 185 }), [1, 2], 'behind');
+  assert.deepEqual(told({ ...on, gpsHasNav: 0 }), [0, 0], 'no flight plan, an old distance');
+  assert.deepEqual(told({ gpsHasNav: 1 }), [0, 0], 'a flight plan of the sim that the GPS in the cockpit does not have');
+});
+
+test('what the CDI of the cockpit shows: the GPS only where there is one', () => {
+  for (const [drives, fitted, expected] of [[1, 1, 1], [0, 1, 0], [1, 0, 0], [0, 0, 0]]) {
+    const sim = new SimMonitor();
+    let v;
+    sim.on('data', (d) => (v = d));
+    sim.onGauges(sent(FIRST, ({ key }) => ({ gpsDrives: drives, gpsFitted: fitted }[key] ?? 0)));
+    assert.equal(v[at('gpsDrives')], expected, `${drives} ${fitted}`);
+  }
+});
+
+test('no turbine: an ITT of 0, not of absolute zero', () => {
+  const sim = new SimMonitor();
+  let v;
+  sim.on('data', (d) => (v = d));
+  sim.onEngines(sent(OTHERS, ({ key }) => (key === 'itt2' ? 640 : -273.15)));
+  sim.onGauges(sent(FIRST, () => -273.15));
+  assert.deepEqual([v[at('itt')], v[at('itt2')], v[at('itt3')]], [0, 640, 0]);
 });
 
 test('the sim is asked for both while a client shows gauges, and told to stop both', () => {
@@ -46,6 +108,8 @@ test('without a sim: every engine has its own number', () => {
   fake.on('data', (d) => (v = d));
   fake.lastT = 0;
   fake.tick();
-  const rpm = ['rpm', 'rpm2', 'rpm3', 'rpm4'].map((k) => v[at(k)]);
-  assert.ok(rpm.every((x) => x > 0) && new Set(rpm).size === 4, String(rpm));
+  for (const key of ENGINE_KEYS) {
+    const all = [key, key + 2, key + 3, key + 4].map((k) => v[at(k)]);
+    assert.ok(all.every((x) => x > 0) && new Set(all).size === 4, `${key}: ${all}`);
+  }
 });

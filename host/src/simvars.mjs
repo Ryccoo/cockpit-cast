@@ -5,6 +5,16 @@
 // key: short name used by gauges (client/lib/gauges/...)
 // name: SimConnect simulation variable; unit: SimConnect unit string
 // engine: 2 to 4 for the values of the other engines, which sim.mjs reads separately
+// from: what is sent is worked out from the value read: (value, read) => number, read(key) being the one read for another key;
+//   told: the name and unit it then has in the editor
+
+/// Does the GPS lead to a waypoint? With a flight plan that the cockpit's GPS did not take over, the sim says so too, but
+/// then there is no distance: without this, the needle would stand in the middle as if on course.
+const gpsHasNav = (active, read) => (active && read('gpsDist') > 0 ? 1 : 0);
+/// Is the GPS waypoint ahead along the course (1), behind (2), or is there none (0)? The same numbers as NAV TOFROM.
+const gpsToFrom = (bearing, read) => (!gpsHasNav(read('gpsHasNav'), read) ? 0 : Math.cos(((bearing - read('gpsObs')) * Math.PI) / 180) >= 0 ? 1 : 2);
+/// Does the cockpit's CDI show the GPS? GPS DRIVES NAV1 alone is also 1 in a cockpit without a GPS (seen in the C152).
+const gpsDrives = (drives, read) => (drives && read('gpsFitted') ? 1 : 0);
 
 export const SIMVARS = [
   // flight instruments (gauge-driven values where the sim provides them)
@@ -70,13 +80,37 @@ export const SIMVARS = [
   // turn coordinator flag follows the battery master; bus 1 voltage is read explicitly as well.
   { key: 'battMaster', name: 'ELECTRICAL MASTER BATTERY', unit: 'bool' },
   { key: 'bus1Volts', name: 'ELECTRICAL MAIN BUS VOLTAGE:1', unit: 'volts' },
+
+  // The GPS, with the names of a NAV radio's values, so that a gauge can show either. The needle is full (127) at the
+  // scale the GPS uses now; the course follows its OBS mode. All of them are there too while the CDI shows a VOR.
+  { key: 'gpsObs', name: 'GPS WP DESIRED TRACK', unit: 'degrees' },
+  { key: 'gpsCdi', name: 'GPS CDI NEEDLE', unit: 'number' },
+  { key: 'gpsGsi', name: 'GPS GSI NEEDLE', unit: 'number' },
+  { key: 'gpsToFrom', name: 'GPS WP BEARING', unit: 'degrees', from: gpsToFrom, told: { name: 'GPS TO FROM', unit: 'enum' } },
+  { key: 'gpsHasNav', name: 'GPS IS ACTIVE WAY POINT', unit: 'bool', from: gpsHasNav },
+  { key: 'gpsHasGs', name: 'GPS HAS GLIDEPATH', unit: 'bool' },
+  { key: 'gpsDist', name: 'GPS WP DISTANCE', unit: 'nautical miles' },
+  // What the cockpit's own CDI shows: the GPS (its CDI key), or else this NAV radio
+  { key: 'gpsDrives', name: 'GPS DRIVES NAV1', unit: 'bool', from: gpsDrives },
+  { key: 'gpsFitted', name: 'GPS OVERRIDDEN', unit: 'bool' }, // a GPS in the cockpit has taken over from the sim's own
+  { key: 'navSelected', name: 'AUTOPILOT NAV SELECTED', unit: 'number' },
+
+  // turbine engines: engine 1 (torque, n1, n2 and itt are 0 with a piston engine)
+  { key: 'torque', name: 'TURB ENG MAX TORQUE PERCENT:1', unit: 'percent' },
+  { key: 'torqueLb', name: 'ENG TORQUE:1', unit: 'foot pounds' },
+  { key: 'propRpm', name: 'PROP RPM:1', unit: 'rpm' },
+  { key: 'propPct', name: 'PROP MAX RPM PERCENT:1', unit: 'percent' },
+  { key: 'n1', name: 'TURB ENG N1:1', unit: 'percent' },
+  { key: 'n2', name: 'TURB ENG N2:1', unit: 'percent' },
+  { key: 'itt', name: 'TURB ENG ITT:1', unit: 'celsius', from: (v) => Math.max(0, v) }, // (-273 without a turbine)
 ];
 
 // The same for engines 2 to 4: rpm2, map2, ... (0 in aircraft without that engine).
+export const ENGINE_KEYS = ['rpm', 'map', 'oilTemp', 'oilPress', 'egt', 'fuelFlow', 'torque', 'torqueLb', 'propRpm', 'propPct', 'n1', 'n2', 'itt'];
 for (const engine of [2, 3, 4]) {
-  for (const key of ['rpm', 'map', 'oilTemp', 'oilPress', 'egt', 'fuelFlow']) {
-    const { name, unit } = SIMVARS.find((v) => v.key === key);
-    SIMVARS.push({ key: key + engine, name: name.replace(/:1$/, `:${engine}`), unit, engine });
+  for (const key of ENGINE_KEYS) {
+    const first = SIMVARS.find((v) => v.key === key);
+    SIMVARS.push({ ...first, key: key + engine, name: first.name.replace(/:1$/, `:${engine}`), engine });
   }
 }
 

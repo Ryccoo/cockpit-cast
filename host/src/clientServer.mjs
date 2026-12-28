@@ -402,7 +402,7 @@ export class ClientServer {
         const { vars, errors } = this.values?.want(c, msg.vars) ?? { vars: [], errors: {} };
         if (!c.data) log.info(`client #${c.id} subscribed to gauge data @ ${maxHz} Hz`);
         c.data = { maxHz, lastAt: 0, vars, errors };
-        this.send(c, { type: 'dataVars', vars: [...SIMVAR_KEYS, ...vars], info: SIMVARS.map(({ key, name, unit }) => ({ key, name, unit })) });
+        this.send(c, { type: 'dataVars', vars: [...SIMVAR_KEYS, ...vars], info: SIMVARS.map(({ key, name, unit, told }) => ({ key, name, unit, ...told })) });
         this.sendValueErrors(c);
         this.dataWantedChanged();
         break;
