@@ -105,7 +105,8 @@
         <li>Open <span class="ui">Screens</span>. You start with Screen 1 and Screen 2. <span class="ui">Add screen</span> adds more; name them as you like ("Left", "Engine panel").</li>
         <li>In <span class="ui">All aircraft</span>, pick for each screen:
           <ul>
-            <li><b>Glass cockpits</b> (<i>Glass</i> in version 0.5): the display it shows in glass cockpits. <i>Automatic</i> takes the cockpit's own displays in order, PFD first, so G1000, G3000 and airliner screens work without setup. <span class="badge">Beta</span> You can pick a layout here too: it shows in every cockpit that has one of its displays.</li>
+            <li><b>Glass cockpits</b> (<i>Glass</i> in version 0.5): the display it shows in glass cockpits. <i>Automatic</i> takes the cockpit's own displays in order, PFD first, so G1000, G3000 and airliner screens work without setup. <span class="badge">Beta</span> You can pick a layout here too: it shows in every cockpit that has one of its displays.
+              <details class="clip"><summary>Watch: a layout for glass cockpits</summary><img src="images/screens-glass-layout.gif" alt="In Screens, a layout is chosen under Glass cockpits and saved; the screen shows it" width="1360" height="704" loading="lazy"></details></li>
             <li><b>Other aircraft</b> (<i>Layout</i> in version 0.5): the steam gauge layout it shows in aircraft with round dials.</li>
           </ul>
         </li>
@@ -180,16 +181,27 @@
       <figure><img src="images/editor-insert.png" alt="The Insert window: glass displays by aircraft with live previews, and steam gauges" width="1600" height="1000" loading="lazy"><figcaption>The Insert window: every display seen on this PC, by aircraft, and every gauge.</figcaption></figure>
       <h3 id="arrange">Several items at once <span class="badge">Beta</span></h3>
       <ul>
-        <li><b>Select:</b> draw a box around the items. Start beside them, or on the plate or large display they lie on.</li>
-        <li><b>Group:</b> grouped items move and grow as one. Double-click an item to change only that one.</li>
-        <li><b>Side by side:</b> <span class="ui">Columns</span>, <span class="ui">Rows</span> and <span class="ui">Grid</span> divide the layout between the selected items. Two halves or three thirds take one click.</li>
-        <li><b>Guides:</b> while you drag, items snap to the middle of the layout and to the edges of other items. With <span class="ui">Guides</span> on <i>thirds</i>, a gauge also finds the middle of the left third.</li>
-        <li><b>Copy to another layout:</b> right-click, <span class="ui">Copy</span>, choose the other layout, <span class="ui">Paste</span>. The items keep their place.</li>
-        <li><b>Insert many:</b> tick several gauges in the Insert window, then insert them together: six gauges come as a block of three over three. Engine dials are there for engines 1 to 4.</li>
-        <li><b>Front and back:</b> the list on the left shows which item is in front. The right mouse button has <i>To front</i> and <i>To back</i>.</li>
-        <li><b>Text and plates:</b> your own words in any size and colour, on plates in any colour.</li>
+        <li><b>Select:</b> draw a box around the items. Start beside them, or on the plate or large display they lie on.
+          <details class="clip" open><summary>Watch: move and resize several items</summary><img src="images/arrange-several.gif" alt="A box is drawn around four gauges; they move together, grow together, and Undo takes the steps back" width="928" height="680" loading="lazy"></details></li>
+        <li><b>Group:</b> grouped items move and grow as one. Double-click an item to change only that one.
+          <details class="clip"><summary>Watch: groups</summary><img src="images/arrange-groups.gif" alt="Three gauges become a group; one click takes all of them, a double-click takes only the altimeter" width="928" height="680" loading="lazy"></details></li>
+        <li><b>Side by side:</b> <span class="ui">Columns</span>, <span class="ui">Rows</span> and <span class="ui">Grid</span> divide the layout between the selected items. Two halves or three thirds take one click.
+          <details class="clip"><summary>Watch: halves and thirds</summary><img src="images/arrange-columns.gif" alt="Three displays become three columns, then three rows; two displays become two halves" width="928" height="680" loading="lazy"></details></li>
+        <li><b>Guides:</b> while you drag, items snap to the middle of the layout and to the edges of other items. With <span class="ui">Guides</span> on <i>thirds</i>, a gauge also finds the middle of the left third.
+          <details class="clip"><summary>Watch: guides</summary><img src="images/arrange-guides.gif" alt="A display snaps to the middle of the left third, its corner to the lines, and a second display to its edge" width="928" height="680" loading="lazy"></details></li>
+        <li><b>Copy to another layout:</b> right-click, <span class="ui">Copy</span>, choose the other layout, <span class="ui">Paste</span>. The items keep their place.
+          <details class="clip"><summary>Watch: copy to another layout</summary><img src="images/arrange-copy.gif" alt="A group of three gauges is copied and pasted on another layout, at the same place" width="1188" height="696" loading="lazy"></details></li>
+        <li><b>Insert many:</b> tick several gauges in the Insert window, then insert them together: six gauges come as a block of three over three. Engine dials are there for engines 1 to 4.
+          <details class="clip"><summary>Watch: insert several gauges</summary><img src="images/arrange-insert.gif" alt="Six gauges are ticked in the Insert window and come as three over three; then dials for engine 2" width="1360" height="704" loading="lazy"></details></li>
+        <li><b>Front and back:</b> the list on the left shows which item is in front. The right mouse button has <i>To front</i> and <i>To back</i>.
+          <details class="clip"><summary>Watch: front and back</summary><img src="images/arrange-front.gif" alt="Two gauges behind a display come to the front, with the right mouse button and with the list" width="868" height="678" loading="lazy"></details></li>
+        <li><b>Text and plates:</b> your own words in any size and colour, on plates in any colour.
+          <details class="clip"><summary>Watch: text and colours</summary><img src="images/arrange-text.gif" alt="A text on two lines becomes yellow, and a blue grey plate goes behind the gauges" width="1360" height="704" loading="lazy"></details></li>
+        <li><b>Order of the layouts:</b> drag a layout to its place in the list, or sort them by name with <span class="ui">Sort A–Z</span> under <span class="ui">More</span>.
+          <details class="clip"><summary>Watch: your own order</summary><img src="images/arrange-order.gif" alt="A layout is dragged to another place in the list, then all are sorted by name" width="868" height="678" loading="lazy"></details></li>
       </ul>
       <p><span class="ui">Undo</span> (Ctrl+Z) takes back every step, so try things out. A star after the name of a layout means that it is not saved yet. You can open another layout and come back: your changes stay with it until you save them or close the window.</p>
+      <details class="clip"><summary>Watch: changes that are not saved yet</summary><img src="images/arrange-unsaved.gif" alt="A gauge is moved, another layout is opened, and back in the first one the change is still there" width="1188" height="696" loading="lazy"></details>
       <h3>A piece of a glass display</h3>
       <p>Insert a glass display, then drag a box on its picture in the settings on the right to keep only part of it, like the ADF frequency or the G1000 engine strip, next to your steam gauges.</p>
       <p><span class="ui">Demo</span> animates the gauges with a built-in flight, so you can design without the sim running; <span class="ui">Live data</span> uses the sim.</p>
