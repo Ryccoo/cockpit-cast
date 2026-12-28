@@ -400,7 +400,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 - **Layouts.** Place, resize and configure items. **Insert gauge, display or component…** opens a window listing
   everything you can add, with live previews:
   - **Steam gauges:** airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, CDI/VOR,
-    ADF, clock, and dials for engine and fuel values. They are drawn the same way the client draws them.
+    ADF, clock, and dials for engine and fuel values (for engine 1 to 4). They are drawn the same way the client draws them.
     **Demo** animates them with a built-in flight; **Live** uses sim data.
   - **Glass displays:** every display seen on this computer, grouped by aircraft (a display used by
     several aircraft shows under each). While the sim runs, the loaded aircraft's displays come first,
@@ -415,10 +415,12 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     display too: until the knob is deselected only taps go to the cockpit), so a knob at the screen's edge
     has room. Tap it again to switch a dual knob's rings, and hold it to push. Settings › Knobs (in the
     display app, and in CockpitCast for screens on the sim PC) sets how long a knob stays selected and
-    whether dragging anywhere turns it. **Bezel plate**, **screen recess** and **label** items give a
-    layout the look of a real unit. Two layouts are ready-made: **G1000 PFD bezel (autopilot)**, as in
+    whether dragging anywhere turns it. Two layouts are ready-made: **G1000 PFD bezel (autopilot)**, as in
     the Cessna 172, and the basic **G1000 MFD bezel**. Their NOSE UP / NOSE DN keys work like the real
     ones: they change the vertical speed in VS mode, the speed in FLC mode and the pitch otherwise.
+
+  - **Text and plates:** your own words in any size and colour, and plates, frames and screen recesses that give a
+    layout the look of a real unit.
 
   - **Display frames:** a glass display with the keys and knobs of its unit around it, in one piece: G1000, GNS, GTN,
     G3X, G3000, the radios of older panels, Airbus MCDU, Boeing and CJ4 CDU ([list](docs/components.md#display-frames)).
@@ -429,6 +431,15 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   A glass item can show a whole display or just part of it: drag on the picture in its properties to
   pick the part, for example the ADF frequency from a radio display next to your steam gauges.
 
+  **Arranging them** works as in a drawing program:
+  - Draw a box around several items to move, resize or line them up together. **Group** keeps them together; a
+    double-click reaches one item of a group. In the Insert window, tick several to insert them in one go.
+  - **Columns**, **Rows** and **Grid** divide the layout between the selected items: two displays side by side, or three
+    thirds, without any sums. While you drag, items snap to the middle (or the thirds or quarters: **Guides**) of the
+    layout and to the edges of other items.
+  - **Copy and paste** also works from one layout to another: the items keep their place. **Undo** takes back any change.
+  - The list at the left shows what is in front of what. Drag layouts in their list to put them in your own order.
+
   **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on
   the sim PC can then press at once; a display app or web browser on another device also needs **Allow
   control** in **Devices**, once per device, or **Allow all devices** in Settings (off by default: every
@@ -438,8 +449,9 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
   set to *Screen N* follows these choices.
-  - **All aircraft:** the normal rules. Glass cockpits show the chosen glass display (*Automatic*: the
-    cockpit's own displays, PFD first), and other aircraft show the chosen layout.
+  - **All aircraft:** the normal rules. Glass cockpits show what is chosen under *Glass*: a glass display, a layout, or
+    *Automatic* (the cockpit's own displays, PFD first). Other aircraft show the chosen layout. A layout chosen under
+    *Glass* shows in every cockpit that has one of its displays; the others show their own displays.
   - **One column per aircraft** with its own choices: give any screen a layout or glass display for
     that aircraft, for example a layout made just for the TBM 930 on screen 2. Whenever that aircraft
     is loaded, those screens show it straight away; cells left on *Same as all aircraft* keep the

@@ -8,6 +8,9 @@
 //          missing take the cockpit's other primary displays in order (PFD first, then MFD, then the
 //          rest), so aircraft with other avionics work without setup. A screen left without one shows
 //          its steam layout.
+//          A screen can have a layout for glass cockpits instead (glassLayout). It shows that when the
+//          cockpit has one of the displays on it (or none is on it): a G1000 layout does not leave the
+//          screen black in an Airbus, which then gets its own displays as above.
 //   steam: the hook has reported the cockpit's instruments, none of them glass, and the list has not
 //          grown for SETTLE_MS (radios and such only); or, when the hook reports nothing at all, the
 //          flight has been live for steamAfterSec. Each screen shows its steam-gauge layout
@@ -49,8 +52,11 @@ export function webBase(port, addrs = lanAddresses()) {
 const VIRTUAL = /vEthernet|WSL|Hyper-V|VirtualBox|VMware|Docker|Loopback/i;
 
 export class Screens extends EventEmitter {
-  constructor({ cfg, sim, hook, registry, instruments = null }) {
+  /// layoutDisplays: (layout id) => ids of the displays on it, or null when there is no such layout.
+  constructor({ cfg, sim, hook, registry, instruments = null, layoutDisplays = () => null }) {
     super();
+    this.layoutDisplays = layoutDisplays;
+    this.fitting = new Set(); // layouts a display of the loaded aircraft was on: they stay, also while its pages reload
     this.cfg = cfg;
     // Assignments (which glass display / steam layout per screen): host config, overridden by what the
     // user saved in the editor (dataDir/screens.json).
@@ -98,12 +104,14 @@ export class Screens extends EventEmitter {
     // decides again.
     if (!s.connected) {
       this.aircraft = null;
+      this.fitting.clear();
       return 'waiting';
     }
     // Another aircraft: decide again (its instruments arrive within seconds).
     if (s.aircraft && s.aircraft !== this.aircraft) {
       const first = this.aircraft === null;
       this.aircraft = s.aircraft;
+      this.fitting.clear();
       if (!first) this.mode = 'waiting';
     }
     if ([...this.hook.present()].some((id) => this.registry.get(id)?.primary)) return 'glass';
@@ -150,8 +158,10 @@ export class Screens extends EventEmitter {
     const closed = this.mode === 'waiting' && !this.sim.status().connected;
     const present = closed ? new Set() : this.hook.present();
     const aircraft = closed ? null : this.sim.status().aircraft ?? null;
-    const own = (aircraft && this.perAircraft[aircraft]) || {};
-    // Assigned displays the cockpit has (screens with a per-aircraft choice take no part).
+    const own = { ...((aircraft && this.perAircraft[aircraft]) || {}) }, custom = new Set(Object.keys(own));
+    // The layout for glass cockpits is chosen by hand too, for all aircraft.
+    for (const s of this.assignments) if (this.mode === 'glass' && !own[s.id] && s.glassLayout && this.fits(s.glassLayout, present)) own[s.id] = { kind: 'layout', id: s.glassLayout };
+    // Assigned displays the cockpit has (screens with a layout or a choice of their own take no part).
     const pick = this.assignments.map((s) => (!own[s.id] && s.glass && present.has(s.glass) ? s.glass : null));
     // Glass mode: screens without one take the cockpit's remaining primary displays.
     if (this.mode === 'glass') {
@@ -164,8 +174,16 @@ export class Screens extends EventEmitter {
       if (own[s.id]) show = { ...own[s.id] };
       else if (pick[i]) show = { kind: 'display', id: pick[i] };
       else if (this.mode !== 'waiting' && s.steam) show = { kind: 'layout', id: s.steam };
-      return { id: s.id, name: s.name, mode: this.mode, show, custom: !!own[s.id], glass: s.glass ?? null, steam: s.steam ?? null, local: s.local ?? null };
+      return { id: s.id, name: s.name, mode: this.mode, show, custom: custom.has(s.id), glass: s.glass ?? null, glassLayout: s.glassLayout ?? null, steam: s.steam ?? null, local: s.local ?? null };
     });
+  }
+
+  /// Is this layout one for the loaded cockpit?
+  fits(id, present) {
+    const displays = this.layoutDisplays(id);
+    if (!displays) return false; // deleted
+    if (displays.some((d) => present.has(d))) this.fitting.add(id);
+    return !displays.length || this.fitting.has(id);
   }
 
   /// Extra fields for the 'screens' message (the editor uses them; clients only read 'screens'):
@@ -181,7 +199,7 @@ export class Screens extends EventEmitter {
   }
 
   /// Replace the screen list (from the editor): any number of screens, each with an id (what a client
-  /// is started with: --screen <id>), a name, a glass display and a steam layout. Saved to disk.
+  /// is started with: --screen <id>), a name, a glass display (or a layout for glass cockpits) and a steam layout. Saved to disk.
   /// perAircraft (optional; left out = keep): { aircraft: { screen id: { kind: 'layout' | 'display', id } } }.
   setAssignments(list, perAircraft) {
     if (!Array.isArray(list) || list.length < 1 || list.length > 16) throw new Error('need 1 to 16 screens');
@@ -191,9 +209,9 @@ export class Screens extends EventEmitter {
     this.assignments = next;
     this.perAircraft = cleanPerAircraft(perAircraft === undefined ? this.perAircraft : perAircraft, next);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const saved = { screens: this.assignments.map(({ id, name, glass, steam, local }) => ({ id, name, glass, steam, local })), aircraft: this.perAircraft };
+    const saved = { screens: this.assignments.map(({ id, name, glass, glassLayout, steam, local }) => ({ id, name, glass, glassLayout, steam, local })), aircraft: this.perAircraft };
     fs.writeFileSync(this.file, JSON.stringify(saved, null, 2));
-    log.info(`screens: ${this.assignments.map((a) => `${a.id}=${a.glass ?? '-'}/${a.steam ?? '-'}`).join(' ')}`);
+    log.info(`screens: ${this.assignments.map((a) => `${a.id}=${a.glassLayout ? `layout ${a.glassLayout}` : a.glass ?? '-'}/${a.steam ?? '-'}`).join(' ')}`);
     for (const [a, m] of Object.entries(this.perAircraft)) log.info(`  ${a}: ${Object.entries(m).map(([sid, o]) => `${sid}=${o.kind} ${o.id}`).join(' ')}`);
     this.last = ''; // the editor needs the new choices even if no screen changes now
     this.update();
@@ -221,7 +239,7 @@ function cleanScreen(s) {
   const local = l && Number.isInteger(l.monitor) && l.monitor >= 0 && l.monitor < 16
     ? { monitor: l.monitor, area: ['full', 'left', 'right', 'top', 'bottom'].includes(l.area) ? l.area : 'full', fit: ['contain', 'fill', 'cover'].includes(l.fit) ? l.fit : 'contain' }
     : null;
-  return { id, name: String(s.name ?? `Screen ${id}`).slice(0, 60), glass: str(s.glass), steam: str(s.steam), local };
+  return { id, name: String(s.name ?? `Screen ${id}`).slice(0, 60), glass: str(s.glass), glassLayout: str(s.glassLayout), steam: str(s.steam), local };
 }
 
 // Per-aircraft choices, keeping only screens that exist and well-formed entries.

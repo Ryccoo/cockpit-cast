@@ -1,7 +1,9 @@
 // Gauge layouts, shared by all clients. Stored in %LOCALAPPDATA%\CockpitCast\layouts.json; the
 // defaults in host/defaults/layouts.json are used until the user saves their own.
 //
-// Layout: { id, name, width, height, theme?, gauges: [ { id, type, x, y, w, h, options } ] }
+// Layout: { id, name, width, height, theme?, gauges: [ { id, type, x, y, w, h, options, group? } ] }
+// They are drawn in this order, the last one on top. group: a name that items share which the editor moves as one
+// (public/arrange.js); screens do not use it.
 // Items are steam gauges (drawn by the client from sim data) or 'glass': a captured display, or part of
 // one, with options { display, crop?: { x, y, w, h } as fractions of the picture, fit?: contain|cover|fill };
 // or controls that press cockpit controls (event names: public/cockpit-events.js):
@@ -10,8 +12,9 @@
 //   'knob'    options { label?, outer: { inc, dec }, inner?: { inc, dec }, push? }: a single or dual
 //             concentric knob (tap switches ring, drag turns it, long press pushes)
 // or 'component': one people built themselves (components.mjs), with options { component: id, values: { field: value } };
-// or parts of a bezel's look: 'panel' options { style: 'bezel' | 'frame' | 'recess' } (drawn first: the
-// plate, a raised frame section of it, and the opening a glass item sits in) and 'label' options { text, size (layout units), align: left | center | right }.
+// or parts of a bezel's look: 'panel' options { style: 'bezel' | 'frame' | 'recess', color? } (the plate, a raised
+// frame section of it, and the opening a glass item sits in) and 'label' options { text (with line breaks), size (layout
+// units), align: left | center | right, color? }. Colours are '#rrggbb'; left out: the usual one.
 // Coordinates are in the layout's own units (e.g. 1200 x 800); clients scale the whole layout to fit
 // their screen, keeping its shape.
 
@@ -200,6 +203,14 @@ export class LayoutStore extends EventEmitter {
     if (changed) this.persist(layouts);
   }
 
+  /// Puts the list in this order; ids that are not named stay behind the others.
+  order(ids) {
+    this.ready();
+    const place = new Map((Array.isArray(ids) ? ids : []).map((id, i) => [id, i])), at = (l) => place.get(l.id) ?? Infinity;
+    const sorted = [...this.layouts].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)));
+    if (sorted.some((l, i) => l !== this.layouts[i])) this.persist(sorted);
+  }
+
   delete(id) {
     this.ready();
     if (!this.layouts.some((l) => l.id === id)) throw new Error(`no ${this.what} '${id}'`);
@@ -270,16 +281,19 @@ function knobOptions(o, i) {
   return out;
 }
 
+const colorOption = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? { color: c.toLowerCase() } : {});
+
 function panelOptions(o) {
-  return { style: ['recess', 'frame'].includes(o?.style) ? o.style : 'bezel' };
+  return { style: ['recess', 'frame'].includes(o?.style) ? o.style : 'bezel', ...colorOption(o?.color) };
 }
 
 function labelOptions(o) {
   const size = Number(o?.size);
   return {
-    text: String(o?.text ?? '').slice(0, 40),
+    text: String(o?.text ?? '').slice(0, 200),
     size: Number.isFinite(size) ? Math.min(200, Math.max(6, size)) : 22,
     align: ['left', 'right'].includes(o?.align) ? o.align : 'center',
+    ...colorOption(o?.color),
   };
 }
 
@@ -334,6 +348,7 @@ function validate(l) {
       w: num(g.w, `gauge ${i + 1} w`, 10, width * 2),
       h: num(g.h, `gauge ${i + 1} h`, 10, height * 2),
       options: (OPTIONS[g.type] ?? gaugeOptions)(g.options, i),
+      ...(typeof g.group === 'string' && g.group.trim() ? { group: g.group.trim().slice(0, 40) } : {}),
     };
   });
   // theme: the plate its components sit on (public/kit.js); left out: the usual one.

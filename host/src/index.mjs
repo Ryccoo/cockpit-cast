@@ -65,7 +65,9 @@ const efb = new Efb({ dataDir: cfg.dataDir, hook, sim, captureConfig, devices: (
 const layouts = new LayoutStore(cfg.dataDir);
 const components = new ComponentStore(cfg.dataDir); // built by people, from parts
 const instruments = new InstrumentLog({ dataDir: cfg.dataDir, sim, hook, registry });
-const screens = new Screens({ cfg, sim, hook, registry, instruments });
+// (expand: the displays in the components of a layout count too.)
+const layoutDisplays = (id) => { const l = layouts.list().find((x) => x.id === id); return l ? components.expand([l])[0].gauges.filter((g) => g.type === 'glass').map((g) => g.options?.display).filter(Boolean) : null; };
+const screens = new Screens({ cfg, sim, hook, registry, instruments, layoutDisplays });
 // Screens set to "On this PC": borderless windows of the local screen viewer, fed straight from the GPU.
 const localScreens = new LocalScreens({ cfg, screens, captureConfig, brightness: (id) => hub.list().find((d) => d.id === id)?.brightness ?? 1, touch: (id) => control.enabled && hook.touchable(id) });
 // A finger or the mouse on a glass display there: like any page on this PC.

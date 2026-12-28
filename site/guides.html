@@ -105,7 +105,7 @@
         <li>Open <span class="ui">Screens</span>. You start with Screen 1 and Screen 2. <span class="ui">Add screen</span> adds more; name them as you like ("Left", "Engine panel").</li>
         <li>In <span class="ui">All aircraft</span>, pick for each screen:
           <ul>
-            <li><b>Glass</b>: the display it shows in glass cockpits. <i>Automatic</i> takes the cockpit's own displays in order, PFD first, so G1000, G3000 and airliner screens work without setup.</li>
+            <li><b>Glass</b>: the display it shows in glass cockpits. <i>Automatic</i> takes the cockpit's own displays in order, PFD first, so G1000, G3000 and airliner screens work without setup. <span class="badge">Beta</span> You can pick a layout here too: it shows in every cockpit that has one of its displays.</li>
             <li><b>Layout</b>: the steam gauge layout it shows in aircraft with round dials.</li>
           </ul>
         </li>
@@ -173,11 +173,23 @@
         <li>Open <span class="ui">Layouts</span> and press <span class="ui">New</span> (or <span class="ui">Duplicate</span> an existing one).</li>
         <li>Set its <span class="ui">Size</span> to your screen's shape: 1280 × 720 for 16:9, 1024 × 768 for 4:3. The layout is scaled to fit each screen.</li>
         <li>Press <span class="ui">Insert gauge or display…</span> and pick a gauge: airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, VOR/ILS, ADF, clock, or a <i>dial</i> for engine and fuel values (presets for RPM, oil, fuel and more).</li>
-        <li>Drag gauges to move them; drag the corner to resize. Click one to edit it on the right: for a dial, its value, range, <i>Numbers every</i>, <i>Ticks every</i> and colour arcs.</li>
+        <li>Drag gauges to move them; drag a corner to resize. Click one to edit it on the right: for a dial, its value, range, <i>Numbers every</i>, <i>Ticks every</i> and colour arcs.</li>
         <li>Press <span class="ui">Save</span> (or Ctrl+S). Every screen using the layout updates at once.</li>
         <li>In <span class="ui">Screens</span>, pick the layout for a screen.</li>
       </ol>
       <figure><img src="images/editor-insert.png" alt="The Insert window: glass displays by aircraft with live previews, and steam gauges" width="1600" height="1000" loading="lazy"><figcaption>The Insert window: every display seen on this PC, by aircraft, and every gauge.</figcaption></figure>
+      <h3 id="arrange">Several items at once <span class="badge">Beta</span></h3>
+      <ul>
+        <li><b>Select:</b> draw a box around the items. Start beside them, or on the plate they lie on.</li>
+        <li><b>Group:</b> grouped items move and grow as one. Double-click an item to change only that one.</li>
+        <li><b>Side by side:</b> <span class="ui">Columns</span>, <span class="ui">Rows</span> and <span class="ui">Grid</span> divide the layout between the selected items. Two halves or three thirds take one click.</li>
+        <li><b>Guides:</b> while you drag, items snap to the middle of the layout and to the edges of other items. <span class="ui">Guides</span> at the top also has thirds and quarters.</li>
+        <li><b>Copy to another layout:</b> right-click, <span class="ui">Copy</span>, choose the other layout, <span class="ui">Paste</span>. The items keep their place.</li>
+        <li><b>Insert many:</b> tick several gauges in the Insert window, then insert them together. Engine dials are there for engines 1 to 4.</li>
+        <li><b>Front and back:</b> the list on the left shows which item is in front. The right mouse button has <i>In front of all</i> and <i>Behind all</i>.</li>
+        <li><b>Text and plates:</b> your own words in any size and colour, on plates in any colour.</li>
+      </ul>
+      <p><span class="ui">Undo</span> takes back every step, so try things out.</p>
       <h3>A piece of a glass display</h3>
       <p>Insert a glass display, then drag a box on its picture in the settings on the right to keep only part of it, like the ADF frequency or the G1000 engine strip, next to your steam gauges.</p>
       <p><span class="ui">Demo</span> animates the gauges with a built-in flight, so you can design without the sim running; <span class="ui">Live data</span> uses the sim.</p>
@@ -198,7 +210,7 @@
       <p>Choose <i>EFB Tablet UI</i> for a screen, and open that screen on a real tablet. A finger scrolls its lists and moves its maps, a pinch zooms them. Typing text does not work yet. Its picture in the cockpit is small, so it is scaled up. For a sharper picture, switch on <span class="ui">Pop out the EFB automatically</span> in <span class="ui">Settings</span>: while a screen shows the tablet, the sim opens it in its own window, and CockpitCast minimizes that window.</p>
       <p><span class="badge">Beta</span> Are the apps from other makers too small on the popped-out tablet? <span class="ui">Settings</span> › <span class="ui">Size of apps on the popped-out EFB</span> makes them larger. The sim's own pages keep their size.</p>
       <h3>Your own buttons</h3>
-      <p>In <span class="ui">Layouts</span>, insert a <i>button</i> or <i>knob</i> and pick its event from the list (G1000 NXi keys and knobs, autopilot) or type one. <span class="ui">Test</span> presses it in the sim. <i>Bezel plate</i>, <i>screen recess</i> and <i>label</i> items give a layout the look of a real unit.</p>
+      <p>In <span class="ui">Layouts</span>, insert a <i>button</i> or <i>knob</i> and pick its event from the list (G1000 NXi keys and knobs, autopilot) or type one. <span class="ui">Test</span> presses it in the sim. <i>Bezel plate</i>, <i>screen recess</i> and <i>text</i> items give a layout the look of a real unit.</p>
       <p>Switches, selectors, levers and lights that move with the cockpit are in the beta: see <a href="#own">Build your own controls</a>.</p>
     </section>
 

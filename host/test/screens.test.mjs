@@ -52,11 +52,11 @@ const REGISTRY = [
 ];
 
 // A Screens with its own scratch data folder; closed after the test.
-function make(t, { screens, sim = new FakeSim(), present = [], saved = null, screenMode = 'auto' }) {
+function make(t, { screens, sim = new FakeSim(), present = [], saved = null, screenMode = 'auto', layoutDisplays }) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-screens-'));
   if (saved) fs.writeFileSync(path.join(dataDir, 'screens.json'), JSON.stringify(saved));
   const cfg = { dataDir, screens, steamAfterSec: 30, screenMode };
-  const sc = new Screens({ cfg, sim, hook: new FakeHook(present), registry: new FakeRegistry(REGISTRY) });
+  const sc = new Screens({ cfg, sim, hook: new FakeHook(present), registry: new FakeRegistry(REGISTRY), layoutDisplays });
   t.after(() => {
     sc.close();
     fs.rmSync(dataDir, { recursive: true, force: true });
@@ -123,6 +123,35 @@ test('a display set for all aircraft stays, even if an aircraft choice shows it 
   assert.deepEqual(shows(sc), { 1: 'display:mfd', 2: 'display:mfd' });
 });
 
+// Which displays are on a layout: 'both' has two, 'gauges' none; any other layout is gone.
+const layoutDisplays = (id) => ({ both: ['pfd', 'mfd'], gauges: [] })[id] ?? null;
+
+test('a layout for glass cockpits: shown when the cockpit has one of its displays, and Automatic goes to the other screens', (t) => {
+  const screens = [{ id: '1', glassLayout: 'both', steam: 'six' }, { id: '2', steam: 'engine' }];
+  const { sc, sim } = make(t, { screens, present: ['pfd'], layoutDisplays });
+  assert.deepEqual(shows(sc), { 1: 'layout:both', 2: 'display:pfd' });
+  assert.equal(sc.list()[0].custom, false, 'not a choice for this aircraft');
+  assert.equal(sc.list()[0].glassLayout, 'both');
+  // Its pages close and open again: the layout stays.
+  sc.hook.ids = new Set();
+  sim.set({});
+  assert.equal(shows(sc)[1], 'layout:both');
+  // A glass cockpit with none of its displays: its own ones, as without a layout.
+  sc.hook.ids = new Set(['gps']);
+  sc.registry.d = [...REGISTRY.slice(0, 2), { id: 'gps', primary: true, tags: ['GPS'] }];
+  sim.set({ aircraft: 'test_airbus' });
+  assert.equal(sc.mode, 'glass');
+  assert.deepEqual(shows(sc), { 1: 'display:gps', 2: 'layout:engine' });
+});
+
+test('a layout for glass cockpits: not in a steam cockpit, not over a choice for the aircraft, and not once it is deleted', (t) => {
+  const screens = [{ id: '1', glassLayout: 'both', steam: 'six' }], choice = { test_c172: { 1: { kind: 'display', id: 'mfd' } } };
+  assert.deepEqual(shows(make(t, { screens, sim: new FakeSim({ liveForSec: 60 }), layoutDisplays }).sc), { 1: 'layout:six' });
+  assert.deepEqual(shows(make(t, { screens, present: ['pfd', 'mfd'], saved: { screens, aircraft: choice }, layoutDisplays }).sc), { 1: 'display:mfd' });
+  assert.deepEqual(shows(make(t, { screens: [{ ...screens[0], glassLayout: 'gone' }], present: ['pfd'], layoutDisplays }).sc), { 1: 'display:pfd' });
+  assert.deepEqual(shows(make(t, { screens: [{ ...screens[0], glassLayout: 'gauges' }], present: ['pfd'], layoutDisplays }).sc), { 1: 'layout:gauges' }, 'no display on it: for every glass cockpit');
+});
+
 test('another aircraft: waiting until it is decided again', (t) => {
   const { sc, sim } = make(t, { screens: TWO, present: [], sim: new FakeSim({ liveForSec: 60 }) });
   assert.equal(sc.mode, 'steam');
@@ -137,7 +166,7 @@ test('setAssignments: checks ids, saves, and is read back', (t) => {
   assert.throws(() => sc.setAssignments([]), /1 to 16/);
   sc.setAssignments([{ id: 'a', name: 'Only', steam: 'six', local: { monitor: 1, area: 'left' } }], { test_c172: { a: { kind: 'layout', id: 'x' }, gone: { kind: 'layout', id: 'y' } } });
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'screens.json'), 'utf8'));
-  assert.deepEqual(saved.screens, [{ id: 'a', name: 'Only', glass: null, steam: 'six', local: { monitor: 1, area: 'left', fit: 'contain' } }]);
+  assert.deepEqual(saved.screens, [{ id: 'a', name: 'Only', glass: null, glassLayout: null, steam: 'six', local: { monitor: 1, area: 'left', fit: 'contain' } }]);
   assert.deepEqual(saved.aircraft, { test_c172: { a: { kind: 'layout', id: 'x' } } }); // unknown screen dropped
   const again = new Screens({ cfg: { dataDir, screens: TWO, steamAfterSec: 30, screenMode: 'auto' }, sim, hook: new FakeHook(), registry: new FakeRegistry(REGISTRY) });
   t.after(() => again.close());

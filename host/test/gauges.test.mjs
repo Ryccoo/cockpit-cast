@@ -26,13 +26,39 @@ function drawn(g, ...states) {
 }
 
 test('a plate, a text, a key and a knob are drawn once, not on every picture', () => {
-  for (const g of [{ type: 'panel', options: {} }, { type: 'label', options: { text: 'NAV' } }, { type: 'button', options: { text: 'ENT' } }, { type: 'knob', options: { inner: 'x' } }]) {
+  for (const g of [{ type: 'panel', options: {} }, { type: 'panel', options: { color: '#5d7382' } }, { type: 'label', options: { text: 'NAV' } }, { type: 'label', options: { text: 'NAV\nCOM', color: '#ffd27f' } }, { type: 'button', options: { text: 'ENT' } }, { type: 'knob', options: { inner: 'x' } }]) {
     assert.deepEqual(drawn(g, {}, {}, {}), [true, false, false], g.type);
     assert.deepEqual(drawn(g, {}, { w: 90 }, { w: 90, h: 50 }, { w: 90, h: 50, dpr: 2 }, { w: 90, h: 50, dpr: 2 }), [true, true, true, true, false], `${g.type}: another size`);
     assert.deepEqual(drawn(g, {}, { item: { ...g, options: { ...g.options } } }), [true, true], `${g.type}: other settings`);
     const other = canvas();
     assert.deepEqual(drawn(g, {}, { on: other }, { on: other }), [true, true, false], `${g.type}: another canvas, which is empty`);
   }
+});
+
+/// What a text or a plate is drawn with: the texts (with place, size and colour) and the colours of the gradient. A letter is half as wide as it is high.
+function look(g, w, h, state = {}) {
+  const out = { texts: [], stops: [] }, c = {
+    measureText: (s) => ({ width: s.length * parseFloat(/([\d.]+)px/.exec(c.font)[1]) / 2 }),
+    fillText: (s, x, y) => out.texts.push([s, x, Math.round(y * 100) / 100, parseFloat(/([\d.]+)px/.exec(c.font)[1]), c.fillStyle]),
+    createLinearGradient: () => ({ addColorStop: (at, color) => out.stops.push(color) }),
+  };
+  redraw(new Proxy(c, { get: (t, k) => t[k] ?? (() => {}), set: (t, k, v) => ((t[k] = v), true) }), w, h, g, state, {});
+  return out;
+}
+test('a text: one line as it always was; several lines around the middle, and one that is too wide makes all smaller', () => {
+  const text = (options, w = 200) => look({ type: 'label', options: { size: 20, ...options } }, w, 100).texts;
+  assert.deepEqual(text({ text: 'NAV' }), [['NAV', 100, 50, 20, '#f4f4f2']]);
+  assert.deepEqual(text({ text: 'A\nBB', color: '#ffd27f' }), [['A', 100, 38, 20, '#ffd27f'], ['BB', 100, 62, 20, '#ffd27f']]);
+  assert.deepEqual(text({ text: 'A\nBBBB' }, 20).map((l) => l[3]), [10, 10]);
+  assert.deepEqual(text({ text: 'A', color: 'url(x)' })[0][4], '#f4f4f2', 'only a colour counts');
+});
+test('a plate: the usual colours without a colour of its own, else its own, lighter at the top', () => {
+  const stops = (options) => look({ type: 'panel', options }, 100, 100).stops;
+  assert.deepEqual(stops({ style: 'bezel' }), ['#3a3c40', '#2a2c2f']);
+  assert.deepEqual(stops({ style: 'frame' }), ['#323438', '#26282b']);
+  assert.deepEqual(stops({ style: 'bezel', color: '#303237' }), ['#3a3c42', '#2a2c30']);
+  assert.deepEqual(stops({ style: 'bezel', color: '#ffffff' }), ['#ffffff', '#dfdfdf']);
+  assert.deepEqual(stops({ style: 'bezel', color: 'red' }), ['#3a3c40', '#2a2c2f']);
 });
 
 test('a key: again when it is pressed, let go, or may not be pressed any more', () => {

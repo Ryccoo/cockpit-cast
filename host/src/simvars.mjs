@@ -4,6 +4,7 @@
 //
 // key: short name used by gauges (client/lib/gauges/...)
 // name: SimConnect simulation variable; unit: SimConnect unit string
+// engine: 2 to 4 for the values of the other engines, which sim.mjs reads separately
 
 export const SIMVARS = [
   // flight instruments (gauge-driven values where the sim provides them)
@@ -70,5 +71,13 @@ export const SIMVARS = [
   { key: 'battMaster', name: 'ELECTRICAL MASTER BATTERY', unit: 'bool' },
   { key: 'bus1Volts', name: 'ELECTRICAL MAIN BUS VOLTAGE:1', unit: 'volts' },
 ];
+
+// The same for engines 2 to 4: rpm2, map2, ... (0 in aircraft without that engine).
+for (const engine of [2, 3, 4]) {
+  for (const key of ['rpm', 'map', 'oilTemp', 'oilPress', 'egt', 'fuelFlow']) {
+    const { name, unit } = SIMVARS.find((v) => v.key === key);
+    SIMVARS.push({ key: key + engine, name: name.replace(/:1$/, `:${engine}`), unit, engine });
+  }
+}
 
 export const SIMVAR_KEYS = SIMVARS.map((v) => v.key);

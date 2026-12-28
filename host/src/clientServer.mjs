@@ -483,6 +483,13 @@ export class ClientServer {
           this.send(c, { type: 'error', message: e.message });
         }
         break;
+      case 'orderLayouts':
+        try {
+          this.layouts?.order(msg.ids);
+        } catch (e) {
+          this.send(c, { type: 'error', message: `layouts not sorted: ${e.message}` });
+        }
+        break;
       case 'resetLayouts':
         try {
           this.layouts?.resetDefaults();
