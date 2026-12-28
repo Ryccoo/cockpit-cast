@@ -70,6 +70,8 @@ class _Redraw extends ChangeNotifier {
 }
 
 class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateMixin {
+  late GaugeLayout _layout = widget.layout; // what is shown
+
   // Runs only while gauges change: started by new data ([_wake]), stopped once nothing has changed for
   // a few frames. Each frame it redraws just the gauges that are stale.
   late final Ticker _ticker;
@@ -165,8 +167,10 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
       old.pictures?.removeListener(_wake);
       widget.pictures?.addListener(_wake);
     }
-    // The host sends all layouts again when any one is saved: only a change to this one counts.
-    if (!_sameLayout(old.layout, widget.layout)) {
+    // The host sends all layouts again when any one is saved: only a change to this one counts. (Otherwise the one from
+    // before stays in use: with new options, plates, texts and keys would be painted again.)
+    if (!_sameLayout(_layout, widget.layout)) {
+      _layout = widget.layout;
       for (final p in _painters.values) {
         p.dispose();
       }
@@ -206,7 +210,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final l = widget.layout;
+    final l = _layout;
     return LayoutBuilder(builder: (context, c) {
       final scale = (c.maxWidth / l.width) < (c.maxHeight / l.height) ? c.maxWidth / l.width : c.maxHeight / l.height;
       final ox = (c.maxWidth - l.width * scale) / 2, oy = (c.maxHeight - l.height * scale) / 2;

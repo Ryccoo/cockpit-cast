@@ -132,8 +132,11 @@ test('a layout for glass cockpits: shown when the cockpit has one of its display
   assert.deepEqual(shows(sc), { 1: 'layout:both', 2: 'display:pfd' });
   assert.equal(sc.list()[0].custom, false, 'not a choice for this aircraft');
   assert.equal(sc.list()[0].glassLayout, 'both');
-  // Its pages close and open again: the layout stays.
+  // Its pages close and open again: as with a single display.
   sc.hook.ids = new Set();
+  sim.set({});
+  assert.equal(shows(sc)[1], 'layout:six');
+  sc.hook.ids = new Set(['pfd']);
   sim.set({});
   assert.equal(shows(sc)[1], 'layout:both');
   // A glass cockpit with none of its displays: its own ones, as without a layout.
@@ -158,6 +161,14 @@ test('a layout for glass cockpits: never stays in the next aircraft', (t) => {
     sim.set({ aircraft: 'test_c172' });
     assert.notEqual(shows(sc)[1], 'layout:both', `${screenMode}: not before its displays are there`);
   }
+});
+
+test('from a glass cockpit to a steam one, its pages closing late: the steam layout, as with a single display', (t) => {
+  const { sc, sim } = make(t, { screens: [{ id: '1', glassLayout: 'both', steam: 'six' }, { id: '2', glass: 'pfd', steam: 'six' }], present: ['pfd'], layoutDisplays });
+  sim.set({ aircraft: 'test_steam', liveForSec: 1 });
+  sc.hook.ids = new Set();
+  sim.set({ liveForSec: 60 });
+  assert.deepEqual(shows(sc), { 1: 'layout:six', 2: 'layout:six' });
 });
 
 test('a layout for glass cockpits leaves the other displays for the other screens', (t) => {

@@ -433,11 +433,13 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 
   **Arranging them** works as in a drawing program:
   - Draw a box around several items to move, resize or line them up together. **Group** keeps them together; a
-    double-click reaches one item of a group. In the Insert window, tick several to insert them in one go.
+    double-click reaches one item of a group. In the Insert window, tick several to insert them in one go, as a block.
   - **Columns**, **Rows** and **Grid** divide the layout between the selected items: two displays side by side, or three
     thirds, without any sums. While you drag, items snap to the middle of the layout (or to thirds or quarters:
     **Guides**), to the middle of each part, and to the edges of other items.
-  - **Copy and paste** also works from one layout to another: the items keep their place. **Undo** takes back any change.
+  - **Copy and paste** also works from one layout to another: the items keep their place. **Undo** (Ctrl+Z) takes back
+    any change. A star marks a layout that is not saved yet: its changes stay with it while you work on another one, until
+    you save them or close the window.
   - The list at the left shows what is in front of what. Drag layouts in their list to put them in your own order.
 
   **Pressing cockpit controls is off until you switch it on:** Settings › Cockpit controls. Screens on

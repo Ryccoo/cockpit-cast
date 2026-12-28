@@ -2,7 +2,10 @@
 import 'dart:ui' as ui;
 
 import 'package:cockpitcast/bezel.dart';
-import 'package:flutter/rendering.dart';
+import 'package:cockpitcast/gauges/gauge_values.dart';
+import 'package:cockpitcast/layout_view.dart';
+import 'package:cockpitcast/protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Paints on [size] and returns the colour of each pixel (0 where nothing is drawn).
@@ -77,5 +80,26 @@ void main() {
     near(blue[1], 0xFF516572);
     near((await ends({'style': 'frame', 'color': '#5d7382'}))[1], 0xFF495B67);
     expect(await ends({'style': 'recess', 'color': '#5d7382'}), await ends({'style': 'recess'}));
+  });
+
+  testWidgets('the host tells the same layout again: nothing is painted again, only after a change', (tester) async {
+    final values = GaugeValues();
+    Future<List<CustomPainter>> show(String text) async {
+      Map<String, dynamic> item(String type, Map<String, dynamic> options) => {'id': type, 'type': type, 'x': 0, 'y': 0, 'w': 200, 'h': 100, 'options': options};
+      final layout = GaugeLayout.fromJson({
+        'id': 'a',
+        'name': 'A',
+        'width': 800,
+        'height': 600,
+        'gauges': [item('panel', {'style': 'bezel'}), item('label', {'text': text}), item('button', {'label': 'A', 'event': 'X'}), item('knob', {'label': 'K', 'outer': {'inc': 'A', 'dec': 'B'}})],
+      });
+      await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: LayoutView(layout: layout, values: values)));
+      return [for (final p in tester.widgetList<CustomPaint>(find.byType(CustomPaint))) if (p.painter case final x? when x is PanelPainter || x is LabelPainter || x is KeyPainter || x is KnobPainter) x];
+    }
+
+    final first = await show('ONE'), again = await show('ONE'), changed = await show('TWO');
+    expect(first.length, 4);
+    expect([for (final (i, p) in again.indexed) p.shouldRepaint(first[i])], everyElement(isFalse));
+    expect(changed.any((p) => p is LabelPainter && p.shouldRepaint(again.whereType<LabelPainter>().single)), isTrue);
   });
 }

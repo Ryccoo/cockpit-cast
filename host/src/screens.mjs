@@ -56,7 +56,6 @@ export class Screens extends EventEmitter {
   constructor({ cfg, sim, hook, registry, instruments = null, layoutDisplays = () => null }) {
     super();
     this.layoutDisplays = layoutDisplays;
-    this.fitting = new Map(); // layout for glass cockpits -> the aircraft that had one of its displays
     this.cfg = cfg;
     // Assignments (which glass display / steam layout per screen): host config, overridden by what the
     // user saved in the editor (dataDir/screens.json).
@@ -158,7 +157,7 @@ export class Screens extends EventEmitter {
     const aircraft = closed ? null : this.sim.status().aircraft ?? null;
     const own = { ...((aircraft && this.perAircraft[aircraft]) || {}) }, custom = new Set(Object.keys(own));
     // The layout for glass cockpits is chosen by hand too, for all aircraft.
-    for (const s of this.assignments) if (this.mode === 'glass' && !own[s.id] && s.glassLayout && this.fits(s.glassLayout, present, aircraft)) own[s.id] = { kind: 'layout', id: s.glassLayout };
+    for (const s of this.assignments) if (this.mode === 'glass' && !own[s.id] && s.glassLayout && this.fits(s.glassLayout, present)) own[s.id] = { kind: 'layout', id: s.glassLayout };
     // Assigned displays the cockpit has (screens with a layout or a choice of their own take no part).
     const pick = this.assignments.map((s) => (!own[s.id] && s.glass && present.has(s.glass) ? s.glass : null));
     // Glass mode: screens without one take the cockpit's remaining primary displays.
@@ -178,15 +177,10 @@ export class Screens extends EventEmitter {
     });
   }
 
-  /// Is this layout one for the loaded cockpit?
-  fits(id, present, aircraft) {
+  /// Is this layout one for the loaded cockpit? (As with a single display: only while the cockpit has it.)
+  fits(id, present) {
     const displays = this.layoutDisplays(id);
-    if (!displays) return false; // deleted
-    if (!displays.length) return true;
-    if (displays.some((d) => present.has(d))) this.fitting.set(id, aircraft);
-    // Its pages may close and open again: it stays, until the cockpit has other main displays and none of these.
-    else if (this.fitting.get(id) !== aircraft || [...present].some((d) => this.registry.get(d)?.primary)) this.fitting.delete(id);
-    return this.fitting.has(id);
+    return !!displays && (!displays.length || displays.some((d) => present.has(d)));
   }
 
   /// Extra fields for the 'screens' message (the editor uses them; clients only read 'screens'):

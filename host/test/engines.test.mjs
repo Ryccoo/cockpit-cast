@@ -27,6 +27,19 @@ test('from the sim: all values in their places, those of the other engines as th
   assert.equal(got.length, 2, 'a change of the other engines goes with the next picture');
 });
 
+test('the sim is asked for both while a client shows gauges, and told to stop both', () => {
+  const sim = new SimMonitor(), asked = [];
+  sim.handle = { requestDataOnSimObject: (request, _def, _object, period) => asked.push([request, period]) };
+  sim.state.connected = true;
+  sim.setDataWanted(true);
+  sim.setDataWanted(true);
+  sim.setDataWanted(false);
+  const [on, off] = [asked[0][1], asked[2][1]], requests = asked.slice(0, 2).map(([r]) => r);
+  assert.notEqual(on, off);
+  assert.equal(new Set(requests).size, 2);
+  assert.deepEqual(asked, [...requests.map((r) => [r, on]), ...requests.map((r) => [r, off])]);
+});
+
 test('without a sim: every engine has its own number', () => {
   const fake = new FakeData();
   let v;
