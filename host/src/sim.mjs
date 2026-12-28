@@ -184,7 +184,7 @@ export class SimMonitor extends EventEmitter {
 
   setAircraft(aircraft) {
     if (aircraft !== this.state.aircraft) {
-      this.titleBefore = this.state.title;
+      this.titleBefore = this.state.aircraft && this.state.title;
       this.set({ aircraft, title: null });
     }
     this.values.aircraftChanged(aircraft);
@@ -192,10 +192,11 @@ export class SimMonitor extends EventEmitter {
   }
 
   /// The sim tells the title of the next aircraft some seconds before its file name: until that comes (`loaded`), another
-  /// title is not the one of this aircraft. The other way round, the title of the aircraft before is not taken.
+  /// title is not the one of this aircraft. The other way round, the title of the aircraft before is not taken, unless the
+  /// flight runs when the file name comes: then it was this one's title from the start (CockpitCast started while it was loading).
   onTitle(title) {
     const { title: known } = this.state;
-    if (!title || (known ? !this.loaded : title === this.titleBefore)) return;
+    if (!title || (known ? !this.loaded : title === this.titleBefore && !(this.loaded && this.state.inFlight))) return;
     this.loaded = false;
     if (title !== known) this.set({ title });
   }
