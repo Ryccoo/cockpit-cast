@@ -26,6 +26,9 @@
 // while that aircraft is loaded; the other screens keep the defaults. Glass displays chosen this way
 // are not handed out again to the screens that fill themselves in automatically.
 //
+// Pages: a button on a layout can show another layout on the screen it is pressed on (turnPage()), until a button goes
+// back, or until another aircraft, another choice for the screen, or the sim closed. Not saved.
+//
 // Emits 'change' with the list whenever any screen's content changes.
 
 import { EventEmitter } from 'node:events';
@@ -86,6 +89,7 @@ export class Screens extends EventEmitter {
     this.registry = registry;
     this.instruments = instruments;
     this.aircraft = null;
+    this.pages = new Map(); // screen id -> { id: the layout a person turned to, from: placeOf() then }
     registry.on('change', () => this.update());
     instruments?.on('change', () => this.update());
     this.mode = cfg.screenMode === 'glass' || cfg.screenMode === 'steam' ? cfg.screenMode : 'waiting';
@@ -143,6 +147,8 @@ export class Screens extends EventEmitter {
         log.warn(`cannot write ${this.namesFile}: ${e.message}`);
       }
     }
+    const normal = this.normal();
+    for (const id of this.pages.keys()) if (!this.pageOf(normal.find((s) => s.id === id))) this.pages.delete(id);
     const list = this.list();
     const json = JSON.stringify([list, aircraft ?? null, title ?? null]);
     if (json === this.last) return;
@@ -150,9 +156,42 @@ export class Screens extends EventEmitter {
     this.emit('change', list);
   }
 
+  /// What each screen shows now. page: a person turned to this layout with a button on the screen.
   list() {
-    // The sim is closed: nothing to show anywhere, whatever was assigned.
-    const closed = this.mode === 'waiting' && !this.sim.status().connected;
+    return this.normal().map((s) => { const page = this.pageOf(s); return page ? { ...s, show: { kind: 'layout', id: page.id }, page: true } : s; });
+  }
+
+  /// The sim is closed: nothing to show anywhere, whatever was assigned. (Its last aircraft may still be known.)
+  closed() { return this.mode === 'waiting' && !this.sim.status().connected; }
+
+  /// The page a person turned this screen to, as long as it counts.
+  pageOf(s) {
+    if (this.closed()) return null;
+    const page = s && this.pages.get(s.id);
+    return page && page.from === this.placeOf(s) && this.layoutDisplays(page.id) ? page : null;
+  }
+
+  /// The aircraft and what people chose for this screen in it. (Not what it shows: a display that goes dark for a moment
+  /// does not turn the page back.)
+  placeOf(s) {
+    const { aircraft } = this.sim.status();
+    return JSON.stringify([aircraft ?? null, this.perAircraft[aircraft]?.[s.id] ?? null, s.glass, s.glassLayout, s.steam]);
+  }
+
+  /// Shows this layout on this screen; '': what it shows normally. Returns null, or why not (a message for people).
+  turnPage(screen, layout) {
+    const s = this.normal().find((x) => x.id === screen);
+    if (!s) return 'This button turns the page of a screen, and this is not one of the screens of CockpitCast.';
+    if (layout && !this.layoutDisplays(layout)) return 'The layout this button goes to is not there any more. Choose another one for it in the layout editor.';
+    if (!layout || (s.show.kind === 'layout' && s.show.id === layout)) this.pages.delete(s.id);
+    else this.pages.set(s.id, { id: layout, from: this.placeOf(s) });
+    this.update();
+    return null;
+  }
+
+  /// What each screen shows when nobody turned a page.
+  normal() {
+    const closed = this.closed();
     const present = closed ? new Set() : this.hook.present();
     const aircraft = closed ? null : this.sim.status().aircraft ?? null;
     const own = { ...((aircraft && this.perAircraft[aircraft]) || {}) }, custom = new Set(Object.keys(own));

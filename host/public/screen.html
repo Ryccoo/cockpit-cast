@@ -412,7 +412,7 @@ function chooseScreen(id) {
   store.set('screen', id);
   history.replaceState(null, '', `${location.pathname}?screen=${encodeURIComponent(id)}`);
   closePanel();
-  send({ type: 'shows', shows: screenName() });
+  send({ type: 'shows', shows: screenName(), screen: id });
   shown = '';
   render();
 }
@@ -629,10 +629,10 @@ function connect() {
     for (const t of retryAt.values()) clearTimeout(t);
     retryAt.clear();
     retryDelay.clear();
-    if (inViewer) send({ type: 'hello', client: `Local screen ${screenId}`, role: 'local', protocol: 1 });
+    if (inViewer) send({ type: 'hello', client: `Local screen ${screenId}`, role: 'local', screen: screenId, protocol: 1 });
     // A web browser on a device: listed in Devices like a display app, with its own permission to press
     // cockpit controls (deviceId, kept in the browser).
-    else send({ type: 'hello', client: deviceName(), device: deviceName(), window: 'browser', shows: screenName(), platform: 'web', deviceId: deviceId(), tab: TAB, protocol: 1 });
+    else send({ type: 'hello', client: deviceName(), device: deviceName(), window: 'browser', shows: screenName(), screen: screenId ?? '', platform: 'web', deviceId: deviceId(), tab: TAB, protocol: 1 });
     valuesAsked = '[]';
     send({ type: 'subscribeData', maxHz: 60 });
     render();
@@ -646,7 +646,7 @@ function connect() {
       const before = screenName();
       screens = m.screens || [];
       screensKnown = true;
-      if (!inViewer && screenName() !== before) send({ type: 'shows', shows: screenName() }); // its name in Devices
+      if (!inViewer && screenName() !== before) send({ type: 'shows', shows: screenName(), screen: screenId ?? '' }); // its name in Devices
       if (m.localKnobs) { touch.opts = m.localKnobs; touch.keep(); }
       render();
     }

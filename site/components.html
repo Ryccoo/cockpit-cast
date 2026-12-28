@@ -41,6 +41,8 @@
     <a href="#which">Which one to take</a>
     <a href="#type">Type it yourself</a>
     <a href="#lights">Lights, numbers, gauges</a>
+    <a href="#pages">Pages on one screen</a>
+    <a href="#other-aircraft">One layout, many aircraft</a>
     <a href="#several">One button, several actions</a>
     <a href="#design">Your own design</a>
     <a href="#settings">One design, many switches</a>
@@ -159,6 +161,7 @@
 
     <section id="lights">
       <h2>Lights, numbers and gauges</h2>
+      <p>To see the state of something without a switch, take an <i>Indicator light</i> (0.6.0-beta.5 or newer) or <i>Lit words</i>. CockpitCast asks what it shows: move the switch in the cockpit and click it in the list, or choose a value. A touch on a light does nothing, so it needs no permission.</p>
       <p>What a part shows is a value of the sim, or a small formula. <span class="ui">Find…</span> puts the value there; for <i>Lit when</i>, choose <i>is on</i>, <i>is below</i>, <i>is above</i> and a number below it. Or write it yourself:</p>
       <div class="scroll"><table>
         <thead><tr><th>Write</th><th>It is</th></tr></thead>
@@ -174,6 +177,33 @@
 [GEAR LEFT POSITION, percent] &gt; 0 &amp;&amp; [GEAR LEFT POSITION, percent] &lt; 100  the wheel moves
 [L:MY_SWITCH] == 2                                                         the switch is in position 2</code></pre>
       <p>Under the field you see the value now. When something in it cannot work, the editor says so above the drawing. All functions are in the <a href="https://github.com/Ryccoo/cockpit-cast/blob/main/docs/components.md#values-what-a-part-shows-or-follows">full reference</a>.</p>
+    </section>
+
+    <section id="pages">
+      <h2>Pages on one screen</h2>
+      <p class="sub">A page button shows another layout on the same screen. For 0.6.0-beta.5 or newer.</p>
+      <figure><img src="images/pages.gif" alt="A small screen with three page buttons: a tap on FUEL AND GEAR shows that page, a tap on LIGHTS goes back" width="800" height="480" loading="lazy"><figcaption>Three layouts on one screen. The button of the page you see is lit.</figcaption></figure>
+      <ol>
+        <li>In <span class="ui">Layouts</span>, make a layout for each page.</li>
+        <li>On the first one, insert a <i>Page button</i> for each page and choose the layout at <span class="ui">Goes to</span>. The button takes the name of the layout. <i>Back</i> goes to what the screen shows normally.</li>
+        <li>Select the buttons, press <span class="ui">Copy</span>, and <span class="ui">Paste</span> them on the other pages. Save each.</li>
+        <li>In <span class="ui">Screens</span>, choose the first page for the screen.</li>
+      </ol>
+      <p>A page button turns its own screen, on every device that shows that screen, and changes nothing in the sim. With another aircraft, or when the sim closes, the screen goes back to its normal content.</p>
+      <p>A device must show a screen (<i>Screen 1</i>, <i>Screen 2</i>…), not a layout you chose on the device itself. To turn away from a glass display, put the display and a page button together on a layout.</p>
+    </section>
+
+    <section id="other-aircraft">
+      <h2>One layout, many aircraft</h2>
+      <p class="sub">Aircraft have different names for the same switch. One switch on your layout can have them all. For 0.6.0-beta.5 or newer.</p>
+      <figure><img src="images/components-aircraft.png" alt="The settings of a beacon switch: under Other aircraft a second control, for another aircraft, marked used now" width="938" height="582" loading="lazy"><figcaption>The same BEACON switch with a control for each aircraft. <i>Used now</i>: the one for the loaded aircraft.</figcaption></figure>
+      <ol>
+        <li>Load the aircraft in which the switch does not work, open your layout and click the switch.</li>
+        <li>At the right, under <span class="ui">Other aircraft</span>, press <span class="ui">+ Add one for the …</span> and find the control, as you did for the first aircraft.</li>
+        <li>Press <span class="ui">Save</span>. Each aircraft now uses its own control.</li>
+      </ol>
+      <p>In an aircraft you added nothing for, CockpitCast takes the first control (<code>B:</code>) that this aircraft has. It cannot know that for the aircraft's own variables (<code>L:</code>): load the aircraft and press <span class="ui">Use it in the …</span> on the one that works. The exact rules are in the <a href="https://github.com/Ryccoo/cockpit-cast/blob/main/docs/components.md#other-aircraft-one-layout-for-all-of-them">full reference</a>.</p>
+      <p>Lights, numbers, gauges and buttons have the same section, and so have the controls on a panel in <span class="ui">Components</span>.</p>
     </section>
 
     <section id="several">
@@ -245,6 +275,8 @@
         <li>Press <span class="ui">▶</span> beside the event. If the cockpit does not move, the name is wrong for this aircraft: use <span class="ui">Find…</span> again.</li>
         <li>A switch or a selector has no <span class="ui">▶</span>. Look at the value under <span class="ui">Control in the cockpit</span> while you move the switch in the cockpit. If it stays the same, use <span class="ui">Find…</span> again.</li>
       </ul>
+      <h3>It works in one aircraft and not in another</h3>
+      <p>The other aircraft has another name for that switch: see <a href="#other-aircraft">One layout, many aircraft</a>.</p>
       <h3>The switch goes back at once</h3>
       <p>Hardware on your desk may hold it: a switch or lever that sends its position again and again (often flaps) puts the cockpit back.</p>
       <h3>It says NO DATA</h3>

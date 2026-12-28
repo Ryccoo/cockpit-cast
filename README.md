@@ -482,9 +482,13 @@ builder to put them on panels of your own, for any aircraft:
 - **One look:** everything is from one kit, so what you build looks like it belongs together. For a special case, take a
   control apart, draw shapes, or use your own pictures.
 - **Any value of the sim:** sim variables, the aircraft's own controls and variables, and small formulas of them.
+- **Lights:** an indicator light tells the state of anything, and does nothing when you touch it.
+- **Pages:** a button shows another layout on the same screen, so one small screen has room for many panels.
+- **One layout for all your aircraft:** a switch can have another control in each aircraft.
 - **Export and import** components and layouts as a file.
 
-They work in the browser, in the display app and on local screens. Touching them needs *Cockpit controls*, as above.
+They work in the browser, in the display app and on local screens. Touching them needs *Cockpit controls*, as above
+(not for lights and page buttons).
 How to build one, step by step with pictures: [cockpitcast.ludvigh.dev/components.html](https://cockpitcast.ludvigh.dev/components.html).
 Everything in detail: [docs/components.md](docs/components.md).
 

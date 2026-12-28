@@ -11,7 +11,8 @@
 //             round?, icon?: 'swap' | 'direct' | 'up' (a softkey's triangle) }
 //   'knob'    options { label?, outer: { inc, dec }, inner?: { inc, dec }, push? }: a single or dual
 //             concentric knob (tap switches ring, drag turns it, long press pushes)
-// or 'component': one people built themselves (components.mjs), with options { component: id, values: { field: value } };
+// or 'component': one people built themselves (components.mjs), with options { component: id, values: { field: value } }, and
+// where it has other values in other aircraft also?: [{ values, for? }] and for? (public/components.js);
 // or parts of a bezel's look: 'panel' options { style: 'bezel' | 'frame' | 'recess', color? } (the plate, a raised
 // frame section of it, and the opening a glass item sits in) and 'label' options { text (with line breaks), size (layout
 // units), align: left | center | right, color? }. Colours are '#rrggbb'; left out: the usual one.
@@ -195,10 +196,10 @@ export class LayoutStore extends EventEmitter {
     let changed = false;
     const layouts = this.layouts.map((l) => ({ ...l, gauges: l.gauges.map((g) => {
       const { options } = g, names = g.type === 'component' && all.get(options.component);
-      if (!names || !Object.keys(options.values).some((k) => names.has(k))) return g;
+      if (!names || !valuesIn(options).some((values) => Object.keys(values).some((k) => names.has(k)))) return g;
       const fresh = new Set(names.values());
       changed = true;
-      return { ...g, options: { ...options, values: Object.fromEntries(Object.entries(options.values).filter(([k]) => names.has(k) || !fresh.has(k)).map(([k, v]) => [names.get(k) ?? k, v])) } };
+      return { ...g, options: withValues(options, (values) => Object.fromEntries(Object.entries(values).filter(([k]) => names.has(k) || !fresh.has(k)).map(([k, v]) => [names.get(k) ?? k, v]))) };
     }) }));
     if (changed) this.persist(layouts);
   }
@@ -314,12 +315,26 @@ function gaugeOptions(o, _i, inner = false) {
 }
 
 const FIELD = /^[a-z][a-z0-9_]{0,31}$/; // the short name of a component's field
+function fieldValues(o) {
+  const values = {};
+  for (const [k, v] of Object.entries(o ?? {}).slice(0, 24)) if (FIELD.test(k)) values[k] = String(v ?? '').slice(0, 400);
+  return values;
+}
+/// What a component on a layout, or a control in a component, has for other aircraft: { also?, for? }.
+export const MAX_ALSO = 16;
+export function otherAircraft(o) {
+  const names = (v) => { const list = [...new Set((Array.isArray(v) ? v : []).filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim().slice(0, 128)))].slice(0, 64); return list.length ? { for: list } : {}; };
+  const also = (Array.isArray(o?.also) ? o.also : []).slice(0, MAX_ALSO).map((a) => ({ values: fieldValues(a?.values), ...names(a?.for) }));
+  return { ...(also.length ? { also } : {}), ...names(o?.for) };
+}
+/// All the values of a component on a layout: its own, and those for other aircraft.
+export const valuesIn = (options) => [options.values, ...(Array.isArray(options.also) ? options.also : []).map((a) => a?.values ?? {})];
+/// The same options, with each of those as change(values) makes it.
+export const withValues = (options, change) => ({ ...options, values: change(options.values), ...(Array.isArray(options.also) ? { also: options.also.map((a) => ({ ...a, values: change(a?.values ?? {}) })) } : {}) });
 function componentOptions(o, i) {
   const component = String(o?.component ?? '').slice(0, 64);
   if (!component) throw new Error(`item ${i + 1}: which component?`);
-  const values = {};
-  for (const [k, v] of Object.entries(o.values ?? {}).slice(0, 24)) if (FIELD.test(k)) values[k] = String(v ?? '').slice(0, 400);
-  return { component, values };
+  return { component, values: fieldValues(o.values), ...otherAircraft(o) };
 }
 
 const OPTIONS = { glass: glassOptions, button: buttonOptions, knob: knobOptions, panel: panelOptions, label: labelOptions, component: componentOptions };

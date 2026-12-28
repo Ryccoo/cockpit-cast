@@ -13,10 +13,14 @@
 // component inside this one: { type: 'group', x, y, w, h, and width, height, fields, parts, areas like a component },
 // its fields with the values it has here. The host's copy keeps it whole, so that it can still be changed. A part's bind:
 // { rotate, x, y, opacity, show, reveal, fill, stroke, color: { v: a formula (src/values.mjs), map?: [[in, out], ...], step? } }.
+//
+// also, of a group and of a component on a layout: what its fields are in other aircraft, where the same switch has another
+// name: [{ values: { field: value }, for?: [aircraft] }]. for, beside also: the aircraft its own values are for.
+// where: what is around it now, { cockpit?: cockpitOf(), layout?: the id of the layout it is on }.
 'use strict';
 {
   const DEG = Math.PI / 180;
-  const INSIDE = ['width', 'height', 'fields', 'parts', 'areas'];
+  const INSIDE = ['width', 'height', 'fields', 'parts', 'areas', 'also', 'for'];
   const NUMBERS = new Set(['x', 'y', 'w', 'h', 'width', 'height', 'rotate', 'opacity', 'line', 'radius', 'shadow', 'glow', 'size', 'from', 'to', 'min', 'max', 'start', 'end',
     'major', 'minor', 'mark', 'bevel', 'low', 'green_from', 'green_to', 'amber_from', 'amber_to', 'red_from', 'red_to', 'factor', 'decimals', 'pad', 'span', 'wrap', 'step', 'repeat', 'value#']);
   const num = (v, fb = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
@@ -39,14 +43,40 @@
 
   /// The value of each field: given ({ field: value }), else its own. It may use the fields before it: "lit when" can
   /// be [$control] > 0. outside: the fields of the component a group is in. What the group says of itself goes first.
-  function valuesOf(component, given = {}, outside = {}) {
+  /// A field that holds a layout (page) has a second value, 1 on that layout and 0 on others ($page_here): the button of
+  /// the page that is shown is lit.
+  function valuesOf(component, given = {}, outside = {}, where = null) {
     const values = {}, own = (f) => (typeof given?.[f.id] === 'string' || typeof given?.[f.id] === 'number' ? given[f.id] : f.value ?? '');
-    for (const f of component.fields ?? []) values[f.id] = (f.kind === 'value' ? fillFormula : fillText)(String(own(f)), { ...outside, ...values });
+    for (const f of component.fields ?? []) {
+      values[f.id] = (f.kind === 'value' ? fillFormula : fillText)(String(own(f)), { ...outside, ...values });
+      if (f.kind === 'layout') values[`${f.id}_here`] = values[f.id] && values[f.id] === where?.layout ? '1' : '0';
+    }
     return values;
   }
+
+  /// What is loaded in the sim, for where: controls: the names of its controls (B:); all: no more of them will come.
+  const cockpitOf = ({ aircraft = null, controls = [], all = false } = {}) => { const names = new Set(controls); return { aircraft, has: (name) => names.has(name) || (all ? false : null) }; };
+  // The controls (B:) that a field names. (Whether an aircraft has an L: variable, the sim does not say.)
+  const CONTROLS = { control: /^\s*B:(.+?)\s*$/gi, value: /\[\s*B:([^\]]+?)\s*\]/gi, event: /^\s*B:(.+):[^:]+$/gi };
+  const controlsIn = (component, values) => (component.fields ?? []).flatMap((f) => (CONTROLS[f.kind] ? [...values[f.id].matchAll(CONTROLS[f.kind])].map((m) => m[1]) : []));
+  /// Which values count in the loaded aircraft: 0: its own (given), i: those of also[i - 1]. use: { also, for }.
+  function chosen(component, given, use, outside, where) {
+    if (!Array.isArray(use?.also) || !use.also.length) return 0;
+    const list = [use, ...use.also].map((a, i) => ({ i, named: Array.isArray(a?.for) ? a.for : [], values: i ? a?.values : {} })), { aircraft = null, has = () => null } = where?.cockpit ?? {};
+    const its = aircraft === null ? null : list.find((a) => a.named.includes(aircraft));
+    if (its) return its.i;
+    // In an aircraft nobody named: the first whose controls it has; else the first that may work there.
+    for (const a of list) a.had = controlsIn(component, valuesOf(component, { ...given, ...a.values }, outside)).map((name) => has(name));
+    return (list.find((a) => a.had.length && a.had.every((h) => h === true)) ?? list.find((a) => !a.named.length && !a.had.includes(false)) ?? list[0]).i;
+  }
+  /// given, with what is different in the loaded aircraft.
+  function inAircraft(component, given, use, outside, where) {
+    const i = chosen(component, given, use, outside, where);
+    return i ? { ...given, ...use.also[i - 1].values } : given ?? {};
+  }
   /// The component with its fields filled in.
-  function fill(component, given = {}, outside = {}) {
-    const values = valuesOf(component, given, outside);
+  function fill(component, given = {}, outside = {}, where = null) {
+    const values = valuesOf(component, given, outside, where);
     const toNumber = (v) => (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v);
     const walk = (v, key, inside) => {
       if (typeof v === 'string') {
@@ -58,7 +88,7 @@
         if (key === 'map' || key === 'names') return v.map((row) => [num(toNumber(walk(row[0]))), key === 'map' ? toNumber(walk(row[1])) : String(walk(row[1]))]);
         return v.map((x) => walk(x, null, key));
       }
-      if (v?.type === 'group') return { type: 'group', ...Object.fromEntries(Object.entries(v).filter(([k]) => !INSIDE.includes(k)).map(([k, x]) => [k, walk(x, k)])), ...fill(v, {}, values) };
+      if (v?.type === 'group') return { type: 'group', ...Object.fromEntries(Object.entries(v).filter(([k]) => !INSIDE.includes(k)).map(([k, x]) => [k, walk(x, k)])), ...fill(v, inAircraft(v, {}, v, values, where), values, where) };
       if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k, inside)]));
       return v;
     };
@@ -115,6 +145,9 @@
     if (!q.bind) return q;
     q.bind = { ...q.bind };
     for (const k of COLORED) if (q.bind[k]?.map) q.bind[k] = { ...q.bind[k], map: q.bind[k].map.map(([v, c]) => [v, inColor(c, theme)]) };
+    // Always 0 or 1 (the light of a page button): that colour, and nothing to ask the sim for.
+    for (const k of COLORED) if (/^[01]$/.test(q.bind[k]?.v) && q.bind[k].map?.length) { q[k] = mapValue(q.bind[k].map, +q.bind[k].v); delete q.bind[k]; }
+    if (!Object.keys(q.bind).length) delete q.bind;
     return q;
   }
   // Only what lies on the component can be touched: the display app takes no finger beside it. A display is kept on it too.
@@ -129,8 +162,8 @@
     return { ...def, parts: JSON.parse(JSON.stringify(parts)), areas: areasOf(def).map((a) => onIt(def, a)).filter((a) => a.w > 0 && a.h > 0), ...(displays.length ? { displays } : {}) };
   }
   /// Both: the component as screens get it.
-  /// theme: the layout's plate; a component can have its own instead.
-  const resolve = (component, given, theme) => plain(fill(component, given), component.theme ?? theme);
+  /// theme: the layout's plate; a component can have its own instead. use: { also, for }, as the layout has them.
+  const resolve = (component, given, theme, use = null, where = null) => plain(fill(component, inAircraft(component, given, use, {}, where), {}, where), component.theme ?? theme);
 
   /// Two of the same instrument have two displays, "...-1" and "...-2": the keys of a frame go with the display chosen for
   /// it. What two fields of it become then, if it has them: unit (a number), which one its keys name, and keys (a text), how
@@ -526,5 +559,5 @@
   /// An event with {} replaced by the number. Key events take whole numbers.
   const eventWith = (event, v) => event.replaceAll('{}', String(event.startsWith('K:') ? Math.round(v) : Number(v.toFixed(6))));
 
-  globalThis.CockpitComponents = { resolve, fill, valuesOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith, unitOf, apart, INNER_RING };
+  globalThis.CockpitComponents = { resolve, fill, valuesOf, chosen, controlsIn, cockpitOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith, unitOf, apart, INNER_RING };
 }

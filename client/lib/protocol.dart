@@ -133,7 +133,8 @@ VideoFrame? parseVideo(Uint8List b) {
       v.getUint16(18, Endian.little), (b[20] & 1) == 1, Uint8List.sublistView(b, 22 + idLen));
 }
 
-/// [info]: what the host lists on its monitor page (device, window, shows, role, version, platform).
+/// [info]: what the host lists on its monitor page (device, window, shows, role, version, platform), and which screen
+/// this window shows (a page button turns that one).
 String helloMessage(String clientName, [Map<String, String?> info = const {}]) => jsonEncode({
       'type': 'hello',
       'client': clientName,
@@ -143,7 +144,8 @@ String helloMessage(String clientName, [Map<String, String?> info = const {}]) =
     });
 
 /// What this window shows now (e.g. "screen 1: PFD"), for the host's list of apps.
-String showsMessage(String shows) => jsonEncode({'type': 'shows', 'shows': shows});
+/// [screen]: the id of the screen it shows, null for a layout or displays chosen on this device.
+String showsMessage(String shows, String? screen) => jsonEncode({'type': 'shows', 'shows': shows, 'screen': ?screen});
 
 /// [video]: this device plays H.264 video; the host sends that instead of JPEG frames when it can.
 String subscribeMessage(String display, int maxFps, {bool video = false}) =>

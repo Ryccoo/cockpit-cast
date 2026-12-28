@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Screens } from '../src/screens.mjs';
+import { SimMonitor } from '../src/sim.mjs';
 
 class FakeSim extends EventEmitter {
   constructor(s = {}) {
@@ -219,4 +220,65 @@ test('knob settings for local screens: checked and remembered', async (t) => {
   a.setKnobs({ holdSeconds: 7, dragAnywhere: 'yes' }); // not a choice, not a boolean: unchanged
   assert.deepEqual(a.knobs, { holdSeconds: 0, dragAnywhere: true, tapDeselects: false });
   assert.deepEqual(make().knobs, { holdSeconds: 0, dragAnywhere: true, tapDeselects: false }, 'remembered');
+});
+
+// As recorded in MSFS 2024: the title of the next aircraft comes 3 to 7 seconds before its file name.
+function titles(t) {
+  const sim = new SimMonitor(), o = { sim, title: 'Cessna' };
+  sim.handle = { requestDataOnSimObject: () => sim.onTitle(o.title), requestSystemState: () => {} };
+  sim.values.aircraftChanged = () => {};
+  sim.set({ connected: true });
+  return Object.assign(o, { sc: make(t, { screens: TWO, sim }).sc, flight: (on) => sim.setInFlight(on), loaded: (name) => { sim.loaded = true; sim.setAircraft(name); },
+    /// Another aircraft, as the sim does it.
+    next(name, title) { o.flight(false); o.title = title; o.flight(true); o.loaded(name); } });
+}
+test('the names of the aircraft are right when CockpitCast runs before the first flight, or starts while one loads', (t) => {
+  const first = titles(t);
+  first.next('c172', 'Cessna');
+  assert.deepEqual([first.sc.names, first.sim.status().title], [{ c172: 'Cessna' }, 'Cessna']);
+  first.next('tbm930', 'TBM'); first.next('sf50', 'Vision Jet');
+  assert.deepEqual(first.sc.names, { c172: 'Cessna', tbm930: 'TBM', sf50: 'Vision Jet' });
+
+  const running = titles(t);
+  running.flight(true); running.sim.setAircraft('c172'); // (asked, no event)
+  running.next('tbm930', 'TBM');
+  assert.deepEqual(running.sc.names, { c172: 'Cessna', tbm930: 'TBM' });
+
+  // While the TBM loads: the sim still answers with the file of the Cessna. That name is right after its next load.
+  const loading = titles(t);
+  loading.title = 'TBM'; loading.flight(true); loading.sim.setAircraft('c172'); loading.loaded('tbm930');
+  assert.equal(loading.sc.names.tbm930, 'TBM');
+  loading.next('c172', 'Cessna'); loading.next('tbm930', 'TBM');
+  assert.deepEqual(loading.sc.names, { c172: 'Cessna', tbm930: 'TBM' });
+});
+test('the names are right too when the file name comes first, while no flight runs, and the title with the flight', (t) => {
+  const o = titles(t), next = (name, title) => { o.flight(false); o.loaded(name); o.title = title; o.flight(true); };
+  next('c172', 'Cessna'); next('c172', 'Cessna red'); next('tbm930', 'TBM'); next('sf50', 'Vision Jet');
+  assert.deepEqual(o.sc.names, { c172: 'Cessna red', tbm930: 'TBM', sf50: 'Vision Jet' });
+});
+test('the name of an aircraft is its own title, not the one of the aircraft that is loaded next', (t) => {
+  const o = titles(t), { sim, sc, loaded, flight } = o;
+  loaded('c172'); flight(true);
+  assert.deepEqual(sc.names, { c172: 'Cessna' });
+  // The title first.
+  flight(false); o.title = 'TBM'; flight(true); sim.setAircraft('c172'); // (asked at the start of the flight: still the old file)
+  assert.deepEqual([sc.names, sim.status().title], [{ c172: 'Cessna' }, 'Cessna']);
+  loaded('tbm930');
+  assert.deepEqual([sc.names, sim.status().title], [{ c172: 'Cessna', tbm930: 'TBM' }, 'TBM']);
+  // The same aircraft again, then in other colours, then another one.
+  flight(false); flight(true); loaded('tbm930');
+  flight(false); o.title = 'TBM blue'; flight(true); loaded('tbm930');
+  assert.equal(sc.names.tbm930, 'TBM blue');
+  flight(false); o.title = 'Cessna'; flight(true); loaded('c172');
+  assert.deepEqual(sc.names, { c172: 'Cessna', tbm930: 'TBM blue' });
+  // The file name first, the title only when the flight starts.
+  flight(false); loaded('sf50');
+  assert.deepEqual([sc.names.sf50, sim.status().title], [undefined, null]);
+  o.title = 'Vision Jet'; flight(true);
+  assert.deepEqual(sc.names, { c172: 'Cessna', tbm930: 'TBM blue', sf50: 'Vision Jet' });
+  // The sim closed, and started again with another aircraft.
+  sim.set({ connected: false, inFlight: false }); o.title = 'Cessna'; sim.set({ connected: true }); flight(true);
+  assert.equal(sc.names.sf50, 'Vision Jet');
+  loaded('c172');
+  assert.deepEqual([sc.names, sim.status().title], [{ c172: 'Cessna', tbm930: 'TBM blue', sf50: 'Vision Jet' }, 'Cessna']);
 });

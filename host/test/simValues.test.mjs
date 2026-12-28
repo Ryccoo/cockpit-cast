@@ -239,3 +239,30 @@ test('connected again: no control is called missing before the sim has listed th
   v.aircraftChanged();
   assert.equal(ready, 1);
 });
+
+test('what the aircraft has: told when it changes, kept for another flight in the same one, forgotten in the next', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  const v = new SimValues(), h = new FakeHandle(), told = [];
+  t.after(() => v.detach());
+  v.on('fitted', () => told.push([v.fitted.aircraft, [...v.fitted.controls].sort().join(), v.fitted.all].join(' ')));
+  v.setWanted([]);
+  v.attach(h);
+  v.aircraftChanged('one');
+  assert.deepEqual(told, ['one  false', 'one FLAPS,PITOT false']);
+  told.length = 0;
+  // Some controls are listed only later; after the last list no more will come.
+  h.controls.GEAR = 33n;
+  t.mock.timers.tick(120_000);
+  assert.deepEqual([told[0], told.at(-1)], ['one FLAPS,GEAR,PITOT false', 'one FLAPS,GEAR,PITOT true']);
+  assert.equal(told.length, 2, 'the same list again is not told');
+  told.length = 0;
+  v.aircraftChanged('one');
+  t.mock.timers.tick(120_000);
+  assert.deepEqual(told, [], 'another flight in the same aircraft: nothing is drawn again');
+  h.controls = { OTHER: 5n };
+  v.aircraftChanged('two');
+  assert.deepEqual(told, ['two  false', 'two OTHER false']);
+  told.length = 0;
+  v.detach();
+  assert.deepEqual(told, ['  false'], 'the sim closed: nothing is known');
+});

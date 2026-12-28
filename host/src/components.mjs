@@ -12,12 +12,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../public/kit.js';
 import '../public/components.js';
-import { LayoutStore } from './layouts.mjs';
+import { LayoutStore, otherAircraft, valuesIn, withValues } from './layouts.mjs';
 import { compile } from './values.mjs';
 import { parseEvent } from './control.mjs';
 import { makeLog } from './log.mjs';
 
-const { resolve, formulas, eventWith, place: placeIn } = globalThis.CockpitComponents;
+const { resolve, formulas, eventWith, cockpitOf, place: placeIn } = globalThis.CockpitComponents;
 const KIT = globalThis.CockpitKit;
 const log = makeLog('components');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'components.json');
@@ -32,8 +32,8 @@ export const ASSET = /^[0-9a-f]{40}\.(png|jpg|webp)$/;
 const FIELD_ID = /^[a-z][a-z0-9_]{0,31}$/;
 const COLOR = /^(?:none|#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$/;
 // control: a control or variable of the aircraft (B:NAME, L:NAME), shown as [$field] and set as $field:1.
-// display: the id of a glass display.
-export const FIELD_KINDS = ['text', 'number', 'control', 'value', 'event', 'color', 'display'];
+// display: the id of a glass display. layout: the id of a layout, for a button that shows it (CC:PAGE:$field, screens.mjs).
+export const FIELD_KINDS = ['text', 'number', 'control', 'value', 'event', 'color', 'display', 'layout'];
 const PARTS = ['group', 'kit', 'display', 'rect', 'ellipse', 'path', 'text', 'image', 'arc', 'scale', 'tape'];
 const AREAS = ['press', 'choose', 'turn', 'slide'];
 const BINDS = ['rotate', 'x', 'y', 'opacity', 'show', 'reveal', 'fill', 'stroke', 'color'];
@@ -139,7 +139,7 @@ function body(c, depth = 1) {
   const ofType = (types, checks, common, what) => (p, at) => {
     const where = p?.name ? `${at} (${String(p.name).slice(0, 40)})` : at;
     if (!types.includes(p?.type)) throw new Error(`${where}: unknown ${what} "${p?.type}"`);
-    if (p.type === 'group') return { type: 'group', x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, theme }, where), ...body(p, depth + 1) };
+    if (p.type === 'group') return { type: 'group', x: 0, y: 0, w: 10, h: 10, ...clean(p, { ...BOX, theme }, where), ...otherAircraft(p), ...body(p, depth + 1) };
     const kit = p.type === 'kit' ? { kit: p.kit } : {};
     if (p.type === 'kit' && !Object.hasOwn(KIT_CHECKS, p.kit)) throw new Error(`${where}: unknown ready-made part "${p.kit}"`);
     const needs = p.type === 'path' ? { points: [] } : p.type === 'choose' ? { positions: [] } : {}; // the builder and the screens count on these
@@ -185,6 +185,17 @@ export function problems(component, values = {}) {
 
 /// The pictures a component uses, also inside its groups.
 const picturesOf = (c) => c.parts.flatMap((p) => (p.type === 'group' ? picturesOf(p) : p.asset ? [p.asset] : []));
+/// Something in it depends on the layout it is on (a page button), or on the loaded aircraft.
+const depends = (c, what) => what(c) || c.parts.some((p) => p.type === 'group' && depends(p, what));
+const hasPage = (c) => c.fields.some((f) => f.kind === 'layout'), hasOthers = (c) => Array.isArray(c.also) && c.also.length > 0;
+/// The same component, its page buttons with the layouts that page(id) gives.
+const withPages = (c, page) => ({ ...c, fields: c.fields.map((f) => (f.kind === 'layout' ? { ...f, value: page(f.value) } : f)), parts: c.parts.map((p) => (p.type === 'group' ? withPages(p, page) : p)) });
+// A page written out in an event, in a component or a button of a layout.
+const PAGE_EVENT = /"CC:PAGE:([A-Za-z0-9_-]{1,64})"/g;
+const pageEvents = (x) => [...JSON.stringify(x).matchAll(PAGE_EVENT)].map((m) => m[1]);
+const withPageEvents = (x, page) => JSON.parse(JSON.stringify(x).replace(PAGE_EVENT, (_m, id) => `"CC:PAGE:${page(id)}"`));
+/// The layouts that the page buttons in a component go to.
+const pagesIn = (c, values = {}) => [...c.fields.flatMap((f) => (f.kind === 'layout' ? [values[f.id] ?? f.value] : [])), ...c.parts.flatMap((p) => (p.type === 'group' ? pagesIn(p) : []))].filter(Boolean);
 
 /// Has all the lists the host and the builder count on, also in its groups. (A file changed by hand may not.)
 const complete = (c) => [c.fields, c.parts, c.areas].every(Array.isArray) && c.parts.every((p) => (p.type === 'group' ? complete(p) : p.type !== 'path' || Array.isArray(p.points))) && c.areas.every((a) => a.type !== 'choose' || Array.isArray(a.positions));
@@ -196,7 +207,14 @@ export class ComponentStore extends LayoutStore {
     super(dataDir, { file: 'components.json', key: 'components', what: 'component', defaults: DEFAULTS, first: [], validate, whole, comesBack: false }); // (a layout may count on what people made of it)
     this.assets = path.join(dataDir, 'assets');
     this.changedNames = new Map(); // since the start: 'component field' -> the short name it got
-    this.drawn = new WeakMap(); // component -> Map(field values and theme -> { def, size }), as screens get it
+    this.drawn = new WeakMap(); // component -> { known: Map(field values, theme, ... -> { def, size }), as screens get it, page, others }
+    this.setCockpit();
+  }
+
+  /// What is loaded in the sim (simValues.mjs: fitted): some controls have another name in another aircraft.
+  setCockpit(fitted) {
+    this.cockpit = cockpitOf(fitted);
+    this.cockpits = (this.cockpits ?? 0) + 1;
   }
 
   get(id) {
@@ -230,8 +248,8 @@ export class ComponentStore extends LayoutStore {
   named(layout) {
     return { ...layout, gauges: layout.gauges.map((g) => {
       const fields = g.type === 'component' ? this.get(g.options.component)?.fields ?? [] : [], ids = new Set(fields.map((f) => f.id));
-      const now = (k) => (ids.has(k) ? k : [fields.find((f) => f.former?.includes(k))?.id, this.changedNames.get(`${g.options.component} ${k}`)].find((n) => ids.has(n) && !Object.hasOwn(g.options.values, n)) ?? k);
-      return fields.length ? { ...g, options: { ...g.options, values: Object.fromEntries(Object.entries(g.options.values).map(([k, v]) => [now(k), v])) } } : g;
+      const now = (k, values) => (ids.has(k) ? k : [fields.find((f) => f.former?.includes(k))?.id, this.changedNames.get(`${g.options.component} ${k}`)].find((n) => ids.has(n) && !Object.hasOwn(values, n)) ?? k);
+      return fields.length ? { ...g, options: withValues(g.options, (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [now(k, values), v]))) } : g;
     }) };
   }
 
@@ -244,7 +262,7 @@ export class ComponentStore extends LayoutStore {
       let left = MAX_LAYOUT, more = MAX_DISPLAYS;
       return { ...l, gauges: l.gauges.flatMap((g) => {
         if (g.type !== 'component') return g;
-        const { def, size, displays = [] } = this.drawnAs(g.options, l.theme);
+        const { def, size, displays = [] } = this.drawnAs(g.options, l);
         left -= size;
         const item = { ...g, options: { ...g.options, def: left < 0 ? null : def } };
         if (!item.options.def) return item;
@@ -255,18 +273,18 @@ export class ComponentStore extends LayoutStore {
     });
   }
 
-  /// A component with these field values, or def: null when there is none (or it cannot be made: one bad item must
+  /// A component on this layout, or def: null when there is none (or it cannot be made: one bad item must
   /// not take the layouts from every screen). While the file cannot be read there is none: the one that was delivered may
   /// work another control than the one people made of it.
-  drawnAs({ component, values }, theme) {
+  drawnAs({ component, values, ...use }, { theme, id: layout }) {
     const c = this.held ? null : this.get(component);
     if (!c) return { def: null, size: 0 };
-    if (!this.drawn.has(c)) this.drawn.set(c, new Map());
-    const known = this.drawn.get(c), key = JSON.stringify([values, theme]);
+    if (!this.drawn.has(c)) this.drawn.set(c, { known: new Map(), page: depends(c, hasPage), others: depends(c, hasOthers) });
+    const { known, page, others } = this.drawn.get(c), aircraft = others || hasOthers(use), key = JSON.stringify([values, theme, page && layout, aircraft && [use, this.cockpits]]);
     let d = known.get(key);
     if (!d) {
       try {
-        const { displays, ...def } = resolve(c, values, theme), size = JSON.stringify(def).length;
+        const { displays, ...def } = resolve(c, values, theme, use, { cockpit: this.cockpit, layout }), size = JSON.stringify(def).length;
         d = size > MAX_DRAWN ? { def: null, size: 0 } : { def, size, displays: displays?.filter((x) => x.display) };
       } catch (e) {
         d = { def: null, size: 0 };
@@ -305,6 +323,16 @@ export class ComponentStore extends LayoutStore {
 
   // ---- files to give to other people ----
 
+  /// These layouts, and those that the page buttons on them go to.
+  withTheirPages(layouts, all) {
+    const out = [...layouts];
+    for (const l of out) {
+      const pages = l.gauges.flatMap((g) => { const c = g.type === 'component' && this.get(g.options.component); return [...pageEvents([g, c || null]), ...(c ? valuesIn(g.options).flatMap((values) => pagesIn(c, { ...g.options.values, ...values })) : [])]; });
+      for (const id of pages) { const next = !out.some((x) => x.id === id) && all.find((x) => x.id === id); if (next) out.push(next); }
+    }
+    return out;
+  }
+
   /// Components and layouts with all they need: { cockpitcast: 1, components, layouts, assets: { name: base64 } }.
   exportFile({ components = [], layouts = [] }) {
     const ids = new Set([...components, ...layouts.flatMap((l) => l.gauges.filter((g) => g.type === 'component').map((g) => g.options.component))]);
@@ -327,40 +355,42 @@ export class ComponentStore extends LayoutStore {
     this.ready(true);
     if (ls.length) layouts.ready(true);
     const before = [this.layouts, this.defaultsSeen];
-    const names = new Set(cs.flatMap(picturesOf));
-    const pictures = Object.entries(file.assets ?? {}).filter(([name]) => names.has(name)).map(([name, data]) => [name, Buffer.from(String(data), 'base64')]);
+    const images = new Set(cs.flatMap(picturesOf));
+    const pictures = Object.entries(file.assets ?? {}).filter(([name]) => images.has(name)).map(([name, data]) => [name, Buffer.from(String(data), 'base64')]);
     for (const [name, data] of pictures) if (this.assetName(data) !== name) throw new Error('a picture in this file is damaged');
     for (const [, data] of pictures) this.addAsset(data);
-    const renamed = new Map();
-    // All under their new names, then each store written and told once.
     let added = 0;
     // As it is after the check: a layout that came with CockpitCast may be written in another order.
     const text = (store, o) => { try { return JSON.stringify(store.validate(o)); } catch { return ''; } };
-    const add = (store, list) => {
-      const taken = new Set(), fresh = [], names = new Set(store.list().map((o) => o.name));
-      const ids = list.map((x) => {
+    /// What they are called here: { put: the id of each, ids: its id in the file -> that, fresh: those that are not here yet }.
+    const names = (store, list) => {
+      const taken = new Set(), fresh = [], had = new Set(store.list().map((o) => o.name)), ids = new Map();
+      const put = list.map((x) => {
         const same = store.list().find((o) => o.id === x.id);
-        if (same && text(store, same) === JSON.stringify(x)) return x.id;
+        if (same && text(store, same) === JSON.stringify(x)) { ids.set(x.id, x.id); return x.id; }
         const id = store.freeId(x.id, taken);
         taken.add(id);
         let { name } = x;
-        for (let n = 2; names.has(name); n++) name = `${x.name.slice(0, 74)} (${n})`;
-        names.add(name);
+        for (let n = 2; had.has(name); n++) name = `${x.name.slice(0, 74)} (${n})`;
+        had.add(name);
         added++;
+        ids.set(x.id, id);
         fresh.push({ ...x, id, name });
         return id;
       });
-      store.saveAll(fresh);
-      return ids;
+      return { put, ids, fresh };
     };
-    const components = add(this, cs);
-    cs.forEach((c, i) => renamed.set(c.id, components[i]));
-    for (const l of ls) for (const g of l.gauges) if (renamed.has(g.options?.component)) g.options.component = renamed.get(g.options.component);
-    let put;
-    try { put = add(layouts, ls); } catch (e) {
+    const component = names(this, cs), use = (l) => ({ ...l, gauges: l.gauges.map((g) => (component.ids.has(g.options?.component) ? { ...g, options: { ...g.options, component: component.ids.get(g.options.component) } } : g)) });
+    const layout = names(layouts, ls.map(use)), page = (id) => layout.ids.get(id) ?? id;
+    // Page buttons go to the layouts of this file, whatever they are called here. (Which fields hold one, the component says.)
+    const kinds = new Map(cs.map((c, i) => [component.put[i], new Set(c.fields.filter((f) => f.kind === 'layout').map((f) => f.id))]));
+    const goes = (g) => { const own = kinds.get(g.options?.component); return own?.size ? { ...g, options: withValues(g.options, (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, own.has(k) ? page(v) : v]))) } : g; };
+    // Then each store is written and told once.
+    this.saveAll(component.fresh.map((c) => withPageEvents(withPages(c, page), page)));
+    try { layouts.saveAll(layout.fresh.map((l) => withPageEvents({ ...l, gauges: l.gauges.map(goes) }, page))); } catch (e) {
       if (this.layouts !== before[0]) try { this.persist(...before); } catch (x) { log.warn(`the components of a file whose layouts could not be saved stay here: ${x.message}`); }
       throw e;
     }
-    return { components, layouts: put, added, missing: [...names].filter((n) => !fs.existsSync(path.join(this.assets, n))).length };
+    return { components: component.put, layouts: layout.put, added, missing: [...images].filter((n) => !fs.existsSync(path.join(this.assets, n))).length };
   }
 }

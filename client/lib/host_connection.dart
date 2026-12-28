@@ -246,6 +246,7 @@ class HostConnection extends ChangeNotifier {
   DateTime? pressRefusedUntil;
 
   String? _shows;
+  String? _screen;
 
   LinkState state = LinkState.disconnected;
   String? hostName;
@@ -316,11 +317,12 @@ class HostConnection extends ChangeNotifier {
   }
 
   /// What this window shows, for the host's list of apps (sent when it changes).
-  void setShows(String shows) {
-    if (shows == _shows) return;
+  void setShows(String shows, {String? screen}) {
+    if (shows == _shows && screen == _screen) return;
     _shows = shows;
+    _screen = screen;
     AppLog.info('screen', 'shows: $shows');
-    _send(showsMessage(shows));
+    _send(showsMessage(shows, screen));
   }
 
   /// Sets which displays this client wants frames for.
@@ -436,7 +438,7 @@ class HostConnection extends ChangeNotifier {
     _sub = ch.stream.listen(_onMessage, onDone: () => _onDown('Connection closed'), onError: (e) => _onDown('Connection lost'));
     // A new connection tries video again on displays it failed on (the failure may have been the link).
     _noVideo.clear();
-    _send(helloMessage(clientName, {...info, 'shows': _shows}));
+    _send(helloMessage(clientName, {...info, 'shows': _shows, 'screen': _screen}));
     for (final id in _wanted) {
       _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }

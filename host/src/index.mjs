@@ -276,7 +276,9 @@ clients.addApi('POST', '/api/check-component', async (req) => {
 clients.addApi('POST', '/api/asset', async (req) => ({ asset: components.addAsset(await readBytes(req, MAX_ASSET)) }));
 clients.addApi('POST', '/api/export', async (req) => {
   const b = await readJson(req);
-  return components.exportFile({ components: b.components, layouts: layouts.list().filter((l) => b.layouts?.includes(l.id)) });
+  const all = layouts.list();
+  // With the pages its buttons go to: elsewhere they work too.
+  return components.exportFile({ components: b.components, layouts: components.withTheirPages(all.filter((l) => b.layouts?.includes(l.id)), all) });
 });
 clients.addApi('POST', '/api/import', async (req) => components.importFile(await readJson(req, 64 * 1024 * 1024), layouts));
 hook.on('layouts', (l) => captureConfig.setLayouts(l));

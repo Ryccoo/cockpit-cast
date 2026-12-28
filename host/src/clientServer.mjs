@@ -24,6 +24,7 @@ const VIDEO_MAX_BUFFERED = 256 * 1024;
 // A device with a finger down in the cockpit is asked this often whether it is still there, and its finger
 // comes off after this long without a word from it: the button must not stay pressed when Wi-Fi drops.
 const TOUCH_PING_MS = 1500, TOUCH_SILENT_MS = 4000;
+const TURN_MS = 400; // after the page of a screen was turned: presses on it that are not meant for the new page
 const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': 'editor.html', '/editor.html': 'editor.html', '/shell.js': 'shell.js', '/screen': 'screen.html', '/webrtc-test': 'webrtc-test.html', '/view': 'screen.html' }; // skip frames for a client with more than this unsent
 
 export class ClientServer {
@@ -88,6 +89,7 @@ export class ClientServer {
     this.version = version;
     this.clients = new Set();
     this.nextId = 1;
+    this.turned = new Map(); // screen id -> when its page was turned last
     this.upgrades = new Map(); // path -> WebSocketServer (noServer)
     this.api = new Map(); // 'METHOD /path' -> async (req, body) => json; loopback callers only
   }
@@ -130,6 +132,11 @@ export class ClientServer {
       for (const c of this.clients) this.sendControl(c);
       this.sendApps();
     });
+    if (this.components && this.simValues) {
+      this.layoutsTold = JSON.stringify(this.layoutsMessage());
+      this.cockpitChanged();
+      this.simValues.on('fitted', () => this.cockpitChanged());
+    }
     this.components?.on('change', () => {
       this.broadcastLayouts();
       for (const c of this.clients) if (c.components) this.sendComponents(c);
@@ -319,6 +326,7 @@ export class ClientServer {
         c.device = str(msg.device);
         c.window = str(msg.window, 32);
         c.shows = str(msg.shows, 80);
+        c.screen = screenOf(msg);
         c.appVersion = str(msg.version, 16);
         c.platform = str(msg.platform, 16);
         // A random id the app keeps (display apps): the device's permission to press cockpit controls.
@@ -337,6 +345,7 @@ export class ClientServer {
       }
       case 'shows': // an app's content changed (e.g. another screen chosen)
         c.shows = String(msg.shows ?? '').slice(0, 80) || null;
+        c.screen = screenOf(msg);
         this.appsChanged();
         break;
       case 'subscribeApps': // the monitor page: the list of connected apps, now and every 2 s
@@ -422,6 +431,7 @@ export class ClientServer {
         if (!this.components) return this.send(c, { type: 'error', message: 'components not available' });
         c.components = true;
         this.sendComponents(c);
+        this.sendCockpit(c);
         break;
       // Components are made on the sim PC only. (Layouts can be changed from other devices too, with what their
       // buttons and components press: whether a press goes through is up to the device that is pressed on, control.mjs.)
@@ -514,13 +524,21 @@ export class ClientServer {
         else this.onSetUpdateBeta?.(!!msg.on);
         break;
       case 'press': { // a button on a CockpitCast screen: { event: 'AS1000_PFD_SOFTKEYS_3' }, or { events: [...] } of one touch
-        const why = this.control ? this.control.press(c, msg.events ?? msg.event) : 'pressing cockpit controls is not available';
-        // Quietly dropped when pressed too fast (a knob turned quickly): the next press gets through.
-        if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: eventName(msg.events?.[0] ?? msg.event), message: why });
+        const all = [].concat(msg.events ?? msg.event), page = all.find(isPage), rest = page === undefined ? all : all.filter((e) => !isPage(e));
+        const refuse = (why) => this.send(c, { type: 'pressRefused', event: eventName(all[0]), message: why });
+        if (this.justTurned(c)) break;
+        if (rest.length) {
+          const why = this.control ? this.control.press(c, page === undefined ? msg.events ?? msg.event : rest) : 'pressing cockpit controls is not available';
+          // Quietly dropped when pressed too fast (a knob turned quickly): the next press gets through.
+          if (why && why !== 'too many presses') refuse(why);
+        }
+        const why = page === undefined ? null : this.turnPage(c, page.slice(PAGE.length));
+        if (why) refuse(why);
         break;
       }
       case 'hold': { // a control held down on a component: { id, down: [events], up: [events] }
-        const why = this.control ? this.control.hold(c, msg) : 'pressing cockpit controls is not available';
+        if (this.justTurned(c)) break;
+        const why = [].concat(msg.down, msg.up).some(isPage) ? 'This button goes to a page and also has something under "When let go". Remove that: only one of the two works.' : this.control ? this.control.hold(c, msg) : 'pressing cockpit controls is not available';
         if (why && why !== 'too many presses') this.send(c, { type: 'pressRefused', event: eventName(msg.down?.[0]), message: why });
         break;
       }
@@ -531,6 +549,7 @@ export class ClientServer {
         this.webrtc?.stop(c, msg.id);
         break;
       case 'pointer': { // a finger on a display that takes touches: { display, kind: 'down' | 'move' | 'up' | 'cancel', x, y }
+        if (msg.kind === 'down' && this.justTurned(c)) break;
         const why = this.control ? this.control.pointer(c, msg) : 'pressing cockpit controls is not available';
         if (why && why !== 'too many presses' && msg.kind === 'down') this.send(c, { type: 'pressRefused', event: 'touch', message: why });
         break;
@@ -566,6 +585,23 @@ export class ClientServer {
       default:
         this.send(c, { type: 'error', message: `unknown message type '${eventName(msg.type)}'` });
     }
+  }
+
+  /// A button that shows another layout on the screen it is on ('': what the screen shows normally). It changes nothing in
+  /// the sim, so any device that shows the screen may press it. Returns why not, or null.
+  turnPage(c, layout) {
+    if (c.kind === 'editor') return 'A page button works on a screen: here it turns nothing.';
+    if (!c.screen) return 'This device shows one layout or display of its own choice, not a screen. Choose a screen on it, then page buttons work.';
+    const shown = () => JSON.stringify(this.screens?.list().find((s) => s.id === c.screen)?.show), before = shown();
+    const why = this.screens?.turnPage(c.screen, layout) ?? null;
+    if (shown() !== before) this.turned.set(c.screen, Date.now()); // (not for the button of the page that is there already)
+    return why;
+  }
+
+  /// The second tap of a double tap on a page button lands on whatever the new page has there: it presses nothing, and
+  /// turns no page.
+  justTurned(c) {
+    return Date.now() - (this.turned.get(c.screen) ?? 0) < TURN_MS;
   }
 
   /// Pause or resume an app: a paused app gets no frames and no gauge data, so nothing is captured or
@@ -793,7 +829,22 @@ export class ClientServer {
   }
 
   broadcastLayouts() {
-    this.broadcast(this.layoutsMessage());
+    this.layoutsTold = JSON.stringify(this.layoutsMessage());
+    this.broadcast(null, this.layoutsTold);
+  }
+
+  /// Another aircraft is loaded, or more of its controls are known: the layouts again, if a component on them has other
+  /// controls in it (the screens draw what they get anew).
+  cockpitChanged() {
+    this.components.setCockpit(this.simValues.fitted);
+    for (const c of this.clients) if (c.components) this.sendCockpit(c);
+    if (JSON.stringify(this.layoutsMessage()) !== this.layoutsTold) this.broadcastLayouts();
+  }
+
+  /// To the editor: it draws the components of the loaded aircraft too, and tells which of their controls is used now.
+  sendCockpit(c) {
+    const { aircraft, controls, all } = this.simValues?.fitted ?? {};
+    this.send(c, { type: 'cockpit', aircraft: aircraft ?? null, controls: [...(controls ?? [])], all: !!all });
   }
 
   layoutsMessage() {
@@ -871,8 +922,7 @@ export class ClientServer {
     if (c.ws.readyState === 1) c.ws.send(JSON.stringify(obj));
   }
 
-  broadcast(obj) {
-    const text = JSON.stringify(obj);
+  broadcast(obj, text = JSON.stringify(obj)) {
     for (const c of this.clients) if (c.ws.readyState === 1) c.ws.send(text);
   }
 
@@ -971,6 +1021,10 @@ function isLoopback(addr = '') {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
+// A page button's event: the layout it shows comes after it (screens.mjs: turnPage()).
+const PAGE = 'CC:PAGE:', isPage = (e) => typeof e === 'string' && e.startsWith(PAGE);
+/// The screen a device shows, or null. (Display apps before 0.6.0-beta.5 say it only in the text for people, "screen 1: Six-pack".)
+const screenOf = ({ screen, shows }) => (typeof screen === 'string' ? screen : /^screen ([A-Za-z0-9_-]{1,32})(?::|$)/.exec(shows ?? '')?.[1]) || null;
 const eventName = (v) => (typeof v === 'string' ? v.slice(0, 80) : '');
 const COMPONENTS_HERE = 'components can be changed only on the sim PC';
 const round5 = (v) => Math.round(v * 1e5) / 1e5;
