@@ -51,6 +51,8 @@ export class SimMonitor extends EventEmitter {
     this.unknown = new Set(); // simvars this sim does not know: it leaves them out of what it sends
     this.ap = null; // { vs, flc, pitch } while connected
     this.values = new SimValues();
+    this.loaded = false; // a file name came (AircraftLoaded), and no title since
+    this.titleBefore = null; // of the aircraft before this one
   }
 
   /// The autopilot's active vertical mode: { vs, flc, pitch } (booleans), or null when not known.
@@ -73,7 +75,9 @@ export class SimMonitor extends EventEmitter {
 
       handle.on('event', (e) => this.onEvent(e));
       handle.on('eventFilename', (e) => {
-        if (e.clientEventId === EV_AIRCRAFT) this.setAircraft(shortAircraft(e.fileName));
+        if (e.clientEventId !== EV_AIRCRAFT) return;
+        this.loaded = true;
+        this.setAircraft(shortAircraft(e.fileName));
       });
       handle.on('systemState', (s) => this.onSystemState(s));
       handle.on('exception', (ex) => {
@@ -81,11 +85,7 @@ export class SimMonitor extends EventEmitter {
         this.onException(ex);
       });
       handle.on('simObjectData', (d) => {
-        if (d.requestID === REQ_TITLE) {
-          const title = d.data.readString256().trim();
-          if (title && title !== this.state.title) this.set({ title });
-          return;
-        }
+        if (d.requestID === REQ_TITLE) return this.onTitle(d.data.readString256().trim());
         if (d.requestID === REQ_AP) {
           const ap = {};
           for (const [key] of AP_VARS) ap[key] = d.data.readFloat64() !== 0;
@@ -183,9 +183,21 @@ export class SimMonitor extends EventEmitter {
   }
 
   setAircraft(aircraft) {
-    if (aircraft !== this.state.aircraft) this.set({ aircraft, title: null });
+    if (aircraft !== this.state.aircraft) {
+      this.titleBefore = this.state.title;
+      this.set({ aircraft, title: null });
+    }
     this.values.aircraftChanged(aircraft);
     this.requestTitle();
+  }
+
+  /// The sim tells the title of the next aircraft some seconds before its file name: until that comes (`loaded`), another
+  /// title is not the one of this aircraft. The other way round, the title of the aircraft before is not taken.
+  onTitle(title) {
+    const { title: known } = this.state;
+    if (!title || (known ? !this.loaded : title === this.titleBefore)) return;
+    this.loaded = false;
+    if (title !== known) this.set({ title });
   }
 
   // The user aircraft's TITLE, once (again when a flight starts: right after loading it may not exist yet).
