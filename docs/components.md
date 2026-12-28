@@ -56,8 +56,8 @@ Then you need no panel. In **Layouts**, choose **Insert gauge, display or compon
 for its control, and writes the name of that control on it; both can be changed at the right. The same component can be on
 a layout many times, each with its own name and control.
 
-**Colour of the plates** in a layout's settings gives all its components the same plate: graphite, black, light grey,
-blue grey or brown grey. **Plate colour**, below the drawing in the builder, gives one component its own.
+**Colour of the plates** in a layout's settings gives all its components, plates and frames the same colour: graphite,
+black, light grey, blue grey or brown grey. **Plate colour**, below the drawing in the builder, gives one component its own.
 
 ## Display frames
 

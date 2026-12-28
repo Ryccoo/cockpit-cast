@@ -33,8 +33,17 @@ List<String> eventsOf(Object? events) => [for (final e in events is List ? event
 const double knobStep = 18;
 const _longPress = Duration(milliseconds: 500);
 
+/// A colour of an item's own ("#rrggbb"), or null.
+Color? _ownColor(Object? c) => c is String && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(c) ? Color(0xFF000000 | int.parse(c.substring(1), radix: 16)) : null;
+
+/// A colour made lighter or darker.
+Color _shade(Color c, double k) {
+  int part(int shift) => math.min(255, (((c.toARGB32() >> shift) & 0xFF) * k).round());
+  return Color.fromARGB(255, part(16), part(8), part(0));
+}
+
 /// The bezel plate (style "bezel"), a raised frame section of it (style "frame", e.g. around the screen, with
-/// a seam on each side) or the dark opening a screen sits in (style "recess").
+/// a seam on each side) or the dark opening a screen sits in (style "recess"). Plate and frame can have a colour.
 class PanelPainter extends CustomPainter {
   PanelPainter(this.options);
   final Map<String, dynamic> options;
@@ -47,13 +56,16 @@ class PanelPainter extends CustomPainter {
       c.drawLine(Offset(2, s.height - 0.5), Offset(s.width - 2, s.height - 0.5), Paint()..color = const Color(0x0FFFFFFF));
       return;
     }
-    final frame = options['style'] == 'frame';
+    final frame = options['style'] == 'frame', own = _ownColor(options['color']);
+    final colors = own != null
+        ? [_shade(own, frame ? 1.04 : 1.2), _shade(own, frame ? 0.79 : 0.875)]
+        : frame ? [_frameTop, _frameBottom] : [_plateTop, _plateBottom];
     final rad = frame ? math.min(6.0, s.shortestSide * 0.01) : math.min(18.0, s.shortestSide * 0.025);
     final r = RRect.fromRectAndRadius(const Offset(1, 1) & Size(s.width - 2, s.height - 2), Radius.circular(rad));
     c.drawRRect(
         r,
         Paint()
-          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: frame ? [_frameTop, _frameBottom] : [_plateTop, _plateBottom])
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors)
               .createShader(Offset.zero & s));
     // A fine grain so it reads as matte moulded plastic (a fixed pattern, like the editor's).
     c.save();
@@ -73,8 +85,8 @@ class PanelPainter extends CustomPainter {
   bool shouldRepaint(PanelPainter old) => old.options != options;
 }
 
-/// Text printed on the bezel: white, bold, condensed. [unit]: pixels per layout unit (the size option is in
-/// layout units).
+/// Text printed on the bezel: bold, condensed, white or in a colour of its own. A line that is too wide makes all of it
+/// smaller. [unit]: pixels per layout unit (the size option is in layout units).
 class LabelPainter extends CustomPainter {
   LabelPainter(this.options, this.unit);
   final Map<String, dynamic> options;
@@ -86,24 +98,37 @@ class LabelPainter extends CustomPainter {
     if (text.isEmpty) return;
     final align = options['align'] == 'left' ? TextAlign.left : options['align'] == 'right' ? TextAlign.right : TextAlign.center;
     final size = ((options['size'] as num?)?.toDouble() ?? 22) * unit;
-    _paintText(c, s, text, size, _print, align: align, weight: size < 14 * unit ? FontWeight.w600 : FontWeight.w700);
+    final weight = size < 14 * unit ? FontWeight.w600 : FontWeight.w700, color = _ownColor(options['color']) ?? _print, lines = text.split('\n');
+    final px = lines.map((line) => _fitSize(s, line, size, weight: weight)).reduce(math.min);
+    for (final (i, line) in lines.indexed) {
+      _paintText(c, s, line, px, color, align: align, weight: weight, dy: (i - (lines.length - 1) / 2) * _line * px);
+    }
   }
 
   @override
   bool shouldRepaint(LabelPainter old) => old.options != options || old.unit != unit;
 }
 
+const _line = 1.2; // from one line of text to the next
+
+TextPainter _layoutText(String text, double px, Color color, FontWeight weight) => TextPainter(
+      text: TextSpan(text: text, style: TextStyle(color: color, fontSize: px, fontWeight: weight, fontFamily: _font, height: 1)),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+
+/// The size in which a line of text fits the width, [size] at most.
+double _fitSize(Size s, String text, double size, {double maxWidth = 1, FontWeight weight = FontWeight.w700}) {
+  final tp = _layoutText(text, size, _text, weight), limit = s.width * maxWidth;
+  final width = tp.width;
+  tp.dispose();
+  return width > limit && width > 0 ? math.max(5, size * limit / width) : size;
+}
+
 /// One line of text, shrunk to fit the width, centred vertically on [cy] (a fraction of the height).
 void _paintText(Canvas c, Size s, String text, double size, Color color,
     {TextAlign align = TextAlign.center, double dy = 0, double maxWidth = 1, double cy = 0.5, FontWeight weight = FontWeight.w700}) {
-  TextPainter layout(double px) => TextPainter(
-        text: TextSpan(text: text, style: TextStyle(color: color, fontSize: px, fontWeight: weight, fontFamily: _font, height: 1)),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-  var tp = layout(size);
-  final limit = s.width * maxWidth;
-  if (tp.width > limit && tp.width > 0) tp = layout(math.max(5, size * limit / tp.width));
+  final tp = _layoutText(text, _fitSize(s, text, size, maxWidth: maxWidth, weight: weight), color, weight);
   final x = switch (align) { TextAlign.left => 0.0, TextAlign.right => s.width - tp.width, _ => (s.width - tp.width) / 2 };
   tp.paint(c, Offset(x, s.height * cy - tp.height / 2 + dy));
 }

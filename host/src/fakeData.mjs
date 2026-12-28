@@ -95,6 +95,8 @@ export class FakeData extends EventEmitter {
       battMaster: 1,
       bus1Volts: 28.1,
     };
+    // The other engines run a little lower, so that their gauges can be told apart.
+    for (const { key, engine } of SIMVARS) if (engine) v[key] = v[key.slice(0, -1)] * (1 - 0.03 * (engine - 1));
     this.emit('data', SIMVARS.map((s) => v[s.key] ?? 0));
   }
 

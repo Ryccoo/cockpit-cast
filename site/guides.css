@@ -56,6 +56,14 @@ h1 .badge { font-size: 16px; padding: 2px 14px; }
 aside.toc a + b { margin-top: 20px; }
 figure.side { max-width: 420px; }
 figure.mid { max-width: 762px; }
+/* A recording: it loads and plays when it is opened. */
+.clip { margin: 8px 0 14px; max-width: 762px; }
+.clip summary { display: inline-block; cursor: pointer; list-style: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 14px; font-size: 14px; color: var(--cyan); }
+.clip summary::-webkit-details-marker { display: none; }
+.clip summary::before { content: "\25B6\FE0E"; font-size: 10px; margin-right: 8px; }
+.clip[open] summary::before { content: "\25BC\FE0E"; }
+.clip summary:hover { border-color: var(--cyan); }
+.clip img { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; }
 pre { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
 pre code { background: none; border: 0; padding: 0; }
 .scroll { overflow-x: auto; }

@@ -25,6 +25,11 @@ const DEF_TITLE = 21;
 const REQ_TITLE = 21;
 const DEF_AP = 22;
 const REQ_AP = 22;
+// Engines 2 to 4 have a definition of their own: what the sim may say about an engine that is not there cannot disturb
+// the other gauges. Sent only when something changes: never in an aircraft with one engine.
+const DEF_ENGINES = 23;
+const REQ_ENGINES = 23;
+const FIRST_ENGINE = SIMVARS.filter((v) => !v.engine), OTHER_ENGINES = SIMVARS.filter((v) => v.engine);
 // Autopilot vertical modes, in this order (bools). The G1000's autopilot keeps these up to date.
 const AP_VARS = [['vs', 'AUTOPILOT VERTICAL HOLD'], ['flc', 'AUTOPILOT FLIGHT LEVEL CHANGE'], ['pitch', 'AUTOPILOT PITCH HOLD']];
 
@@ -41,6 +46,7 @@ export class SimMonitor extends EventEmitter {
     this.dataRequested = false;
     this.defSendIds = new Map(); // SimConnect send id -> simvar, to name bad variables in exceptions
     this.dataCount = 0;
+    this.engines = new Map(); // simvar of engine 2 to 4 -> its last value
     this.ap = null; // { vs, flc, pitch } while connected
     this.values = new SimValues();
   }
@@ -85,11 +91,9 @@ export class SimMonitor extends EventEmitter {
           this.ap = ap;
           return;
         }
+        if (d.requestID === REQ_ENGINES) return this.onEngines(d.data);
         if (this.values.onData(d) || d.requestID !== REQ_GAUGES) return;
-        const values = new Array(SIMVARS.length);
-        for (let i = 0; i < SIMVARS.length; i++) values[i] = d.data.readFloat64();
-        this.dataCount++;
-        this.emit('data', values);
+        this.onGauges(d.data);
       });
       handle.on('quit', () => this.onDisconnect('sim quit'));
       handle.on('close', () => this.onDisconnect('connection closed'));
@@ -107,8 +111,9 @@ export class SimMonitor extends EventEmitter {
       // Every frame, but sent only when a mode changes: a press right after a mode change sees the new mode.
       this.ap = null;
       handle.requestDataOnSimObject(REQ_AP, DEF_AP, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.VISUAL_FRAME, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
+      this.engines.clear();
       for (const v of SIMVARS) {
-        const id = handle.addToDataDefinition(DEF_GAUGES, v.name, v.unit, SimConnectDataType.FLOAT64);
+        const id = handle.addToDataDefinition(v.engine ? DEF_ENGINES : DEF_GAUGES, v.name, v.unit, SimConnectDataType.FLOAT64);
         this.defSendIds.set(id, v);
       }
       this.dataRequested = false;
@@ -133,8 +138,20 @@ export class SimMonitor extends EventEmitter {
     if (!this.handle || want === this.dataRequested) return;
     const period = want ? SimConnectPeriod.VISUAL_FRAME : SimConnectPeriod.NEVER;
     this.handle.requestDataOnSimObject(REQ_GAUGES, DEF_GAUGES, SimConnectConstants.OBJECT_ID_USER, period);
+    this.handle.requestDataOnSimObject(REQ_ENGINES, DEF_ENGINES, SimConnectConstants.OBJECT_ID_USER, period, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
     this.dataRequested = want;
     log.info(want ? `gauge data on (${SIMVARS.length} variables per frame)` : 'gauge data off');
+  }
+
+  onGauges(data) {
+    const values = new Map(this.engines);
+    for (const v of FIRST_ENGINE) values.set(v, data.readFloat64());
+    this.dataCount++;
+    this.emit('data', SIMVARS.map((v) => values.get(v) ?? 0));
+  }
+
+  onEngines(data) {
+    for (const v of OTHER_ENGINES) this.engines.set(v, data.readFloat64());
   }
 
   onEvent(e) {

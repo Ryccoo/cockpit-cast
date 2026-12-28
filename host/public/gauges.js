@@ -309,6 +309,7 @@
     text: '#ffffff', textDim: '#8a8d92', print: '#f4f4f2',
     knobLight: '#6a6d73', knobDark: '#151618', knobPushed: '#3a3c40', knobRim: '#45484d',
   };
+  const LINE = 1.2; // from one line of text to the next
   const FONT = '"Arial Narrow", "Roboto Condensed", Arial, sans-serif';
   function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); }
   function fitFont(c, text, size, maxW, weight = 700) {
@@ -319,8 +320,12 @@
     return px;
   }
 
+  /// A colour ('#rrggbb') made lighter or darker.
+  const shade = (c, k) => `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('')}`;
+  const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+
   // The bezel plate (style 'bezel'), a raised frame section of it (style 'frame', e.g. around the screen,
-  // with a seam on each side) or the dark opening a screen sits in (style 'recess').
+  // with a seam on each side) or the dark opening a screen sits in (style 'recess'). color: of the plate or frame.
   function drawPanel(ctx, w, h, options) {
     ctx.clearRect(0, 0, w, h);
     const o = options || {};
@@ -333,12 +338,12 @@
       ctx.beginPath(); ctx.moveTo(2, h - 0.5); ctx.lineTo(w - 2, h - 0.5); ctx.stroke();
       return;
     }
-    const frame = o.style === 'frame';
+    const frame = o.style === 'frame', own = isColor(o.color) ? o.color : null;
     const r = frame ? Math.min(6, Math.min(w, h) * 0.01) : Math.min(18, Math.min(w, h) * 0.025);
     rr(ctx, 1, 1, w - 2, h - 2, r);
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, frame ? B.frameTop : B.plateTop);
-    g.addColorStop(1, frame ? B.frameBottom : B.plateBottom);
+    g.addColorStop(0, own ? shade(own, frame ? 1.04 : 1.2) : frame ? B.frameTop : B.plateTop);
+    g.addColorStop(1, own ? shade(own, frame ? 0.79 : 0.875) : frame ? B.frameBottom : B.plateBottom);
     ctx.fillStyle = g;
     ctx.fill();
     // A fine grain so it reads as matte moulded plastic (a fixed pattern: same on every redraw).
@@ -352,18 +357,26 @@
     ctx.lineWidth = 1; ctx.strokeStyle = B.plateLight; rr(ctx, 2.5, 2.5, w - 5, h - 5, Math.max(0, r - 1.5)); ctx.stroke();
   }
 
-  // Text printed on the bezel: white, bold, condensed. unit: canvas pixels per layout unit.
+  // Text printed on the bezel: bold, condensed, white or in a colour of its own. A line that is too wide makes all of it
+  // smaller. unit: canvas pixels per layout unit.
   function drawLabel(ctx, w, h, options, unit = 1) {
     ctx.clearRect(0, 0, w, h);
     const o = options || {};
     const text = String(o.text || '');
     if (!text) return;
-    const size = (o.size || 22) * unit;
-    ctx.fillStyle = B.print;
-    fitFont(ctx, text, size, w, size < 14 * unit ? 600 : 700);
+    const size = (o.size || 22) * unit, weight = size < 14 * unit ? 600 : 700, lines = text.split('\n');
+    ctx.fillStyle = isColor(o.color) ? o.color : B.print;
+    const px = Math.min(...lines.map((line) => fitFont(ctx, line, size, w, weight)));
+    ctx.font = `${weight} ${px}px ${FONT}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = o.align === 'left' ? 'left' : o.align === 'right' ? 'right' : 'center';
-    ctx.fillText(text, o.align === 'left' ? 0 : o.align === 'right' ? w : w / 2, h / 2);
+    lines.forEach((line, i) => ctx.fillText(line, o.align === 'left' ? 0 : o.align === 'right' ? w : w / 2, h / 2 + (i - (lines.length - 1) / 2) * LINE * px));
+  }
+  /// How large the box of this text must be to show it in its size, in layout units.
+  function labelSize(ctx, options) {
+    const size = options.size || 22, lines = String(options.text || '').split('\n');
+    ctx.font = `${size < 14 ? 600 : 700} ${size}px ${FONT}`;
+    return { w: Math.ceil(Math.max(...lines.map((line) => ctx.measureText(line).width)) + 2), h: Math.ceil(lines.length * LINE * size) };
   }
 
   // Key icons: 'swap' (frequency transfer: a double-headed arrow), 'direct' (D and an arrow), 'up' (the
@@ -546,5 +559,5 @@
     return true;
   }
 
-  window.CockpitGauges = { drawGauge, drawButton, drawKnob, drawPanel, drawLabel, redraw, changed };
+  window.CockpitGauges = { drawGauge, drawButton, drawKnob, drawPanel, drawLabel, labelSize, redraw, changed };
 })();

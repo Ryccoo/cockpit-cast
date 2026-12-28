@@ -101,6 +101,32 @@ test('panels and labels: only known looks and sensible sizes', (t) => {
   assert.deepEqual(saved.gauges[1].options, { text: 'NAV', size: 200, align: 'center' });
 });
 
+test('text and plates: a colour, several lines, and a group; what is not one is dropped, and what has none stays as it was', (t) => {
+  const store = new LayoutStore(scratch(t));
+  const item = (id, type, options, group) => ({ id, type, x: 0, y: 0, w: 100, h: 30, options, group });
+  const saved = store.save(layout([
+    item('p', 'panel', { style: 'frame', color: '#5D7382' }, ' Engine 1 '),
+    item('l', 'label', { text: 'a\nb', color: '#ffd27f' }, 'Engine 1'),
+    item('q', 'panel', { style: 'bezel', color: 'red' }, '   '),
+    item('m', 'label', { text: 'x'.repeat(500), color: '#fff' }, { a: 1 }),
+  ]));
+  assert.deepEqual(saved.gauges.map((g) => [g.options.color, g.group]), [['#5d7382', 'Engine 1'], ['#ffd27f', 'Engine 1'], [undefined, undefined], [undefined, undefined]]);
+  assert.equal(saved.gauges[1].options.text, 'a\nb');
+  assert.equal(saved.gauges[3].options.text.length, 200);
+  assert.ok(saved.gauges.slice(2).every((g) => !('group' in g) && !('color' in g.options)), 'left out, not empty');
+});
+
+test('the order of the list: as asked, kept in the file, and nothing gets lost', (t) => {
+  const dir = scratch(t), store = new LayoutStore(dir), ids = () => store.list().map((l) => l.id), before = ids();
+  const wanted = [...before].reverse();
+  store.order(wanted);
+  assert.deepEqual(ids(), wanted);
+  assert.deepEqual(new LayoutStore(dir).list().map((l) => l.id), wanted, 'also after a restart');
+  store.order([before[1], 'gone', 5]); // from a page that does not know the others
+  assert.deepEqual(ids(), [before[1], ...wanted.filter((id) => id !== before[1])]);
+  for (const bad of [undefined, null, 'x', {}, []]) { const now = ids(); store.order(bad); assert.deepEqual(ids(), now); }
+});
+
 test('a failed write while updating the saved file keeps the layouts that were read', (t) => {
   const dir = scratch(t);
   const mine = layout([button({ label: 'MINE', event: 'AS1000_PFD_SOFTKEYS_1' })]);

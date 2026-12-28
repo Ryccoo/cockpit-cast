@@ -166,6 +166,9 @@ Client to host:
 { "type": "unsubscribeData" }
 { "type": "saveLayout", "layout": { "id": "six-pack", "name": "Six-pack", "width": 1200, "height": 800, "gauges": [ { "id": "asi", "type": "asi", "x": 0, "y": 0, "w": 400, "h": 400, "options": {} } ] } }
 { "type": "deleteLayout", "id": "my-layout" }
+{ "type": "orderLayouts", "ids": ["my-layout", "six-pack"] }   // the order of the list; those not named come after them
+// The items ("gauges") are drawn in this order, the last one on top. "group": "Engine 1" on an item, optional: the editor
+// moves items with the same name as one. Screens do not use it.
 // A layout item of type "glass" shows a captured display (or part of it) among the gauges:
 // { "id": "glass1", "type": "glass", "x": 0, "y": 0, "w": 400, "h": 120,
 //   "options": { "display": "pfd", "crop": { "x": 0.05, "y": 0, "w": 0.5, "h": 0.2 }, "fit": "contain" } }
@@ -176,7 +179,8 @@ Client to host:
 //   a tap on the selected knob switches a dual knob's ring), drag up/right turns right, down/left left, long press pushes
 // { "type": "knob", "options": { "label": "FMS", "outer": { "inc": "...", "dec": "..." }, "inner": { "inc": "...", "dec": "..." }, "push": "..." } }
 // Bezel looks: "panel" { "style": "bezel" | "frame" | "recess" } (plate, raised frame section, screen opening; drawn in list order, so put it first) and
-// "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }
+// "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }; a line break ("\n") in the text starts a new
+// line. Both take "color": "#5d7382", optional (a plate or frame is drawn a little lighter at the top and darker below)
 // crop is a fraction of the picture (omitted = all of it); fit is contain | cover | fill. Clients subscribe
 // to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).
 // "component": something people built themselves (see "Components"); values: its fields on this layout.
@@ -192,6 +196,7 @@ Client to host:
                                                        // "allowControl", "stopControl" (id from "apps")
 { "type": "setScreens", "screens": [ { "id": "1", "name": "Screen 1", "glass": "pfd", "steam": "six-pack" } ],
   "aircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } } }   // aircraft: optional, left out = keep
+  // a screen can have "glassLayout": "my-g1000", a layout for glass cockpits, instead of "glass"
 { "type": "setLocalScreens", "on": true, "onTop": true,
   "knobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // screens on the sim PC; every field
   // optional. knobs: how knobs behave on them (holdSeconds 3, 5, 10, 30, or 0: until a tap elsewhere). Sim PC only
@@ -222,7 +227,7 @@ Host to client:
 - `catalog` (only after `subscribeCatalog`): `aircraft` is the loaded aircraft while the sim runs, else null; `present` the displays in its cockpit; `aircraftList` every aircraft seen with its displays, most recently flown first (from the instrument log and the learned displays). `thumbAt` is when the saved picture was taken (null: none yet); fetch it from `/thumb/<id>.jpg`.
 
 - `dataVars` comes once after `subscribeData`; every `data` message has the values in that order (keys and
-  SimConnect names: `host/src/simvars.mjs`). Read-only. The host reads SimConnect every visual frame only
+  SimConnect names: `host/src/simvars.mjs`; `rpm2` to `rpm4` and the like are engines 2 to 4). Read-only. The host reads SimConnect every visual frame only
   while some client is subscribed, and sends each client at most `maxHz` (default 30, up to 60).
 - `layouts` is sent on connect and after any change (stored in `%LOCALAPPDATA%\CockpitCast\layouts.json`;
   defaults in `host/defaults/layouts.json`). Gauge types: `asi`, `attitude`, `altimeter`, `turn`,
@@ -233,6 +238,8 @@ Host to client:
   10 s (or, if the hook reports nothing, after `steamAfterSec`, 30 s). After an aircraft change, and before
   the first decision, the mode is `waiting`. `show.kind` is
   `display` (subscribe to that display), `layout` (subscribe to data, draw that layout) or `waiting`.
+  In a glass cockpit a screen with a `glassLayout` shows that layout if the cockpit has one of its displays (or
+  the layout has none); otherwise it gets a display of the cockpit like a screen without one.
   Per-aircraft choices (`perAircraft`, by aircraft folder name): while that aircraft is loaded, a screen
   with a choice shows it (`custom: true`) whatever the mode, and its glass display is not given to another
   screen. Clients read only `screens`; `aircraft`, `perAircraft`, `knownAircraft` and `aircraftNames` (the
