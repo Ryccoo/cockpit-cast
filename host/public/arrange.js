@@ -182,5 +182,19 @@
     return items;
   }
 
-  globalThis.CockpitArrange = { bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, middles, nearest, copied, pasted };
+  /// Where a box goes when this is typed as its x, y, w or h: never out of sight, and no larger than the host takes.
+  function typed({ x, y, w, h }, k, text, keepShape, { width: W, height: H }) {
+    const to = { x, y, w, h }, v = Number(text);
+    if (text === '' || !Number.isFinite(v)) return to;
+    if (k === 'x') to.x = Math.round(clamp(v, Math.max(-W, 10 - w), W - 10));
+    else if (k === 'y') to.y = Math.round(clamp(v, Math.max(-H, 10 - h), H - 10));
+    else {
+      const mine = k === 'w', f = clamp(v / to[k], 10 / (keepShape ? Math.min(w, h) : to[k]), Math.min(keepShape || mine ? (2 * W) / w : Infinity, keepShape || !mine ? (2 * H) / h : Infinity));
+      if (keepShape || mine) to.w = Math.round(w * f);
+      if (keepShape || !mine) to.h = Math.round(h * f);
+    }
+    return to;
+  }
+
+  globalThis.CockpitArrange = { bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, middles, nearest, typed, copied, pasted };
 }

@@ -131,6 +131,20 @@ test('taken out of the middle of a group, an item is drawn after it: the list ne
   assert.deepEqual(A.units(out).flat(), out);
 });
 
+test('a typed number: the shape stays, nothing goes out of sight, and no size that the host refuses', () => {
+  const at = { x: 100, y: 50, w: 300, h: 150 }, layout = { width: 1200, height: 800 }, typed = (k, text, keep = false, box = at) => Object.values(A.typed(box, k, text, keep, layout)).join();
+  assert.equal(typed('x', '250'), '250,50,300,150');
+  assert.equal(typed('x', '99999'), '1190,50,300,150');
+  assert.equal(typed('y', '-99999'), '100,-140,300,150');
+  assert.equal(typed('x', '-99999', false, { ...at, w: 2400 }), '-1200,50,2400,150', 'not farther than the host takes');
+  assert.equal(typed('w', '600'), '100,50,600,150');
+  assert.equal(typed('w', '600', true), '100,50,600,300');
+  assert.equal(typed('h', '5000', true), '100,50,2400,1200');
+  assert.equal(typed('h', '5000'), '100,50,300,1600');
+  assert.equal(typed('w', '-20', true), '100,50,20,10');
+  for (const nothing of ['', 'abc', 'Infinity']) assert.equal(typed('w', nothing, true), '100,50,300,150');
+});
+
 test('the middle of a third is for the middle of an item only', () => {
   assert.deepEqual(A.middles(1200, 3), [200, 600, 1000]);
   assert.deepEqual(A.nearest([52, 202, 352], [0, 400], 7, [200]), { by: -2, at: 200 });

@@ -728,7 +728,7 @@ let sent = null;             // draft as it was sent to be saved, until the host
 let saving = false;          // ... and there is no answer yet
 let told = false;            // the person knows that Save takes the place of another one
 let leaving = null;          // the layout that is being deleted, or 'all'
-const kept = new Map();      // layouts with unsaved changes, other than the open one: id -> { draft, undo, redo, base, sent }
+const kept = new Map();      // layouts with unsaved changes, other than the open one: id -> { draft, undo, redo, base }
 let sel = [];                // ids of the selected items
 let inside = null;           // the group whose items are selected one by one (after a double-click); else a click takes all of it
 let undo = [], redo = [];    // the draft before and after, as text
@@ -1032,7 +1032,7 @@ function connect() {
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
     else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
-    else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); putThere = null; }
+    else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(m.id === putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); if (m.id === putThere) putThere = null; }
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
 }
@@ -1050,10 +1050,12 @@ function onLayouts(list) {
   // (And the displays in a component as items of their own: they are part of it here.)
   for (const l of layouts) { l.gauges = l.gauges.filter((g) => g.of === undefined); for (const g of l.gauges) if (g.type === 'component') delete g.options.def; }
   if (leaving === 'all' || (leaving && !layouts.some((l) => l.id === leaving))) { if (leaving === 'all') kept.clear(); if (leaving === 'all' || leaving === currentId) { currentId = null; dirty = false; } leaving = null; }
-  // (One that another window deleted stays while there are changes to it.)
+  for (const [id, k] of kept) if (textOf(k.draft) === textOf(layouts.find((l) => l.id === id))) kept.delete(id); // saved meanwhile
+  // (One that another window deleted stays while there are changes to it, also one that is still being typed.)
+  if (currentId && !stored() && $('props').contains(document.activeElement)) document.activeElement.blur();
   if (!layouts.some((l) => l.id === currentId) && !(draft && dirty)) { dragging?.(); closeMenu(); currentId = layouts[0]?.id ?? null; draft = null; sel = []; }
   // (The same as it was, e.g. another layout was saved: a choice under way for something on it still finds it.)
-  if (!draft || (!dirty && !saving && JSON.stringify(draft) !== JSON.stringify(stored()))) loadDraft();
+  if (!draft || (!dirty && !saving && !asStored())) loadDraft();
   else if (dirty && !saving) elsewhere();
   Designer.bar();
   renderLayouts();
@@ -1070,6 +1072,7 @@ function elsewhere() {
   // It was saved, only the answer was lost with the connection.
   if (sent !== null && text === textOf(JSON.parse(sent))) return onLayoutSaved(currentId);
   told = false;
+  if (asStored()) { base = text; sent = null; dirty = false; renderToolbar(); return renderLayouts(); }
   if (text !== base) showErr(text ? 'This layout was changed outside this window. Save puts yours in its place, Revert shows the other one.' : 'This layout was deleted outside this window. Save puts yours back.');
 }
 function onLayoutSaved(id) {
@@ -1081,15 +1084,13 @@ function onLayoutSaved(id) {
     currentId = id;
     return loadDraft();
   }
-  const other = kept.get(id);
-  if (other?.sent && other.sent === JSON.stringify(other.draft)) { kept.delete(id); renderLayouts(); } // saved, and left before the answer came
   if (id !== currentId || !draft || sent === null) return;
   const asSent = JSON.stringify(draft) === sent;
   sent = null;
   saving = told = false;
   base = textOf(stored());
   // (Changed again meanwhile: that is still to be saved.)
-  if (asSent && JSON.stringify(draft) !== JSON.stringify(stored())) return loadDraft(true);
+  if (asSent && !asStored()) return sameField(() => loadDraft(true));
   dirty = textOf(draft) !== base;
   renderToolbar();
   renderLayouts();
@@ -1112,7 +1113,7 @@ function toEdit(l) {
 function keepDraft() {
   dragging?.();
   if (!draft || !dirty) return;
-  kept.set(currentId, { draft, undo, redo, base, sent });
+  kept.set(currentId, { draft, undo, redo, base });
   showErr(`"${draft.name}" is not saved yet (*). Your changes stay with it: open it again to go on, or to save them.`, true);
 }
 /// Opens the layout currentId. keep: the steps for Undo stay (it is the same layout still).
@@ -1140,7 +1141,8 @@ function stillThere() {
   if (!sel.length || !draft.gauges.some((g) => g.group === inside)) inside = null;
 }
 /// Is there something to save? (Also while it is not known if what was sent is saved.)
-const changedHere = () => sent !== null || textOf(draft) !== textOf(stored() && toEdit(stored()));
+const changedHere = () => sent !== null || !asStored();
+const asStored = () => textOf(draft) === textOf(stored() && toEdit(stored()));
 /// After every change: a step for Undo. kind: small changes of the same kind right after each other are one step.
 function markDirty(kind = '') {
   const now = JSON.stringify(draft);
@@ -1236,7 +1238,7 @@ function uniqueId(base) {
   let id = base.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'layout';
   if (!/^[a-z0-9]/.test(id)) id = 'l-' + id;
   let n = id, i = 2;
-  while (kept.has(n) || layouts.some((l) => l.id === n)) n = `${id}-${i++}`;
+  while (draft?.id === n || kept.has(n) || layouts.some((l) => l.id === n)) n = `${id}-${i++}`;
   return n;
 }
 /// Saved at once, and selected when the host has it. Returns whether it is on its way.
@@ -1662,9 +1664,21 @@ function renderToolbar() {
 }
 $('btnSave').onclick = save;
 /// With what is still being typed in a field: it counts when the field loses the focus.
-function saveTyped() { const at = document.activeElement; at?.blur?.(); save(); if (at?.isConnected) at.focus?.(); }
+function saveTyped() { sameField(() => { document.activeElement?.blur?.(); save(); }); }
+/// The field with the focus has it afterwards too, also when it was made anew: the next key is not meant for the selected item.
+function sameField(run) {
+  const fields = () => [...$('props').querySelectorAll('input, select, textarea')], at = document.activeElement, i = fields().indexOf(at);
+  run();
+  if (document.activeElement !== at) (at.isConnected ? at : fields()[i])?.focus();
+}
 // (Revert is a step like any other: Undo brings the changes back.)
-$('btnRevert').onclick = () => { if (stored()) { undo.push(last); redo = []; } loadDraft(!!stored()); showErr(''); };
+$('btnRevert').onclick = () => {
+  showErr('');
+  if (!stored()) { dirty = false; return onLayouts(layouts); } // another window deleted it
+  undo.push(last);
+  redo = [];
+  loadDraft(true);
+};
 $('btnUndo').onclick = () => step(undo, redo);
 $('btnRedo').onclick = () => step(redo, undo);
 $('grid').onchange = $('guides').onchange = () => renderStage();
@@ -2307,6 +2321,8 @@ function newItem(type, options) {
     w = 400;
     h = Math.round((400 * ph) / pw);
   }
+  const least = Math.min(1, draft.width / w, draft.height / h); // (a very small layout)
+  if (least < 1) { w = Math.max(10, Math.floor(w * least)); h = Math.max(10, Math.floor(h * least)); }
   const found = freePlace(w, h, draft.gauges);
   let { x: px, y: py } = found ?? { x: 0, y: 0 };
   if (!found && !plate) { const by = 25 * (crowded++ % 8); px = clamp(Math.round((draft.width - w) / 2) + by, 0, Math.max(0, draft.width - w)); py = clamp(Math.round((draft.height - h) / 2) + by, 0, Math.max(0, draft.height - h)); }
@@ -2383,15 +2399,7 @@ function renderProps() {
   if (many) return wireMany(p);
   if (!g) return;
   for (const el of p.querySelectorAll('[data-g]')) el.onchange = () => {
-    const k = el.dataset.g, v = +el.value;
-    if (el.value === '' || !Number.isFinite(v)) return showNumbers();
-    if (k === 'x') g.x = clamp(v, 10 - g.w, draft.width - 10); // (never out of sight)
-    else if (k === 'y') g.y = clamp(v, 10 - g.h, draft.height - 10);
-    else {
-      const other = k === 'w' ? 'h' : 'w', to = clamp(v, 10, 10000);
-      if ($('square').checked && !ANY_SHAPE.includes(g.type)) g[other] = clamp(Math.round((g[other] * to) / g[k]), 10, 10000);
-      g[k] = to;
-    }
+    Object.assign(g, Arrange.typed(g, el.dataset.g, el.value, $('square').checked && !ANY_SHAPE.includes(g.type), draft));
     markDirty(); renderStage(); showNumbers();
   };
   for (const el of p.querySelectorAll('[data-o]')) {
@@ -2509,12 +2517,8 @@ function wireMany(p) {
     markDirty(); renderStage();
   };
   for (const el of p.querySelectorAll('[data-b]')) el.onchange = () => {
-    const all = picked(), b = Arrange.bounds(all), k = el.dataset.b, v = +el.value;
-    if (el.value === '' || !Number.isFinite(v)) return showNumbers();
-    const to = { ...b, [k]: k === 'w' || k === 'h' ? Math.max(16, v) : v };
-    if ($('square').checked && k === 'w') to.h = (b.h * to.w) / b.w;
-    if ($('square').checked && k === 'h') to.w = (b.w * to.h) / b.h;
-    Arrange.fit(all, b, to);
+    const all = picked(), b = Arrange.bounds(all);
+    Arrange.fit(all, b, Arrange.typed(b, el.dataset.b, el.value, $('square').checked, draft));
     markDirty(); renderStage(); showNumbers();
   };
 }
@@ -2582,7 +2586,6 @@ function displayGroups(now) {
 }
 function glassProps(o) {
   const c = cropOf(o);
-  const pct = (v) => Math.round(v * 1000) / 10;
   const opt = (id) => `<option value="${esc(id)}" ${id === o.display ? 'selected' : ''}>${esc(displayNames[id] || id.toUpperCase())}</option>`;
   const options = displayGroups(o.display).map(([what, ids]) => `<optgroup label="${what}">${ids.map(opt).join('')}</optgroup>`).join('');
   return `<label class="f">Display <select data-o="display" data-rerender="1">${options}</select></label>
@@ -2597,6 +2600,7 @@ function glassProps(o) {
     <label class="f">Left, top % <span class="row" style="flex-wrap:nowrap"><input data-crop="x" type="number" step="0.1" value="${pct(c.x)}"><input data-crop="y" type="number" step="0.1" value="${pct(c.y)}"></span></label>
     <label class="f">Width, height % <span class="row" style="flex-wrap:nowrap"><input data-crop="w" type="number" step="0.1" value="${pct(c.w)}"><input data-crop="h" type="number" step="0.1" value="${pct(c.h)}"></span></label>`;
 }
+const pct = (v) => Math.round(v * 1000) / 10;
 function setCrop(g, c) {
   const x = clamp(c.x, 0, 0.99), y = clamp(c.y, 0, 0.99);
   const w = clamp(c.w, 0.01, 1 - x), h = clamp(c.h, 0.01, 1 - y);
@@ -2632,7 +2636,9 @@ function wireGlassProps(g) {
       const c = { ...cropOf(g.options) };
       c[el.dataset.crop] = (+el.value || 0) / 100;
       setCrop(g, c);
-      markDirty(); renderStage(); renderProps();
+      markDirty(); renderStage();
+      const now = cropOf(g.options);
+      for (const f of $('props').querySelectorAll('[data-crop]')) f.value = pct(now[f.dataset.crop]);
     };
   }
 }
@@ -2682,7 +2688,9 @@ function putOnLayout(id, component) {
   }
   if (id !== currentId) { keepDraft(); currentId = id; loadDraft(); }
   setTab('layouts');
+  const before = draft.gauges.length;
   addItems([{ type: 'component', options: { component, values: {} } }]);
+  if (draft.gauges.length === before) return; // no room, and it says so
   putThere = id;
   showErr('It is on the layout. Drag it to its place, then Save.', true);
 }
