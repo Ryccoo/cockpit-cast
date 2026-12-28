@@ -282,7 +282,7 @@
       tri(c, [[0, 54 * s], [-13, 32 * s], [13, 32 * s]], C.white);
     }
     c.restore();
-    if (V.get(`${src}HasGs`) > 0.5) {
+    if (tf && V.get(`${src}HasGs`) > 0.5) {
       const gs = deviation(V, `${src}Gsi`) * 50;
       c.fillStyle = '#0d0d0f'; roundRect(c, -106, -60, 24, 120, 5); c.fill();
       c.strokeStyle = C.white; c.lineWidth = 2;

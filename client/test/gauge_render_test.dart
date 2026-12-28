@@ -134,8 +134,8 @@ void main() {
 
   test('the needles point to where the course and the glide path are', () async {
     // Above the glide path and left of the course the sim says more than 0 for both: fly down and to the right.
-    final v = told({'hdg': 0, 'nav1Obs': 0, 'nav1Cdi': 63.5, 'nav1Gsi': 63.5});
-    Future<bool Function(double x, double y)> bright(String type) async {
+    Future<bool Function(double x, double y)> bright(String type, [Map<String, double> other = const {}]) async {
+      final v = told({'hdg': 0, 'nav1Obs': 0, 'nav1Cdi': 63.5, 'nav1Gsi': 63.5, ...other});
       final rec = ui.PictureRecorder();
       makeGauge(type, v, const {'nav': 1}, ChangeNotifier())!.paint(ui.Canvas(rec), const ui.Size(400, 400));
       final img = await rec.endRecording().toImage(400, 400);
@@ -148,6 +148,8 @@ void main() {
     expect([cdi(-95, 55), cdi(-95, -55)], [true, false], reason: 'the glide path is below');
     expect([hsi(36, -45), hsi(-36, -45)], [true, false], reason: 'HSI: the course is to the right');
     expect([hsi(-94, 25), hsi(-94, -25)], [true, false], reason: 'HSI: the glide path is below');
+    final off = await bright('hsi', {'nav1HasNav': 0});
+    expect([off(36, -45), off(-94, 25)], [false, false], reason: 'HSI with a red flag: no deviation bar, no glide path');
   });
 
   test('a course moves the short way round, through north', () {

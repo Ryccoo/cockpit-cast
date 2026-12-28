@@ -154,7 +154,7 @@ test('the needles point to where the course and the glide path are (measured in 
   assert.ok(some(shapes('hsi', { nav1Gsi: -127 }), [-85, -50]));
 });
 
-test('no signal or no route: a red flag, and the HSI has no deviation bar', () => {
+test('no signal or no route: a red flag, and the HSI has no deviation bar and no glide path', () => {
   /// The colours that something is filled with.
   const fills = (type, options, values) => {
     const used = [], all = { ...NAV, ...values };
@@ -162,13 +162,15 @@ test('no signal or no route: a red flag, and the HSI has no deviation bar', () =
     redraw(c, 200, 200, { type, options }, { V: { live: true, get: (k, fb = 0) => all[k] ?? fb, knows: () => true } }, {});
     return used.map(String); // (a gradient is no colour)
   };
-  const red = '#e0322b', magenta = '#e868e0', bars = (l) => l.filter((f) => f === `rect ${magenta}`).length;
+  const red = '#e0322b', magenta = '#e868e0', count = (l, f) => l.filter((x) => x === f).length, bars = (l) => count(l, `rect ${magenta}`);
   for (const off of [{ gpsHasNav: 0 }, { gpsToFrom: 0 }]) {
     assert.ok(fills('cdi', { source: 'gps' }, off).includes(`rect ${red}`));
     assert.ok(fills('hsi', { source: 'gps' }, off).includes(red));
     assert.equal(bars(fills('hsi', { source: 'gps' }, off)), 1, 'only the tail of the course pointer');
+    assert.equal(count(fills('hsi', { source: 'gps' }, off), magenta), 1, 'only its head, no diamond');
   }
   assert.equal(bars(fills('hsi', { source: 'gps' }, {})), 2);
+  assert.equal(count(fills('hsi', { source: 'gps' }, {}), magenta), 2);
   assert.ok(![...fills('hsi', { source: 'gps' }, {}), ...fills('cdi', { source: 'gps' }, {})].some((f) => f.includes(red)));
 });
 

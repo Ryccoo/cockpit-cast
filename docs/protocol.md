@@ -232,7 +232,7 @@ Host to client:
 - `layouts` is sent on connect and after any change (stored in `%LOCALAPPDATA%\CockpitCast\layouts.json`;
   defaults in `host/defaults/layouts.json`). Gauge types: `asi`, `attitude`, `altimeter`, `turn`,
   `heading`, `vsi`, `dial` (generic: `var`, `min`, `max`, `arcs`...), `cdi` and `hsi` (`nav` 1/2, or `source`: `gps`, or `auto` for what the CDI in the
-  cockpit shows; `source` goes before `nav`), `adf`, `clock`.
+  cockpit shows; if both are there, `source` counts; one that is not known is ignored and `nav` counts), `adf`, `clock`.
 - `screens` is sent on connect and whenever it changes. The host decides per screen (`host/src/screens.mjs`):
   `glass` as soon as the hook reports a primary display (PFD, MFD, EICAS...; even before it is laid out), `steam`
   once the hook has reported the cockpit's instruments, none of them glass, and the list has been stable for

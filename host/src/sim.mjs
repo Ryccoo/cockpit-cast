@@ -106,18 +106,12 @@ export class SimMonitor extends EventEmitter {
       handle.requestSystemState(REQ_SIM, 'Sim');
       handle.requestSystemState(REQ_AIRCRAFT, 'AircraftLoaded');
 
-      this.defSendIds.clear();
       handle.addToDataDefinition(DEF_TITLE, 'TITLE', null, SimConnectDataType.STRING256);
       for (const [, name] of AP_VARS) handle.addToDataDefinition(DEF_AP, name, 'bool', SimConnectDataType.FLOAT64);
       // Every frame, but sent only when a mode changes: a press right after a mode change sees the new mode.
       this.ap = null;
       handle.requestDataOnSimObject(REQ_AP, DEF_AP, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.VISUAL_FRAME, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
-      this.engines.clear();
-      this.unknown.clear();
-      for (const v of SIMVARS) {
-        const id = handle.addToDataDefinition(v.engine ? DEF_ENGINES : DEF_GAUGES, v.name, v.unit, SimConnectDataType.FLOAT64);
-        this.defSendIds.set(id, v);
-      }
+      this.defineGauges(handle);
       this.dataRequested = false;
       this.updateDataRequest();
       this.values.attach(handle);
@@ -126,6 +120,17 @@ export class SimMonitor extends EventEmitter {
       if (msg !== this.lastError) log.info(`sim not reachable (${msg}); retrying every ${RETRY_MS / 1000}s`);
       this.lastError = msg;
       setTimeout(() => this.connect(), RETRY_MS);
+    }
+  }
+
+  /// Tells the sim which values the gauges need. Nothing of an earlier connection counts: another sim knows other ones.
+  defineGauges(handle) {
+    this.defSendIds.clear();
+    this.engines.clear();
+    this.unknown.clear();
+    for (const v of SIMVARS) {
+      const id = handle.addToDataDefinition(v.engine ? DEF_ENGINES : DEF_GAUGES, v.name, v.unit, SimConnectDataType.FLOAT64);
+      this.defSendIds.set(id, v);
     }
   }
 

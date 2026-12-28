@@ -83,7 +83,9 @@ test('a screen sees the switch it moved; the gauges keep their places in the lis
 test('values that do not work are told, and the others still come', async () => {
   const s = await screen();
   s.send({ type: 'subscribeData', maxHz: 60, vars: ['[L:A]', '1 +', '[B:GONE] + 1'] });
-  assert.deepEqual((await s.next('dataVars')).vars.slice(-2), ['[L:A]', '[B:GONE] + 1']);
+  const { vars, info } = await s.next('dataVars');
+  assert.deepEqual(vars.slice(-2), ['[L:A]', '[B:GONE] + 1']);
+  assert.deepEqual(info.find((v) => v.key === 'gpsToFrom'), { key: 'gpsToFrom', name: 'GPS TO FROM', unit: 'enum' }, 'worked out from another value: the editor names what it is');
   const { errors } = await s.next('dataErrors');
   assert.match(errors['1 +'], /too early/);
   assert.match(errors['[B:GONE] + 1'], /no control "GONE"/);

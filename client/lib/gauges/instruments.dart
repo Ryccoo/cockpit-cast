@@ -705,7 +705,7 @@ class HsiGauge extends GaugePainter with NavSource {
     }
     c.restore();
 
-    if (values.flag('${src}HasGs')) {
+    if (flag != 0 && values.flag('${src}HasGs')) {
       sprite(c, 'glide', const Rect.fromLTRB(-108, -62, -80, 62), (c) {
         c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-106, -60, 24, 120), const Radius.circular(5)), Paint()..color = _box);
         final dot = Paint()

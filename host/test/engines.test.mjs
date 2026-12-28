@@ -52,6 +52,12 @@ test('values the sim does not know are 0, and do not move the others', () => {
   sim.onEngines(sent(OTHERS.filter((v) => !missing.includes(v)), own));
   sim.onGauges(sent(FIRST.filter((v) => !missing.includes(v)), own));
   for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], missing.includes(v) ? 0 : own(v), v.key);
+  // Another connection (a newer sim, say) may know them all.
+  let id = 200;
+  sim.defineGauges({ addToDataDefinition: () => id++ });
+  sim.onEngines(sent(OTHERS, own));
+  sim.onGauges(sent(FIRST, own));
+  for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], own(v), `${v.key}: connected again`);
 });
 
 test('the GPS: to or from by the side the waypoint is on; no route without a distance, whatever else it says', () => {
