@@ -197,7 +197,7 @@ export class SimMonitor extends EventEmitter {
   onTitle(title) {
     const { title: known } = this.state;
     if (!title || (known ? !this.loaded : title === this.titleBefore && !(this.loaded && this.state.inFlight))) return;
-    this.loaded = false;
+    if (this.state.inFlight) this.loaded = false; // (before the flight starts it may still be the title before)
     if (title !== known) this.set({ title });
   }
 

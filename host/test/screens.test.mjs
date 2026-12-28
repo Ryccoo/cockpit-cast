@@ -251,6 +251,11 @@ test('the names of the aircraft are right when CockpitCast runs before the first
   loading.next('c172', 'Cessna'); loading.next('tbm930', 'TBM');
   assert.deepEqual(loading.sc.names, { c172: 'Cessna', tbm930: 'TBM' });
 });
+test('the names are right too when the file name comes first, while no flight runs, and the title with the flight', (t) => {
+  const o = titles(t), next = (name, title) => { o.flight(false); o.loaded(name); o.title = title; o.flight(true); };
+  next('c172', 'Cessna'); next('c172', 'Cessna red'); next('tbm930', 'TBM'); next('sf50', 'Vision Jet');
+  assert.deepEqual(o.sc.names, { c172: 'Cessna red', tbm930: 'TBM', sf50: 'Vision Jet' });
+});
 test('the name of an aircraft is its own title, not the one of the aircraft that is loaded next', (t) => {
   const o = titles(t), { sim, sc, loaded, flight } = o;
   loaded('c172'); flight(true);
