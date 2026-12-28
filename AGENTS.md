@@ -209,8 +209,8 @@ node tools/sim/flight.mjs read "NAV CDI:1|number;TURB ENG ITT:1|celsius"  # what
 ```
 
 It starts the flight in the air from a file of its own, made from the last free flight (which it only reads). Not everything
-comes on in every aircraft that way: the TBM's avionics and the Vision Jet's engine stay off. `event` changes the sim:
-only for a test that was asked for.
+comes on in every aircraft that way: the TBM's avionics and the Vision Jet's engine stay off. `fly` takes the place of the
+flight that runs, and `event` changes it: only for a test that was asked for.
 
 ### See what the sim did
 

@@ -52,12 +52,15 @@ test('values the sim does not know are 0, and do not move the others', () => {
   sim.onEngines(sent(OTHERS.filter((v) => !missing.includes(v)), own));
   sim.onGauges(sent(FIRST.filter((v) => !missing.includes(v)), own));
   for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], missing.includes(v) ? 0 : own(v), v.key);
-  // Another connection (a newer sim, say) may know them all.
-  let id = 200;
-  sim.defineGauges({ addToDataDefinition: () => id++ });
-  sim.onEngines(sent(OTHERS, own));
-  sim.onGauges(sent(FIRST, own));
-  for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], own(v), `${v.key}: connected again`);
+  // Another connection: a newer sim, say, that knows those, but not another one. The ids of the old one count no more.
+  const asked = [];
+  sim.defineGauges({ addToDataDefinition: (group, name, unit) => 200 + asked.push({ group, name, unit }) });
+  const vsi = SIMVARS[at('vs')], [mine, others] = [FIRST, OTHERS].map((l) => asked.filter((_, i) => l.includes(SIMVARS[i])).map((a) => a.group));
+  assert.deepEqual([new Set(mine).size, new Set(others).size, mine[0] === others[0]], [1, 1, false], 'the other engines are asked for on their own');
+  sim.onException({ exception: 7, sendId: 100 });
+  sim.onException({ exception: 7, sendId: 201 + asked.findIndex((a) => a.name === vsi.name) });
+  sim.onGauges(sent(FIRST.filter((v) => v !== vsi), own));
+  for (const v of plain) assert.equal(got.at(-1)[SIMVARS.indexOf(v)], v === vsi || v.engine ? 0 : own(v), `${v.key}: connected again`);
 });
 
 test('the GPS: to or from by the side the waypoint is on; no route without a distance, whatever else it says', () => {
