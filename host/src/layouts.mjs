@@ -33,7 +33,7 @@ const FIRST_DEFAULTS = ['six-pack', 'engine-radios'];
 // A fingerprint of a default layout as it was delivered: a saved copy with the same fingerprint was never
 // edited, so a newer version of that default may replace it.
 const fingerprint = (l) => crypto.createHash('sha1').update(JSON.stringify(l)).digest('hex');
-const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label', 'component']);
+const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'hsi', 'adf', 'clock', 'glass', 'button', 'knob', 'panel', 'label', 'component']);
 
 const seenNow = (defaults) => Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
 /// The list with these in it, each in the place of the one with its id.

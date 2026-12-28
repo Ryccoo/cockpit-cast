@@ -279,6 +279,7 @@ const Color kYellow = Color(0xFFF2C21B);
 const Color kRed = Color(0xFFE0322B);
 const Color kNeedle = Color(0xFFF4F2EC);
 const Color kOrange = Color(0xFFF08A1C);
+const Color kMagenta = Color(0xFFE868E0);
 
 Color namedColor(String? name) {
   switch (name) {

@@ -13,7 +13,7 @@
   const R = 200, FACE = 186, DEG = Math.PI / 180;
   const C = {
     white: '#f0eee8', grey: '#a8a8a8', green: '#1fae4b', yellow: '#f2c21b', red: '#e0322b',
-    needle: '#f4f2ec', orange: '#f08a1c', blue: '#3b82f6',
+    needle: '#f4f2ec', orange: '#f08a1c', blue: '#3b82f6', magenta: '#e868e0',
   };
   const named = (n) => C[n] || C.white;
   const polar = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
@@ -223,8 +223,19 @@
     needle(c, a(v), 170);
   };
 
+  /// Whose course and needle a VOR indicator or an HSI shows: 'nav1', 'nav2' or 'gps', the first part of the names of its
+  /// values. Option source: 'gps', or 'auto': what the cockpit's CDI shows; without it the radio of option nav.
+  function navSource(o, V) {
+    if (o.source === 'gps' || (o.source === 'auto' && V.get('gpsDrives') > 0.5)) return 'gps';
+    return `nav${o.source === 'auto' ? (Math.round(V.get('navSelected')) === 2 ? 2 : 1) : Math.round(opt(o, 'nav', 1))}`;
+  }
+  /// 1: to, 2: from, 0: no signal or no route (the red flag).
+  const toFrom = (V, src) => (V.get(`${src}HasNav`) < 0.5 ? 0 : Math.round(V.get(`${src}ToFrom`)));
+  /// A needle's place, from -1 to 1 (the sim says -127 to 127). Above 0: the course is to the right, the glide path is below.
+  const deviation = (V, key) => Math.max(-1, Math.min(1, V.get(key) / 127));
+
   G.cdi = (c, o, V) => {
-    const n = String(Math.round(opt(o, 'nav', 1)));
+    const src = navSource(o, V);
     c.strokeStyle = C.white; c.lineWidth = 2.5;
     for (let i = -5; i <= 5; i++) {
       if (!i) continue;
@@ -232,22 +243,59 @@
       c.beginPath(); c.arc(0, i * 22, 5, 0, Math.PI * 2); c.stroke();
     }
     c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 24, 0, Math.PI * 2); c.stroke();
-    c.save(); c.rotate(-V.get(`nav${n}Obs`) * DEG);
+    c.save(); c.rotate(-V.get(`${src}Obs`) * DEG);
     for (let d = 0; d < 360; d += 5) { const m = d % 10 === 0; tick(c, (d - 90) * DEG, m ? 158 : 168, 182, m ? 4 : 2.5); }
     for (let d = 0; d < 360; d += 30) { c.save(); c.rotate(d * DEG); text(c, compass(d), 0, -136, 26); c.restore(); }
     c.restore();
     tri(c, [[0, -156], [-12, -182], [12, -182]], C.white); tri(c, [[0, 158], [-9, 180], [9, 180]], C.white);
-    text(c, `VOR ${n}`, -84, -84, 17, C.grey);
-    const dev = Math.max(-1, Math.min(1, V.get(`nav${n}Cdi`) / 127)) * 110;
+    text(c, src === 'gps' ? 'GPS' : `VOR ${src.slice(3)}`, -84, -84, 17, C.grey);
+    const dev = deviation(V, `${src}Cdi`) * 110;
     c.strokeStyle = C.white; c.lineWidth = 7; c.lineCap = 'round';
     c.beginPath(); c.moveTo(dev, -120); c.lineTo(dev, 120); c.stroke();
-    if (V.get(`nav${n}HasGs`) > 0.5) {
-      const gs = Math.max(-1, Math.min(1, V.get(`nav${n}Gsi`) / 127)) * 110;
-      c.beginPath(); c.moveTo(-120, -gs); c.lineTo(120, -gs); c.stroke();
+    if (V.get(`${src}HasGs`) > 0.5) {
+      const gs = deviation(V, `${src}Gsi`) * 110;
+      c.beginPath(); c.moveTo(-120, gs); c.lineTo(120, gs); c.stroke();
     }
-    const tf = Math.round(V.get(`nav${n}ToFrom`));
-    if (V.get(`nav${n}HasNav`) < 0.5 || tf === 0) { c.fillStyle = C.red; c.fillRect(44, 40, 66, 32); text(c, 'NAV', 77, 88, 16, C.red); }
+    const tf = toFrom(V, src);
+    if (tf === 0) { c.fillStyle = C.red; c.fillRect(44, 40, 66, 32); text(c, 'NAV', 77, 88, 16, C.red); }
     else { const up = tf === 1; tri(c, [[77, up ? 40 : 72], [56, up ? 70 : 42], [98, up ? 70 : 42]], C.white); text(c, up ? 'TO' : 'FR', 77, 88, 16); }
+  };
+
+  // The compass card turns with the heading, and on it the course pointer: its middle part is the deviation bar. In the
+  // colour of the source, as on a glass display: magenta for the GPS, green for a radio.
+  G.hsi = (c, o, V) => {
+    const src = navSource(o, V), tf = toFrom(V, src), color = src === 'gps' ? C.magenta : C.green;
+    c.save(); c.rotate(-V.get('hdg') * DEG);
+    for (let d = 0; d < 360; d += 5) { const m = d % 10 === 0; tick(c, (d - 90) * DEG, m ? 158 : 168, 182, m ? 4 : 2.5); }
+    for (let d = 0; d < 360; d += 30) { c.save(); c.rotate(d * DEG); text(c, compass(d), 0, -138, d % 90 === 0 ? 30 : 24); c.restore(); }
+    c.save(); c.rotate(V.get('hdgBug') * DEG);
+    tri(c, [[-18, -184], [18, -184], [18, -166], [8, -166], [0, -174], [-8, -166], [-18, -166]], C.orange); c.restore();
+    c.rotate(V.get(`${src}Obs`) * DEG);
+    c.strokeStyle = C.white; c.lineWidth = 2.5;
+    for (const x of [-72, -36, 36, 72]) { c.beginPath(); c.arc(x, 0, 5, 0, Math.PI * 2); c.stroke(); }
+    tri(c, [[0, -122], [-14, -94], [-4, -94], [-4, -64], [4, -64], [4, -94], [14, -94]], color);
+    c.fillStyle = color; c.fillRect(-4, 64, 8, 56);
+    if (tf) {
+      const dev = deviation(V, `${src}Cdi`) * 72;
+      c.fillRect(dev - 4, -58, 8, 116);
+      const s = tf === 1 ? -1 : 1; // towards the pointer's head, or its tail
+      tri(c, [[0, 54 * s], [-13, 32 * s], [13, 32 * s]], C.white);
+    }
+    c.restore();
+    if (tf && V.get(`${src}HasGs`) > 0.5) {
+      const gs = deviation(V, `${src}Gsi`) * 50;
+      c.fillStyle = '#0d0d0f'; roundRect(c, -106, -60, 24, 120, 5); c.fill();
+      c.strokeStyle = C.white; c.lineWidth = 2;
+      for (const y of [-50, -25, 25, 50]) { c.beginPath(); c.arc(-94, y, 3.5, 0, Math.PI * 2); c.stroke(); }
+      tick(c, 0, -103, -85, 2.5);
+      tri(c, [[-85, gs], [-94, gs - 9], [-103, gs], [-94, gs + 9]], color);
+    }
+    const name = src === 'gps' ? 'GPS' : `NAV ${src.slice(3)}`;
+    c.fillStyle = tf ? '#0d0d0f' : C.red; roundRect(c, 26, 52, 60, 26, 5); c.fill();
+    text(c, name, 56, 65, 17, tf ? color : C.white);
+    tri(c, [[0, -154], [-11, -184], [11, -184]], C.orange);
+    c.strokeStyle = C.orange; c.lineCap = 'round'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(0, -26); c.lineTo(0, 26); c.moveTo(-26, -4); c.lineTo(26, -4); c.moveTo(-11, 21); c.lineTo(11, 21); c.stroke();
   };
 
   G.adf = (c, o, V) => {

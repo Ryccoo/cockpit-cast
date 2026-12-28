@@ -14,7 +14,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 class GaugeValues extends ChangeNotifier {
-  static const _angular = {'hdg', 'hdgBug', 'nav1Obs', 'nav2Obs', 'adfRadial', 'adfCard'};
+  static const _angular = {'hdg', 'hdgBug', 'nav1Obs', 'nav2Obs', 'gpsObs', 'adfRadial', 'adfCard'};
 
   /// [clock]: the time in milliseconds, for tests.
   GaugeValues({int Function()? clock}) : _now = clock ?? _stopwatch();

@@ -199,6 +199,19 @@ picture at each step in `%TEMP%\cockpitcast-sim-test`. **Look at the pictures**:
 box moves things, and an aircraft that is not owned leaves the old one selected. If a place is wrong, fix it
 in `sim.ps1`.
 
+Once the sim runs, `flight.mjs` needs no mouse (it works while the PC is locked too) and is ready in seconds:
+
+```
+node tools/sim/flight.mjs titles tbm                                      # the aircraft of this sim, by name
+node tools/sim/flight.mjs fly "Cessna C152" --at 47.45,-122.31 --feet 7500 --knots 90
+node tools/sim/flight.mjs event AP_MASTER                                 # the autopilot holds it while you look
+node tools/sim/flight.mjs read "NAV CDI:1|number;TURB ENG ITT:1|celsius"  # what the sim says, to compare with ours
+```
+
+It starts the flight in the air from a file of its own, made from the last free flight (which it only reads). Not everything
+comes on in every aircraft that way: the TBM's avionics and the Vision Jet's engine stay off. `fly` takes the place of the
+flight that runs, and `event` changes it: only for a test that was asked for.
+
 ### See what the sim did
 
 The sim's displays are HTML pages with an open debugger. `page.mjs` takes the first page whose name contains your
@@ -231,6 +244,9 @@ Aircraft that show the different cases:
 ### Know these before you search for a bug
 
 - The sim takes clicks and keys only while it is in front.
+- **What a variable means is measured, not guessed**: which way is above 0, where it stops, and what it says in an aircraft
+  without that instrument. Our glideslope needle was upside down up to 0.6.0-beta.3 because nobody looked at it beside
+  the cockpit's. A variable the sim does not know is left out of its data, without a gap.
 - **`page.mjs` takes the first page that matches.** Use the full name: `WTG3000_GTC_1`, not `GTC`.
 - **Tab** (the EFB on the main screen) does not reach the sim from `Send-SimKeys`: it needs a key press with a
   scan code (`keybd_event`).

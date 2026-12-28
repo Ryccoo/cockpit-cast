@@ -230,3 +230,16 @@ test('a field of a component gets another short name: every layout keeps what it
   for (const none of [undefined, null, {}, { nothere: 'x' }, { old: 'Not a name' }, { old: '__proto__' }, 'x', [1]]) rename(none);
   assert.equal(told, 2, 'nothing to change: nothing is told');
 });
+
+test('every instrument that can be inserted can be saved, with its options; an unknown one cannot', (t) => {
+  const store = new LayoutStore(scratch(t));
+  const editor = fs.readFileSync(new URL('../public/editor.html', import.meta.url), 'utf8');
+  const types = [...editor.match(/const TYPES = \{([\s\S]*?)\};/)[1].matchAll(/(\w+): '/g)].map((m) => m[1]);
+  assert.ok(types.includes('hsi') && types.includes('cdi'), types.join());
+  const instruments = types.filter((type) => !['glass', 'button', 'knob', 'panel', 'label', 'component'].includes(type));
+  for (const type of instruments) assert.equal(store.save(layout([{ id: 'g', type, x: 0, y: 0, w: 300, h: 300, options: {} }])).gauges[0].type, type);
+  for (const [type, options] of [['hsi', { source: 'auto' }], ['hsi', { nav: 2 }], ['cdi', { source: 'gps' }]]) {
+    assert.deepEqual(store.save(layout([{ id: 'g', type, x: 0, y: 0, w: 300, h: 300, options }])).gauges[0].options, options);
+  }
+  assert.throws(() => store.save(layout([{ id: 'g', type: 'radar', x: 0, y: 0, w: 300, h: 300, options: {} }])), /unknown type/);
+});

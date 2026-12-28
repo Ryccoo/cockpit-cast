@@ -30,6 +30,7 @@ const REQ_AP = 22;
 const DEF_ENGINES = 23;
 const REQ_ENGINES = 23;
 const FIRST_ENGINE = SIMVARS.filter((v) => !v.engine), OTHER_ENGINES = SIMVARS.filter((v) => v.engine);
+const BY_KEY = new Map(SIMVARS.map((v) => [v.key, v]));
 // Autopilot vertical modes, in this order (bools). The G1000's autopilot keeps these up to date.
 const AP_VARS = [['vs', 'AUTOPILOT VERTICAL HOLD'], ['flc', 'AUTOPILOT FLIGHT LEVEL CHANGE'], ['pitch', 'AUTOPILOT PITCH HOLD']];
 
@@ -47,6 +48,7 @@ export class SimMonitor extends EventEmitter {
     this.defSendIds = new Map(); // SimConnect send id -> simvar, to name bad variables in exceptions
     this.dataCount = 0;
     this.engines = new Map(); // simvar of engine 2 to 4 -> its last value
+    this.unknown = new Set(); // simvars this sim does not know: it leaves them out of what it sends
     this.ap = null; // { vs, flc, pitch } while connected
     this.values = new SimValues();
   }
@@ -76,8 +78,7 @@ export class SimMonitor extends EventEmitter {
       handle.on('systemState', (s) => this.onSystemState(s));
       handle.on('exception', (ex) => {
         if (this.values.onException(ex)) return;
-        const v = this.defSendIds.get(ex.sendId);
-        log.warn(`SimConnect exception ${ex.exception} (send ${ex.sendId})${v ? ` for ${v.name} [${v.unit}]` : ''}`);
+        this.onException(ex);
       });
       handle.on('simObjectData', (d) => {
         if (d.requestID === REQ_TITLE) {
@@ -105,17 +106,12 @@ export class SimMonitor extends EventEmitter {
       handle.requestSystemState(REQ_SIM, 'Sim');
       handle.requestSystemState(REQ_AIRCRAFT, 'AircraftLoaded');
 
-      this.defSendIds.clear();
       handle.addToDataDefinition(DEF_TITLE, 'TITLE', null, SimConnectDataType.STRING256);
       for (const [, name] of AP_VARS) handle.addToDataDefinition(DEF_AP, name, 'bool', SimConnectDataType.FLOAT64);
       // Every frame, but sent only when a mode changes: a press right after a mode change sees the new mode.
       this.ap = null;
       handle.requestDataOnSimObject(REQ_AP, DEF_AP, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.VISUAL_FRAME, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
-      this.engines.clear();
-      for (const v of SIMVARS) {
-        const id = handle.addToDataDefinition(v.engine ? DEF_ENGINES : DEF_GAUGES, v.name, v.unit, SimConnectDataType.FLOAT64);
-        this.defSendIds.set(id, v);
-      }
+      this.defineGauges(handle);
       this.dataRequested = false;
       this.updateDataRequest();
       this.values.attach(handle);
@@ -124,6 +120,17 @@ export class SimMonitor extends EventEmitter {
       if (msg !== this.lastError) log.info(`sim not reachable (${msg}); retrying every ${RETRY_MS / 1000}s`);
       this.lastError = msg;
       setTimeout(() => this.connect(), RETRY_MS);
+    }
+  }
+
+  /// Tells the sim which values the gauges need. Nothing of an earlier connection counts: another sim knows other ones.
+  defineGauges(handle) {
+    this.defSendIds.clear();
+    this.engines.clear();
+    this.unknown.clear();
+    for (const v of SIMVARS) {
+      const id = handle.addToDataDefinition(v.engine ? DEF_ENGINES : DEF_GAUGES, v.name, v.unit, SimConnectDataType.FLOAT64);
+      this.defSendIds.set(id, v);
     }
   }
 
@@ -143,15 +150,26 @@ export class SimMonitor extends EventEmitter {
     log.info(want ? `gauge data on (${SIMVARS.length} variables per frame)` : 'gauge data off');
   }
 
+  onException(ex) {
+    const v = this.defSendIds.get(ex.sendId);
+    if (v) this.unknown.add(v);
+    log.warn(`SimConnect exception ${ex.exception} (send ${ex.sendId})${v ? ` for ${v.name} [${v.unit}]: its gauges show 0` : ''}`);
+  }
+
+  /// The values of this list that the sim sends: those it does not know have no place in the data, and the next one follows.
+  read(list, data, into) {
+    for (const v of list) if (!this.unknown.has(v)) into.set(v, data.readFloat64());
+  }
+
   onGauges(data) {
-    const values = new Map(this.engines);
-    for (const v of FIRST_ENGINE) values.set(v, data.readFloat64());
+    const values = new Map(this.engines), read = (key) => values.get(BY_KEY.get(key)) ?? 0;
+    this.read(FIRST_ENGINE, data, values);
     this.dataCount++;
-    this.emit('data', SIMVARS.map((v) => values.get(v) ?? 0));
+    this.emit('data', SIMVARS.map((v) => (v.from ? v.from(values.get(v) ?? 0, read) : values.get(v) ?? 0)));
   }
 
   onEngines(data) {
-    for (const v of OTHER_ENGINES) this.engines.set(v, data.readFloat64());
+    this.read(OTHER_ENGINES, data, this.engines);
   }
 
   onEvent(e) {

@@ -173,12 +173,20 @@
       <ol>
         <li>Open <span class="ui">Layouts</span> and press <span class="ui">New</span> (or <span class="ui">Duplicate</span> an existing one).</li>
         <li>Set its <span class="ui">Size</span> to your screen's shape: 1280 × 720 for 16:9, 1024 × 768 for 4:3. The layout is scaled to fit each screen.</li>
-        <li>Press <span class="ui">Insert gauge or display…</span> and pick a gauge: airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, VOR/ILS, ADF, clock, or a <i>dial</i> for engine and fuel values (presets for RPM, oil, fuel and more).</li>
+        <li>Press <span class="ui">Insert gauge or display…</span> and pick a gauge: airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, VOR/ILS, HSI, ADF, clock, or a <i>dial</i> for engine and fuel values (presets for RPM, oil, fuel and more).</li>
         <li>Drag gauges to move them; drag a corner to resize. Click one to edit it on the right: for a dial, its value, range, <i>Numbers every</i>, <i>Ticks every</i> and colour arcs.</li>
         <li>Press <span class="ui">Save</span> (or Ctrl+S). Every screen using the layout updates at once.</li>
         <li>In <span class="ui">Screens</span>, pick the layout for a screen.</li>
       </ol>
       <figure><img src="images/editor-insert.png" alt="The Insert window: glass displays by aircraft with live previews, and steam gauges" width="1600" height="1000" loading="lazy"><figcaption>The Insert window: every display seen on this PC, by aircraft, and every gauge.</figcaption></figure>
+      <h3 id="gps-gauges">GPS and turboprop gauges <span class="badge">Beta</span></h3>
+      <ul>
+        <li><b>HSI and CDI with the GPS:</b> insert <i>HSI</i> or <i>CDI (GPS)</i>, or click a VOR gauge and change its <span class="ui">Source</span>: NAV 1, NAV 2, GPS, or <i>As in the cockpit</i>. The GPS shows the course and the needle of your flight plan or Direct-To, also while the cockpit shows a VOR. <i>As in the cockpit</i> follows the CDI key of the aircraft. In an aircraft without a GPS that the sim knows about, it shows NAV, and <i>GPS</i> shows the flight plan of the sim itself.</li>
+        <li><b>Red flag:</b> the radio has no signal, or the GPS has no route.</li>
+        <li><b>Turboprops and jets:</b> dials for torque (in % or ft-lb), propeller RPM (in % or RPM), Ng, ITT, N1 and N2, for engines 1 to 4. Change the range and the colour arcs to those of your aircraft.</li>
+        <li><b>Update the display app too:</b> an older one shows NAV 1 where the layout says GPS, and no HSI. A browser screen needs no update.</li>
+      </ul>
+      <figure><img src="images/gauges-gps-turboprop.png" alt="Two HSIs and two CDIs, each on the GPS and on NAV 1, and dials for torque, propeller RPM in %, Ng and ITT" width="1600" height="800" loading="lazy"><figcaption>Top: an HSI on the GPS and one on the ILS, then a CDI on the GPS and a VOR gauge on the ILS. Bottom: dials of a turboprop.</figcaption></figure>
       <h3 id="arrange">Several items at once <span class="badge">Beta</span></h3>
       <ul>
         <li><b>Select:</b> draw a box around the items. Start beside them, or on the plate or large display they lie on.

@@ -94,6 +94,24 @@ export class FakeData extends EventEmitter {
       maxRpm: 2700,
       battMaster: 1,
       bus1Volts: 28.1,
+      gpsObs: 310,
+      gpsCdi: 50 * Math.sin(t / 16),
+      gpsGsi: -30 * Math.sin(t / 14),
+      gpsToFrom: 1,
+      gpsHasNav: 1,
+      gpsHasGs: 1,
+      gpsDist: 12.4,
+      gpsDrives: 1,
+      gpsFitted: 1,
+      navSelected: 1,
+      // (as of a turboprop, so that its dials have something to show)
+      torque: 72 + vs / 60 + Math.sin(t / 5),
+      torqueLb: 1610 + vs / 3 + 20 * Math.sin(t / 5),
+      propRpm: 1900 + 5 * Math.sin(t / 6),
+      propPct: 95 + 0.25 * Math.sin(t / 6),
+      n1: 91 + vs / 300,
+      n2: 91 + vs / 300,
+      itt: 690 + vs / 20 + 5 * Math.sin(t / 12),
     };
     // The other engines run a little lower, so that their gauges can be told apart.
     for (const { key, engine } of SIMVARS) if (engine) v[key] = v[key.slice(0, -1)] * (1 - 0.03 * (engine - 1));

@@ -678,10 +678,13 @@
 // ---- gauge catalogue ----
 const TYPES = {
   asi: 'Airspeed', attitude: 'Attitude', altimeter: 'Altimeter', turn: 'Turn coordinator', heading: 'Heading',
-  vsi: 'Vertical speed', dial: 'Dial (engine etc.)', cdi: 'VOR / ILS', adf: 'ADF', clock: 'Clock',
+  vsi: 'Vertical speed', dial: 'Dial (engine etc.)', cdi: 'VOR / ILS', hsi: 'HSI', adf: 'ADF', clock: 'Clock',
 };
 /// Other names people look for.
-const ALSO = { asi: 'six-pack six pack speed', attitude: 'six-pack six pack artificial horizon', altimeter: 'six-pack six pack height', turn: 'six-pack six pack slip ball', heading: 'six-pack six pack compass gyro', vsi: 'six-pack six pack climb variometer', cdi: 'nav', adf: 'ndb' };
+const ALSO = { asi: 'six-pack six pack speed', attitude: 'six-pack six pack artificial horizon', altimeter: 'six-pack six pack height', turn: 'six-pack six pack slip ball', heading: 'six-pack six pack compass gyro', vsi: 'six-pack six pack climb variometer', cdi: 'nav cdi course deviation localizer', hsi: 'horizontal situation compass course cdi nav vor ils gps', adf: 'ndb' };
+/// Where a VOR indicator or an HSI gets its course and needle from: [the option's value, what the list says].
+const NAV_SOURCES = [['1', 'NAV 1'], ['2', 'NAV 2'], ['gps', 'GPS'], ['auto', 'As in the cockpit (GPS or NAV)']];
+const navSource = (o) => o.source ?? String(o.nav || 1);
 const PRESETS = {
   'Tachometer': { var: 'rpm', label: 'RPM', sublabel: 'x100', min: 0, max: 3500, majorStep: 500, minorStep: 100, labelScale: 0.01, redlineVar: 'maxRpm', arcs: [{ from: 2100, to: 2700, color: 'green' }] },
   'Manifold pressure': { var: 'map', label: 'MAN PRESS', sublabel: 'IN HG', min: 10, max: 35, majorStep: 5, minorStep: 1, decimals: 1, arcs: [{ from: 15, to: 25, color: 'green' }] },
@@ -691,6 +694,14 @@ const PRESETS = {
   'Oil pressure': { var: 'oilPress', label: 'OIL P', sublabel: 'PSI', min: 0, max: 120, majorStep: 20, minorStep: 10, arcs: [{ from: 0, to: 20, color: 'red' }, { from: 50, to: 90, color: 'green' }, { from: 115, to: 120, color: 'red' }] },
   'EGT': { var: 'egt', label: 'EGT', sublabel: '°F', min: 1000, max: 1800, majorStep: 200, minorStep: 50 },
   'Fuel flow': { var: 'fuelFlow', label: 'FUEL FLOW', sublabel: 'GPH', min: 0, max: 20, majorStep: 5, minorStep: 1, decimals: 1 },
+  'Torque': { var: 'torque', label: 'TORQUE', sublabel: '%', min: 0, max: 120, majorStep: 20, minorStep: 5, arcs: [{ from: 0, to: 100, color: 'green' }, { from: 100, to: 120, color: 'red' }] },
+  'Torque in ft-lb': { var: 'torqueLb', label: 'TORQUE', sublabel: 'x100 FT-LB', min: 0, max: 3500, majorStep: 500, minorStep: 100, labelScale: 0.01 },
+  'Propeller RPM in %': { var: 'propPct', label: 'PROP', sublabel: '% RPM', min: 0, max: 120, majorStep: 20, minorStep: 5 },
+  'Propeller RPM': { var: 'propRpm', label: 'PROP', sublabel: 'RPM x100', min: 0, max: 2500, majorStep: 500, minorStep: 100, labelScale: 0.01 },
+  'Gas generator (Ng)': { var: 'n1', label: 'NG', sublabel: '% RPM', min: 0, max: 120, majorStep: 20, minorStep: 5, decimals: 1 },
+  'ITT': { var: 'itt', label: 'ITT', sublabel: '°C', min: 0, max: 1000, majorStep: 200, minorStep: 50 },
+  'Jet N1': { var: 'n1', label: 'N1', sublabel: '% RPM', min: 0, max: 120, majorStep: 20, minorStep: 5, decimals: 1 },
+  'Jet N2': { var: 'n2', label: 'N2', sublabel: '% RPM', min: 0, max: 120, majorStep: 20, minorStep: 5, decimals: 1 },
   'Vacuum': { var: 'suction', label: 'VAC', sublabel: 'IN HG', min: 3, max: 7, majorStep: 1, minorStep: 0.5, decimals: 1, arcs: [{ from: 4.5, to: 5.5, color: 'green' }] },
   'Ammeter': { var: 'amps', label: 'AMPS', sublabel: '', min: -60, max: 60, majorStep: 30, minorStep: 10 },
   'Voltmeter': { var: 'bus1Volts', label: 'VOLTS', sublabel: '', min: 0, max: 32, majorStep: 8, minorStep: 2, decimals: 1, arcs: [{ from: 24, to: 30, color: 'green' }] },
@@ -698,7 +709,9 @@ const PRESETS = {
 const COLORS = ['green', 'yellow', 'red', 'white', 'blue'];
 const Arrange = CockpitArrange;
 // Values that each engine has: rpm is engine 1's, rpm2 engine 2's (host/src/simvars.mjs).
-const ENGINE = /^(rpm|map|oilTemp|oilPress|egt|fuelFlow)([2-4])?$/;
+const ENGINE_KEYS = ['rpm', 'map', 'oilTemp', 'oilPress', 'egt', 'fuelFlow', 'torqueLb', 'torque', 'propRpm', 'propPct', 'n1', 'n2', 'itt'];
+const ENGINE = new RegExp(`^(${ENGINE_KEYS.join('|')})([2-4])?$`);
+const TURBINE = /^(torque|prop|n[12]|itt)/;
 const engineOf = (key) => { const m = ENGINE.exec(key ?? ''); return m ? +(m[2] ?? 1) : 0; };
 /// A dial for another engine, with its number in the label if the label is one of ours.
 function forEngine(o, n) {
@@ -771,10 +784,13 @@ const demo = (() => {
       nav1Obs: 330, nav1Cdi: 60 * Math.sin(t / 13), nav1Gsi: 40 * Math.sin(t / 17), nav1ToFrom: 1, nav1HasNav: 1, nav1HasGs: 1,
       nav2Obs: 90, nav2Cdi: -30 * Math.sin(t / 19), nav2Gsi: 0, nav2ToFrom: 2, nav2HasNav: 1, nav2HasGs: 0,
       adfRadial: (40 + 20 * Math.sin(t / 21) + 360) % 360, adfCard: 0, adfSignal: 1, flaps: 0, trim: 0, onGround: 0,
+      gpsObs: 310, gpsCdi: 50 * Math.sin(t / 16), gpsGsi: -30 * Math.sin(t / 14), gpsToFrom: 1, gpsHasNav: 1, gpsHasGs: 1, gpsDist: 12.4, gpsDrives: 1, gpsFitted: 1, navSelected: 1,
+      torque: 72 + vs / 60 + Math.sin(t / 5), torqueLb: 1610 + vs / 3 + 20 * Math.sin(t / 5), propRpm: 1900 + 5 * Math.sin(t / 6), propPct: 95 + 0.25 * Math.sin(t / 6),
+      n1: 91 + vs / 300, n2: 91 + vs / 300, itt: 690 + vs / 20 + 5 * Math.sin(t / 12),
       localTime: secs, zuluTime: (Date.now() / 1000) % 86400, vs0: 40, vs1: 48, vc: 124, vne: 163, maxRpm: 2700, vfe: 85, vno: 129,
     };
     // The other engines run a little lower, so that their gauges can be told apart.
-    for (const k of ['rpm', 'map', 'oilTemp', 'oilPress', 'egt', 'fuelFlow']) for (const n of [2, 3, 4]) out[k + n] = out[k] * (1 - 0.03 * (n - 1));
+    for (const k of ENGINE_KEYS) for (const n of [2, 3, 4]) out[k + n] = out[k] * (1 - 0.03 * (n - 1));
     return out;
   };
 })();
@@ -970,7 +986,8 @@ function captionOf(g) {
   const o = g.options || {};
   if (g.type === 'glass') return `${displayNames[o.display] || (o.display || '?').toUpperCase()}${o.crop ? ' (part)' : ''}`;
   if (g.type === 'dial') return o.label || o.var || 'Dial';
-  if (g.type === 'cdi') return `VOR / ILS ${o.nav || 1}`;
+  if (g.type === 'cdi') return { gps: 'CDI (GPS)', auto: 'CDI (as in the cockpit)' }[o.source] ?? `VOR / ILS ${o.nav || 1}`;
+  if (g.type === 'hsi') return { gps: 'HSI (GPS)', auto: 'HSI' }[o.source] ?? `HSI (NAV ${o.nav || 1})`;
   if (g.type === 'clock') return o.zone === 'zulu' ? 'Clock (UTC)' : 'Clock';
   if (g.type === 'button') return `Button ${o.label || o.event || ''}`;
   if (g.type === 'knob') return `Knob ${o.label || ''}`;
@@ -2216,10 +2233,11 @@ function renderInsert() {
   renderGlassCatalog(glassBox, card, hit, filter);
   for (const [t, n] of Object.entries(TYPES)) {
     if (t === 'dial') continue;
-    if (hit(n, 'steam gauge', ALSO[t])) card(steamBox, n, '', { type: t, options: t === 'cdi' ? { nav: 1 } : {} });
-    if (t === 'cdi' && hit('VOR / ILS 2')) card(steamBox, 'VOR / ILS 2', '', { type: t, options: { nav: 2 } });
+    if (hit(n, 'steam gauge', ALSO[t])) card(steamBox, n, t === 'hsi' ? 'GPS or NAV' : '', { type: t, options: { cdi: { nav: 1 }, hsi: { source: 'auto' } }[t] ?? {} });
+    if (t === 'cdi' && hit('VOR / ILS 2', ALSO.cdi)) card(steamBox, 'VOR / ILS 2', '', { type: t, options: { nav: 2 } });
+    if (t === 'cdi' && hit('CDI (GPS)', 'steam gauge', ALSO.cdi)) card(steamBox, 'CDI (GPS)', '', { type: t, options: { source: 'gps' } });
   }
-  for (const [n, o] of Object.entries(PRESETS)) if (hit(n, o.label, 'dial', engineOf(o.var) && `engine ${insertEngine}`)) card(dialBox, n, engineOf(o.var) && insertEngine > 1 ? `engine ${insertEngine}` : '', { type: 'dial', options: forEngine(o, insertEngine) });
+  for (const [n, o] of Object.entries(PRESETS)) if (hit(n, o.label, 'dial', engineOf(o.var) && `engine ${insertEngine}`, TURBINE.test(o.var) && 'turboprop turbine jet')) card(dialBox, n, engineOf(o.var) && insertEngine > 1 ? `engine ${insertEngine}` : '', { type: 'dial', options: forEngine(o, insertEngine) });
   if (hit('Blank dial')) card(dialBox, 'Blank dial', 'set it up yourself', { type: 'dial', options: { var: 'rpm', label: 'DIAL', min: 0, max: 100, majorStep: 20, minorStep: 5 } });
   if (hit('Button', 'cockpit control', 'softkey', 'key')) card(buttonBox, 'Button', 'pick its cockpit event', { type: 'button', options: { label: 'SOFT 1', event: 'AS1000_PFD_SOFTKEYS_1' } });
   if (hit('Knob', 'dual knob', 'cockpit control')) card(buttonBox, 'Dual knob', 'tap: ring, drag: turn', { type: 'knob', options: { label: 'FMS', outer: { inc: 'AS1000_PFD_FMS_Lower_INC', dec: 'AS1000_PFD_FMS_Lower_DEC' }, inner: { inc: 'AS1000_PFD_FMS_Upper_INC', dec: 'AS1000_PFD_FMS_Upper_DEC' }, push: 'AS1000_PFD_FMS_Upper_PUSH' } });
@@ -2405,7 +2423,8 @@ function drawProps() {
         ${rangeField('white', 'White arc', o.white)}${rangeField('green', 'Green arc', o.green)}${rangeField('yellow', 'Yellow arc', o.yellow)}
         ${numField('vne', 'Red line', o.vne, 'from sim')}`;
     else if (g.type === 'vsi') h += numField('max', 'Full scale', o.max, '2000');
-    else if (g.type === 'cdi') h += `<label class="f">Radio <select data-o="nav" data-num="1" data-rerender="1"><option value="1" ${(o.nav || 1) == 1 ? 'selected' : ''}>NAV 1</option><option value="2" ${o.nav == 2 ? 'selected' : ''}>NAV 2</option></select></label>`;
+    else if (g.type === 'cdi' || g.type === 'hsi') h += `<label class="f">Source <select id="navSource">${NAV_SOURCES.map(([v, name]) => `<option value="${v}" ${v === navSource(o) ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+        <div class="hint">GPS: the course and the needle of the flight plan or Direct-To. As in the cockpit: it changes with the CDI key of the aircraft. A red flag means no signal, or no route.</div>`;
     else if (g.type === 'clock') h += `<label class="f">Time <select data-o="zone"><option value="local" ${o.zone !== 'zulu' ? 'selected' : ''}>Local</option><option value="zulu" ${o.zone === 'zulu' ? 'selected' : ''}>UTC</option></select></label>`;
   }
   p.innerHTML = h;
@@ -2434,6 +2453,12 @@ function drawProps() {
       markDirty(); renderStage(); if (el.dataset.rerender) renderProps();
     };
   }
+  // (Two options: nav stays a number, also for a display app that does not know source yet.)
+  if ($('navSource')) $('navSource').onchange = (e) => {
+    delete g.options.nav; delete g.options.source;
+    Object.assign(g.options, +e.target.value ? { nav: +e.target.value } : { source: e.target.value });
+    markDirty(); renderStage();
+  };
   const words = p.querySelector('textarea[data-o="text"]');
   if (words) words.oninput = () => { g.options.text = words.value; growLabel(g); showNumbers(); markDirty('words'); renderStage(); };
   for (const el of p.querySelectorAll('[data-range]')) {
