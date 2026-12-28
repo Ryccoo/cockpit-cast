@@ -85,6 +85,8 @@
   .kit button { display: flex; text-align: center; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 11px; line-height: 1.2; background: #0f1012; }
   .kit canvas { width: 78px; height: 54px; }
   .swatches { display: flex; flex-wrap: wrap; gap: 3px; } .swatches button { width: 17px; height: 17px; padding: 0; border-radius: 4px; } .swatches button.on { outline: 2px solid var(--sel); }
+  .dzbind.now { border-color: var(--accent); } .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-size: 12px; color: var(--muted); margin: 4px 0; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; background: #ffffff12; color: var(--text); border-radius: 10px; padding: 0 2px 0 8px; } .chip button.icon { border: 0; background: none; padding: 0 5px; }
   .dzgroup { color: var(--muted); font-size: 12px; margin: 8px 0 2px; }
   #componentsPage aside { display: flex; flex-direction: column; } #componentsPage aside > * { flex: none; }
   .dzpart small { font-size: 11px; } .dzpart { padding: 5px 10px; } .dzpart > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -842,7 +844,7 @@ function drawLoop(now) {
   if (now - lastSlow > 1000) { lastSlow = now; updateSubs(); Designer.askForValues(); }
 }
 // The components on what is shown now: their values are asked of the host.
-Designer.shown = () => [...drawList, ...previewList].filter(({ g }) => g.type === 'component').map(({ g, theme }) => ({ options: g.options, theme }));
+Designer.shown = () => [...drawList, ...previewList].filter(({ g }) => g.type === 'component').map(({ g, theme, layout }) => ({ options: g.options, theme, layout }));
 function drawAll(list) {
   for (const it of list) {
     const { canvas, g, theme } = it, seen = (it.seen ??= {});
@@ -852,7 +854,7 @@ function drawAll(list) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const key = JSON.stringify(g.options); // edited in place
     if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {}); }
-    else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, theme, list === insertList, seen);
+    else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, it, list === insertList, seen);
     else CockpitGauges.redraw(ctx, canvas.clientWidth, canvas.clientHeight, g, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: canvas.clientWidth / g.w, dpr, V }, seen);
   }
 }
@@ -1044,6 +1046,7 @@ function connect() {
     else if (m.type === 'dataVars') { const hadVars = varInfo.length > 0; if (latest) latest = m.vars.map((k) => latest[varIndex[k]] ?? 0); varInfo = m.info || m.vars.map((k) => ({ key: k, name: k, unit: '' })); varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i])); if (!hadVars) renderProps(); }
     else if (m.type === 'dataErrors') Designer.onErrors(m.errors);
     else if (m.type === 'components') Designer.onComponents(m.components, m.readyMade);
+    else if (m.type === 'cockpit') Designer.onCockpit(m);
     else if (m.type === 'recorded') Designer.onRecorded(m);
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
@@ -1767,7 +1770,7 @@ function buildLayout(container, layout, scale, editable, list, was = null) {
       stageEls.set(g, el);
     }
     container.appendChild(el);
-    list.push({ canvas: el.querySelector('canvas'), el, g, theme: layout.theme, seen: kept?.seen });
+    list.push({ canvas: el.querySelector('canvas'), el, g, theme: layout.theme, layout: layout.id, seen: kept?.seen });
   }
 }
 /// A drag on this draws a box, to select what lies on it: a plate, or a large item with others on it. Once it is selected (by a
@@ -2320,7 +2323,7 @@ function addItems(list) {
   const [g] = made;
   if (made.length > 1) return showErr(`${made.length} items are on the layout, and selected: drag them together, or divide the layout between them (Columns, Rows, Grid at the right).`, true);
   if (g.type === 'label') typeText();
-  if (g.type === 'component') { const [now, set] = componentOf(g); Designer.chooseControl(now, (values) => { set(values); if (only()?.id === g.id) renderProps(); }); }
+  if (g.type === 'component') { const [now, set] = componentOf(g); Designer.chooseControl(now, (values, use) => { set(values, use); if (only()?.id === g.id) renderProps(); }); }
 }
 /// The words of the selected text, ready to type over.
 function typeText() { $('props').querySelector('textarea')?.select(); }
@@ -2381,7 +2384,13 @@ const plateColor = (theme) => CockpitKit.THEMES[theme]?.colors.plate ?? '';
 /// The settings of a component on the layout, and what changes them: the item may be another object by then.
 function componentOf(g) {
   const it = () => draft?.gauges.find((x) => x.id === g.id && x.type === 'component') ?? g;
-  return [() => it().options, (values) => { const { options } = it(); options.values = { ...options.values, ...values }; markDirty(`values ${g.id}`); renderStage(); }];
+  return [() => it().options, (values, use = null) => {
+    const { options } = it();
+    options.values = { ...options.values, ...values };
+    if (use) for (const k of ['also', 'for']) if (use[k]?.length) options[k] = use[k]; else delete options[k];
+    markDirty(`values ${g.id}`);
+    renderStage();
+  }];
 }
 
 let propsOf = '';             // the layout and the items that the settings are about

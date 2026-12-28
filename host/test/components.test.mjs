@@ -115,7 +115,7 @@ test('a value inside a longer formula counts as one value; a control inside brac
 });
 
 test('screens get only colours like #20c060, and touch areas that lie on the component', () => {
-  const draw = (color, theme) => C.resolve({ width: 100, height: 50, fields: [{ id: 'c', kind: 'color', value: color }], parts: [{ type: 'rect', x: 0, y: 0, w: 1, h: 1, fill: '$c', bind: { stroke: { v: '1', map: [[0, '$c'], [1, 5]] } } }] }, {}, theme).parts[0];
+  const draw = (color, theme) => C.resolve({ width: 100, height: 50, fields: [{ id: 'c', kind: 'color', value: color }], parts: [{ type: 'rect', x: 0, y: 0, w: 1, h: 1, fill: '$c', bind: { stroke: { v: '[L:X]', map: [[0, '$c'], [1, 5]] } } }] }, {}, theme).parts[0];
   for (const [c, out] of [['#20c060', '#20c060'], ['#abc', '#abc'], ['#20c06080', '#20c06080'], ['none', 'none'], ['red', 'none'], ['', 'none'], ['#12', 'none'], ['url(x)', 'none']]) { assert.equal(draw(c).fill, out, c); assert.deepEqual(draw(c).bind.stroke.map, [[0, out], [1, 'none']]); }
   assert.match(draw('@green').fill, /^#[0-9a-f]{6}$/i);
   const on = (x, y, w, h) => C.resolve({ width: 100, height: 50, areas: [{ type: 'press', x, y, w, h }] }).areas.map((a) => [a.x, a.y, a.w, a.h]);

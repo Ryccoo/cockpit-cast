@@ -1826,6 +1826,57 @@
    ]
   },
   {
+   "id": "indicator-light",
+   "name": "Indicator light",
+   "group": "Lights",
+   "width": 100,
+   "height": 70,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "BEACON LIGHT"
+    },
+    {
+     "id": "value",
+     "name": "Lit when",
+     "kind": "value",
+     "value": "[LIGHT BEACON, bool]"
+    },
+    {
+     "id": "color",
+     "name": "Colour",
+     "kind": "color",
+     "value": "@green"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "lamp",
+     "x": 31,
+     "y": 4,
+     "w": 38,
+     "h": 38,
+     "name": "Light",
+     "value": "$value",
+     "color": "$color"
+    },
+    {
+     "type": "kit",
+     "kit": "label",
+     "x": 2,
+     "y": 47,
+     "w": 96,
+     "h": 20,
+     "name": "Name",
+     "text": "$label"
+    }
+   ],
+   "areas": []
+  },
+  {
    "id": "light",
    "name": "Lit words",
    "group": "Lights",
@@ -2246,6 +2297,59 @@
     }
    ],
    "areas": []
+  },
+  {
+   "id": "page-button",
+   "name": "Page button",
+   "group": "Pages",
+   "width": 120,
+   "height": 60,
+   "fields": [
+    {
+     "id": "label",
+     "name": "Name",
+     "kind": "text",
+     "value": "BACK"
+    },
+    {
+     "id": "page",
+     "name": "Goes to",
+     "kind": "layout",
+     "value": ""
+    },
+    {
+     "id": "color",
+     "name": "Colour of the light",
+     "kind": "color",
+     "value": "@green"
+    }
+   ],
+   "parts": [
+    {
+     "type": "kit",
+     "kit": "key",
+     "x": 1,
+     "y": 1,
+     "w": 118,
+     "h": 58,
+     "name": "Button",
+     "text": "$label",
+     "value": "$page_here",
+     "color": "$color"
+    }
+   ],
+   "areas": [
+    {
+     "type": "press",
+     "x": 0,
+     "y": 0,
+     "w": 120,
+     "h": 60,
+     "events": [
+      "CC:PAGE:$page"
+     ]
+    }
+   ]
   },
   {
    "id": "light-switches",

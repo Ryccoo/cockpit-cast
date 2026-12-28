@@ -78,6 +78,16 @@ void main() {
     expect(await host.next(), {'type': 'press', 'event': 'END'});
   });
 
+  test('says which screen it shows, for its page buttons, and nothing for a layout of its own choice', () async {
+    c.setShows('screen 1: Six-pack', screen: '1');
+    c.setShows('screen 1: Six-pack', screen: '1');
+    c.setShows('screen 1: Six-pack', screen: '2');
+    c.setShows('layout Six-pack');
+    expect(await host.next(), {'type': 'shows', 'shows': 'screen 1: Six-pack', 'screen': '1'});
+    expect(await host.next(), {'type': 'shows', 'shows': 'screen 1: Six-pack', 'screen': '2'}, reason: 'said once');
+    expect(await host.next(), {'type': 'shows', 'shows': 'layout Six-pack'});
+  });
+
   test('the events of one touch go in one message: it counts as one press', () async {
     c.press(['A', 'B:X:1']);
     expect(await host.next(), {'type': 'press', 'events': ['A', 'B:X:1']});

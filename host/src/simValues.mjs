@@ -6,7 +6,8 @@
 //                                 position each is in. Known only once the aircraft is loaded, and other ones
 //                                 for each aircraft.
 //
-// Events: 'errors' (which values the sim does not know changed), 'ready' (the aircraft's controls are known), 'recorded' (record(): { kind, name, key, value, was }).
+// Events: 'errors' (which values the sim does not know changed), 'ready' (the aircraft's controls are known), 'fitted' (fitted
+// changed), 'recorded' (record(): { kind, name, key, value, was }).
 
 import { EventEmitter } from 'node:events';
 import { EventFlag, RawBuffer, SimConnectConstants, SimConnectDataType, SimConnectPeriod, DataRequestFlag } from 'node-simconnect';
@@ -27,6 +28,9 @@ const FRESH_MS = 400; // a position set this recently counts, though the sim has
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 const applyOp = (e, now) => (e.op === 'set' ? e.value : e.op === 'add' ? now + e.value : now ? 0 : 1);
 
+// What the loaded aircraft has: { aircraft, controls: the names of its controls, all: no more of them will come }.
+const NOTHING = { aircraft: null, controls: new Set(), all: false };
+
 export class SimValues extends EventEmitter {
   constructor() {
     super();
@@ -36,6 +40,7 @@ export class SimValues extends EventEmitter {
     this.problems = new Map(); // key -> why the sim gives no value
     this.recordWanted = false;
     this.aircraft = null; // which one is loaded
+    this.fitted = NOTHING; // and what it has: unlike inputs, not forgotten when the same aircraft starts another flight
     this.reset();
   }
 
@@ -85,6 +90,7 @@ export class SimValues extends EventEmitter {
     this.handle = null;
     this.results.clear();
     this.reset();
+    this.fit(NOTHING);
     this.setProblems(() => this.problems.clear());
   }
 
@@ -92,6 +98,7 @@ export class SimValues extends EventEmitter {
   aircraftChanged(aircraft = this.aircraft) {
     this.aircraft = aircraft;
     if (!this.handle) return;
+    if (aircraft !== this.fitted.aircraft) this.fit({ ...NOTHING, aircraft });
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     this.inputs.clear();
@@ -131,7 +138,15 @@ export class SimValues extends EventEmitter {
         else if (this.lastList) this.problems.set(ref.key, `this aircraft has no control "${ref.name}"`);
       }
     });
+    const { aircraft, controls, all } = this.fitted, last = this.lastList;
+    const now = new Set([...(last ? [] : controls), ...this.inputs.keys()]);
+    if (now.size !== controls.size || [...now].some((name) => !controls.has(name)) || (last && !all)) this.fit({ aircraft, controls: now, all: all || last });
     if (added.length) this.emit('ready');
+  }
+
+  fit(now) {
+    this.fitted = now;
+    this.emit('fitted');
   }
 
   // ---- reading ----
