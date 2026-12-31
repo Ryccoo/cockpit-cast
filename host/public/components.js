@@ -74,12 +74,14 @@
     const i = chosen(component, given, use, outside, where);
     return i ? { ...given, ...use.also[i - 1].values } : given ?? {};
   }
-  /// The settings of a gauge (a dial, the airspeed, ...) in this aircraft: those made for it, else its own.
-  /// options: { ..., also?: [{ options, for }] }.
-  function gaugeIn(options, aircraft) {
-    if (!options?.also) return options;
-    const { also, ...own } = options;
-    return also.find((a) => a.for.includes(aircraft))?.options ?? own;
+  /// A gauge on a layout (a dial, the airspeed, ...) can have other settings in other aircraft: options.also: [{ options, for }].
+  /// Which ones count in this aircraft: 0: its own, i: those in also[i - 1]. (also of a component is something else: chosen().)
+  const gaugeSet = (g, aircraft) => (g.type === 'component' ? 0 : (g.options?.also ?? []).findIndex((a) => a.for.includes(aircraft)) + 1);
+  /// The options of an item in this aircraft.
+  function gaugeIn(g, aircraft) {
+    if (g.type === 'component' || !g.options?.also) return g.options;
+    const { also, ...own } = g.options, i = gaugeSet(g, aircraft);
+    return i ? also[i - 1].options : own;
   }
   /// The component with its fields filled in.
   function fill(component, given = {}, outside = {}, where = null) {
@@ -566,5 +568,5 @@
   /// An event with {} replaced by the number. Key events take whole numbers.
   const eventWith = (event, v) => event.replaceAll('{}', String(event.startsWith('K:') ? Math.round(v) : Number(v.toFixed(6))));
 
-  globalThis.CockpitComponents = { resolve, fill, valuesOf, chosen, gaugeIn, controlsIn, cockpitOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith, unitOf, apart, INNER_RING };
+  globalThis.CockpitComponents = { resolve, fill, valuesOf, chosen, gaugeSet, gaugeIn, controlsIn, cockpitOf, fillFormula, fillText, plain, simple, resized, inGroup, areasOf, formulas, mapValue, format, draw, redraw, drawPart, drawMissing, pictures, place, pivotOf, positionOf, choose, pulled, touched, slide, eventWith, unitOf, apart, INNER_RING };
 }

@@ -650,7 +650,8 @@ function connect() {
       if (m.localKnobs) { touch.opts = m.localKnobs; touch.keep(); }
       render();
     }
-    else if (m.type === 'layouts') { layouts = m.layouts || []; render(); }
+    // (own: a gauge's settings for all aircraft, for the editor. A change in those of another aircraft changes nothing here.)
+    else if (m.type === 'layouts') { layouts = (m.layouts || []).map((l) => ({ ...l, gauges: l.gauges.map(({ own: _, ...g }) => g) })); render(); }
     else if (m.type === 'control') { control = m; syncTouch(); }
     else if (m.type === 'pressRefused') toast(m.message, 4, true);
     else if (m.type === 'identify') toast(deviceName(), m.seconds || 8);

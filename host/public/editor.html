@@ -231,7 +231,7 @@
   label.f { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; margin: 5px 0; color: var(--muted); font-size: 13px; }
   input, select { width: 100%; background: #0c0d0f; color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; font: inherit; min-width: 0; }
   input[type=checkbox], input[type=radio] { width: auto; }
-  .set { justify-content: space-between; } .set > label.chk { margin: 4px 0; min-width: 0; }
+  .set { justify-content: space-between; } .set > label.chk { margin: 4px 0; min-width: 0; flex-wrap: nowrap; }
   input:focus, select:focus { outline: 1px solid var(--accent); }
   .hint { color: var(--muted); font-size: 12px; margin: 6px 0; }
   .center { position: relative; overflow: hidden; display: flex; flex-direction: column; }
@@ -856,7 +856,7 @@ function drawAll(list) {
     const dpr = sizeCanvas(canvas);
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const o = list === drawList ? settingsOf(g) : CockpitComponents.gaugeIn(g.options, Designer.aircraft), key = JSON.stringify(o); // edited in place
+    const o = list === drawList ? settingsOf(g) : CockpitComponents.gaugeIn(g, Designer.aircraft), key = JSON.stringify(o); // edited in place
     if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {}); }
     else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, it, list === insertList, seen);
     else CockpitGauges.redraw(ctx, canvas.clientWidth, canvas.clientHeight, o === g.options ? g : { ...g, options: o }, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: canvas.clientWidth / g.w, dpr, V }, seen);
@@ -2408,44 +2408,44 @@ let propsOf = '';             // the layout and the items that the settings are 
 function renderProps() {
   const now = `${currentId} ${sel}`, same = now === propsOf;
   propsOf = now;
-  if (!same) setAt = null;
+  if (!same) opened = null;
   if (same) sameField(drawProps); else drawProps();
 }
 // ---- other settings of a gauge in other aircraft: options.also: [{ options, for: [aircraft] }] ----
 const PER_AIRCRAFT = ['asi', 'altimeter', 'vsi', 'dial'];
-/// The ones that a person opened: 0: its own, i: those in also[i - 1]. null: none yet, so the ones of the loaded aircraft.
-let setAt = null;
-const usedSet = (g) => (g.options?.also ?? []).findIndex((a) => a.for.includes(Designer.aircraft)) + 1;
-const openSet = (g) => (setAt !== null && sel[0] === g.id && setAt <= (g.options.also?.length ?? 0) ? setAt : usedSet(g));
-/// The settings that the form shows and changes. (For everything else than a gauge with others: all its options.)
-const settingsOf = (g) => { const i = openSet(g); return i ? g.options.also[i - 1].options : g.options; };
+/// The ones that a person opened: { id: the gauge, at: 0: its own, i: those in also[i - 1] }. Until then: the ones of the loaded aircraft.
+let opened = null;
+const usedSet = (g) => CockpitComponents.gaugeSet(g, Designer.aircraft);
+const openSet = (g) => (opened?.id === g.id && only()?.id === g.id && opened.at <= (g.options.also?.length ?? 0) ? opened.at : usedSet(g));
+/// Those settings. (Of everything else than a gauge with others: all its options.)
+const settingsOf = (g, at = openSet(g)) => (at ? g.options.also[at - 1].options : g.options);
 /// Others in their place.
-function putSettings(g, { also: _, ...o }) {
-  const i = openSet(g), { also } = g.options;
-  if (i) also[i - 1].options = o; else g.options = { ...o, ...(also ? { also } : {}) };
+function putSettings(g, at, { also: _, ...o }) {
+  const { also } = g.options;
+  if (at) also[at - 1].options = o; else g.options = { ...o, ...(also ? { also } : {}) };
 }
 function aircraftSets(g) {
   const { also = [] } = g.options, open = openSet(g), used = usedSet(g), here = Designer.aircraft, full = also.length >= 16;
   const free = (a) => !also.some((s) => s.for.includes(a)), rest = knownAircraft.filter((a) => a !== here && free(a)).sort((a, b) => acName(a).localeCompare(acName(b)));
-  const row = (i, name) => `<div class="row tight set"><label class="chk"><input type="radio" name="aircraftSet" value="${i}" ${i === open ? 'checked' : ''}> ${esc(name)}${here && i === used ? ' <span class="live">used now</span>' : ''}</label>${i ? `<button type="button" class="icon" data-setdel="${i}" title="Remove these settings">×</button>` : ''}</div>`;
+  const row = (i, name) => `<div class="row tight set"><label class="chk"><input type="radio" name="aircraftSet" value="${i}" ${i === open ? 'checked' : ''}><span>${esc(name)}${here && i === used ? ' <span class="live">used now</span>' : ''}</span></label>${i ? `<button type="button" class="icon" data-setdel="${i}" title="Remove these settings">×</button>` : ''}</div>`;
   return `<h2>Aircraft</h2><div class="hint">${also.length ? 'Each aircraft uses its own settings. Choose which ones to change below.' : here ? `Do the settings below not fit the ${esc(acName(here))}? Add others for it.` : 'The settings below are for all aircraft. One can have its own.'}</div>
     ${also.length ? row(0, 'All other aircraft') + also.map((a, i) => row(i + 1, a.for.map(acName).join(', '))).join('') : ''}
-    ${here && free(here) && !full ? `<div class="row"><button type="button" id="setHere">+ Add settings for the ${esc(acName(here))}</button></div>` : ''}
-    ${rest.length && !full ? `<div class="row"><select id="setOther"><option value="">+ Add settings for another aircraft…</option>${rest.map((a) => `<option value="${esc(a)}">${esc(acName(a))}</option>`).join('')}</select></div>` : ''}
+    ${here && free(here) && !full ? `<div class="row"><button type="button" id="setHere" value="${esc(here)}">+ Add settings for the ${esc(acName(here))}</button></div>` : ''}
+    ${rest.length && !full ? `<div class="row tight"><select id="setFor"><option value="">Another aircraft…</option>${rest.map((a) => `<option value="${esc(a)}">${esc(acName(a))}</option>`).join('')}</select><button type="button" id="setOther">+ Add</button></div>` : ''}
     <h2>Settings${also.length ? ` for ${open ? `the ${esc(also[open - 1].for.map(acName).join(', '))}` : 'all other aircraft'}` : ''}</h2>`;
 }
-function wireAircraftSets(g, p) {
+function wireAircraftSets(g, p, at) {
   // (A copy of what is open: the gauge looks the same until something is changed.)
   const add = (aircraft) => {
-    const { also: _, ...o } = clone(settingsOf(g));
+    const { also: _, ...o } = clone(settingsOf(g, at));
     (g.options.also ||= []).push({ options: o, for: [aircraft] });
-    setAt = g.options.also.length;
+    opened = { id: g.id, at: g.options.also.length };
     edited();
   };
-  for (const r of p.querySelectorAll('[name=aircraftSet]')) r.onchange = () => { setAt = +r.value; renderStage(); renderProps(); renderItems(); };
-  for (const b of p.querySelectorAll('[data-setdel]')) b.onclick = () => { g.options.also.splice(+b.dataset.setdel - 1, 1); if (!g.options.also.length) delete g.options.also; setAt = null; edited(); };
-  if ($('setHere')) $('setHere').onclick = () => add(Designer.aircraft);
-  if ($('setOther')) $('setOther').onchange = (e) => { if (e.target.value) add(e.target.value); };
+  for (const r of p.querySelectorAll('[name=aircraftSet]')) r.onchange = () => { opened = { id: g.id, at: +r.value }; renderStage(); renderProps(); renderItems(); };
+  for (const b of p.querySelectorAll('[data-setdel]')) b.onclick = () => { g.options.also.splice(+b.dataset.setdel - 1, 1); if (!g.options.also.length) delete g.options.also; opened = null; edited(); };
+  if ($('setHere')) $('setHere').onclick = (e) => add(e.target.value);
+  if ($('setOther')) $('setOther').onclick = () => { if ($('setFor').value) add($('setFor').value); else $('setFor').focus(); };
 }
 function drawProps() {
   const p = $('props');
@@ -2502,10 +2502,12 @@ function drawProps() {
     Object.assign(g, Arrange.typed(g, el.dataset.g, el.value, $('square').checked && !ANY_SHAPE.includes(g.type), draft));
     markDirty(); renderStage(); showNumbers();
   };
-  wireAircraftSets(g, p);
+  // (The settings that the form shows now, also when another aircraft is loaded while a person types.)
+  const at = openSet(g), set = () => settingsOf(g, at);
+  wireAircraftSets(g, p, at);
   for (const el of p.querySelectorAll('[data-o]')) {
     el.onchange = () => {
-      const k = el.dataset.o, o = settingsOf(g);
+      const k = el.dataset.o, o = set();
       if (el.type === 'checkbox') o[k] = el.checked;
       else if (el.value === '') delete o[k];
       else o[k] = el.dataset.num ? +el.value : el.value;
@@ -2524,7 +2526,7 @@ function drawProps() {
   for (const el of p.querySelectorAll('[data-range]')) {
     el.onchange = () => {
       const k = el.dataset.range, [a, b] = [...p.querySelectorAll(`[data-range="${k}"]`)].map((i) => i.value);
-      if (a === '' || b === '') delete settingsOf(g)[k]; else settingsOf(g)[k] = [+a, +b];
+      if (a === '' || b === '') delete set()[k]; else set()[k] = [+a, +b];
       markDirty(); renderStage();
     };
   }
@@ -2558,19 +2560,19 @@ function drawProps() {
     pressedUntil[g.options.event] = performance.now() + 200;
   };
   const preset = $('preset');
-  if (preset) preset.onchange = () => { if (preset.value) { putSettings(g, clone(PRESETS[preset.value])); edited(); } };
+  if (preset) preset.onchange = () => { if (preset.value) { putSettings(g, at, clone(PRESETS[preset.value])); edited(); } };
   for (const el of p.querySelectorAll('[data-arc]')) {
     el.onchange = () => {
       const [i, k] = el.dataset.arc.split(':');
-      settingsOf(g).arcs[i][k] = k === 'color' ? el.value : +el.value;
+      set().arcs[i][k] = k === 'color' ? el.value : +el.value;
       markDirty(); renderStage();
     };
   }
-  for (const b of p.querySelectorAll('[data-arcdel]')) b.onclick = () => { settingsOf(g).arcs.splice(+b.dataset.arcdel, 1); markDirty(); renderStage(); renderProps(); };
+  for (const b of p.querySelectorAll('[data-arcdel]')) b.onclick = () => { set().arcs.splice(+b.dataset.arcdel, 1); markDirty(); renderStage(); renderProps(); };
   const addArc = $('addArc');
-  if (addArc) addArc.onclick = () => { const o = settingsOf(g); (o.arcs ||= []).push({ from: o.min ?? 0, to: o.max ?? 100, color: 'green' }); edited(); };
+  if (addArc) addArc.onclick = () => { const o = set(); (o.arcs ||= []).push({ from: o.min ?? 0, to: o.max ?? 100, color: 'green' }); edited(); };
   const engine = $('dialEngine');
-  if (engine) engine.onchange = () => { putSettings(g, forEngine(settingsOf(g), +engine.value)); edited(); };
+  if (engine) engine.onchange = () => { putSettings(g, at, forEngine(set(), +engine.value)); edited(); };
 }
 const isPlate = (g) => g.type === 'panel' && g.options?.style !== 'recess';
 function setColor(items, color) { for (const g of items) { g.options = { ...g.options }; if (color) g.options.color = color; else delete g.options.color; } }

@@ -235,6 +235,13 @@ test('a gauge has the settings of the loaded aircraft on the screens, else its o
   assert.deepEqual(now()[0].options, RPM);
   assert.deepEqual(h.layouts.list().find((l) => l.id === 'panel').gauges[0].options, dial, 'what is saved stays as it is');
 });
+test('a component with other controls is not taken for a gauge with other settings', () => {
+  const one = item('sw', 'rocker-switch', {}, { also: [{ values: { control: 'L:X' } }, { values: { control: 'L:Y' }, for: ['b'] }] });
+  for (const aircraft of ['a', 'b', null]) assert.deepEqual([C.gaugeSet(one, aircraft), C.gaugeIn(one, aircraft)], [0, one.options]);
+  const dial = gauge('d', 'dial', { ...RPM, also: [{ options: TORQUE, for: ['b'] }, { options: RPM, for: ['b', 'c'] }] });
+  assert.deepEqual(['a', 'b', 'c', null].map((a) => C.gaugeSet(dial, a)), [0, 1, 2, 0], 'the first that is for it');
+  assert.deepEqual([C.gaugeIn(dial, 'a'), C.gaugeIn(dial, 'b'), C.gaugeIn({ type: 'heading' }, 'b')], [RPM, TORQUE, undefined]);
+});
 test('settings for other aircraft are saved and checked like its own; what the screens got is not saved', (t) => {
   const dir = scratch(t), store = new LayoutStore(dir), one = { options: TORQUE, for: ['b'] };
   const saved = (options, more) => { store.save(layout('l', { ...gauge('d', 'dial', options), ...more })); return new LayoutStore(dir).list().find((l) => l.id === 'l').gauges[0]; };

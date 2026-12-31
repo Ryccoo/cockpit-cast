@@ -263,7 +263,7 @@ export class ComponentStore extends LayoutStore {
       let left = MAX_LAYOUT, more = MAX_DISPLAYS;
       return { ...l, gauges: l.gauges.flatMap((g) => {
         // (own: all its settings, for the editor.)
-        if (g.type !== 'component') return g.options?.also ? { ...g, options: gaugeIn(g.options, this.cockpit.aircraft), own: g.options } : g;
+        if (g.type !== 'component') return g.options?.also ? { ...g, options: gaugeIn(g, this.cockpit.aircraft), own: g.options } : g;
         const { def, size, displays = [] } = this.drawnAs(g.options, l);
         left -= size;
         const item = { ...g, options: { ...g.options, def: left < 0 ? null : def } };
