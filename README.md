@@ -402,6 +402,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   - **Steam gauges:** airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, CDI/VOR, HSI,
     ADF, clock, and dials for engine and fuel values (for engine 1 to 4): also torque, propeller RPM in %, Ng and
     ITT for turboprops, and N1 and N2 for jets. They are drawn the same way the client draws them.
+    The altimeter has two looks: three needles, or the drum and one needle of jets, with the pressure in MB and IN HG.
     A CDI and an HSI show NAV 1, NAV 2, the GPS (flight plan or Direct-To), or what the CDI in the cockpit shows.
     **Demo** animates them with a built-in flight; **Live** uses sim data.
   - **Glass displays:** every display seen on this computer, grouped by aircraft (a display used by

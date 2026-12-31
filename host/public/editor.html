@@ -684,6 +684,7 @@ const TYPES = {
   asi: 'Airspeed', attitude: 'Attitude', altimeter: 'Altimeter', turn: 'Turn coordinator', heading: 'Heading',
   vsi: 'Vertical speed', dial: 'Dial (engine etc.)', cdi: 'VOR / ILS', hsi: 'HSI', adf: 'ADF', clock: 'Clock',
 };
+const DRUM = 'Altimeter (drum)';
 /// Other names people look for.
 const ALSO = { asi: 'six-pack six pack speed', attitude: 'six-pack six pack artificial horizon', altimeter: 'six-pack six pack height', turn: 'six-pack six pack slip ball', heading: 'six-pack six pack compass gyro', vsi: 'six-pack six pack climb variometer', cdi: 'nav cdi course deviation localizer', hsi: 'horizontal situation compass course cdi nav vor ils gps', adf: 'ndb' };
 /// Where a VOR indicator or an HSI gets its course and needle from: [the option's value, what the list says].
@@ -992,6 +993,7 @@ function captionOf(g) {
   if (g.type === 'dial') return o.label || o.var || 'Dial';
   if (g.type === 'cdi') return { gps: 'CDI (GPS)', auto: 'CDI (as in the cockpit)' }[o.source] ?? `VOR / ILS ${o.nav || 1}`;
   if (g.type === 'hsi') return { gps: 'HSI (GPS)', auto: 'HSI' }[o.source] ?? `HSI (NAV ${o.nav || 1})`;
+  if (g.type === 'altimeter' && o.style === 'drum') return DRUM;
   if (g.type === 'clock') return o.zone === 'zulu' ? 'Clock (UTC)' : 'Clock';
   if (g.type === 'button') return `Button ${o.label || o.event || ''}`;
   if (g.type === 'knob') return `Knob ${o.label || ''}`;
@@ -2239,6 +2241,7 @@ function renderInsert() {
   for (const [t, n] of Object.entries(TYPES)) {
     if (t === 'dial') continue;
     if (hit(n, 'steam gauge', ALSO[t])) card(steamBox, n, t === 'hsi' ? 'GPS or NAV' : '', { type: t, options: { cdi: { nav: 1 }, hsi: { source: 'auto' } }[t] ?? {} });
+    if (t === 'altimeter' && hit(DRUM, 'steam gauge', 'altimeter drum altimeter', 'jets airliner counter', ALSO[t])) card(steamBox, DRUM, 'jets: a counter and one needle', { type: t, options: { style: 'drum' } });
     if (t === 'cdi' && hit('VOR / ILS 2', ALSO.cdi)) card(steamBox, 'VOR / ILS 2', '', { type: t, options: { nav: 2 } });
     if (t === 'cdi' && hit('CDI (GPS)', 'steam gauge', ALSO.cdi)) card(steamBox, 'CDI (GPS)', '', { type: t, options: { source: 'gps' } });
   }
@@ -2433,6 +2436,7 @@ function drawProps() {
         ${numField('max', 'Scale max', o.max, 'auto')}
         ${rangeField('white', 'White arc', o.white)}${rangeField('green', 'Green arc', o.green)}${rangeField('yellow', 'Yellow arc', o.yellow)}
         ${numField('vne', 'Red line', o.vne, 'from sim')}`;
+    else if (g.type === 'altimeter') h += `<label class="f">Look <select data-o="style"><option value="">Three needles</option><option value="drum" ${o.style === 'drum' ? 'selected' : ''}>Drum and one needle</option></select></label>`;
     else if (g.type === 'vsi') h += numField('max', 'Full scale', o.max, '2000');
     else if (g.type === 'cdi' || g.type === 'hsi') h += `<label class="f">Source <select id="navSource">${NAV_SOURCES.map(([v, name]) => `<option value="${v}" ${v === navSource(o) ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
         <div class="hint">GPS: the course and the needle of the flight plan or Direct-To. As in the cockpit: it changes with the CDI key of the aircraft. A red flag means no signal, or no route.</div>`;

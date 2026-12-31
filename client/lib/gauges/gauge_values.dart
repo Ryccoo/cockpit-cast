@@ -38,11 +38,11 @@ class GaugeValues extends ChangeNotifier {
   int get generation => _generation;
   int _generation = 0;
 
-  /// Values read since [startReads] (key -> value returned), or null when not recording.
-  Map<String, double>? _reads;
+  /// Values read since [startReads], or null when not recording: what was returned, and what it is while nobody told it.
+  Map<String, ({double value, double untold})>? _reads;
 
   /// Record every value read from now into [into], until [stopReads] (a gauge's paint).
-  void startReads(Map<String, double> into) => _reads = into;
+  void startReads(Map<String, ({double value, double untold})> into) => _reads = into;
   void stopReads() => _reads = null;
 
   void setRefs(Map<String, double> refs) {
@@ -87,7 +87,7 @@ class GaugeValues extends ChangeNotifier {
 
   double get(String key, [double fallback = 0]) {
     final v = peek(key, fallback);
-    _reads?[key] = v;
+    _reads?[key] = (value: v, untold: fallback);
     return v;
   }
 

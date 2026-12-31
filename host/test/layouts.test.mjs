@@ -210,6 +210,7 @@ test("an instrument's settings: numbers are numbers, and nothing else gets in; t
   assert.deepEqual(saved('dial', { min: html, max: '50', majorStep: null, minorStep: [1], var: 'rpm', label: html.repeat(9), showValue: false, other: { a: 1 }, 'x y': 1, arcs: [{ from: html, to: 5, color: 'green' }, null], redlineVar: '' }), { max: 50, var: 'rpm', label: html.repeat(9).slice(0, 80), showValue: false, arcs: [{ to: 5, color: 'green' }, {}], redlineVar: '' });
   assert.deepEqual(saved('asi', { white: [40, 85], green: [html, 1], yellow: [1, 2, 3], vne: 163 }), { white: [40, 85], vne: 163 });
   assert.deepEqual(saved('vsi', 'x'), {});
+  assert.deepEqual(saved('altimeter', { style: 'drum' }), { style: 'drum' });
   for (const l of store.defaults()) assert.deepEqual(store.save(l), l, l.id);
 });
 

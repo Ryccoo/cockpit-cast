@@ -20,7 +20,7 @@ GaugePainter? makeGauge(String type, GaugeValues v, Map<String, dynamic> o, List
     case 'attitude':
       return AttitudeGauge(v, o, repaint);
     case 'altimeter':
-      return AltimeterGauge(v, o, repaint);
+      return o['style'] == 'drum' ? DrumAltimeterGauge(v, o, repaint) : AltimeterGauge(v, o, repaint);
     case 'turn':
       return TurnCoordinatorGauge(v, o, repaint);
     case 'heading':
@@ -291,6 +291,97 @@ class AltimeterGauge extends GaugePainter {
     c.restore();
     drawNeedle(c, a((alt % 10000) / 1000), 100, width: 20, tail: 16, hub: false); // 1,000 ft
     drawNeedle(c, a((alt % 1000) / 100), 166, width: 11, tail: 30); // 100 ft
+  }
+}
+
+/// Where the reels of a counter stand for this height: ten thousands, thousands and hundreds of feet (which digit), and
+/// the last reel (which of 00 20 40 60 80), which turns all the time. The others turn with its last 20 feet.
+List<double> altimeterReels(double alt) {
+  final v = alt.abs(), last = (v % 100) / 20, hundreds = v ~/ 100;
+  double digit(int n) => hundreds ~/ n % 10 + (hundreds % n == n - 1 ? math.max(0.0, last - 4) : 0);
+  return [digit(100), digit(10), digit(1), last];
+}
+
+/// The altimeter of jets (option style: drum): a counter, and one needle for the hundreds of feet.
+class DrumAltimeterGauge extends GaugePainter {
+  DrumAltimeterGauge(super.values, super.options, super.repaint);
+
+  static const window = Rect.fromLTWH(-108, -94, 216, 80);
+
+  @override
+  void drawFace(Canvas c) {
+    for (var i = 0; i < 50; i++) {
+      final major = i % 5 == 0;
+      drawTick(c, (-90 + i * 7.2) * _deg, major ? 162 : 171, 184, major ? 4.5 : 2.5);
+    }
+    for (var d = 0; d < 10; d++) {
+      drawText(c, '$d', polar(141, (-90 + d * 36) * _deg), 30);
+    }
+    drawText(c, 'ALT', const Offset(0, 24), 22);
+    drawText(c, 'MB', const Offset(-73, 48), 12, color: kGrey);
+    drawText(c, 'IN HG', const Offset(73, 48), 12, color: kGrey);
+    c.drawRect(window, Paint()..color = const Color(0xFF050506));
+  }
+
+  @override
+  void drawDynamic(Canvas c) {
+    final alt = values.get('alt'), baro = values.get('baro', 29.92);
+    for (final (x, s) in [(-73.0, '${(baro * 33.8639).round()}'), (73.0, baro.toStringAsFixed(2))]) {
+      final box = Rect.fromLTWH(x - 38, 58, 76, 30);
+      sprite(c, 'baro$x', box, tag: s, (c) {
+        c.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(3)), Paint()..color = const Color(0xFF000000));
+        drawText(c, s, Offset(x, 74), 23);
+      });
+    }
+    void digit(Canvas c, int i) => drawText(c, '${i % 10}', Offset.zero, 60);
+    final [tenThousands, thousands, hundreds, last] = altimeterReels(alt);
+    if (alt < -0.5) {
+      drawText(c, 'NEG', Offset(-84, window.center.dy), 20);
+    } else {
+      _reel(c, 'tenThousands', -84, 46, tenThousands, 10, 52, (c, i) => i % 10 == 0 ? _stripes(c) : digit(c, i)); // (below 10,000 feet: no digit)
+    }
+    _reel(c, 'digits', -37, 46, thousands, 10, 52, digit);
+    _reel(c, 'digits', 10, 46, hundreds, 10, 52, digit);
+    _reel(c, 'last', 71, 74, last, 5, 40, (c, i) => drawText(c, i % 5 == 0 ? '00' : '${i % 5 * 2}0', Offset.zero, 46));
+    sprite(c, 'window', window.inflate(2), (c) {
+      c.drawRect(window, Paint()..shader = ui.Gradient.linear(window.topCenter, window.bottomCenter, const [Color(0xBF000000), Color(0x00000000), Color(0x00000000), Color(0xBF000000)], const [0, 0.3, 0.7, 1]));
+      for (final x in const [-61.0, -14.0, 33.0]) {
+        c.drawRect(Rect.fromLTWH(x - 1, window.top, 2, window.height), Paint()..color = const Color(0xFF2A2B2E));
+      }
+      c.drawRect(window, Paint()
+        ..color = kWhite
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3);
+    });
+    drawNeedle(c, (-90 + (alt % 1000) * 0.36) * _deg, 170, width: 13, tail: 0, thin: 104, hub: false);
+    drawHub(c, 7);
+  }
+
+  /// A reel with [count] numbers, [pitch] apart, that shows number [at] (3.5: half way from 3 to 4) in the window; the next
+  /// one comes from above. All its numbers are one image, of which the part in the window is shown.
+  void _reel(Canvas c, String key, double x, double w, double at, int count, double pitch, void Function(Canvas c, int i) draw) {
+    final strip = Rect.fromLTRB(-w / 2, -(count + 1.5) * pitch, w / 2, 1.5 * pitch);
+    final image = spriteImage(key, strip, (c) {
+      for (var i = -1; i <= count + 1; i++) {
+        c.save();
+        c.translate(0, -i * pitch);
+        draw(c, i);
+        c.restore();
+      }
+    });
+    final px = pxPerUnit, top = -at * pitch - window.height / 2 - strip.top;
+    c.drawImageRect(image, Rect.fromLTWH(0, top * px, w * px, window.height * px), Rect.fromLTWH(x - w / 2, window.top, w, window.height), Paint()..filterQuality = FilterQuality.low);
+  }
+
+  void _stripes(Canvas c) {
+    c.save();
+    c.clipRect(const Rect.fromLTWH(-19, -23, 38, 46));
+    for (var i = -46.0; i <= 46; i += 15) {
+      c.drawLine(Offset(i - 30, 30), Offset(i + 30, -30), Paint()
+        ..color = kGrey
+        ..strokeWidth = 6);
+    }
+    c.restore();
   }
 }
 
