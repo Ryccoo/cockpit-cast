@@ -119,7 +119,7 @@ void main() {
     test('another list of values keeps the ones known, also in another order', () {
       final v = told({'ias': 90, 'A': 1});
       v.setVars(['A', 'B', 'ias']);
-      expect([v.told('ias'), v.told('A'), v.told('B')], [90, 1, null]);
+      expect([v.raw('ias'), v.raw('A'), v.raw('B', 7)], [90, 1, 7]);
       expect(v.live, isTrue);
       v.push([2, 3, 95]);
       expect([v.raw('ias'), v.raw('A'), v.raw('B')], [95, 2, 3]);

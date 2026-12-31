@@ -50,7 +50,7 @@ abstract class GaugePainter extends LivePainter {
   static final Paint _spritePaint = Paint()..filterQuality = FilterQuality.low;
 
   // What the last paint drew from: the values it read, whether data was live, the variable list.
-  Map<String, double>? _drawn;
+  Map<String, ({double value, double untold})>? _drawn;
   bool _drawnLive = false;
   int _drawnGeneration = -1;
 
@@ -64,7 +64,7 @@ abstract class GaugePainter extends LivePainter {
     final drawn = _drawn;
     if (drawn == null || _drawnLive != values.live || _drawnGeneration != values.generation) return true;
     for (final e in drawn.entries) {
-      final now = _shown(e.key, values.peek(e.key)), was = _shown(e.key, e.value);
+      final now = _shown(e.key, values.peek(e.key, e.value.untold)), was = _shown(e.key, e.value.value);
       // Changes far below what a needle or a digit shows do not count (noisy sim values).
       if (now != was && (now - was).abs() > 1e-4 * math.min(1000, math.max(1, was.abs()))) return true;
     }
@@ -161,7 +161,7 @@ abstract class GaugePainter extends LivePainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final reads = <String, double>{};
+    final reads = <String, ({double value, double untold})>{};
     values.startReads(reads);
     try {
       _paint(canvas, size);

@@ -269,7 +269,7 @@ class AltimeterGauge extends GaugePainter {
   @override
   void drawDynamic(Canvas c) {
     final alt = values.get('alt');
-    final baro = values.get('baro').toStringAsFixed(2);
+    final baro = values.get('baro', 29.92).toStringAsFixed(2);
     sprite(c, 'kollsman', const Rect.fromLTWH(64, -16, 76, 32), tag: baro, (c) {
       c.clipRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(64, -16, 76, 32), const Radius.circular(3)));
       c.drawRect(const Rect.fromLTWH(64, -16, 76, 32), Paint()..color = const Color(0xFFE9E6DC));
@@ -325,7 +325,7 @@ class DrumAltimeterGauge extends GaugePainter {
 
   @override
   void drawDynamic(Canvas c) {
-    final alt = values.get('alt'), baro = values.get('baro');
+    final alt = values.get('alt'), baro = values.get('baro', 29.92);
     for (final (x, s) in [(-73.0, '${(baro * 33.8639).round()}'), (73.0, baro.toStringAsFixed(2))]) {
       final box = Rect.fromLTWH(x - 38, 58, 76, 30);
       sprite(c, 'baro$x', box, tag: s, (c) {

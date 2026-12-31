@@ -81,8 +81,9 @@ void main() {
     await _paint(g, save: out == null ? null : '$out/altimeter-drum.png');
     v.push(sample);
     expect(g.stale, isFalse);
+    var now = sample;
     for (final (key, value) in [('alt', 19990.0), ('alt', 0.0), ('alt', -260.0), ('alt', 123456.0), ('baro', 30.42)]) {
-      final now = [...sample]..[vars.indexOf(key)] = value;
+      now = [...now]..[vars.indexOf(key)] = value; // (only this one: the others stay where they are)
       v
         ..push(now)
         ..push(now);
@@ -93,7 +94,7 @@ void main() {
     g.dispose();
   });
 
-  test('the altimeter with a drum shows the right number in the middle of each reel, at any size', () async {
+  test('the altimeter with a drum: each reel stands at its number, at any size', () {
     final v = GaugeValues()..setVars(const ['alt', 'baro']), g = makeGauge('altimeter', v, const {'style': 'drum'}, ChangeNotifier())!;
     for (final size in [173.3, 400.0, 1080.0]) {
       for (final alt in [0.0, 950.0, 985.0, 12340.0, 19985.0, 34020.0, 99999.0]) {
@@ -121,6 +122,15 @@ void main() {
       return (x, y) => px.getUint8(((200 + y).round() * 400 + (200 + x).round()) * 4 + 1) > 120;
     }
 
+    // A number stands in the middle of every reel, whichever it is: 11,110 to 99,990. (Which one: host/test/gauges.test.mjs.
+    // Letters are blocks here.) The needle at 110 to 990 feet: only the thin part of it lies over a reel.
+    for (var d = 1; d < 10; d++) {
+      final b = await bright(d * 11110);
+      for (final x in [-84.0, -37.0, 10.0, 71.0]) {
+        final seen = [for (var i = -14; i <= 14; i++) if (b(x + i, -54)) 1].length;
+        expect(seen, greaterThan(20), reason: 'the reel at $x, at ${d * 11110} feet');
+      }
+    }
     // Once round in 1000 feet. (Between the numbers, where the face is dark.)
     for (final (alt, x, y) in [(4250.0, 118.0, 0.0), (4500.0, 0.0, 118.0), (4750.0, -118.0, 0.0)]) {
       for (final other in [4250.0, 4500.0, 4750.0]) {
@@ -138,6 +148,8 @@ void main() {
   });
 
   test('without data yet: every gauge is drawn once, not again and again', () async {
+    final untold = GaugeValues()..setVars(vars);
+    expect([untold.get('baro'), untold.get('baro', 29.92)], [0, 29.92], reason: 'a dial for the pressure stands at 0, the altimeter at 29.92');
     for (final (type, options) in [for (final t in types) (t, const <String, dynamic>{}), ('altimeter', const <String, dynamic>{'style': 'drum'})]) {
       final g = makeGauge(type, GaugeValues()..setVars(vars), options, ChangeNotifier())!; // (the host told the names, and no values)
       await _paint(g);
