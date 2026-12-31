@@ -2302,7 +2302,7 @@ function renderGlassCatalog(box, card, hit, filter) {
     el.ontoggle = () => { if (!filter) openGroups.set(name, el.open); drawAll(insertList); };
     box.appendChild(el);
     if (now) {
-      el.firstChild.insertAdjacentHTML('beforeend', '<span class="am" id="picturesSay" role="status"></span><button type="button" class="icon" id="btnPictures" title="Takes a new picture of each display in the loaded aircraft"></button>');
+      el.firstChild.insertAdjacentHTML('beforeend', '<span class="am" id="picturesSay" role="status"></span><button type="button" class="icon" id="btnPictures" title="Takes a new picture of each display in the loaded aircraft">Refresh pictures</button>');
       $('btnPictures').onclick = (e) => { e.preventDefault(); if (send({ type: 'refreshPictures' })) showTaking(true); };
       showTaking();
     }
@@ -2335,13 +2335,12 @@ function renderGlassCatalog(box, card, hit, filter) {
   if (filter && !box.querySelector('details')) note('No display matches.');
 }
 
-/// The button for new pictures of the loaded aircraft's displays: how many are still to come, and which gave none.
+/// Beside the button for new pictures of the loaded aircraft's displays: how many are to come, then which gave none.
 function showTaking(asked = false) {
-  const b = $('btnPictures'), n = catalog?.taking ?? 0, none = asked || n ? [] : catalog?.missed ?? [];
-  if (!b) return;
-  $('picturesSay').textContent = !none.length ? '' : `No new picture of ${none.length > 1 ? `${none.length} displays` : displayNames[none[0]] || none[0]}: dark, or nothing came`;
-  b.disabled = asked || n > 0;
-  b.textContent = n ? `Taking pictures: ${n} to go` : asked ? 'Taking pictures…' : 'Refresh pictures';
+  const say = $('picturesSay'), n = catalog?.taking ?? 0, none = catalog?.missed ?? [];
+  if (!say) return;
+  say.textContent = n ? `Taking pictures: ${n} to go` : asked ? 'Taking pictures…'
+    : none.length ? `No new picture of ${none.length > 1 ? `${none.length} displays` : displayNames[none[0]] || none[0]}: dark, or nothing came` : '';
 }
 
 /// Puts these on the layout and selects them.

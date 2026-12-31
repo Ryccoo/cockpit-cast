@@ -94,15 +94,14 @@ export class DisplayCatalog extends EventEmitter {
     // previous picture. (A booting G1000 PFD: 13 KB at 1024x768; showing: 100+ KB.)
     if (jpeg.length < (d.width * d.height) / 40) return this.noPicture(d.id, DARK_MS);
     const file = path.join(this.dir, `${d.id}.jpg`);
-    const first = !this.thumbAt.has(d.id);
+    const first = !this.thumbAt.has(d.id), replace = () => fs.promises.rename(`${file}.tmp`, file);
     this.saving.add(d.id);
     fs.promises
       .writeFile(`${file}.tmp`, jpeg)
-      .then(() => fs.promises.rename(`${file}.tmp`, file))
+      .then(() => replace().catch(() => new Promise((r) => setTimeout(r, 200)).then(replace))) // read by someone just then
       .then(() => {
         this.thumbAt.set(d.id, now);
-        this.missed.delete(d.id);
-        if (first || taking) this.changed();
+        if (this.missed.delete(d.id) || first || taking) this.changed();
         if (this.taking.delete(d.id)) this.emit('wanted');
       })
       .catch((e) => {

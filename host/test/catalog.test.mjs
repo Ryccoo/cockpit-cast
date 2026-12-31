@@ -158,7 +158,7 @@ test('nothing is taken by itself with no editor open; what a person asked for go
 });
 
 test('a picture that cannot be written: one try, the person is told, and frames of a screen do not try each time', async (t) => {
-  const { catalog, wanted, tick, frame } = setup(t, ['pfd'], ['pfd']);
+  const { catalog, wanted, tick, frame, seen } = setup(t, ['pfd'], ['pfd']);
   const lines = [], failed = () => lines.filter((l) => /cannot save/.test(l)).length;
   for (const out of ['log', 'warn', 'error']) t.mock.method(console, out, (...a) => lines.push(a.join(' ')));
   fs.mkdirSync(path.join(catalog.dir, 'pfd.jpg.tmp')); // in the way
@@ -171,8 +171,10 @@ test('a picture that cannot be written: one try, the person is told, and frames 
   assert.equal(failed(), 1);
   fs.rmdirSync(path.join(catalog.dir, 'pfd.jpg.tmp'));
   tick(40);
-  await frame('pfd');
-  assert.deepEqual([failed(), catalog.build().missed], [1, []]);
+  seen.change = 0;
+  await frame('pfd'); // a screen shows it
+  tick(1);
+  assert.deepEqual([failed(), catalog.build().missed, seen.change], [1, [], 1], 'the editor is told that it has one now');
 });
 
 test('27 displays, two of them on screens, one that sends nothing: all others have a new picture within seconds', async (t) => {
