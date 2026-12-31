@@ -235,8 +235,9 @@ Host to client:
 
 - `dataVars` comes once after `subscribeData`; every `data` message has the values in that order (keys and
   SimConnect names: `host/src/simvars.mjs`; `rpm2` to `rpm4` and the like are engines 2 to 4). Read-only. The host reads SimConnect every visual frame only
-  while some client is subscribed, and sends each client at most `maxHz` (default 30, up to 60). So a screen that shows no
-  value (a display in its bezel) does not subscribe, and one that is hidden unsubscribes.
+  while some client wants more than 2 a second, and sends each client at most `maxHz` (default 30, up to 60). So a screen
+  that shows no value (a display in its bezel) asks for 2 a second, which is enough to draw the gauges of its next page
+  at once, and one that is hidden unsubscribes.
 - `layouts` is sent on connect and after any change (stored in `%LOCALAPPDATA%\CockpitCast\layouts.json`;
   defaults in `host/defaults/layouts.json`). Gauge types: `asi`, `attitude`, `altimeter` (`style`: `drum` for a
   counter and one needle; without it, or with one that is not known: three needles), `turn`,

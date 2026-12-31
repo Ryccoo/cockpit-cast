@@ -168,6 +168,22 @@ test('turned to a page with gauges: they are drawn at the next picture, before t
   w.show([DIAL]);
   w.canvases()[0].getContext('2d').fillText = (s) => texts.push(s);
   w.pass(17); assert.ok(texts.length && !texts.includes('NO DATA'), String(texts));
+  // A lamp there that is on is not shown dark until its value comes (nor for ever, when the sim does not know it).
+  w.show([LAMP]); w.say({ type: 'dataVars', vars: ['rpm', '[L:A]'] });
+  assert.equal(w.during(100).calls, 0);
+  w.say({ type: 'data', v: [50, 1] }); assert.ok(w.during(17).calls > 0);
+  w.show([BEZEL[0]]); w.pass(100); w.show([LAMP]); w.say({ type: 'dataErrors', errors: { '[L:A]': 'not known' } });
+  assert.ok(w.during(100).calls > 0);
+});
+
+test('a page that is left gives back the memory of its canvases at once, kept pictures too', () => {
+  const w = open(), made = w.inPage('document'), create = made.createElement, all = [];
+  made.createElement = (t) => { const e = create(t); if (t === 'canvas') all.push(e); return e; };
+  w.connect(); w.show([DIAL]); w.say({ type: 'dataVars', vars: ['rpm'] });
+  for (const v of [10, 20, 30]) { w.say({ type: 'data', v: [v] }); w.pass(34); }
+  assert.deepEqual(all.map((c) => c.width), [200, 200], 'the dial, and its face');
+  w.show([]);
+  assert.deepEqual(all.map((c) => c.width), [0, 0]);
 });
 
 test('a component that shows no value stays as it is when values start or stop', () => {
@@ -196,9 +212,13 @@ test('a picture that comes while the one before it is read is not lost: the newe
   const onFrame = w.inPage('onFrame'), wait = () => new Promise((r) => setImmediate(r));
   onFrame(frame(1)); onFrame(frame(2)); onFrame(frame(3));
   assert.equal(w.decoded.length, 1);
-  w.decoded[0]({ n: 1 }); await wait();
+  w.decoded[0]({ n: 1 }); await wait(); w.pass(60);
   assert.equal(w.decoded.length, 2, 'the last one, and not the one between');
   w.decoded[1]({ n: 3 }); await wait();
   assert.equal(w.inPage('frames').pfd.bmp.n, 3);
-  assert.equal(w.decoded.length, 2);
+  w.pass(200); assert.equal(w.decoded.length, 2);
+  // Decoded more slowly than they come: a newer one is taken, not the one kept as well.
+  onFrame(frame(4)); onFrame(frame(5)); w.decoded[2]({ n: 4 }); await wait();
+  onFrame(frame(6)); w.pass(200); w.decoded[3]({ n: 6 }); await wait(); w.pass(200);
+  assert.equal(w.decoded.length, 4);
 });

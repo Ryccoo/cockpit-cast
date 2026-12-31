@@ -882,6 +882,7 @@ async function onFrame(buf) {
   const id = new TextDecoder().decode(new Uint8Array(buf, 21, idLen));
   if (decoding.has(id)) return newest.set(id, buf); // after the one before it (perhaps no other follows)
   decoding.add(id);
+  newest.delete(id);
   try {
     const bmp = await createImageBitmap(new Blob([new Uint8Array(buf, 21 + idLen)], { type: 'image/jpeg' }));
     const old = frames[id];
@@ -889,8 +890,8 @@ async function onFrame(buf) {
     old?.bmp.close?.();
   } catch {} finally {
     decoding.delete(id);
-    const next = newest.get(id);
-    if (newest.delete(id)) onFrame(next);
+    // (A little later: mostly a newer one comes first. Else a slow device would do nothing but decode.)
+    if (newest.has(id)) setTimeout(() => { const buf = newest.get(id); if (buf && !decoding.has(id)) onFrame(buf); }, 40);
   }
 }
 // Saved pictures (host: /thumb/<id>.jpg) for displays with no live frame, e.g. other aircraft's.
