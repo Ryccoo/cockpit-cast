@@ -796,7 +796,10 @@ export class ClientServer {
       if (!s?.video) continue;
       s.synced = false;
       if (state === 'starting' || state === 'running') continue;
-      if (state === 'failed') s.video = false;
+      if (state === 'failed') {
+        s.video = false;
+        s.lastSeq = -1; // the picture again, also when it stands still: else the device waits for its video for ever
+      }
       if (s.videoOn) {
         s.videoOn = false;
         changed = true;

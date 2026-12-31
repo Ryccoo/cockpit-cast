@@ -1,6 +1,8 @@
 // Video encoders (video.mjs): when one keeps crashing, devices end on JPEG frames.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { ClientServer } from '../src/clientServer.mjs';
+import { FrameHub } from '../src/frameHub.mjs';
 import { VideoEncoders } from '../src/video.mjs';
 
 test('an encoder that starts and soon crashes, again and again, is given up after 5 crashes', (t) => {
@@ -89,4 +91,19 @@ test('an encoder that ran a while before crashing starts counting again', (t) =>
   for (let i = 0; i < 40; i++) mock.timers.tick(31000);
   assert.ok(starts > 6, `started ${starts} times`);
   assert.notEqual(v.state('pfd'), 'failed');
+});
+
+test('video is given up while the display stands still: the device gets the picture as JPEG again', (t) => {
+  const hub = new FrameHub(), video = { canVideo: () => true, requestKey() {}, setWanted() {} };
+  const s = new ClientServer({ port: 0, hub, getStatus: () => ({}), video, version: 'test' });
+  t.after(() => { for (const timer of [s.appsTimer, s.pingTimer, s.touchTimer, hub.liveTimer]) clearInterval(timer); });
+  const got = [], c = { id: 1, kind: 'app', subs: new Map(), ws: { readyState: 1, bufferedAmount: 0, send: (x) => got.push(Buffer.isBuffer(x) ? x.toString('latin1', 0, 4) : JSON.parse(x).type) } };
+  s.clients.add(c);
+  hub.put({ id: 'pfd', width: 8, height: 6, seq: 1, jpeg: Buffer.from('jpeg') });
+  s.onMessage(c, { type: 'subscribe', display: 'pfd', video: 'h264' });
+  s.sendVideo('pfd', { key: true, number: 1, width: 8, height: 6, data: Buffer.from('h264') });
+  assert.deepEqual(got.splice(0), ['CLF1', 'CLV1']);
+  c.subs.get('pfd').lastSentAt = 0; // (a while later)
+  s.videoState('pfd', 'failed');
+  assert.deepEqual(got, ['CLF1']);
 });
