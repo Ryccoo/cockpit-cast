@@ -6,8 +6,9 @@ import 'dart:io' show HttpClient, HttpException, HttpStatus, ProcessInfo;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show consolidateHttpClientResponseBytes, listEquals, setEquals;
+import 'package:flutter/foundation.dart' show consolidateHttpClientResponseBytes, listEquals, setEquals, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'components.dart';
@@ -198,6 +199,7 @@ class DisplayFeed extends ChangeNotifier {
   void _countFrames(int n) {
     final now = DateTime.now();
     lastFrameAt = now;
+    _wasStale = false;
     _framesInWindow += n;
     final ms = now.difference(_windowStart).inMilliseconds;
     if (ms >= 1000) {
@@ -209,6 +211,14 @@ class DisplayFeed extends ChangeNotifier {
 
   /// True when no frame has arrived for 2 s (same rule the host uses for "live").
   bool get stale => lastFrameAt == null || DateTime.now().difference(lastFrameAt!).inMilliseconds > 2000;
+  bool _wasStale = true;
+
+  /// Who shows it says that nothing comes any more. (Looked at twice a second: no frame tells it.)
+  void checkStale() {
+    if (stale == _wasStale) return;
+    _wasStale = stale;
+    if (stale) notifyListeners();
+  }
 
   @override
   void dispose() {
@@ -258,7 +268,7 @@ class HostConnection extends ChangeNotifier {
 
   /// Gauge data (smoothed); filled while [wantData] is on.
   final GaugeValues gaugeValues = GaugeValues();
-  bool _wantData = false;
+  int _wantHz = 0; // values a second asked for
   List<String> _formulas = const []; // the ones asked for with it, for components
   int dataHz = 60;
 
@@ -268,6 +278,11 @@ class HostConnection extends ChangeNotifier {
   /// Counts lost connections: what a finger holds on a component ends with the connection.
   int get drops => _drops;
   int _drops = 0;
+
+  /// The host is asked this often whether it is still there. Without that, a network that went away without a word (Wi-Fi,
+  /// a sleeping PC) leaves an old picture for ever: this side sends nothing that could fail.
+  @visibleForTesting
+  static Duration pingEvery = const Duration(seconds: 10);
 
   final Map<String, DisplayFeed> _feeds = {};
   /// Displays whose video this device could not play: JPEG frames for them until the time here, then
@@ -346,13 +361,14 @@ class HostConnection extends ChangeNotifier {
     return videoSupported && (until == null || !DateTime.now().isBefore(until));
   }
 
-  /// Turn the gauge data stream on or off. [formulas]: what components show, besides the gauges' values.
-  void wantData(bool on, [Iterable<String> formulas = const []]) {
-    final next = on ? (formulas.toSet().toList()..sort()) : const <String>[];
-    if (on == _wantData && listEquals(next, _formulas)) return;
-    _wantData = on;
+  /// Turn the gauge data stream on or off. [formulas]: what components show, besides the gauges' values. [shown] false:
+  /// nothing here shows a value. They come only now and then, enough to draw the gauges of the next page at once.
+  void wantData(bool on, [Iterable<String> formulas = const [], bool shown = true]) {
+    final next = on ? (formulas.toSet().toList()..sort()) : const <String>[], hz = !on ? 0 : shown ? dataHz : 2;
+    if (hz == _wantHz && listEquals(next, _formulas)) return;
+    _wantHz = hz;
     _formulas = next;
-    _send(on ? subscribeDataMessage(dataHz, next) : unsubscribeDataMessage());
+    _send(on ? subscribeDataMessage(hz, next) : unsubscribeDataMessage());
   }
 
   Future<Uint8List> _fetchPicture(String name) async {
@@ -399,7 +415,11 @@ class HostConnection extends ChangeNotifier {
 
   void start() {
     _closed = false;
-    _staleTick ??= Timer.periodic(const Duration(milliseconds: 500), (_) => notifyListeners());
+    _staleTick ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+      for (final id in _wanted) {
+        _feeds[id]?.checkStale();
+      }
+    });
     // Once a minute: how many frames came and were shown, per display, and the app's memory (a leak shows
     // as a number that keeps growing).
     _statsTick ??= Timer.periodic(const Duration(minutes: 1), (_) {
@@ -416,7 +436,7 @@ class HostConnection extends ChangeNotifier {
     if (_closed) return;
     state = LinkState.connecting;
     notifyListeners();
-    final ch = WebSocketChannel.connect(uri);
+    final ch = IOWebSocketChannel.connect(uri, pingInterval: pingEvery);
     _channel = ch;
     try {
       await ch.ready.timeout(const Duration(seconds: 5));
@@ -442,18 +462,19 @@ class HostConnection extends ChangeNotifier {
     for (final id in _wanted) {
       _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
-    if (_wantData) _send(subscribeDataMessage(dataHz, _formulas));
+    if (_wantHz > 0) _send(subscribeDataMessage(_wantHz, _formulas));
   }
 
   void _onMessage(dynamic data) {
     if (data is Uint8List) {
+      // (Not of a display that is no longer shown: a frame on its way then would start a decoder that nobody stops.)
       if (data.length > 3 && data[2] == 0x56) {
         final v = parseVideo(data);
-        if (v != null) feed(v.display).pushVideo(v);
+        if (v != null && _wanted.contains(v.display)) feed(v.display).pushVideo(v);
         return;
       }
       final f = parseFrame(data);
-      if (f != null) feed(f.display).push(f);
+      if (f != null && _wanted.contains(f.display)) feed(f.display).push(f);
       return;
     }
     if (data is List<int>) {
@@ -487,14 +508,12 @@ class HostConnection extends ChangeNotifier {
         AppLog.info('link', 'cockpit controls: ${canPress ? 'can press' : msg['reason'] == 'off' ? 'off on the host' : 'this device is not allowed on the host'}');
       case 'pressRefused':
         pressRefused = msg['message'] as String?;
-        pressRefusedUntil = DateTime.now().add(const Duration(seconds: 4));
-        Timer(const Duration(seconds: 4), notifyListeners);
+        pressRefusedUntil = _until(4, () => pressRefusedUntil, () => pressRefusedUntil = null);
       case 'paused':
         paused = msg['paused'] == true;
         AppLog.info('link', paused ? 'paused from the host' : 'resumed from the host');
       case 'identify':
-        identifyUntil = DateTime.now().add(Duration(seconds: (msg['seconds'] as num?)?.toInt() ?? 8));
-        Timer(Duration(seconds: (msg['seconds'] as num?)?.toInt() ?? 8), notifyListeners);
+        identifyUntil = _until((msg['seconds'] as num?)?.toInt() ?? 8, () => identifyUntil, () => identifyUntil = null);
       case 'update': // the host is installing its update: the display PCs update too
         AppLog.info('update', 'the host is installing an update');
         Updater.instance.updateFromHost();
@@ -514,6 +533,17 @@ class HostConnection extends ChangeNotifier {
         return; // gauges repaint on their own ticker; no rebuild needed
     }
     notifyListeners();
+  }
+
+  /// The time until something shows, [seconds] from now; it is taken away then, if no later one came meanwhile.
+  DateTime _until(int seconds, DateTime? Function() now, void Function() end) {
+    final time = Duration(seconds: seconds), until = DateTime.now().add(time);
+    Timer(time, () {
+      if (_closed || now() != until) return;
+      end();
+      notifyListeners();
+    });
+    return until;
   }
 
   void _closeChannel(WebSocketChannel ch) {

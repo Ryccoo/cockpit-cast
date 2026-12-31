@@ -45,6 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool searching = false;
   String? searchError;
   HostConnection? conn; // to read the host's screens and layouts while editing
+  bool _showsDisplays = false;
   List<MonitorInfo> monitors = const [];
   String? message;
 
@@ -89,7 +90,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// (Not while the displays show: they have a connection of their own, and a search can end after they opened.)
   void _connectTo(String text) {
+    if (_showsDisplays) return;
     final parts = text.trim().split(':');
     if (parts.first.isEmpty) return;
     final host = parts.first, port = parts.length > 1 ? (int.tryParse(parts[1]) ?? defaultPort) : defaultPort;
@@ -150,16 +153,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Open the windows: this one on its monitor, plus one app copy per extra window.
   Future<void> _open() async {
+    if (_showsDisplays) return; // (a second click while the first one still opens them)
+    _showsDisplays = true;
     conn?.dispose();
     conn = null;
     s.outputIndex = 0;
-    if (!s.fromCommandLine) await startExtraWindows(s);
-    await placeWindow(s.output, title: 'CockpitCast · window 1');
-    if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DisplaysScreen(settings: s)));
-    // Back from the displays: settings again, as a normal window, extra windows closed.
-    await stopExtraWindows();
-    await restoreWindow();
+    try {
+      if (!s.fromCommandLine) await startExtraWindows(s);
+      await placeWindow(s.output, title: 'CockpitCast · window 1');
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DisplaysScreen(settings: s)));
+      // Back from the displays: settings again, as a normal window, extra windows closed.
+      await stopExtraWindows();
+      await restoreWindow();
+    } finally {
+      _showsDisplays = false;
+    }
     if (mounted) {
       setState(() {});
       if (autoHost) {

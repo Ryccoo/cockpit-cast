@@ -208,7 +208,7 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
       ContentMode.displays => displays.map((id) => _nameOf(c, id) ?? id).join(', '),
       ContentMode.layout => 'layout ${layout?.name ?? o.layoutId}',
     }, screen: o.mode == ContentMode.screen ? o.screen : null);
-    c.wantData(layout != null && layout.gauges.any((g) => g.type != 'glass'), layout == null ? const [] : layoutFormulas(layout));
+    c.wantData(layout != null, layout == null ? const [] : layoutFormulas(layout), layout == null || layout.gauges.any(showsValues));
 
     Widget body;
     if (layout != null) {

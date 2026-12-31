@@ -22,18 +22,21 @@ class FoundHost {
 /// One browse pass. Returns the hosts that answered within [timeout].
 /// Throws if mDNS can't be used on this device (the UI then offers manual entry only).
 Future<List<FoundHost>> discoverHosts({Duration timeout = const Duration(seconds: 3)}) async {
-  final client = MDnsClient(rawDatagramSocketFactory: (dynamic host, int port, {bool reuseAddress = true, bool reusePort = false, int ttl = 1}) {
+  final sockets = <RawDatagramSocket>[];
+  final client = MDnsClient(rawDatagramSocketFactory: (dynamic host, int port, {bool reuseAddress = true, bool reusePort = false, int ttl = 1}) async {
     // reusePort is not supported on Windows (the default factory would throw there), but Linux and macOS
     // need it to share port 5353 with the system's own mDNS service (avahi, mDNSResponder).
-    return RawDatagramSocket.bind(host, port, reuseAddress: true, reusePort: !Platform.isWindows, ttl: ttl);
+    final socket = await RawDatagramSocket.bind(host, port, reuseAddress: true, reusePort: !Platform.isWindows, ttl: ttl);
+    sockets.add(socket);
+    return socket;
   });
-  // Only adapters with a real address: disconnected ones (169.254.x.x, e.g. unplugged Wi-Fi or
-  // Bluetooth on Windows) make joining the multicast group fail with "network location cannot be reached".
-  await client.start(
-    interfacesFactory: (type) async => (await NetworkInterface.list(type: InternetAddressType.IPv4)).where((i) => i.addresses.any((a) => !a.isLinkLocal && !a.isLoopback)),
-  );
   final found = <FoundHost>{};
   try {
+    // Only adapters with a real address: disconnected ones (169.254.x.x, e.g. unplugged Wi-Fi or
+    // Bluetooth on Windows) make joining the multicast group fail with "network location cannot be reached".
+    await client.start(
+      interfacesFactory: (type) async => (await NetworkInterface.list(type: InternetAddressType.IPv4)).where((i) => i.addresses.any((a) => !a.isLinkLocal && !a.isLoopback)),
+    );
     final ptrs = client.lookup<PtrResourceRecord>(ResourceRecordQuery.serverPointer('$mdnsService.local'), timeout: timeout);
     await for (final ptr in ptrs) {
       final instance = ptr.domainName;
@@ -46,6 +49,10 @@ Future<List<FoundHost>> discoverHosts({Duration timeout = const Duration(seconds
     }
   } finally {
     client.stop();
+    // (stop does nothing when start failed halfway, and the search is tried again every 3 seconds.)
+    for (final s in sockets) {
+      s.close();
+    }
   }
   final own = [
     for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4))
