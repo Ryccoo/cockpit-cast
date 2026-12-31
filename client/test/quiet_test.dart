@@ -25,6 +25,15 @@ Uint8List videoFrame(String display) {
   return bytes;
 }
 
+/// A JPEG picture of a display, as the host sends it (without the JPEG).
+Uint8List jpegFrame(String display) {
+  final id = ascii.encode(display), bytes = Uint8List(21 + id.length);
+  bytes.setAll(0, ascii.encode('CLF1'));
+  bytes[20] = id.length;
+  bytes.setAll(21, id);
+  return bytes;
+}
+
 /// Stands between the app and the host; [cut]: the network is gone, and nobody is told.
 class Wire {
   Wire._(this._server, int port) {
@@ -52,6 +61,18 @@ class _Counting implements Canvas {
   int calls = 0;
   @override
   dynamic noSuchMethod(Invocation i) => calls++;
+}
+
+/// Knows the airspeed that was drawn last.
+class _Drawn extends GaugeValues {
+  _Drawn(WidgetTester tester) : super(clock: () => tester.binding.clock.now().millisecondsSinceEpoch);
+  double? ias;
+  @override
+  double get(String key, [double fallback = 0]) {
+    final v = super.get(key, fallback);
+    if (key == 'ias') ias = v;
+    return v;
+  }
 }
 
 LayoutGauge item(String type, [Map<String, dynamic> options = const {}]) => LayoutGauge(id: type, type: type, x: 0, y: 0, w: 100, h: 100, options: options);
@@ -98,6 +119,7 @@ void main() {
       c.want(['pfd']);
       host.socket!.add(videoFrame('pfd'));
       host.socket!.add(videoFrame('mfd'));
+      host.socket!.add(jpegFrame('mfd'));
       c.press(['END']);
       host.send({'type': 'welcome', 'host': 'h'});
       await until(() => c.hostName == 'h');
@@ -133,6 +155,18 @@ void main() {
       expect(c.identifyUntil, isNotNull);
       await until(() => c.identifyUntil == null);
     });
+
+    test('a display whose pictures stop says so by itself, once', () async {
+      c.want(['pfd']);
+      final feed = c.feed('pfd')..lastFrameAt = DateTime.now();
+      var told = 0;
+      feed.addListener(() => told++);
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      expect(told, 0);
+      feed.lastFrameAt = DateTime.now().subtract(const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 1300));
+      expect(told, 1);
+    });
   });
 
   test('a display says once that no pictures come any more', () {
@@ -166,17 +200,33 @@ void main() {
     expect(c.calls, inInclusiveRange(5, 20));
   });
 
-  testWidgets('fewer redraws a second than the screen has frames: no frames are made between them', (tester) async {
-    final v = GaugeValues(clock: () => tester.binding.clock.now().millisecondsSinceEpoch)..setVars(['ias']);
+  // Shows an airspeed indicator for a second on a 60 Hz screen, with a new value at every frame; the frames that were made.
+  Future<int> framesAt(WidgetTester tester, int redraws, [_Drawn? values]) async {
+    final v = (values ?? _Drawn(tester))..setVars(['ias']);
     final layout = GaugeLayout(id: 'l', name: 'l', width: 100, height: 100, gauges: [item('asi')]);
-    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: LayoutView(layout: layout, values: v, redrawsPerSecond: 15)));
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: LayoutView(layout: layout, values: v, redrawsPerSecond: redraws)));
     var frames = 0;
     SchedulerBinding.instance.addPersistentFrameCallback((_) => frames++);
-    for (var ms = 0; ms < 1000; ms += 8) {
-      v.push([50 + ms / 10]);
-      await tester.pump(const Duration(milliseconds: 8));
+    for (var i = 0; i < 60; i++) {
+      v.push([50 + i.toDouble()]);
+      await tester.pump(const Duration(microseconds: 16667));
     }
-    expect(frames, inInclusiveRange(10, 20), reason: 'one for each of the 15 redraws');
+    return frames;
+  }
+
+  testWidgets('fewer redraws a second than the screen has frames: no frames are made between them', (tester) async {
+    expect(await framesAt(tester, 15), inInclusiveRange(10, 20), reason: 'one for each of the 15 redraws');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a value that comes just after a redraw is drawn, also when no other follows', (tester) async {
+    final v = _Drawn(tester);
+    await framesAt(tester, 15, v);
+    v.push([199]);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(microseconds: 16667));
+    }
+    expect(v.ias, 199);
     await tester.pumpWidget(const SizedBox());
   });
 }

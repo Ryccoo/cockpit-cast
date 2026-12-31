@@ -131,7 +131,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
       _lastRedraw = now;
       _quietFrames = 0;
       _countRound(now, true);
-      if (widget.redrawsPerSecond < 60) _rest(gap, gap);
+      if (widget.redrawsPerSecond <= 30) _rest(gap, gap); // (more: a timer is not exact enough to leave out single frames)
     } else if (++_quietFrames >= 3) {
       _ticker.stop();
     }
