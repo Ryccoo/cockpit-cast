@@ -73,8 +73,8 @@ enum Exit { kStopped = 0, kNotShared = 2, kNoEncoder = 3, kResized = 4 };
 // the sim to the next, or a new one could wait for it.
 const int kAgain = 4;
 const double kAgainMs = 75;
-const double kStillMs = 550;  // a picture so long after the last one is most likely the same: a display that stands still
-                              // is copied every 0.6 s (capture.cpp)
+const double kStillMs = 550;  // a picture so long after the last one is most likely the same, and gets one: a display that
+                              // stands still is copied every 0.6 s (capture.cpp)
 
 // ---------------- output to the host ----------------
 HANDLE g_stdout = INVALID_HANDLE_VALUE;
@@ -628,7 +628,8 @@ int wmain(int argc, wchar_t** argv) {
                 smp->AddBuffer(mb);
                 smp->SetSampleTime(sampleTime);
                 smp->SetSampleDuration(10'000'000 / fps);
-                if (keyWanted.exchange(false)) SetCodec(CODECAPI_AVEncVideoForceKeyFrame, 1);
+                const bool key = keyWanted.exchange(false);  // (somebody starts to watch)
+                if (key) SetCodec(CODECAPI_AVEncVideoForceKeyFrame, 1);
                 g_inAt[size_t(sampleTime) % 64] = NowMs();
                 HRESULT hr = g_enc.mft->ProcessInput(g_enc.inId, smp, 0);
                 if (FAILED(hr)) Log("ProcessInput failed (0x%08lx)", hr);
@@ -638,8 +639,9 @@ int wmain(int argc, wchar_t** argv) {
                     sampleTime += 10'000'000 / fps;
                     lastSeq = seq;
                     lastIn = NowMs();
-                    if (fresh) { again = lastIn - lastNew < kStillMs ? kAgain : 1; lastNew = lastIn; }
+                    if (fresh) { again = !lastNew || lastIn - lastNew < kStillMs ? kAgain : 1; lastNew = lastIn; }
                     else if (again) --again;
+                    if (key) again = kAgain;
                 }
             }
             SafeRelease(smp);
