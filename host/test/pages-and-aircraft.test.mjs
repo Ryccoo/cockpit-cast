@@ -209,6 +209,59 @@ test('another aircraft: the screens get the layouts again only when a control on
   assert.equal(sent().length, 1);
 });
 
+// ---- a gauge with other settings in other aircraft ----
+const RPM = { var: 'rpm', label: 'RPM', min: 0, max: 3500, arcs: [{ from: 2100, to: 2700, color: 'green' }] };
+const TORQUE = { var: 'torque', label: 'TORQUE', min: 0, max: 120, arcs: [{ from: 0, to: 100, color: 'green' }, { from: 100, to: 120, color: 'red' }] };
+const gauge = (id, type, options) => ({ id, type, x: 0, y: 0, w: 90, h: 90, options });
+
+test('a gauge has the settings of the loaded aircraft on the screens, else its own; the editor gets all of them', async (t) => {
+  const h = await make(t), a = h.device({ screen: '1' }), told = () => a.sent.filter((m) => m.type === 'layouts');
+  const dial = { ...RPM, also: [{ options: TORQUE, for: ['b', 'b2'] }, { options: { ...RPM, max: 3000 }, for: ['c'] }] };
+  h.layouts.on('change', () => h.s.broadcastLayouts()); // (as index.mjs does)
+  h.layouts.save(layout('panel', gauge('d', 'dial', dial), gauge('s', 'asi', {}))); // (no component on it)
+  const now = () => h.s.layoutsMessage().layouts.find((l) => l.id === 'panel').gauges;
+  assert.deepEqual(now(), [{ ...gauge('d', 'dial', RPM), own: dial }, gauge('s', 'asi', {})]);
+  a.sent.length = 0;
+  h.simValues.load('x', ['BEACON']);
+  assert.equal(told().length, 0, 'the same settings: nothing is told');
+  h.simValues.load('b', ['BEACON']);
+  assert.equal(told().length, 1);
+  assert.deepEqual(told()[0].layouts.find((l) => l.id === 'panel').gauges[0], { ...gauge('d', 'dial', TORQUE), own: dial });
+  h.simValues.load('b', ['BEACON', 'MORE']);
+  assert.equal(told().length, 1);
+  h.simValues.load('c', ['BEACON']);
+  assert.equal(now()[0].options.max, 3000);
+  h.simValues.load(null, []);
+  assert.deepEqual(now()[0].options, RPM);
+  assert.deepEqual(h.layouts.list().find((l) => l.id === 'panel').gauges[0].options, dial, 'what is saved stays as it is');
+});
+test('settings for other aircraft are saved and checked like its own; what the screens got is not saved', (t) => {
+  const dir = scratch(t), store = new LayoutStore(dir), one = { options: TORQUE, for: ['b'] };
+  const saved = (options, more) => { store.save(layout('l', { ...gauge('d', 'dial', options), ...more })); return new LayoutStore(dir).list().find((l) => l.id === 'l').gauges[0]; };
+  assert.deepEqual(saved(RPM), gauge('d', 'dial', RPM));
+  assert.deepEqual(saved({ ...RPM, also: [one] }, { own: RPM }), gauge('d', 'dial', { ...RPM, also: [one] }));
+  // For no aircraft: nothing could ever use it. Others inside others: no.
+  assert.deepEqual(saved({ ...RPM, also: [null, 5, { options: TORQUE }, { options: TORQUE, for: [' ', 7] }] }).options, RPM);
+  assert.deepEqual(saved({ ...RPM, also: [{ options: { ...TORQUE, also: [one], max: 'x', bad: { a: 1 } }, for: ['b', 'b', ' c '], more: 1 }] }).options.also, [{ options: { var: 'torque', label: 'TORQUE', min: 0, arcs: TORQUE.arcs }, for: ['b', 'c'] }]);
+  assert.deepEqual(saved({ also: [{ for: ['b'] }] }).options, { also: [{ options: {}, for: ['b'] }] });
+  for (const also of ['x', 5, {}, []]) assert.deepEqual(saved({ ...RPM, also }).options, RPM);
+  assert.equal(saved({ ...RPM, also: Array.from({ length: 20 }, (_x, i) => ({ options: RPM, for: [`n${i}`] })) }).options.also.length, MAX_ALSO);
+});
+test('a file changed by hand: a layout with damaged settings for other aircraft is left out, the others stay', (t) => {
+  for (const also of ['x', {}, [null], [{ options: TORQUE }], [{ for: ['b'] }], [{ options: TORQUE, for: 'b' }]]) {
+    const dir = scratch(t);
+    fs.writeFileSync(path.join(dir, 'layouts.json'), JSON.stringify({ layouts: [layout('bad', gauge('d', 'dial', { ...RPM, also })), layout('good', gauge('d', 'dial', { ...RPM, also: [{ options: TORQUE, for: ['b'] }] }))] }));
+    const list = new LayoutStore(dir).list(), store = new ComponentStore(dir);
+    store.setCockpit({ aircraft: 'b' });
+    assert.deepEqual([list.some((l) => l.id === 'bad'), store.expand(list).find((l) => l.id === 'good').gauges[0].options], [false, TORQUE], JSON.stringify(also));
+  }
+});
+test('a file with a layout has the settings for other aircraft too', (t) => {
+  const from = scratch(t), to = scratch(t), l = layout('panel', gauge('d', 'dial', { ...RPM, also: [{ options: TORQUE, for: ['b'] }] })), there = new LayoutStore(to);
+  new ComponentStore(to).importFile(JSON.parse(JSON.stringify(new ComponentStore(from).exportFile({ layouts: [new LayoutStore(from).validate(l)] }))), there);
+  assert.deepEqual(there.list().find((x) => x.id === 'panel').gauges, l.gauges);
+});
+
 // ---- saved, renamed, taken elsewhere ----
 test('what is for other aircraft is saved and checked; a layout without it is saved as before', (t) => {
   const dir = scratch(t), store = new LayoutStore(dir);

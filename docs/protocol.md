@@ -191,6 +191,8 @@ Client to host:
 // { "type": "component", "options": { "component": "toggle-switch", "values": { "label": "PITOT" } } }
 // A glass display in a component comes as a glass item after it, with "of": the id of the component's item. The host makes
 // these when it sends layouts; "saveLayout" leaves them out.
+// A steam gauge can have other settings in other aircraft (at most 16), each with all its options:
+// { "type": "dial", "options": { "var": "rpm", "max": 3500, "also": [ { "options": { "var": "torque", "max": 120 }, "for": ["asobo_tbm930"] } ] } }
 { "type": "resetLayouts" }
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
 { "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no picture grabs
@@ -238,6 +240,8 @@ Host to client:
   counter and one needle; without it, or with one that is not known: three needles), `turn`,
   `heading`, `vsi`, `dial` (generic: `var`, `min`, `max`, `arcs`...), `cdi` and `hsi` (`nav` 1/2, or `source`: `gps`, or `auto` for what the CDI in the
   cockpit shows; if both are there, `source` counts; one that is not known is ignored and `nav` counts), `adf`, `clock`.
+  A gauge with other settings in other aircraft comes with `options` for the loaded aircraft (without `also`), and `own`: all its
+  settings, for the editor. The host sends `layouts` again when another aircraft changes one. Screens need not know.
 - `screens` is sent on connect and whenever it changes. The host decides per screen (`host/src/screens.mjs`):
   `glass` as soon as the hook reports a primary display (PFD, MFD, EICAS...; even before it is laid out), `steam`
   once the hook has reported the cockpit's instruments, none of them glass, and the list has been stable for

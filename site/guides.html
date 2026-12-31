@@ -183,7 +183,7 @@
       <ul>
         <li><b>HSI and CDI with the GPS:</b> insert <i>HSI</i> or <i>CDI (GPS)</i>, or click a VOR gauge and change its <span class="ui">Source</span>: NAV 1, NAV 2, GPS, or <i>As in the cockpit</i>. The GPS shows the course and the needle of your flight plan or Direct-To, also while the cockpit shows a VOR. <i>As in the cockpit</i> follows the CDI key of the aircraft. In an aircraft without a GPS that the sim knows about, it shows NAV, and <i>GPS</i> shows the flight plan of the sim itself.</li>
         <li><b>Red flag:</b> the radio has no signal, or the GPS has no route.</li>
-        <li><b>Turboprops and jets:</b> dials for torque (in % or ft-lb), propeller RPM (in % or RPM), Ng, ITT, N1 and N2, for engines 1 to 4. Change the range and the colour arcs to those of your aircraft.</li>
+        <li><b>Turboprops and jets:</b> dials for torque (in % or ft-lb), propeller RPM (in % or RPM), Ng, ITT, N1 and N2, for engines 1 to 4. Change the range and the colour arcs to those of your aircraft, or give <a href="#gauge-aircraft">each aircraft its own</a>.</li>
         <li><b>Update the display app too:</b> an older one shows NAV 1 where the layout says GPS, and no HSI. A browser screen needs no update.</li>
       </ul>
       <figure><img src="images/gauges-gps-turboprop.png" alt="Two HSIs and two CDIs, each on the GPS and on NAV 1, and dials for torque, propeller RPM in %, Ng and ITT" width="1600" height="800" loading="lazy"><figcaption>Top: an HSI on the GPS and one on the ILS, then a CDI on the GPS and a VOR gauge on the ILS. Bottom: dials of a turboprop.</figcaption></figure>
@@ -195,6 +195,20 @@
         <li><b>Update the display app too:</b> an older one shows the altimeter with three needles. A browser screen needs no update.</li>
       </ul>
       <figure class="side"><img src="images/altimeter-drum.gif" alt="The altimeter with a drum climbs through 10,000 feet: the reels turn on, and the stripes make place for a 1" width="418" height="418" loading="lazy"><figcaption>A climb through 10,000 feet.</figcaption></figure>
+      <h3 id="gauge-aircraft">Colour arcs and range for each aircraft <span class="badge">Beta</span></h3>
+      <p>One layout can fit all your aircraft. A dial, the airspeed, the altimeter and the vertical speed can have other settings in each aircraft (0.6.0-beta.7).</p>
+      <ol>
+        <li>Load the aircraft, open your layout and click the gauge.</li>
+        <li>At the right, under <span class="ui">Aircraft</span>, press <span class="ui">+ Add settings for the …</span>. For an aircraft that is not loaded, choose it in the list below that button.</li>
+        <li>Change the range, <i>Numbers every</i> and the colour arcs. You can also choose another <span class="ui">Preset</span>: the same dial then shows RPM in one aircraft and torque in the other.</li>
+        <li>Press <span class="ui">Save</span>. The dial changes by itself when you load another aircraft.</li>
+      </ol>
+      <ul>
+        <li><b>All other aircraft</b> are the settings for aircraft that you added nothing for. <i>Used now</i> marks the ones for the loaded aircraft. Choose one to see and change it.</li>
+        <li><b>The airspeed</b> already takes its arcs from the aircraft. Add settings only where they are not right, or where you want another scale.</li>
+        <li><b>No updates needed:</b> your saved layouts stay as they are, and an older display app shows the right settings too.</li>
+      </ul>
+      <figure><img src="images/gauge-aircraft.gif" alt="A dial shows RPM with a green arc. Settings for another aircraft are added: the torque preset, with its own arcs. When the aircraft changes, the dial changes" width="1188" height="696" loading="lazy"><figcaption>One dial: RPM in the Cessna, torque in the TBM.</figcaption></figure>
       <h3 id="arrange">Several items at once <span class="badge">Beta</span></h3>
       <ul>
         <li><b>Select:</b> draw a box around the items. Start beside them, or on the plate or large display they lie on.
@@ -250,7 +264,7 @@
         <li><b>Find a switch by moving it:</b> move it in the cockpit, and CockpitCast knows which one it is and which positions it has.</li>
         <li><b>Or type it yourself:</b> key events, H-events, the aircraft's own variables, and small formulas for lights and gauges.</li>
         <li><b>Pages:</b> a button shows <a href="components.html#pages">another layout on the same screen</a> (0.6.0-beta.5).</li>
-        <li><b>One layout for all your aircraft:</b> a switch or a light can have <a href="components.html#other-aircraft">another control in each aircraft</a> (0.6.0-beta.5).</li>
+        <li><b>One layout for all your aircraft:</b> a switch or a light can have <a href="components.html#other-aircraft">another control in each aircraft</a> (0.6.0-beta.5), and a gauge <a href="#gauge-aircraft">its own colour arcs</a> (0.6.0-beta.7).</li>
         <li><b>Display frames:</b> 28 glass units with their keys and knobs around them, from the G1000 to the MCDU of an Airbus.</li>
       </ul>
       <p><a class="btn" href="components.html">Read the guide</a></p>

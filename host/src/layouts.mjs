@@ -13,6 +13,7 @@
 //             concentric knob (tap switches ring, drag turns it, long press pushes)
 // or 'component': one people built themselves (components.mjs), with options { component: id, values: { field: value } }, and
 // where it has other values in other aircraft also?: [{ values, for? }] and for? (public/components.js);
+// (a steam gauge can have other settings in other aircraft too: also?: [{ options, for }], options being all its settings;)
 // or parts of a bezel's look: 'panel' options { style: 'bezel' | 'frame' | 'recess', color? } (the plate, a raised
 // frame section of it, and the opening a glass item sits in) and 'label' options { text (with line breaks), size (layout
 // units), align: left | center | right, color? }. Colours are '#rrggbb'; left out: the usual one.
@@ -52,7 +53,9 @@ const patiently = (tries, f) => {
 };
 /// What the rest of the host relies on; a file changed by hand may not have it.
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-const wholeLayout = (l) => (typeof l?.id === 'string' && Array.isArray(l.gauges) && l.gauges.every((g) => isObject(g) && (g.type !== 'component' || isObject(g.options?.values))) ? l : null);
+const wholeLayout = (l) => (typeof l?.id === 'string' && Array.isArray(l.gauges) && l.gauges.every((g) => isObject(g) && (g.type === 'component' ? isObject(g.options?.values) : wholeSets(g.options?.also))) ? l : null);
+/// The settings of a gauge for other aircraft.
+const wholeSets = (also) => also === undefined || (Array.isArray(also) && also.every((a) => isObject(a?.options) && Array.isArray(a.for)));
 
 /// Also the store of components (components.mjs): what: its name in messages, key: the list's name in the file,
 /// first: the defaults of versions that did not write down which ones a PC had, whole: an entry of the file as the host
@@ -301,17 +304,22 @@ function labelOptions(o) {
 // The settings of an instrument (public/gauges.js): numbers, words, switches, pairs of numbers and coloured arcs.
 // Layouts come from other people too: nothing else gets in.
 const NUMERIC = new Set(['min', 'max', 'majorStep', 'minorStep', 'labelScale', 'decimals', 'vne', 'nav', 'from', 'to']);
-function gaugeOptions(o, _i, inner = false) {
+function settings(o, inner = false) {
   const out = {}, isNumber = (v) => v !== '' && v !== null && typeof v !== 'boolean' && Number.isFinite(Number(v));
   for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 32)) {
     if (!/^[a-z]\w{0,31}$/i.test(k)) continue;
     if (NUMERIC.has(k)) { if (!Array.isArray(v) && isNumber(v)) out[k] = Number(v); }
     else if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) out[k] = v;
     else if (typeof v === 'string') out[k] = v.slice(0, 80);
-    else if (k === 'arcs' && !inner && Array.isArray(v)) out.arcs = v.slice(0, 24).map((a) => gaugeOptions(a, 0, true));
+    else if (k === 'arcs' && !inner && Array.isArray(v)) out.arcs = v.slice(0, 24).map((a) => settings(a, true));
     else if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))) out[k] = [...v];
   }
   return out;
+}
+/// Its settings, and those for other aircraft: { ..., also?: [{ options, for }] }.
+function gaugeOptions(o) {
+  const { also: _, ...own } = settings(o), also = list16(o?.also).map((a) => ({ options: settings(a?.options), ...forAircraft(a?.for) })).filter((a) => a.for);
+  return { ...own, ...(also.length ? { also } : {}) };
 }
 
 const FIELD = /^[a-z][a-z0-9_]{0,31}$/; // the short name of a component's field
@@ -322,10 +330,14 @@ function fieldValues(o) {
 }
 /// What a component on a layout, or a control in a component, has for other aircraft: { also?, for? }.
 export const MAX_ALSO = 16;
+const list16 = (v) => (Array.isArray(v) ? v : []).slice(0, MAX_ALSO);
+function forAircraft(v) {
+  const list = [...new Set((Array.isArray(v) ? v : []).filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim().slice(0, 128)))].slice(0, 64);
+  return list.length ? { for: list } : {};
+}
 export function otherAircraft(o) {
-  const names = (v) => { const list = [...new Set((Array.isArray(v) ? v : []).filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim().slice(0, 128)))].slice(0, 64); return list.length ? { for: list } : {}; };
-  const also = (Array.isArray(o?.also) ? o.also : []).slice(0, MAX_ALSO).map((a) => ({ values: fieldValues(a?.values), ...names(a?.for) }));
-  return { ...(also.length ? { also } : {}), ...names(o?.for) };
+  const also = list16(o?.also).map((a) => ({ values: fieldValues(a?.values), ...forAircraft(a?.for) }));
+  return { ...(also.length ? { also } : {}), ...forAircraft(o?.for) };
 }
 /// All the values of a component on a layout: its own, and those for other aircraft.
 export const valuesIn = (options) => [options.values, ...(Array.isArray(options.also) ? options.also : []).map((a) => a?.values ?? {})];

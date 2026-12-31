@@ -1465,6 +1465,8 @@ const Designer = (() => {
     /// It is a frame around a display, also when none is chosen yet.
     hasDisplay: (id) => !!defOf({ component: id, values: {} })?.displays,
     list: () => lib,
+    /// What is loaded in the sim, or null.
+    get aircraft() { return loaded.aircraft; },
     get dirty() { return dirty; },
     /// Of components: those people made or changed first.
     own: (id) => readyMade[id] !== 'same',
