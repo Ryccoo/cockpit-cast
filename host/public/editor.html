@@ -2430,7 +2430,7 @@ function aircraftSets(g) {
   const { also = [] } = g.options, open = openSet(g), used = usedSet(g), here = Designer.aircraft, full = also.length >= 16;
   const free = (a) => !also.some((s) => s.for.includes(a)), rest = knownAircraft.filter((a) => a !== here && free(a)).sort((a, b) => acName(a).localeCompare(acName(b)));
   const row = (i, name) => `<div class="row tight set"><label class="chk"><input type="radio" name="aircraftSet" value="${i}" ${i === open ? 'checked' : ''}><span>${esc(name)}${here && i === used ? ' <span class="live">used now</span>' : ''}</span></label>${i ? `<button type="button" class="icon" data-setdel="${i}" title="Remove these settings">×</button>` : ''}</div>`;
-  return `<h2>Aircraft</h2><div class="hint">${also.length ? 'Each aircraft uses its own settings. Choose which ones to change below.' : here ? `Do the settings below not fit the ${esc(acName(here))}? Add others for it.` : 'The settings below are for all aircraft. One can have its own.'}</div>
+  return `<h2>Aircraft</h2><div class="hint">${also.length ? 'Each aircraft uses its own settings. Choose which ones to change below.' : here ? `Do the settings below not fit the ${esc(acName(here))}? Add others for it.` : `The settings below are for all aircraft. An aircraft can have its own: load it${rest.length ? ', or choose it here' : ''}.`}</div>
     ${also.length ? row(0, 'All other aircraft') + also.map((a, i) => row(i + 1, a.for.map(acName).join(', '))).join('') : ''}
     ${here && free(here) && !full ? `<div class="row"><button type="button" id="setHere" value="${esc(here)}">+ Add settings for the ${esc(acName(here))}</button></div>` : ''}
     ${rest.length && !full ? `<div class="row tight"><select id="setFor"><option value="">Another aircraft…</option>${rest.map((a) => `<option value="${esc(a)}">${esc(acName(a))}</option>`).join('')}</select><button type="button" id="setOther">+ Add</button></div>` : ''}
@@ -2445,7 +2445,13 @@ function wireAircraftSets(g, p, at) {
     edited();
   };
   for (const r of p.querySelectorAll('[name=aircraftSet]')) r.onchange = () => { opened = { id: g.id, at: +r.value }; renderStage(); renderProps(); renderItems(); };
-  for (const b of p.querySelectorAll('[data-setdel]')) b.onclick = () => { g.options.also.splice(+b.dataset.setdel - 1, 1); if (!g.options.also.length) delete g.options.also; opened = null; edited(); };
+  for (const b of p.querySelectorAll('[data-setdel]')) b.onclick = () => {
+    const gone = +b.dataset.setdel;
+    g.options.also.splice(gone - 1, 1);
+    if (!g.options.also.length) delete g.options.also;
+    opened = at === gone ? null : { id: g.id, at: at > gone ? at - 1 : at }; // (others stay open)
+    edited();
+  };
   if ($('setHere')) $('setHere').onclick = (e) => add(e.target.value);
   if ($('setOther')) $('setOther').onclick = () => { if ($('setFor').value) add($('setFor').value); else $('setFor').focus(); };
 }
