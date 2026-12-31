@@ -647,9 +647,14 @@
       ctx.lineWidth = 1;
       ctx.strokeStyle = 'rgba(0,0,0,0.9)';
       ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.stroke();
-      // The rim's edge catching the light, top left.
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      ctx.beginPath(); ctx.arc(cx, cy, rad - 0.5, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke();
+      // The rim's edge catching the light, top left (from 1.05 to 1.6 pi). A whole circle that shows only there: the
+      // graphics chip of an old tablet (Adreno 330) draws small open arcs with blocks of rubbish around them.
+      const edge = rad - 0.5, mid = Math.PI * 1.325, end = Math.cos(Math.PI * 0.275), x = Math.cos(mid) * edge, y = Math.sin(mid) * edge;
+      const light = ctx.createLinearGradient(cx, cy, cx + x, cy + y);
+      light.addColorStop(end, 'rgba(255,255,255,0)');
+      light.addColorStop(end, 'rgba(255,255,255,0.35)');
+      ctx.strokeStyle = light;
+      ctx.beginPath(); ctx.arc(cx, cy, edge, 0, Math.PI * 2); ctx.stroke();
     };
     if (dual) {
       knob(R, R * 0.72, state.outer || 0, 44, false);
