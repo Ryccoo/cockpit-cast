@@ -262,6 +262,9 @@ Which one is used, in this order:
 So two aircraft that both have `B:` names need no choice. Whether an aircraft has an `L:` variable, the sim does not tell:
 load that aircraft and press **Use it in the …** on the one that works there.
 
+The gauges of CockpitCast itself (a dial, the airspeed, the altimeter, the vertical speed) can have other settings in each aircraft
+too, for example the range and the colour arcs: click the gauge and press **+ Add settings for the …**.
+
 One control can have 16 of these. A panel or switch that is completely different in an aircraft is better on a layout of its own:
 **Screens** has a column for each aircraft.
 

@@ -1379,7 +1379,11 @@ const Designer = (() => {
   const known = (c, { values, also, for: names }, f, v) => { const use = { also, for: names }; knownFor(use, f, v, c, values); return use; };
   /// Shows the settings of a component on a layout in box. options(): what the layout says; set({ field: value, ... }, { also, for }).
   function layoutForm(box, options, set) {
-    const c = lib.find((x) => x.id === options().component), put = (values, use) => { set(values, use); layoutForm(box, options, set); };
+    const c = lib.find((x) => x.id === options().component), put = (values, use) => {
+      set(values, use);
+      // (The settings were made again while a person chose something in a window: not in this box any more.)
+      if (box.isConnected) layoutForm(box, options, set); else window.dispatchEvent(new Event('componentschanged'));
+    };
     if (!c) return patchKids(box, [h('div', { class: 'hint' }, 'This component is not here any more.')]);
     const { values } = options(), fill = fillWith(c, values);
     patchKids(box, [...c.fields.map((f) => fieldRow(f, fieldInput(f, values?.[f.id] ?? f.value, (v, all) => put(GOES.includes(f.kind) ? controlValues(c, options, f, v, all) : { [f.id]: v === undefined ? '' : String(v), ...(f.kind === 'display' ? C.unitOf(c.fields.map((x) => ({ ...x, value: options().values?.[x.id] ?? x.value })), v) : {}) }, known(c, options(), f, v)), fill))),
@@ -1465,6 +1469,8 @@ const Designer = (() => {
     /// It is a frame around a display, also when none is chosen yet.
     hasDisplay: (id) => !!defOf({ component: id, values: {} })?.displays,
     list: () => lib,
+    /// What is loaded in the sim, or null.
+    get aircraft() { return loaded.aircraft; },
     get dirty() { return dirty; },
     /// Of components: those people made or changed first.
     own: (id) => readyMade[id] !== 'same',

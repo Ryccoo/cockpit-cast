@@ -17,7 +17,7 @@ import { compile } from './values.mjs';
 import { parseEvent } from './control.mjs';
 import { makeLog } from './log.mjs';
 
-const { resolve, formulas, eventWith, cockpitOf, place: placeIn } = globalThis.CockpitComponents;
+const { resolve, gaugeIn, formulas, eventWith, cockpitOf, place: placeIn } = globalThis.CockpitComponents;
 const KIT = globalThis.CockpitKit;
 const log = makeLog('components');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'components.json');
@@ -254,14 +254,16 @@ export class ComponentStore extends LayoutStore {
   }
 
   /// Layouts as screens get them: each component item with the component itself, its fields filled in, and after it the
-  /// glass displays in it (of: the item they belong to; layouts.mjs never keeps those).
+  /// glass displays in it (of: the item they belong to; layouts.mjs never keeps those); each gauge with its settings for the
+  /// loaded aircraft.
   expand(layouts) {
     return layouts.map((as) => {
-      if (!as.gauges.some((g) => g.type === 'component')) return as;
+      if (!as.gauges.some((g) => g.type === 'component' || g.options?.also)) return as;
       const l = this.named(as); // (the layouts could not be written when a field got another name)
       let left = MAX_LAYOUT, more = MAX_DISPLAYS;
       return { ...l, gauges: l.gauges.flatMap((g) => {
-        if (g.type !== 'component') return g;
+        // (own: all its settings, for the editor.)
+        if (g.type !== 'component') return g.options?.also ? { ...g, options: gaugeIn(g, this.cockpit.aircraft), own: g.options } : g;
         const { def, size, displays = [] } = this.drawnAs(g.options, l);
         left -= size;
         const item = { ...g, options: { ...g.options, def: left < 0 ? null : def } };

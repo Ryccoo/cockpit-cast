@@ -404,6 +404,9 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     ITT for turboprops, and N1 and N2 for jets. They are drawn the same way the client draws them.
     The altimeter has two looks: three needles, or the drum and one needle of jets, with the pressure in MB and IN HG.
     A CDI and an HSI show NAV 1, NAV 2, the GPS (flight plan or Direct-To), or what the CDI in the cockpit shows.
+    A dial, the airspeed, the altimeter and the vertical speed can have **other settings in each aircraft**: click the gauge
+    and press **+ Add settings for the …**. The range, the colour arcs and even the value then follow the aircraft: one dial can
+    show RPM in a Cessna and torque in a turboprop.
     **Demo** animates them with a built-in flight; **Live** uses sim data.
   - **Glass displays:** every display seen on this computer, grouped by aircraft (a display used by
     several aircraft shows under each). While the sim runs, the loaded aircraft's displays come first,
@@ -466,7 +469,8 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   settings for the loaded aircraft; *Preview* in Screens goes there.
 
 Airspeed arcs come from the sim (stall speeds, Vne). The sim has no values for Vfe and Vno: these come from
-aircraft profiles in `host/defaults/aircraft.json` and are estimated when an aircraft is not listed.
+aircraft profiles in `host/defaults/aircraft.json` and are estimated when an aircraft is not listed. The arcs of other dials
+are those you give them, for all aircraft or for one.
 
 ## Components: your own switches, levers and gauges
 
