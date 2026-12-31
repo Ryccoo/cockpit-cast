@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createCanvas } from '@napi-rs/canvas';
 
 const window = {};
 new Function('window', fs.readFileSync(new URL('../public/gauges.js', import.meta.url), 'utf8'))(window);
@@ -206,6 +207,27 @@ test('the altimeter with a drum: the counter reads the height, and turns on like
   assert.equal(reads(100000), '/ 0 0 00');
   assert.equal(reads(-260), 'NEG 0 2 60');
   assert.equal(reads(-0.3), '/ 0 0 00~', 'at sea level, where the sim is never quite still');
+});
+/// Is the picture of a gauge bright at a point? (From the middle of a picture of 400 by 400.)
+function bright(type, options, values) {
+  const c = createCanvas(400, 400).getContext('2d');
+  redraw(c, 400, 400, { type, options }, { V: { live: true, get: (k, fb = 0) => values[k] ?? fb, knows: () => true } }, {});
+  const px = c.getImageData(0, 0, 400, 400).data;
+  return (x, y) => px[((200 + y) * 400 + 200 + x) * 4 + 1] > 120;
+}
+test('the altimeter with a drum: the needle, the numbers around, the stripes and NEG', () => {
+  // KEEP IN SYNC with client/test/gauge_render_test.dart (the same points)
+  const at = { 4250: [118, 0], 4500: [0, 118], 4750: [-118, 0] }; // between the numbers, where the face is dark
+  for (const [alt, [x, y]] of Object.entries(at)) for (const other of Object.keys(at)) assert.equal(bright('altimeter', { style: 'drum' }, { alt: +other })(x, y), other === alt, `the needle at ${other} feet, seen at ${x},${y}`);
+  const [, x, y] = altimeter(4500, { style: 'drum' }).find((t) => t[0] === '5' && t[2] > 100);
+  assert.deepEqual([Math.round(x), Math.round(y)], [0, 141], 'the 5 is at the bottom');
+  // Bright points in the first reel, above the middle, where NEG does not reach: some of 68 for the stripes.
+  const marks = (alt) => { const b = bright('altimeter', { style: 'drum' }, { alt }); let n = 0; for (let py = -74; py <= -68; py += 2) for (let px = -100; px <= -68; px += 2) if (b(px, py)) n++; return n; };
+  assert.ok(marks(4500) >= 10 && marks(4500) <= 50, `${marks(4500)}`);
+  assert.equal(marks(-260), 0);
+});
+test('the other needles are as thick near the middle as they were', () => {
+  assert.ok(bright('vsi', {}, { vs: 0 })(-60, 4), 'a vertical speed of 0 points to the left');
 });
 test('the altimeter with a drum: the pressure in both units; without that setting the three needles stay', () => {
   const texts = (options, baro) => altimeter(4500, options, baro).map((t) => t[0]);

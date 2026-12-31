@@ -54,6 +54,15 @@ Future<void> _compare(ui.Image img, String ref, String name) async {
   refImg.dispose();
 }
 
+/// Notes the images that are drawn: which, which part of it, and where.
+class _Images implements ui.Canvas {
+  final drawn = <(ui.Image, ui.Rect, ui.Rect)>[];
+  @override
+  void drawImageRect(ui.Image image, ui.Rect src, ui.Rect dst, ui.Paint paint) => drawn.add((image, src, dst));
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 void main() {
   final out = Platform.environment['GAUGE_PNG_DIR'];
   final ref = Platform.environment['GAUGE_PNG_REF'];
@@ -82,6 +91,58 @@ void main() {
       expect(g.stale, isFalse, reason: '$key $value');
     }
     g.dispose();
+  });
+
+  test('the altimeter with a drum shows the right number in the middle of each reel, at any size', () async {
+    final v = GaugeValues()..setVars(const ['alt', 'baro']), g = makeGauge('altimeter', v, const {'style': 'drum'}, ChangeNotifier())!;
+    for (final size in [173.3, 400.0, 1080.0]) {
+      for (final alt in [0.0, 950.0, 985.0, 12340.0, 19985.0, 34020.0, 99999.0]) {
+        v
+          ..push([alt, 29.92])
+          ..push([alt, 29.92]);
+        g.paint(ui.Canvas(ui.PictureRecorder()), ui.Size(size, size)); // (sets the size)
+        final c = _Images(), reels = altimeterReels(alt);
+        g.drawDynamic(c);
+        for (final (i, x, count, pitch) in [(0, -84.0, 10, 52.0), (1, -37.0, 10, 52.0), (2, 10.0, 10, 52.0), (3, 71.0, 5, 40.0)]) {
+          final (image, from, to) = c.drawn.singleWhere((d) => (d.$3.center.dx - x).abs() < 0.01 && (d.$3.height - 80).abs() < 0.01);
+          expect(to.center.dy, closeTo(-54, 0.01));
+          expect(count + 1.5 - from.center.dy / g.pxPerUnit / pitch, closeTo(reels[i], 1e-6), reason: '$alt, reel $i, size $size');
+          expect([from.top >= 0, from.bottom <= image.height], [true, true], reason: 'inside the image');
+        }
+      }
+    }
+  });
+
+  test('the altimeter with a drum: the needle, the stripes and NEG', () async {
+    Future<bool Function(double x, double y)> bright(double alt) async {
+      final v = GaugeValues()..setVars(const ['alt', 'baro'])..push([alt, 29.92])..push([alt, 29.92]), rec = ui.PictureRecorder();
+      makeGauge('altimeter', v, const {'style': 'drum'}, ChangeNotifier())!.paint(ui.Canvas(rec), const ui.Size(400, 400));
+      final px = (await (await rec.endRecording().toImage(400, 400)).toByteData())!;
+      return (x, y) => px.getUint8(((200 + y).round() * 400 + (200 + x).round()) * 4 + 1) > 120;
+    }
+
+    // Once round in 1000 feet. (Between the numbers, where the face is dark.)
+    for (final (alt, x, y) in [(4250.0, 118.0, 0.0), (4500.0, 0.0, 118.0), (4750.0, -118.0, 0.0)]) {
+      for (final other in [4250.0, 4500.0, 4750.0]) {
+        expect((await bright(other))(x, y), other == alt, reason: 'the needle at $other feet, seen at $x,$y');
+      }
+    }
+    // Bright points in the first reel, above the middle, where NEG does not reach: some of 68 for the stripes.
+    // KEEP IN SYNC with host/test/gauges.test.mjs (the same points)
+    Future<int> marks(double alt) async {
+      final b = await bright(alt);
+      return [for (var y = -74.0; y <= -68; y += 2) for (var x = -100.0; x <= -68; x += 2) if (b(x, y)) 1].length;
+    }
+    expect(await marks(4500), inInclusiveRange(10, 50));
+    expect(await marks(-260), 0);
+  });
+
+  test('without data yet: every gauge is drawn once, not again and again', () async {
+    for (final (type, options) in [for (final t in types) (t, const <String, dynamic>{}), ('altimeter', const <String, dynamic>{'style': 'drum'})]) {
+      final g = makeGauge(type, GaugeValues()..setVars(vars), options, ChangeNotifier())!; // (the host told the names, and no values)
+      await _paint(g);
+      expect(g.stale, isFalse, reason: '$type $options');
+    }
   });
 
   test('the reels of a counter stand at the height, and turn on like those of an aircraft', () {

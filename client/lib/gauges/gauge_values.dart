@@ -85,15 +85,19 @@ class GaugeValues extends ChangeNotifier {
   /// True when data arrived in the last 2 s.
   bool get live => _cur != null && _now() - _curAt < 2000;
 
-  double get(String key, [double fallback = 0]) {
-    final v = peek(key, fallback);
+  /// What a gauge shows for a value that nobody has told yet, where that is not 0. In one place: [GaugePainter.stale]
+  /// must find the same value as the drawing did.
+  static const _untold = {'baro': 29.92};
+
+  double get(String key) {
+    final v = peek(key);
     _reads?[key] = v;
     return v;
   }
 
   /// [get] without recording the read (for checking whether a drawn value has changed).
-  double peek(String key, [double fallback = 0]) {
-    final (from: a, to: b, share: f) = between(key, fallback);
+  double peek(String key) {
+    final (from: a, to: b, share: f) = between(key);
     if (_angular.contains(key)) {
       var d = (b - a) % 360;
       if (d > 180) d -= 360;
@@ -104,7 +108,7 @@ class GaugeValues extends ChangeNotifier {
   }
 
   /// The last value the host told, not one on the way to it: for what is in one state or another.
-  double raw(String key, [double fallback = 0]) => between(key, fallback).to;
+  double raw(String key) => between(key).to;
 
   /// Values the sim does not know (the host's `dataErrors`).
   Set<String> unknown = {};
@@ -113,10 +117,10 @@ class GaugeValues extends ChangeNotifier {
   double? told(String key) => unknown.contains(key) ? null : _at(_cur, key);
 
   /// The two samples that drawing is between now, and how far (0-1) it is from the first to the second.
-  ({double from, double to, double share}) between(String key, [double fallback = 0]) {
+  ({double from, double to, double share}) between(String key) {
     final to = _at(_cur, key);
     if (to == null) {
-      final v = _refs[key] ?? fallback;
+      final v = _refs[key] ?? _untold[key] ?? 0;
       return (from: v, to: v, share: 1);
     }
     final span = (_curAt - _prevAt).clamp(1, 250);

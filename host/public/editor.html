@@ -2241,7 +2241,7 @@ function renderInsert() {
   for (const [t, n] of Object.entries(TYPES)) {
     if (t === 'dial') continue;
     if (hit(n, 'steam gauge', ALSO[t])) card(steamBox, n, t === 'hsi' ? 'GPS or NAV' : '', { type: t, options: { cdi: { nav: 1 }, hsi: { source: 'auto' } }[t] ?? {} });
-    if (t === 'altimeter' && hit(DRUM, 'steam gauge jet airliner counter', ALSO[t])) card(steamBox, DRUM, 'jets: a counter and one needle', { type: t, options: { style: 'drum' } });
+    if (t === 'altimeter' && hit(DRUM, 'steam gauge', 'altimeter drum altimeter', 'jets airliner counter', ALSO[t])) card(steamBox, DRUM, 'jets: a counter and one needle', { type: t, options: { style: 'drum' } });
     if (t === 'cdi' && hit('VOR / ILS 2', ALSO.cdi)) card(steamBox, 'VOR / ILS 2', '', { type: t, options: { nav: 2 } });
     if (t === 'cdi' && hit('CDI (GPS)', 'steam gauge', ALSO.cdi)) card(steamBox, 'CDI (GPS)', '', { type: t, options: { source: 'gps' } });
   }

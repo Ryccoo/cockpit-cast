@@ -185,7 +185,7 @@
     // The next number comes from above.
     const reel = (at, pitch, draw) => { for (let i = Math.floor(at) - 1; i <= Math.floor(at) + 2; i++) draw(i, REEL_Y + (at - i) * pitch); };
     const digits = (x) => (i, y) => text(c, String((i + 10) % 10), x, y, 60);
-    if (Math.round(alt) < 0) text(c, 'NEG', -84, REEL_Y, 20);
+    if (alt < -0.5) text(c, 'NEG', -84, REEL_Y, 20);
     else reel(tenThousands, 52, (i, y) => ((i + 10) % 10 ? digits(-84)(i, y) : stripes(c, -84, y))); // (below 10,000 feet: no digit)
     reel(thousands, 52, digits(-37)); reel(hundreds, 52, digits(10));
     reel(last, 40, (i, y) => text(c, `${(i + 5) % 5 * 2}0`.slice(-2), 71, y, 46));

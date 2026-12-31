@@ -269,7 +269,7 @@ class AltimeterGauge extends GaugePainter {
   @override
   void drawDynamic(Canvas c) {
     final alt = values.get('alt');
-    final baro = values.get('baro', 29.92).toStringAsFixed(2);
+    final baro = values.get('baro').toStringAsFixed(2);
     sprite(c, 'kollsman', const Rect.fromLTWH(64, -16, 76, 32), tag: baro, (c) {
       c.clipRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(64, -16, 76, 32), const Radius.circular(3)));
       c.drawRect(const Rect.fromLTWH(64, -16, 76, 32), Paint()..color = const Color(0xFFE9E6DC));
@@ -325,7 +325,7 @@ class DrumAltimeterGauge extends GaugePainter {
 
   @override
   void drawDynamic(Canvas c) {
-    final alt = values.get('alt'), baro = values.get('baro', 29.92);
+    final alt = values.get('alt'), baro = values.get('baro');
     for (final (x, s) in [(-73.0, '${(baro * 33.8639).round()}'), (73.0, baro.toStringAsFixed(2))]) {
       final box = Rect.fromLTWH(x - 38, 58, 76, 30);
       sprite(c, 'baro$x', box, tag: s, (c) {
@@ -335,7 +335,7 @@ class DrumAltimeterGauge extends GaugePainter {
     }
     void digit(Canvas c, int i) => drawText(c, '${i % 10}', Offset.zero, 60);
     final [tenThousands, thousands, hundreds, last] = altimeterReels(alt);
-    if (alt.round() < 0) {
+    if (alt < -0.5) {
       drawText(c, 'NEG', Offset(-84, window.center.dy), 20);
     } else {
       _reel(c, 'tenThousands', -84, 46, tenThousands, 10, 52, (c, i) => i % 10 == 0 ? _stripes(c) : digit(c, i)); // (below 10,000 feet: no digit)
