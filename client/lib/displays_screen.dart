@@ -132,6 +132,13 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
     }
   }
 
+  /// The same for a display in a layout; null when the picture it has is still right: the host sends one that stands
+  /// still (as JPEG; video goes on) only once, and says that the display is live.
+  String? _layoutWaitsFor(HostConnection c, String id) {
+    final still = c.state == LinkState.connected && !c.feed(id).showingVideo && c.displays.any((d) => d.id == id && d.live);
+    return still ? null : _waitingText(c);
+  }
+
   bool _useRow(BoxConstraints c, int n) {
     switch (o.split) {
       case SplitLayout.row:
@@ -212,7 +219,7 @@ class _DisplaysScreenState extends State<DisplaysScreen> {
 
     Widget body;
     if (layout != null) {
-      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), onPress: c.press, onHold: c.hold, onRelease: c.release, pictures: c.pictures, drops: c.drops, canPress: c.canPress, takesTouch: c.takesTouch, onTouch: c.touch, onZoom: c.zoom, knobs: s.knobs, redrawsPerSecond: s.gaugeFps);
+      body = LayoutView(key: ValueKey(layout.id), layout: layout, values: c.gaugeValues, feedFor: c.feed, nameFor: (id) => _nameOf(c, id), waitingFor: (id) => _layoutWaitsFor(c, id), onPress: c.press, onHold: c.hold, onRelease: c.release, pictures: c.pictures, drops: c.drops, canPress: c.canPress, takesTouch: c.takesTouch, onTouch: c.touch, onZoom: c.zoom, knobs: s.knobs, redrawsPerSecond: s.gaugeFps);
     } else if (displays.isNotEmpty) {
       body = LayoutBuilder(builder: (context, box) {
         final views = [
