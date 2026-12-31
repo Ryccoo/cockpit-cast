@@ -61,6 +61,7 @@ function open() {
   g.window = g; g.globalThis = g;
   for (const [name, code] of SCRIPTS) vm.runInContext(code, g, { filename: name });
   w.document = document; w.page = page;
+  w.raw = (formula) => vm.runInContext('V', g).raw(formula);
   w.say = (m) => w.sockets.at(-1).onmessage({ data: JSON.stringify(m) });
   w.pass = (ms) => {
     for (const end = w.now + ms; w.now < end;) {
@@ -145,7 +146,9 @@ test('shown again after a time without values: no moment of NO DATA before they 
   w.document.hidden = false; w.document.fire('visibilitychange');
   w.canvases()[0].getContext('2d').fillText = (s) => texts.push(s);
   w.pass(100); assert.deepEqual(texts, [], 'nothing is drawn yet');
+  assert.equal(w.raw('rpm'), null, 'and a touch does not count on from what was true a minute ago');
   w.say({ type: 'data', v: [51] }); w.pass(34);
+  assert.equal(w.raw('rpm'), 51);
   assert.ok(texts.length && !texts.includes('NO DATA'), String(texts));
   w.pass(3000); assert.ok(texts.includes('NO DATA'), 'but it says so when none come any more');
   // And none come at all (no flight): after a second.

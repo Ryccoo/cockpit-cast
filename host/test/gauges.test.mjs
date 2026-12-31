@@ -170,6 +170,7 @@ test('no signal or no route: a red flag, and the HSI has no deviation bar and no
     assert.equal(bars(fills('hsi', { source: 'gps' }, off)), 1, 'only the tail of the course pointer');
     assert.equal(count(fills('hsi', { source: 'gps' }, off), magenta), 1, 'only its head, no diamond');
   }
+  assert.ok(fills('cdi', { nav: 3 }, {}).includes(`rect ${red}`), 'a radio that does not exist, from a layout made by hand');
   assert.equal(bars(fills('hsi', { source: 'gps' }, {})), 2);
   assert.equal(count(fills('hsi', { source: 'gps' }, {}), magenta), 2);
   assert.ok(![...fills('hsi', { source: 'gps' }, {}), ...fills('cdi', { source: 'gps' }, {})].some((f) => f.includes(red)));

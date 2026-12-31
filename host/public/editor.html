@@ -909,7 +909,7 @@ function savedPicture(id) {
 /// Lets go of the saved pictures that only the Insert window showed: each is 3 MB or more, and there can be hundreds.
 function forgetPictures() {
   if (insertOpen()) return;
-  const used = new Set([...drawList, ...previewList].flatMap(({ g }) => displaysOn(g)).concat(Designer.displays));
+  const used = new Set([...drawList, ...previewList].flatMap(({ g }) => displaysOn(g)).concat(Designer.displays, Designer.waiting));
   for (const [id, s] of Object.entries(savedPics)) if (!used.has(id) && !s.loading) { s.bmp?.close?.(); delete savedPics[id]; }
 }
 /// The picture to draw: the live frame, else the saved one. The Insert window shows the saved ones: it costs the sim nothing.
@@ -2884,7 +2884,11 @@ setTab({ '#trouble': 'help', '#trouble-hook': 'addon', '#preview': 'status' }[lo
 connect();
 // A hidden tab (minimised, another tab in front) costs the sim nothing: previews and the catalog's
 // picture grabs stop, and start again when the tab is shown.
+// (The values stop as well. They are not old when the tab is back: new ones are on their way.)
+let wereLive = false;
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) wereLive = performance.now() - latestAt < 2000;
+  else if (wereLive) latestAt = performance.now();
   send({ type: document.hidden ? 'unsubscribeCatalog' : 'subscribeCatalog' });
   watchAgain();
   updateAppsSub();

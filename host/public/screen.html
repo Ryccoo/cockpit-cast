@@ -102,8 +102,8 @@ const V = {
     if (latest && i !== undefined) return latest[i] ?? 0;
     return k in refs ? refs[k] : fb;
   },
-  // The last one told (the app glides between two); null when nobody knows it.
-  raw(k) { return latest && k in varIndex && !(k in unknown) ? latest[varIndex[k]] : null; },
+  // The last one told (the app glides between two); null when nobody knows it (or not yet, after a time without values).
+  raw(k) { return latest && latestAt >= valuesFrom && k in varIndex && !(k in unknown) ? latest[varIndex[k]] : null; },
   knows(k) { return k in varIndex; },
   get live() { return latest !== null && performance.now() - latestAt < 2000; },
 };

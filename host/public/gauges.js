@@ -305,7 +305,6 @@
     if (o.source === 'gps' || (o.source === 'auto' && V.get('gpsDrives') > 0.5)) return 'gps';
     return `nav${o.source === 'auto' ? (Math.round(V.get('navSelected')) === 2 ? 2 : 1) : Math.round(opt(o, 'nav', 1))}`;
   }
-  const SOURCES = ['nav1', 'nav2', 'gps'];
   /// 1: to, 2: from, 0: no signal or no route (the red flag).
   const toFrom = (V, src) => (V.get(`${src}HasNav`) < 0.5 ? 0 : Math.round(V.get(`${src}ToFrom`)));
   /// A needle's place, from -1 to 1 (the sim says -127 to 127). Above 0: the course is to the right, the glide path is below.
@@ -313,7 +312,7 @@
 
   // (The card stands still while the course does. The source is not a value, but it says which course and what word.)
   const cdiFace = (c, o, v) => {
-    const src = SOURCES.find((s) => `${s}Obs` in v);
+    const src = Object.keys(v)[0].slice(0, -3);
     c.strokeStyle = C.white; c.lineWidth = 2.5;
     for (let i = -5; i <= 5; i++) {
       if (!i) continue;

@@ -1466,6 +1466,8 @@ const Designer = (() => {
     /// The glass displays in a component on a layout, and in the one being built: their ids.
     displaysOf: (options) => (defOf(options)?.displays ?? []).map((p) => p.display),
     get displays() { return (drawn?.displays ?? []).map((p) => p.display); },
+    /// The displays whose picture a card still waits for.
+    get waiting() { return thumbs.filter((t) => !t.done).flatMap((t) => (t.def.displays ?? []).map((p) => p.display)); },
     /// It is a frame around a display, also when none is chosen yet.
     hasDisplay: (id) => !!defOf({ component: id, values: {} })?.displays,
     list: () => lib,
