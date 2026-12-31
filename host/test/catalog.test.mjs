@@ -42,7 +42,7 @@ test('a display without a picture gets one by itself, once its page is a few sec
   const { catalog, wanted, tick, frame, onDisk } = setup(t, ['pfd', 'mfd'], ['mfd']);
   catalog.setViewers(1);
   assert.deepEqual(wanted(), []);
-  tick(10);
+  tick(20);
   assert.deepEqual([...catalog.wanted()], [['pfd', 0.5]], 'below 1: it takes turns, and takes no display from a screen');
   await frame('pfd', BLANK);
   assert.deepEqual([wanted(), catalog.thumbFile('pfd')], [[], null], 'still dark');
@@ -54,6 +54,31 @@ test('a display without a picture gets one by itself, once its page is a few sec
   assert.deepEqual(wanted(), []);
   assert.equal(onDisk('pfd'), PICTURE);
   assert.ok(catalog.build().displays.pfd.thumbAt);
+  assert.deepEqual([catalog.build().taking, catalog.build().missed], [0, []], 'nobody asked: the button says nothing of it');
+});
+
+test('a display without a picture that sends nothing: asked for a minute in ten, and the button is not in its way', async (t) => {
+  const { catalog, wanted, tick, frame } = setup(t, ['pfd', 'cdu'], ['pfd']);
+  catalog.setViewers(1);
+  let asked = 0;
+  for (let s = 0; s < 3600; s++) {
+    tick(1);
+    asked += wanted().length;
+    assert.equal(catalog.build().taking, 0);
+  }
+  assert.ok(asked > 60 && asked < 460, `asked for ${asked} of 3600 s`);
+  catalog.refresh(); // the person can still ask
+  assert.equal(catalog.build().taking, 2);
+  await frame('pfd');
+  tick(70);
+  assert.deepEqual([wanted(), catalog.build().taking, catalog.build().missed], [[], 0, ['cdu']], 'and is told which gave none');
+  catalog.refresh();
+  assert.deepEqual(catalog.build().missed, []);
+  await frame('cdu');
+  tick(70);
+  assert.deepEqual(catalog.build().missed, ['pfd']);
+  catalog.setViewers(0);
+  assert.deepEqual(catalog.build().missed, [], 'not said again to the next editor');
 });
 
 test('with a picture of each, an open editor captures nothing, however long', (t) => {
@@ -129,7 +154,7 @@ test('a display that a screen shows: a new picture at most once a minute, and th
   catalog.hook.emit('status');
   await frame('pfd');
   assert.equal(catalog.thumbFile('pfd'), null, 'the page is new: often still loading');
-  tick(6);
+  tick(16);
   await frame('pfd');
   assert.equal(onDisk('pfd'), PICTURE);
   tick(1);

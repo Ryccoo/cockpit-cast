@@ -295,7 +295,8 @@ $('diagInst').addEventListener('click', async (ev) => {
     error = 'CockpitCast is not reachable';
   }
   await loadInstruments();
-  if (error) $('diagInst').insertAdjacentHTML('afterbegin', `<p class="bad" role="alert">That did not work: ${esc(error)}.</p>`);
+  $('diagInstSay').textContent = `That did not work: ${error}.`;
+  $('diagInstSay').hidden = !error;
 });
 $('diagInstRefresh').onclick = loadInstruments;
 

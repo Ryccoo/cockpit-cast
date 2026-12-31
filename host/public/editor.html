@@ -318,7 +318,7 @@
   #insert details.grp[open] > summary::before { content: '\25BE'; }
   #insert details.grp > summary .an { font-weight: 600; }
   #insert details.grp > summary .am { color: var(--muted); font-size: 12px; }
-  #insert details.grp > summary button { margin-left: auto; }
+  #picturesSay { margin-left: auto; }
   #insert details.grp > .cards { padding: 0 12px 12px; }
   #insert details.grp.now { border-color: var(--accent); }
   .insertbtn { width: 100%; padding: 10px; font-weight: 600; }
@@ -482,6 +482,7 @@
       <summary>Glass displays in this cockpit <span id="diagInstAc" class="sub" style="font-weight:400"></span></summary>
       <div class="hint">The instruments MSFS draws on their own page in the loaded aircraft. Each becomes a display you can put on a screen. <b>Primary</b> displays (PFD, MFD, EICAS...) make it a glass cockpit, and <i>Automatic</i> shows them in order, PFD first.
         <button id="diagInstRefresh" class="icon" style="margin-left:6px">Refresh</button></div>
+      <p class="bad" id="diagInstSay" role="alert" hidden></p>
       <div id="diagInst"><p class="hint">Loading…</p></div>
     </details>
   </div>
@@ -2297,7 +2298,7 @@ function renderGlassCatalog(box, card, hit, filter) {
     el.ontoggle = () => { if (!filter) openGroups.set(name, el.open); drawAll(insertList); };
     box.appendChild(el);
     if (now) {
-      el.firstChild.insertAdjacentHTML('beforeend', '<button type="button" class="icon" id="btnPictures" title="Takes a new picture of each display in the loaded aircraft"></button>');
+      el.firstChild.insertAdjacentHTML('beforeend', '<span class="am" id="picturesSay" role="status"></span><button type="button" class="icon" id="btnPictures" title="Takes a new picture of each display in the loaded aircraft"></button>');
       $('btnPictures').onclick = (e) => { e.preventDefault(); if (send({ type: 'refreshPictures' })) showTaking(true); };
       showTaking();
     }
@@ -2330,10 +2331,11 @@ function renderGlassCatalog(box, card, hit, filter) {
   if (filter && !box.querySelector('details')) note('No display matches.');
 }
 
-/// The button for new pictures of the loaded aircraft's displays: how many are still to come.
+/// The button for new pictures of the loaded aircraft's displays: how many are still to come, and which gave none.
 function showTaking(asked = false) {
-  const b = $('btnPictures'), n = catalog?.taking ?? 0;
+  const b = $('btnPictures'), n = catalog?.taking ?? 0, none = asked || n ? [] : catalog?.missed ?? [];
   if (!b) return;
+  $('picturesSay').textContent = !none.length ? '' : none.length > 1 ? `No new picture of ${none.length} displays. Are they switched on?` : `No new picture of ${displayNames[none[0]] || none[0]}. Is it switched on?`;
   b.disabled = asked || n > 0;
   b.textContent = n ? `Taking pictures: ${n} to go` : asked ? 'Taking pictures…' : 'Refresh pictures';
 }

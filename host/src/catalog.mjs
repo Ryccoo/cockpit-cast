@@ -17,9 +17,13 @@ import { makeLog } from './log.mjs';
 
 const log = makeLog('catalog');
 const SAVE_EVERY_MS = 60_000;
-const SETTLE_MS = 5_000; // skip the first seconds of a page in the sim: its displays are often still loading
-const RETRY_MS = 60_000; // a display without a picture that was dark or gave nothing: looked at again after this
+// Skip the first seconds of a page in the sim: its display is often still loading, and copies of one instrument
+// get a display each only some seconds after they appear (instruments.mjs).
+const SETTLE_MS = 15_000;
 const GIVE_UP_MS = 60_000; // all displays of a big cockpit take turns meanwhile (captureConfig.mjs)
+// A display without a picture is looked at again by itself: sooner when it was dark, later when nothing came.
+const DARK_MS = 60_000;
+const SILENT_MS = 10 * 60_000;
 const TAKE_FPS = 0.5; // below 1: they take the turns of previews, and screens and devices keep their displays
 
 export class DisplayCatalog extends EventEmitter {
@@ -34,8 +38,9 @@ export class DisplayCatalog extends EventEmitter {
     this.since = new Map(); // id -> ms since when the loaded cockpit has it
     this.saving = new Set();
     this.timer = null;
-    this.taking = new Map(); // id -> ms since when a new picture is wanted
-    this.tried = new Map(); // id -> ms of the last try
+    this.taking = new Map(); // id -> { at: ms since when a new picture is wanted, asked: a person wants it }
+    this.again = new Map(); // id -> ms: before this, not looked at again by itself
+    this.missed = new Set(); // ids of which a person asked for a picture and got none
     this.viewers = 0; // editors subscribed to the catalog
     this.sweepTimer = setInterval(() => this.sweep(), 5_000);
     try {
@@ -86,7 +91,7 @@ export class DisplayCatalog extends EventEmitter {
     const jpeg = d.frame.subarray(21 + Buffer.byteLength(d.id, 'ascii'));
     // A tiny JPEG is an (almost) blank picture: a display still booting or switched off. Keep the
     // previous picture. (A booting G1000 PFD: 13 KB at 1024x768; showing: 100+ KB.)
-    if (jpeg.length < (d.width * d.height) / 40) return this.taken(d.id);
+    if (jpeg.length < (d.width * d.height) / 40) return this.noPicture(d.id, DARK_MS);
     const file = path.join(this.dir, `${d.id}.jpg`);
     const first = !this.thumbAt.has(d.id);
     this.saving.add(d.id);
@@ -95,15 +100,20 @@ export class DisplayCatalog extends EventEmitter {
       .then(() => fs.promises.rename(`${file}.tmp`, file))
       .then(() => {
         this.thumbAt.set(d.id, now);
+        this.missed.delete(d.id);
         if (first || taking) this.changed();
-        this.taken(d.id);
+        if (this.taking.delete(d.id)) this.emit('wanted');
       })
       .catch((e) => log.warn(`cannot save picture of ${d.id}: ${e.message}`))
       .finally(() => this.saving.delete(d.id));
   }
 
-  taken(id) {
-    if (!this.taking.delete(id)) return;
+  /// A display that gave none: dark, or nothing came.
+  noPicture(id, wait) {
+    if (!this.taking.has(id)) return;
+    if (this.taking.get(id).asked) this.missed.add(id);
+    this.taking.delete(id);
+    this.again.set(id, Date.now() + wait);
     this.emit('wanted');
     this.changed();
   }
@@ -117,6 +127,7 @@ export class DisplayCatalog extends EventEmitter {
   setViewers(n) {
     if (n === this.viewers) return;
     this.viewers = n;
+    if (!n) this.missed.clear();
     this.sweep();
   }
 
@@ -126,26 +137,29 @@ export class DisplayCatalog extends EventEmitter {
 
   /// New pictures of all displays in the loaded cockpit: a person asked for them.
   refresh() {
+    this.missed.clear();
     this.sweep(this.hook.present());
     this.last = null; // the editor waits for an answer, also when all displays are dark
     this.changed();
   }
 
-  /// Looks which pictures are to be taken. ask: displays to take one of now.
+  /// Looks which pictures are to be taken. ask: displays that a person wants one of now.
   sweep(ask = new Set()) {
-    const now = Date.now(), present = this.hook.present(), before = [...this.taking.keys()].join();
+    const now = Date.now(), present = this.hook.present(), before = JSON.stringify([...this.taking]);
     for (const id of this.since.keys()) if (!present.has(id)) this.since.delete(id);
     for (const id of present) if (!this.since.has(id)) this.since.set(id, now);
-    for (const [id, at] of this.taking) if (!this.viewers || !present.has(id) || !this.registry.get(id) || now - at > GIVE_UP_MS) this.taking.delete(id);
+    for (const [id, { at }] of this.taking) {
+      if (!this.viewers || !present.has(id) || !this.registry.get(id)) this.taking.delete(id);
+      else if (now - at > GIVE_UP_MS) this.noPicture(id, SILENT_MS);
+    }
     if (this.viewers)
       for (const id of present) {
-        if (this.taking.has(id) || !this.registry.get(id)) continue;
-        const missing = !this.thumbAt.has(id) && this.settled(id, now) && now - (this.tried.get(id) ?? 0) >= RETRY_MS;
-        if (!missing && !ask.has(id)) continue;
-        this.tried.set(id, now);
-        this.taking.set(id, now);
+        if (!this.registry.get(id)) continue;
+        const missing = !this.thumbAt.has(id) && this.settled(id, now) && now >= (this.again.get(id) ?? 0);
+        if (ask.has(id)) this.taking.set(id, { at: now, asked: true });
+        else if (missing && !this.taking.has(id)) this.taking.set(id, { at: now, asked: false });
       }
-    if ([...this.taking.keys()].join() === before) return;
+    if (JSON.stringify([...this.taking]) === before) return;
     this.emit('wanted');
     this.changed();
   }
@@ -166,7 +180,7 @@ export class DisplayCatalog extends EventEmitter {
 
   /// {
   ///   simRunning, aircraft (loaded now, or null), present: [ids in the loaded cockpit],
-  ///   taking: how many displays wait for a new picture,
+  ///   taking: how many pictures that a person asked for are still to come, missed: [ids that gave none],
   ///   aircraftList: [{ name, lastSeen, displays: [ids] }] (most recently flown first),
   ///   displays: { id: { name, primary, size, builtIn, thumbAt, aircraft: [names] } }
   /// }
@@ -206,6 +220,6 @@ export class DisplayCatalog extends EventEmitter {
       .filter((a) => a.displays.length)
       .sort((a, b) => (b.lastSeen ?? '').localeCompare(a.lastSeen ?? '') || a.name.localeCompare(b.name));
     for (const a of aircraftList) for (const id of a.displays) displays[id].aircraft.push(a.name);
-    return { simRunning: !!s.connected, aircraft: current, present: present.filter((id) => displays[id]), taking: this.taking.size, aircraftList, displays };
+    return { simRunning: !!s.connected, aircraft: current, present: present.filter((id) => displays[id]), taking: [...this.taking.values()].filter((t) => t.asked).length, missed: present.filter((id) => this.missed.has(id)), aircraftList, displays };
   }
 }

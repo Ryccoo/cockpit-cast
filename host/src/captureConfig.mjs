@@ -98,7 +98,7 @@ export class CaptureConfig extends EventEmitter {
     const previews = all.filter(preview);
     const free = Math.max(0, MAX - full.length);
     if (previews.length <= free) {
-      this.turn.ids = [];
+      Object.assign(this.turn, { ids: [], had: new Set(), restUntil: 0 }); // the next round starts at once
       this.schedule(0);
       const others = all.filter((d) => !shown(d) && !preview(d) && present.has(d.id));
       return [...full, ...previews, ...others].slice(0, MAX);
