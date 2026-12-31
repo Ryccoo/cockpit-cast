@@ -63,14 +63,18 @@ class _Counting implements Canvas {
   dynamic noSuchMethod(Invocation i) => calls++;
 }
 
-/// Knows the airspeed that was drawn last.
+/// Knows the airspeed that was drawn last, and how often one was.
 class _Drawn extends GaugeValues {
   _Drawn(WidgetTester tester) : super(clock: () => tester.binding.clock.now().millisecondsSinceEpoch);
   double? ias;
+  int times = 0;
   @override
   double get(String key, [double fallback = 0]) {
     final v = super.get(key, fallback);
-    if (key == 'ias') ias = v;
+    if (key == 'ias') {
+      ias = v;
+      times++;
+    }
     return v;
   }
 }
@@ -217,6 +221,15 @@ void main() {
   testWidgets('fewer redraws a second than the screen has frames: no frames are made between them', (tester) async {
     expect(await framesAt(tester, 15), inInclusiveRange(10, 20), reason: 'one for each of the 15 redraws');
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('never more redraws than the limit, and not many fewer', (tester) async {
+    for (final limit in [10, 15, 20, 30]) {
+      final v = _Drawn(tester);
+      await framesAt(tester, limit, v);
+      expect(v.times, inInclusiveRange(limit * 0.6, limit + 2), reason: 'limit $limit');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a value that comes just after a redraw is drawn, also when no other follows', (tester) async {

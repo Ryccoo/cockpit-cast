@@ -199,6 +199,7 @@ class DisplayFeed extends ChangeNotifier {
   void _countFrames(int n) {
     final now = DateTime.now();
     lastFrameAt = now;
+    _wasStale = false;
     _framesInWindow += n;
     final ms = now.difference(_windowStart).inMilliseconds;
     if (ms >= 1000) {

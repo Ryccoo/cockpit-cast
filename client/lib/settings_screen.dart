@@ -153,6 +153,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Open the windows: this one on its monitor, plus one app copy per extra window.
   Future<void> _open() async {
+    if (_showsDisplays) return; // (a second click while the first one still opens them)
     _showsDisplays = true;
     conn?.dispose();
     conn = null;
