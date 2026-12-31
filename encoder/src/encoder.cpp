@@ -69,8 +69,12 @@ double NowMs() {
 #define CHECK(x, what) do { HRESULT hr_ = (x); if (FAILED(hr_)) { Log("%s failed (0x%08lx)", what, hr_); return false; } } while (0)
 
 enum Exit { kStopped = 0, kNotShared = 2, kNoEncoder = 3, kResized = 4 };
-// How often a picture is encoded again when no new one follows it: about 0.15 s at 30 fps.
+// How often a picture is encoded again when no new one follows it, and how long after it: longer than from one picture of
+// the sim to the next, or a new one could wait for it.
 const int kAgain = 4;
+const double kAgainMs = 75;
+const double kStillMs = 550;  // a picture so long after the last one is most likely the same: a display that stands still
+                              // is copied every 0.6 s (capture.cpp)
 
 // ---------------- output to the host ----------------
 HANDLE g_stdout = INVALID_HANDLE_VALUE;
@@ -609,7 +613,7 @@ int wmain(int argc, wchar_t** argv) {
         // and at a constant bitrate the first one after a big change is coarse. A new one never waits for those.
         const double now = NowMs();
         const bool fresh = seq != lastSeq && now - lastNew >= interval * 0.8;
-        const bool same = seq == lastSeq && now - lastIn >= interval * 0.8 && (keyWanted || ((again > 0 || !started) && now - lastNew >= interval * 1.5));
+        const bool same = seq == lastSeq && now - lastIn >= interval * 0.8 && (keyWanted || ((again > 0 || !started) && now - lastNew >= (std::max)(interval * 1.5, kAgainMs)));
         if (needs > 0 && (fresh || same) && (pattern || slot >= 0)) {
             idle = false;
             if (pattern) DrawTestPattern(int(seq));
@@ -634,7 +638,7 @@ int wmain(int argc, wchar_t** argv) {
                     sampleTime += 10'000'000 / fps;
                     lastSeq = seq;
                     lastIn = NowMs();
-                    if (fresh) { lastNew = lastIn; again = kAgain; }
+                    if (fresh) { again = lastIn - lastNew < kStillMs ? kAgain : 1; lastNew = lastIn; }
                     else if (again) --again;
                 }
             }

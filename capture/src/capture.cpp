@@ -350,6 +350,9 @@ void ApplyConfig(const CaptureConfig& c) {
     g_noEntry = false;
     for (auto& d : g_displays) {
         d->wasEnabled = Active(d->cfg);
+        // Who starts to watch it gets a picture at once, also of a display that stands still.
+        if (!d->cfg.enabled) d->copied.Again();
+        if (!d->cfg.local) d->localCopied.Again();
         d->cfg.enabled = false;
         d->cfg.local = false;
     }
@@ -795,12 +798,13 @@ bool IsDue(const Tracked& t, const LastCopy& last, double fps, double nowSec) {
     if (t.draws && t.draws == last.draws) return nowSec - std::max(last.sec, last.same) >= std::max(kStillSec, 1.0 / fps);
     if (t.drawnSec >= from) return true;
     // Drawn too soon after the last copy: the next drawing is better. If none comes when one should, it was the last.
-    return nowSec - t.drawnSec > std::min(t.gapSec * 1.25, 1.0 / fps);
+    return nowSec - t.drawnSec > std::min(t.gapSec, 1.0 / fps) * 1.25;
 }
 
 void NoteCopy(const Tracked& t, LastCopy& last, double fps, double nowSec) {
-    if (t.draws && t.draws == last.draws) last.same = nowSec;
-    else last = {t.draws, nowSec, std::max(last.next, nowSec) + 1.0 / fps};
+    const double next = std::max(last.next, nowSec) + 1.0 / fps;
+    if (t.draws && t.draws == last.draws) last.same = nowSec, last.next = next;
+    else last = {t.draws, nowSec, next};
 }
 
 // Copy each due local display into a free slot: not the newest (the viewer may be about to draw it),
@@ -1139,7 +1143,7 @@ void RunFrame() {
         bool busy = g_probePending;
         for (auto& d : g_displays) {
             for (Slot& s : d->slots)
-                if (s.state == Slot::Copying || (s.state == Slot::Encoding && !s.done)) busy = true;
+                if (s.state == Slot::Copying || s.state == Slot::Copied || (s.state == Slot::Encoding && !s.done)) busy = true;
             for (auto& sh : d->share)
                 if (sh.copying) busy = true;
         }
@@ -1202,7 +1206,6 @@ void RunFrame() {
     if (wantProbe) {
         RecordProbe(cmd->list, recheck);
         g_probeRechecks = recheck;
-        for (Tracked& t : g_tracked) t.lastUseFence = nextFence;
     }
     int copies = 0;
     bool ok = RecordCaptures(cmd->list, nowSec, nextFence, copies);
@@ -1223,6 +1226,7 @@ void RunFrame() {
     g_fenceValue = nextFence;
     cmd->fence = nextFence;
     if (wantProbe) {
+        for (Tracked& t : g_tracked) t.lastUseFence = nextFence;
         g_probePending = true;
         g_probeFence = nextFence;
         g_lastProbeMs = now;
@@ -1298,7 +1302,7 @@ void NoteDrawn(UINT count, ID3D12CommandList* const* lists) {
         if (it != g_seen.end()) {
             SeenInfo& s = it->second;
             ++s.draws;
-            s.gapSec = now - s.drawnSec;
+            if (now > s.drawnSec) s.gapSec = now - s.drawnSec;  // (else two of these lists drew it)
             s.drawnSec = now;
             if (now >= s.wantedSec) g_drawn = true;
         }
