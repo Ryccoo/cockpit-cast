@@ -205,7 +205,8 @@ export class ClientServer {
       if (!file) return void res.writeHead(404).end('not found');
       fs.readFile(file, (err, data) => {
         if (err) return void res.writeHead(404).end('not found');
-        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' });
+        // (?t= says when it was taken: that picture never changes, so the browser may keep it.)
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': url.searchParams.has('t') ? 'max-age=31536000, immutable' : 'no-cache' });
         res.end(data);
       });
       return;
@@ -375,7 +376,7 @@ export class ClientServer {
       case 'subscribe': {
         const id = String(msg.display ?? '');
         if (!id) return this.send(c, { type: 'error', message: 'subscribe needs "display"' });
-        // Down to 0.2 fps: the editor's insert window previews every display slowly.
+        // Down to 0.2 fps: a slow preview.
         const maxFps = clamp(Number(msg.maxFps) || 30, 0.2, 60);
         const prev = c.subs.get(id);
         if (prev) clearTimeout(prev.timer);
@@ -422,6 +423,9 @@ export class ClientServer {
         c.catalog = true;
         this.catalogViewersChanged();
         this.send(c, { type: 'catalog', ...this.catalog.build() });
+        break;
+      case 'refreshPictures': // the button in the Insert window
+        if (c.catalog) this.catalog.refresh();
         break;
       case 'unsubscribeCatalog':
         c.catalog = false;

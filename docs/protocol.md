@@ -159,7 +159,7 @@ Host to client:
   A connection holds at most 10 controls (`hold`). Any other refusal is
   answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
   would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
-- `maxFps` is 0.2-60 (0.2: one picture every 5 s, for previews); the host never sends a display faster than that to that client. Default 30. Subscriptions also drive capture: a display nobody subscribes to is not captured.
+- `maxFps` is 0.2-60 (0.2: one picture every 5 s); the host never sends a display faster than that to that client. Default 30. Subscriptions also drive capture: a display nobody subscribes to is not captured.
 
 ### Gauge data, layouts and screens (steam gauges; same connection)
 
@@ -186,7 +186,7 @@ Client to host:
 // "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }; a line break ("\n") in the text starts a new
 // line. Both take "color": "#5d7382", optional (a plate or frame is drawn a little lighter at the top and darker below)
 // crop is a fraction of the picture (omitted = all of it); fit is contain | cover | fill. Clients subscribe
-// to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).
+// to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (one picture every 5 s).
 // "component": something people built themselves (see "Components"); values: its fields on this layout.
 // { "type": "component", "options": { "component": "toggle-switch", "values": { "label": "PITOT" } } }
 // A glass display in a component comes as a glass item after it, with "of": the id of the component's item. The host makes
@@ -195,7 +195,8 @@ Client to host:
 // { "type": "dial", "options": { "var": "rpm", "max": 3500, "also": [ { "options": { "var": "torque", "max": 120 }, "for": ["asobo_tbm930"] } ] } }
 { "type": "resetLayouts" }
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
-{ "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no picture grabs
+{ "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no pictures taken
+{ "type": "refreshPictures" }    // take a new picture of each display in the loaded cockpit (while subscribed to the catalog)
 { "type": "subscribeApps" }      // the monitor: connected apps, now and every 2 s ("apps" below)
 { "type": "unsubscribeApps" }
 { "type": "appAction", "id": 3, "action": "pause" }   // or "resume", "identify", and from the sim PC only
@@ -222,7 +223,7 @@ Host to client:
   "localMonitors": [], "localState": "on", "localOnTop": true,
   "localKnobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // local screens (screen.html)
 { "type": "layoutSaved", "id": "six-pack" }
-{ "type": "catalog", "simRunning": true, "aircraft": "asobo_sr22_g3x", "present": ["g3x-pfd-1", "gtn750"],
+{ "type": "catalog", "simRunning": true, "aircraft": "asobo_sr22_g3x", "present": ["g3x-pfd-1", "gtn750"], "taking": 0,
   "aircraftList": [ { "name": "asobo_sr22_g3x", "lastSeen": "2026-11-25T13:20:30Z", "displays": ["g3x-pfd-1", "gtn750"] },
                     { "name": "carenado_pa34", "lastSeen": "2026-11-10T11:00:00Z", "displays": ["gtn750"] } ],
   "displays": { "gtn750": { "name": "GTN750", "primary": false, "size": "800x600", "builtIn": false,
@@ -230,7 +231,7 @@ Host to client:
 ```
 
 - `apps` (only after `subscribeApps`): `{ "type": "apps", "list": [ { "id", "name", "window", "kind" ("app" or "settings"), "shows", "address", "version", "platform", "paused", "displays", "gauges", "fps", "connectedSec", "canPause", "control" } ], "apps": 2, "paused": 1, "pages": 1 }`. A paused app gets no frames and no gauge data, and counts for nothing in what is captured or read from the sim; the host tells it `{ "type": "paused", "paused": true }` (and `false` on resume) and remembers the pause by device and window in `paused-apps.json`. `identify` sends the app `{ "type": "identify", "seconds": 8 }`: it shows its name on screen. `control`: whether that device may press cockpit controls (null: not an app, or one too old to send a `deviceId`); kept in `control.json` with Settings' switch.
-- `catalog` (only after `subscribeCatalog`): `aircraft` is the loaded aircraft while the sim runs, else null; `present` the displays in its cockpit; `aircraftList` every aircraft seen with its displays, most recently flown first (from the instrument log and the learned displays). `thumbAt` is when the saved picture was taken (null: none yet); fetch it from `/thumb/<id>.jpg`.
+- `catalog` (only after `subscribeCatalog`): `aircraft` is the loaded aircraft while the sim runs, else null; `present` the displays in its cockpit; `taking` how many of them wait for a new picture (`refreshPictures`, or a display that had none); `aircraftList` every aircraft seen with its displays, most recently flown first (from the instrument log and the learned displays). `thumbAt` is when the saved picture was taken (null: none yet); fetch it from `/thumb/<id>.jpg`.
 
 - `dataVars` comes once after `subscribeData`; every `data` message has the values in that order (keys and
   SimConnect names: `host/src/simvars.mjs`; `rpm2` to `rpm4` and the like are engines 2 to 4). Read-only. The host reads SimConnect every visual frame only

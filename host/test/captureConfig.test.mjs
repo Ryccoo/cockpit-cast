@@ -1,5 +1,5 @@
 // What capture.dll is asked for (host/src/captureConfig.mjs): at most 16 displays. Screens and devices
-// always get theirs; previews (the editor's Insert window, below 1 fps) that do not fit take turns.
+// always get theirs; previews (the catalog's pictures, below 1 fps) that do not fit take turns.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CaptureConfig } from '../src/captureConfig.mjs';

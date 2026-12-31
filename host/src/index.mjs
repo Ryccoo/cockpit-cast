@@ -100,7 +100,7 @@ hook.on('status', () => {
   captureConfig.update();
   hub.setTouch(hook.touchIds());
 });
-hub.on('frame', (d) => captureConfig.frameSeen(d.id)); // previews taking turns move on
+for (const event of ['frame', 'same']) hub.on(event, (d) => captureConfig.frameSeen(d.id)); // previews taking turns move on
 // Cockpit brightness: the sim dims a 3D screen by a light level (0 to "full"), not the picture we capture.
 // The level goes with the square of the G1000's own setting (30% in its setup menu: about 0.16 of 2), so
 // the setting is sqrt(level / full). Screens multiply the picture by it, but never below MIN_BRIGHTNESS:
@@ -115,7 +115,7 @@ hook.on('brightness', (raw) => {
   }
   hub.setBrightness(levels);
 });
-// What capture.dll captures: what clients watch, plus short grabs for the catalog's saved pictures.
+// What capture.dll captures: what clients watch, plus for a moment what the catalog takes a picture of.
 let clientWanted = new Map();
 function pushWanted() {
   const w = new Map(clientWanted);

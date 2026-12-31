@@ -205,6 +205,11 @@ bool EncoderSubmit(const EncodeJob& job) {
     return true;
 }
 
+void EncoderForget() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    for (auto& [id, st] : g_state) st.lastHash = 0;
+}
+
 void EncoderTakeMismatch(int display, int& mismatches) {
     std::lock_guard<std::mutex> lock(g_mutex);
     auto it = g_mismatchByIndex.find(display);

@@ -135,6 +135,7 @@ void ConnectionThread() {
             continue;
         }
         loggedWaiting = false;
+        EncoderForget();
         {
             std::lock_guard<std::mutex> lock(g_qMutex);
             g_pipe = h;

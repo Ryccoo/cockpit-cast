@@ -7,7 +7,7 @@
 //   - video (video.mjs): displays devices watch as video; the encoder reads the same shared GPU textures
 // Emits 'change' with the new config whenever the result changes.
 //
-// Previews (asked for below 1 fps: the editor's Insert window, the catalog's saved pictures) that do not
+// Previews (asked for below 1 fps: the catalog's saved pictures of the displays, catalog.mjs) that do not
 // all fit next to the displays screens and devices show take turns: a batch of them, as many as there are
 // free slots, until each has sent a picture (frameSeen) or BATCH_MS passed; then the next batch; after the
 // last one a pause of REST_MS, then from the start. The A330 alone has 20 displays.
@@ -78,7 +78,7 @@ export class CaptureConfig extends EventEmitter {
           // Expected texture size, if the hook reported it: lets the DLL prefer the right candidate.
           texture: l?.texture ?? null,
           enabled: fps !== undefined,
-          // May be below 1: editor previews ask for one picture every 5 s (0.2).
+          // May be below 1 (previews).
           maxFps: fps === undefined ? 0 : Math.max(0.1, Math.round(Math.min(this.turn.ids.includes(d.id) ? Math.max(fps, BATCH_FPS) : fps, cfg.maxCaptureFps) * 10) / 10),
           local: this.local.has(d.id) || this.video.has(d.id),
           localFps: Math.max(this.local.get(d.id) ?? 0, this.video.get(d.id) ?? 0),
@@ -140,7 +140,7 @@ export class CaptureConfig extends EventEmitter {
     return previews.filter((d) => t.ids.includes(d.id));
   }
 
-  /// A picture of a display arrived from capture.dll.
+  /// A picture of a display arrived from capture.dll, or its word that the last one is still right.
   frameSeen(id) {
     if (!this.turn.ids.includes(id) || this.turn.seen.has(id)) return;
     this.turn.seen.add(id);
