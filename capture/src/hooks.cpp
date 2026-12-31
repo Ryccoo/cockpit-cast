@@ -56,12 +56,12 @@ void Guarded(const char* where, F&& f) {
 
 // ---- hooks ----
 void STDMETHODCALLTYPE HookExecuteCommandLists(ID3D12CommandQueue* q, UINT n, ID3D12CommandList* const* lists) {
-    Guarded("ExecuteCommandLists", [&] { OnExecuteCommandLists(q); });
     g_origExecuteCommandLists(q, n, (void* const*)lists);
+    Guarded("ExecuteCommandLists", [&] { OnExecuteCommandLists(q, n, lists); });
 }
 
 void STDMETHODCALLTYPE HookResourceBarrier(ID3D12GraphicsCommandList* list, UINT n, const D3D12_RESOURCE_BARRIER* b) {
-    Guarded("ResourceBarrier", [&] { OnResourceBarrier(n, b); });
+    Guarded("ResourceBarrier", [&] { OnResourceBarrier(list, n, b); });
     g_origResourceBarrier(list, n, b);
 }
 
@@ -92,6 +92,8 @@ void SafeRelease(T*& p) {
 }
 
 }  // namespace
+
+void GuardedCall(const char* where, void (*f)()) { Guarded(where, f); }
 
 bool InstallHooks() {
     ID3D12Device* device = nullptr;

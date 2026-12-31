@@ -34,6 +34,12 @@ done is under [How we work](#how-we-work); how to drive the real sim yourself is
   changes: zero. On a canvas in the browser it counts every command, also one that draws nothing (`setTransform`,
   `save`, a colour): Chrome keeps them all until the canvas is drawn, which once took all memory of a tablet in 18
   minutes. What stays the same under something that moves is kept as a picture (`CockpitGauges.under`).
+- **VERY IMPORTANT: speed and little delay come before everything else.** No change may make the way from the sim's
+  drawing to the screen longer, or cost the sim, the host or a device more work. No timer or poll of ours decides when
+  a picture goes on: the thing that made it does (the sim drew it, the graphics card finished the copy, the frame came
+  in). A change on that way is measured before and after, in the real sim: from the drawing to the finished copy
+  (about 8 ms in the C172 and the A330), pictures per second, and the time in the sim's own thread (`runFrameMsAvg` in
+  `/api/status`, under 0.1 ms).
 - **All code is our own; dependencies have open licences** compatible with GPL-3.0 (list new ones in
   `installer/THIRD-PARTY-NOTICES.txt`). Do not copy code, files, names or references from other
   products, add-ons or projects into the repository.

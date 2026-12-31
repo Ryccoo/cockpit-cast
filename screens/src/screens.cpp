@@ -851,6 +851,24 @@ std::wstring WaitingLine(const Screen& s, bool share) {
     return L"Waiting for the " + Wide(d);
 }
 
+// The sim's textures use memory on the graphics card for as long as anybody has them open: closes those that no screen
+// shows any more (another aircraft, another display chosen, the sim closed).
+void LetGoOfTextures(bool share) {
+    bool any = false;
+    for (auto it = g_opened.begin(); it != g_opened.end();) {
+        bool shown = false;
+        for (auto& s : g_screens) shown = shown || (share && s && s->page.empty() && !s->display.empty() && FindEntry(s->display) == it->first);
+        if (shown && it->second.gen == g_share->displays[it->first].gen) {
+            ++it;
+            continue;
+        }
+        it->second.Release();
+        it = g_opened.erase(it);
+        any = true;
+    }
+    if (any) g_ctx->Flush();  // Direct3D frees them at the next one
+}
+
 // One pass over all screens: draw those with a new frame (or a new size). Returns false: recreate the device.
 bool Tick() {
     bool share = ShareOk();
@@ -919,6 +937,7 @@ bool Tick() {
         s.dirty = false;
         ++s.frames;
     }
+    LetGoOfTextures(share);
     return true;
 }
 

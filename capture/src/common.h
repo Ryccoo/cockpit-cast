@@ -71,13 +71,15 @@ void PipeSendStats(const std::string& json);
 
 // ---- hooks (hooks.cpp) ----
 bool InstallHooks();
+void GuardedCall(const char* where, void (*f)());  // an exception in f switches capture off, and the sim goes on
 
 // ---- capture engine (capture.cpp) ----
 struct ID3D12CommandQueue;
 struct ID3D12GraphicsCommandList;
+struct ID3D12CommandList;
 struct D3D12_RESOURCE_BARRIER;
-void OnExecuteCommandLists(ID3D12CommandQueue* queue);
-void OnResourceBarrier(UINT count, const D3D12_RESOURCE_BARRIER* barriers);
+void OnExecuteCommandLists(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists);
+void OnResourceBarrier(ID3D12GraphicsCommandList* list, UINT count, const D3D12_RESOURCE_BARRIER* barriers);
 void StatsTick();  // called about every 2 s from the pipe thread
 
 // The original ExecuteCommandLists, so our own submissions skip our hook.
@@ -100,7 +102,7 @@ void EncoderStart(int threads);
 bool EncoderSubmit(const EncodeJob& job);  // false when the queue is full
 void EncoderForget();                      // a new host: send it each display's picture, also one that did not change
 // Per display: the encoder reports marker mismatches here; the engine re-probes.
-void EncoderTakeMismatch(int display, int& mismatches);
+void EncoderTakeMismatch(int display, int& mismatches, bool& unsent);  // unsent: a picture was lost on its way to the host
 struct EncoderStats {
     uint64_t frames = 0, unchanged = 0, mismatches = 0, dropped = 0, failed = 0;
     double encodeMsAvg = 0;

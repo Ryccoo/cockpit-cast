@@ -1,8 +1,9 @@
 // panel-sim: a stand-in for MSFS when testing capture.dll.
 // Renders, every frame, with plain D3D12 clears:
 //   - "PFD" texture 1024x768 RGBA8 with the pfd marker pixels at (0,0),(1,0) and a moving pattern;
-//   - "MFD" texture 1024x768 BGRA8 with the mfd marker pixels, changing only once a second
-//     (exercises the unchanged-frame path and the BGRA byte order);
+//   - "MFD" texture 1024x768 BGRA8 with the mfd marker pixels, drawn only when it changes, once a second, in a command
+//     list of its own that goes to the graphics card a frame later (exercises the BGRA byte order, and that a display
+//     is copied when its drawing was sent, not when it was recorded);
 //   - two decoy render targets without markers (must never be matched);
 // and presents a small window. Panel textures go PIXEL_SHADER_RESOURCE -> RENDER_TARGET -> back, as
 // in a real renderer.
@@ -157,6 +158,14 @@ int main() {
     ID3D12GraphicsCommandList* list;
     CHECK(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, nullptr, IID_PPV_ARGS(&list)));
     list->Close();
+    // The MFD's own list, and whether it waits to be sent.
+    ID3D12CommandAllocator* mfdAlloc;
+    CHECK(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&mfdAlloc)));
+    ID3D12GraphicsCommandList* mfdList;
+    CHECK(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, mfdAlloc, nullptr, IID_PPV_ARGS(&mfdList)));
+    mfdList->Close();
+    bool mfdWaits = false;
+    double mfdDrawn = -1;
     ID3D12Fence* fence;
     CHECK(dev->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
     HANDLE fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -178,19 +187,31 @@ int main() {
         QueryPerformanceCounter(&t);
         double sec = double(t.QuadPart - t0.QuadPart) / double(freq.QuadPart);
 
+        const bool sendMfd = mfdWaits;  // recorded in the frame before
+        const bool drawMfd = !sendMfd && std::floor(sec) != mfdDrawn;
         CHECK(alloc->Reset());
         CHECK(list->Reset(alloc, nullptr));
-        D3D12_RESOURCE_BARRIER toRt[4];
-        for (int i = 0; i < 2; ++i) toRt[i] = Transition(panels[i].tex, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        for (int i = 0; i < 2; ++i) toRt[2 + i] = Transition(decoys[i], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        list->ResourceBarrier(4, toRt);
+        if (drawMfd) {
+            CHECK(mfdAlloc->Reset());
+            CHECK(mfdList->Reset(mfdAlloc, nullptr));
+            mfdDrawn = std::floor(sec);
+        }
+        mfdWaits = drawMfd;
+        D3D12_RESOURCE_BARRIER toRt[3] = {Transition(panels[0].tex, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET)};
+        for (int i = 0; i < 2; ++i) toRt[1 + i] = Transition(decoys[i], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        list->ResourceBarrier(3, toRt);
 
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < (drawMfd ? 2 : 1); ++i) {
             Panel& p = panels[i];
+            ID3D12GraphicsCommandList* const to = i == 0 ? list : mfdList;
+            if (i == 1) {
+                D3D12_RESOURCE_BARRIER b = Transition(p.tex, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                to->ResourceBarrier(1, &b);
+            }
             // PFD animates every frame; MFD only changes once a second.
             double tt = i == 0 ? sec : std::floor(sec);
             float bg[4] = {0.05f, 0.10f + 0.05f * float(i), 0.20f + 0.10f * float(std::sin(tt * 0.7) * 0.5 + 0.5), 1.0f};
-            list->ClearRenderTargetView(p.rtv, bg, 0, nullptr);
+            to->ClearRenderTargetView(p.rtv, bg, 0, nullptr);
             // A moving vertical bar and a horizontal band, so motion is visible in the stream.
             LONG x = LONG((std::sin(tt * 1.3) * 0.5 + 0.5) * (p.w - 80));
             LONG y = LONG((std::cos(tt * 0.9) * 0.5 + 0.5) * (p.h - 40));
@@ -198,29 +219,34 @@ int main() {
             D3D12_RECT band{0, y, LONG(p.w), y + 40};
             float white[4] = {0.9f, 0.9f, 0.9f, 1.0f};
             float yellow[4] = {1.0f, 0.83f, 0.0f, 1.0f};
-            list->ClearRenderTargetView(p.rtv, white, 1, &bar);
-            list->ClearRenderTargetView(p.rtv, yellow, 1, &band);
+            to->ClearRenderTargetView(p.rtv, white, 1, &bar);
+            to->ClearRenderTargetView(p.rtv, yellow, 1, &band);
             // Grid every 128 px.
             float grid[4] = {0.3f, 0.3f, 0.3f, 1.0f};
             for (LONG gx = 128; gx < LONG(p.w); gx += 128) {
                 D3D12_RECT r{gx, 0, gx + 1, LONG(p.h)};
-                list->ClearRenderTargetView(p.rtv, grid, 1, &r);
+                to->ClearRenderTargetView(p.rtv, grid, 1, &r);
             }
             for (LONG gy = 128; gy < LONG(p.h); gy += 128) {
                 D3D12_RECT r{0, gy, LONG(p.w), gy + 1};
-                list->ClearRenderTargetView(p.rtv, grid, 1, &r);
+                to->ClearRenderTargetView(p.rtv, grid, 1, &r);
             }
             // Marker pixels, exactly as the Community hook paints them.
             D3D12_RECT m0{0, 0, 1, 1}, m1{1, 0, 2, 1};
-            list->ClearRenderTargetView(p.rtv, p.marker[0], 1, &m0);
-            list->ClearRenderTargetView(p.rtv, p.marker[1], 1, &m1);
+            to->ClearRenderTargetView(p.rtv, p.marker[0], 1, &m0);
+            to->ClearRenderTargetView(p.rtv, p.marker[1], 1, &m1);
+            if (i == 1) {
+                D3D12_RESOURCE_BARRIER b = Transition(p.tex, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                to->ResourceBarrier(1, &b);
+                CHECK(to->Close());
+            }
         }
         float decoyColor[4] = {0.5f, 0.2f, 0.1f, 1.0f};
         for (auto& r : decoyRtv) list->ClearRenderTargetView(r, decoyColor, 0, nullptr);
 
-        D3D12_RESOURCE_BARRIER toSrv[4];
-        for (int i = 0; i < 4; ++i) toSrv[i] = Transition(toRt[i].Transition.pResource, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        list->ResourceBarrier(4, toSrv);
+        D3D12_RESOURCE_BARRIER toSrv[3];
+        for (int i = 0; i < 3; ++i) toSrv[i] = Transition(toRt[i].Transition.pResource, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        list->ResourceBarrier(3, toSrv);
 
         UINT bi = sc->GetCurrentBackBufferIndex();
         D3D12_RESOURCE_BARRIER b1 = Transition(back[bi], D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -231,8 +257,8 @@ int main() {
         list->ResourceBarrier(1, &b2);
         CHECK(list->Close());
 
-        ID3D12CommandList* lists[] = {list};
-        queue->ExecuteCommandLists(1, lists);
+        ID3D12CommandList* lists[] = {list, mfdList};
+        queue->ExecuteCommandLists(sendMfd ? 2 : 1, lists);
         if (frame % 120 == 0) idleQueue->Signal(idleFence, frame);  // the idle queue sees almost nothing
         CHECK(sc->Present(1, 0));
         CHECK(queue->Signal(fence, ++fenceValue));

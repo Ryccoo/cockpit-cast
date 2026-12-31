@@ -69,6 +69,12 @@ double NowMs() {
 #define CHECK(x, what) do { HRESULT hr_ = (x); if (FAILED(hr_)) { Log("%s failed (0x%08lx)", what, hr_); return false; } } while (0)
 
 enum Exit { kStopped = 0, kNotShared = 2, kNoEncoder = 3, kResized = 4 };
+// How often a picture is encoded again when no new one follows it, and how long after it: longer than from one picture of
+// the sim to the next, or a new one could wait for it.
+const int kAgain = 4;
+const double kAgainMs = 75;
+const double kStillMs = 550;  // a picture so long after the last one is most likely the same, and gets one: a display that
+                              // stands still is copied every 0.6 s (capture.cpp)
 
 // ---------------- output to the host ----------------
 HANDLE g_stdout = INVALID_HANDLE_VALUE;
@@ -110,6 +116,8 @@ bool OpenShare() {
 }
 
 int FindEntry(const std::string& id) {
+    // The sim has closed (the viewer of local screens keeps this block open).
+    if (GetTickCount() - DWORD(g_share->heartbeat) > 3000) return -1;
     for (int i = 0; i < localshare::kMaxDisplays; ++i) {
         const auto& e = g_share->displays[i];
         if (e.active && id == std::string(e.id, strnlen(e.id, sizeof e.id))) return i;
@@ -445,8 +453,8 @@ bool TakeOutput() {
 }
 
 // Tries encoder candidate `index` in a process of its own (cockpitcast-encoder --probe): one that does
-// not work can leave the whole process unable to use any other encoder.
-bool Probe(UINT32 index, const std::string& display) {
+// not work can leave the whole process unable to use any other encoder. Returns its exit code: 0 when it works.
+int Probe(UINT32 index, const std::string& display) {
     WCHAR exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring cmd = L"\"" + std::wstring(exe) + L"\" --display " + std::wstring(display.begin(), display.end()) + L" --probe " + std::to_wstring(index);
@@ -455,7 +463,7 @@ bool Probe(UINT32 index, const std::string& display) {
     si.hStdInput = si.hStdOutput = nullptr;
     si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return false;
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return kNoEncoder;
     DWORD code = 1;
     if (WaitForSingleObject(pi.hProcess, 5000) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
     else GetExitCodeProcess(pi.hProcess, &code);
@@ -463,8 +471,8 @@ bool Probe(UINT32 index, const std::string& display) {
     CloseHandle(pi.hProcess);
     WCHAR nm[128] = L"?";
     g_acts[index]->GetString(MFT_FRIENDLY_NAME_Attribute, nm, ARRAYSIZE(nm), nullptr);
-    Log("encoder %u (%ls): %s", index, nm, code == 0 ? "works" : "gives no frames back; skipped");
-    return code == 0;
+    Log("encoder %u (%ls): %s", index, nm, code == 0 ? "works" : code == kNotShared ? "not tried; the display went away" : "gives no frames back; skipped");
+    return int(code);
 }
 
 }  // namespace
@@ -516,8 +524,11 @@ int wmain(int argc, wchar_t** argv) {
         g_order = {UINT32(chosen)};  // the host remembers which one worked last time
     } else {
         chosen = -1;
-        for (UINT32 i : g_order)
-            if (Probe(i, display)) { chosen = int(i); break; }
+        for (UINT32 i : g_order) {
+            const int code = Probe(i, display);
+            if (code == kNotShared) return code;  // (it says nothing about the encoder: the host asks again)
+            if (code == 0) { chosen = int(i); break; }
+        }
         if (chosen < 0) { Log("no hardware H.264 encoder works with this graphics card"); return kNoEncoder; }
         g_order = {UINT32(chosen)};
     }
@@ -552,7 +563,8 @@ int wmain(int argc, wchar_t** argv) {
     int needs = 0, exitCode = kStopped;
     long lastSeq = -1;
     const double start = NowMs(), interval = 1000.0 / fps;
-    double lastIn = 0, lastReport = start, firstIn = 0, goneSince = 0;
+    double lastIn = 0, lastNew = 0, lastReport = start, firstIn = 0, goneSince = 0;
+    int again = 0;
     LONGLONG sampleTime = 0;
     while (!stop && !g_outBroken && (seconds <= 0 || NowMs() - start < seconds * 1000.0)) {
         bool idle = true;
@@ -596,8 +608,13 @@ int wmain(int argc, wchar_t** argv) {
             if (e.gen != g_src.gen) { Log("display %s changed size; starting again", display.c_str()); exitCode = kResized; break; }
         }
         const long seq = pattern ? long((NowMs() - start) / interval) : e.seq, slot = pattern ? -1 : e.latest;
-        // A new picture (or a keyframe asked for: the same picture again), when the encoder asks for one.
-        if (needs > 0 && (seq != lastSeq || keyWanted) && (pattern || slot >= 0) && NowMs() - lastIn >= interval * 0.8) {
+        // A new picture, when the encoder asks for one. The same picture again when a keyframe is asked for, and a few times
+        // when no new one follows (a display that stands still): some decoders show a picture only when the next one comes,
+        // and at a constant bitrate the first one after a big change is coarse. A new one never waits for those.
+        const double now = NowMs();
+        const bool fresh = seq != lastSeq && now - lastNew >= interval * 0.8;
+        const bool same = seq == lastSeq && now - lastIn >= interval * 0.8 && (keyWanted || ((again > 0 || !started) && now - lastNew >= (std::max)(interval * 1.5, kAgainMs)));
+        if (needs > 0 && (fresh || same) && (pattern || slot >= 0)) {
             idle = false;
             if (pattern) DrawTestPattern(int(seq));
             ID3D11Texture2D* nv12 = Convert(slot);
@@ -611,7 +628,8 @@ int wmain(int argc, wchar_t** argv) {
                 smp->AddBuffer(mb);
                 smp->SetSampleTime(sampleTime);
                 smp->SetSampleDuration(10'000'000 / fps);
-                if (keyWanted.exchange(false)) SetCodec(CODECAPI_AVEncVideoForceKeyFrame, 1);
+                const bool key = keyWanted.exchange(false);  // (somebody starts to watch)
+                if (key) SetCodec(CODECAPI_AVEncVideoForceKeyFrame, 1);
                 g_inAt[size_t(sampleTime) % 64] = NowMs();
                 HRESULT hr = g_enc.mft->ProcessInput(g_enc.inId, smp, 0);
                 if (FAILED(hr)) Log("ProcessInput failed (0x%08lx)", hr);
@@ -621,6 +639,9 @@ int wmain(int argc, wchar_t** argv) {
                     sampleTime += 10'000'000 / fps;
                     lastSeq = seq;
                     lastIn = NowMs();
+                    if (fresh) { again = !lastNew || lastIn - lastNew < kStillMs ? kAgain : 1; lastNew = lastIn; }
+                    else if (again) --again;
+                    if (key) again = kAgain;
                 }
             }
             SafeRelease(smp);
