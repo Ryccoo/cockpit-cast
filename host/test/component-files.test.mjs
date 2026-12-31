@@ -27,7 +27,7 @@ function host(dir) {
   let sent = [];
   const c = { id: 1, local: true, kind: 'editor', subs: new Map(), ws: { readyState: 1, bufferedAmount: 0, send: (x) => sent.push(JSON.parse(x)) } };
   s.clients.add(c);
-  return { layouts, components, simValues, say: (m) => { sent = []; s.onMessage(c, m); return sent; } };
+  return { s, c, layouts, components, simValues, say: (m) => { sent = []; s.onMessage(c, m); return sent; } };
 }
 const component = (field = 'ctl') => ({ id: 'sw', name: 'sw', width: 100, height: 100, fields: [{ id: field, name: 'C', kind: 'control', value: 'L:DEFAULT' }], parts: [], areas: [{ type: 'press', x: 0, y: 0, w: 9, h: 9, events: [`$${field}:!`] }] });
 const layout = (values, id = 'sw') => ({ id: 'mine', name: 'mine', width: 500, height: 500, gauges: [{ id: 'a', type: 'component', x: 0, y: 0, w: 90, h: 90, options: { component: id, values } }] });
@@ -185,6 +185,17 @@ test('a value that did not work and works now: the screen is told, also when it 
   assert.deepEqual(ask([]), [{}]);
   h.simValues.wrong = {};
   assert.deepEqual(ask(['[B:DEICE]']), []);
+});
+
+test('the sim is read every frame only while a screen shows values, else now and then, and not at all for none', () => {
+  const h = host(scratch()), wanted = [], ask = (maxHz) => h.say({ type: 'subscribeData', maxHz, vars: [] });
+  h.s.onDataWanted = (hz) => wanted.push(hz);
+  ask(2); ask(60); ask(60); ask(30); ask(2);
+  const other = { ...h.c, id: 2, subs: new Map() };
+  h.s.clients.add(other); h.s.onMessage(other, { type: 'subscribeData', maxHz: 60 });
+  other.paused = true; h.s.dataWantedChanged();
+  h.say({ type: 'unsubscribeData' });
+  assert.deepEqual(wanted, [2, 60, 2, 60, 2, 0]);
 });
 
 test('a component in the file without its lists, as a person may write it, gets empty ones; the others stay as they are', () => {

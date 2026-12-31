@@ -102,7 +102,7 @@ void EncoderStart(int threads);
 bool EncoderSubmit(const EncodeJob& job);  // false when the queue is full
 void EncoderForget();                      // a new host: send it each display's picture, also one that did not change
 // Per display: the encoder reports marker mismatches here; the engine re-probes.
-void EncoderTakeMismatch(int display, int& mismatches);
+void EncoderTakeMismatch(int display, int& mismatches, bool& unsent);  // unsent: a picture was lost on its way to the host
 struct EncoderStats {
     uint64_t frames = 0, unchanged = 0, mismatches = 0, dropped = 0, failed = 0;
     double encodeMsAvg = 0;

@@ -10,6 +10,7 @@
 #include <condition_variable>
 #include <deque>
 #include <map>
+#include <set>
 #include <thread>
 
 namespace {
@@ -27,6 +28,7 @@ struct DisplayState {
     int mismatches = 0;  // since the engine last took them
 };
 std::map<std::string, DisplayState> g_state;  // guarded by g_mutex
+std::set<int> g_unsent;                      // display indexes, guarded by g_mutex
 std::map<int, int> g_mismatchByIndex;         // display index -> count, guarded by g_mutex
 
 std::mutex g_statsMutex;
@@ -178,9 +180,10 @@ void Worker() {
         double ms = (NowSec() - t0) * 1000.0;
         bool sent = ok && PipeSendFrame(j.id, j.width, j.height, seq, jpeg);
         if (!sent) {
-            // Forget the hash so the next frame is sent even if the picture has not changed.
+            // Forget the hash so the next frame is sent even if the picture has not changed, and have one copied now.
             std::lock_guard<std::mutex> lock(g_mutex);
             g_state[j.id].lastHash = 0;
+            g_unsent.insert(j.display);
         }
         std::lock_guard<std::mutex> s(g_statsMutex);
         if (!ok) g_stats.failed++;
@@ -210,8 +213,9 @@ void EncoderForget() {
     for (auto& [id, st] : g_state) st.lastHash = 0;
 }
 
-void EncoderTakeMismatch(int display, int& mismatches) {
+void EncoderTakeMismatch(int display, int& mismatches, bool& unsent) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    unsent = g_unsent.erase(display) > 0;
     auto it = g_mismatchByIndex.find(display);
     mismatches = it == g_mismatchByIndex.end() ? 0 : it->second;
     if (it != g_mismatchByIndex.end()) it->second = 0;

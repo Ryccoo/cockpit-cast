@@ -80,7 +80,7 @@ export class ClientServer {
     this.screens = screens;
     this.onDataWanted = onDataWanted;
     this.maxDataHz = maxDataHz;
-    this.dataWanted = false;
+    this.dataWanted = 0;
     this.port = port;
     this.hub = hub;
     this.getStatus = getStatus;
@@ -808,11 +808,11 @@ export class ClientServer {
     }
   }
 
-  // Gauge data: is any client subscribed? Drives the SimConnect data request.
+  // Gauge data: how often it is read from the sim: 0 (no client is subscribed), 2 a second, or 60: every frame.
   dataWantedChanged() {
     this.values?.update((c) => c.data && !c.paused);
     for (const c of this.clients) if (c.data) this.sendValueErrors(c);
-    const wanted = [...this.clients].some((c) => c.data && !c.paused);
+    const hz = Math.max(0, ...[...this.clients].map((c) => (c.data && !c.paused ? c.data.maxHz : 0))), wanted = hz > 2 ? 60 : hz && 2;
     if (wanted === this.dataWanted) return;
     this.dataWanted = wanted;
     this.onDataWanted(wanted);

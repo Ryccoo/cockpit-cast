@@ -1,5 +1,5 @@
 // SimConnect monitor: is the sim running, is a flight loaded, is it paused, which aircraft.
-// Drives DLL injection (via liveSince) and supplies gauge data: while setDataWanted(true), the
+// Drives DLL injection (via liveSince) and supplies gauge data: while setDataWanted(60), the
 // variables in simvars.mjs are read every visual frame and emitted as 'data' (array in SIMVARS order).
 // Any other value, and what a press sets: simValues.mjs (this.values).
 // The autopilot's vertical mode is always followed (apMode()): the NOSE UP / NOSE DN keys depend on it.
@@ -43,8 +43,8 @@ export class SimMonitor extends EventEmitter {
     this.handle = null;
     this.stopped = false;
     this.lastError = null;
-    this.dataWanted = false;
-    this.dataRequested = false;
+    this.dataWanted = 0;
+    this.dataRequested = 0;
     this.defSendIds = new Map(); // SimConnect send id -> simvar, to name bad variables in exceptions
     this.dataCount = 0;
     this.engines = new Map(); // simvar of engine 2 to 4 -> its last value
@@ -112,7 +112,7 @@ export class SimMonitor extends EventEmitter {
       this.ap = null;
       handle.requestDataOnSimObject(REQ_AP, DEF_AP, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.VISUAL_FRAME, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
       this.defineGauges(handle);
-      this.dataRequested = false;
+      this.dataRequested = 0;
       this.updateDataRequest();
       this.values.attach(handle);
     } catch (err) {
@@ -134,20 +134,21 @@ export class SimMonitor extends EventEmitter {
     }
   }
 
-  /// Read gauge variables while true (some client is showing gauges).
-  setDataWanted(wanted) {
-    this.dataWanted = wanted;
+  /// How often to read the gauge variables: 60: every frame (some client is showing gauges); 2: now and then; 0: never.
+  setDataWanted(hz) {
+    this.dataWanted = hz;
     this.updateDataRequest();
   }
 
   updateDataRequest() {
-    const want = this.dataWanted && this.state.connected;
+    const want = this.state.connected ? this.dataWanted : 0;
     if (!this.handle || want === this.dataRequested) return;
     const period = want ? SimConnectPeriod.VISUAL_FRAME : SimConnectPeriod.NEVER;
-    this.handle.requestDataOnSimObject(REQ_GAUGES, DEF_GAUGES, SimConnectConstants.OBJECT_ID_USER, period);
-    this.handle.requestDataOnSimObject(REQ_ENGINES, DEF_ENGINES, SimConnectConstants.OBJECT_ID_USER, period, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
+    const skip = want > 2 ? 0 : 14; // frames between two readings: about 2 a second at 30
+    this.handle.requestDataOnSimObject(REQ_GAUGES, DEF_GAUGES, SimConnectConstants.OBJECT_ID_USER, period, 0, 0, skip);
+    this.handle.requestDataOnSimObject(REQ_ENGINES, DEF_ENGINES, SimConnectConstants.OBJECT_ID_USER, period, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED, 0, skip);
     this.dataRequested = want;
-    log.info(want ? `gauge data on (${SIMVARS.length} variables per frame)` : 'gauge data off');
+    log.info(want ? `gauge data on (${SIMVARS.length} variables, ${skip ? 'now and then' : 'every frame'})` : 'gauge data off');
   }
 
   onException(ex) {
@@ -236,7 +237,7 @@ export class SimMonitor extends EventEmitter {
     log.info(`disconnected (${why})`);
     this.handle = null;
     this.values.detach();
-    this.dataRequested = false;
+    this.dataRequested = 0;
     this.ap = null;
     this.set({ connected: false, inFlight: false, paused: false, liveSince: null });
     setTimeout(() => this.connect(), RETRY_MS);

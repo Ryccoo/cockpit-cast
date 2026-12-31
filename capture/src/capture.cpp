@@ -54,8 +54,8 @@ const uint64_t kResizeMs = 3000;    // after a display changed size: look often,
 const uint64_t kQueuePickMs = 1000;
 const double kRunSec = 0.016;        // RunFrame at least this often
 const uint64_t kHostGoneMs = 15000;  // no host for this long (longer than it takes to start again): nothing is watched
-const double kStillSec = 1.0;        // a display that is not drawn is copied this often: screens take one without
-                                     // new pictures for lost after 2 seconds
+const double kStillSec = 0.6;        // a display that is not drawn is copied this often: screens take one without
+                                     // new pictures for lost after 2 seconds, and the sim can hang for a second
 
 // ---------------- queue selection ----------------
 struct QueueSeen {
@@ -79,7 +79,8 @@ struct SeenInfo {
     bool accepted = false;
     uint32_t draws = 0;  // how often the sim drew into it: counted when the drawing has gone to the graphics card
     double drawnSec = 0;  // the last time
-    bool shown = false;  // a watched display
+    double gapSec = 0;    // and how long after the time before
+    double wantedSec = 1e300;  // drawings from then on are copied at once (WantedFrom)
 };
 std::mutex g_candMutex;
 std::unordered_map<ID3D12Resource*, SeenInfo> g_seen;
@@ -134,7 +135,7 @@ struct Tracked {
     uint64_t addedMs = 0;
     uint64_t lastUseFence = 0;
     uint32_t draws = 0;  // of SeenInfo, now
-    double drawnSec = 0;
+    double drawnSec = 0, gapSec = 0;
 };
 std::vector<Tracked> g_tracked;
 
@@ -156,7 +157,11 @@ struct LastCopy {
     uint32_t draws = 0;
     double sec = -1e9;  // never: the next one is due
     double next = 0;    // after so many copies at its fps, one more is due then
-    void Again() { sec = -1e9; }
+    double same = -1e9;  // the same picture copied again: that does not hold up a new one
+    void Again() { sec = same = -1e9; }
+    // From when on a new picture is copied. It may be a little early (the sim's pictures and the fps do not go together),
+    // but over time not more often than the fps.
+    double From(double fps) const { return std::max(sec + 0.55 / fps, next - 1.0 / fps); }
 };
 
 struct Display {
@@ -207,7 +212,7 @@ struct Cmd {
     ID3D12GraphicsCommandList* list = nullptr;
     uint64_t fence = 0;
 };
-Cmd g_cmds[8];
+Cmd g_cmds[24];  // one for each drawing that is on its way: many displays, a slow graphics card
 ID3D12Fence* g_fence = nullptr;
 uint64_t g_fenceValue = 0;
 HANDLE g_copyDone = nullptr;  // set when a copy is finished
@@ -345,6 +350,9 @@ void ApplyConfig(const CaptureConfig& c) {
     g_noEntry = false;
     for (auto& d : g_displays) {
         d->wasEnabled = Active(d->cfg);
+        // Who starts to watch it gets a picture at once, also of a display that stands still.
+        if (!d->cfg.enabled) d->copied.Again();
+        if (!d->cfg.local) d->localCopied.Again();
         d->cfg.enabled = false;
         d->cfg.local = false;
     }
@@ -420,6 +428,17 @@ bool IsMapped(ID3D12Resource* r) {
     return false;
 }
 
+// From when on somebody wants a new picture in this texture.
+double WantedFrom(ID3D12Resource* r) {
+    double from = 1e300;
+    for (auto& d : g_displays) {
+        if (d->mapped != r) continue;
+        if (d->cfg.enabled && d->cfg.maxFps > 0) from = std::min(from, d->copied.From(d->cfg.maxFps));
+        if (d->cfg.local && d->cfg.localFps > 0) from = std::min(from, d->localCopied.From(d->cfg.localFps));
+    }
+    return from;
+}
+
 // Move new candidates into the tracked list; let go of textures nobody draws into any more.
 // Returns whether a display's texture is no longer drawn into (kStaleMs).
 bool UpdateTracked(uint64_t now, uint64_t completed) {
@@ -455,7 +474,8 @@ bool UpdateTracked(uint64_t now, uint64_t completed) {
                 if (it != g_seen.end()) {
                     t.draws = it->second.draws;
                     t.drawnSec = it->second.drawnSec;
-                    it->second.shown = IsMapped(t.res);
+                    t.gapSec = it->second.gapSec;
+                    it->second.wantedSec = WantedFrom(t.res);
                 }
                 ++i;
             }
@@ -771,19 +791,20 @@ bool EnsureShareTextures(Display& d, UINT w, UINT h, DXGI_FORMAT srcFormat) {
 
 // Whether to copy a display now. Only when the sim has drawn into its texture since the last copy, or that was a while
 // ago: the same picture again is encoded, sent and decoded for nothing. (Never seen drawn: we cannot tell.) And right
-// after it was drawn, not when a clock of ours says so: that would be up to a picture's time later. So it may be a little
-// early, but over time not more often than its fps.
+// after it was drawn, not when a clock of ours says so: that would be up to a picture's time later.
 bool IsDue(const Tracked& t, const LastCopy& last, double fps, double nowSec) {
-    const double interval = 1.0 / fps, since = nowSec - last.sec;
-    if (nowSec < last.next - interval) return false;
-    if (t.draws && t.draws == last.draws) return since >= kStillSec;
-    // Drawn a while ago, too soon after the last copy: the next drawing is better, if there is one.
-    const bool fresh = !t.draws || nowSec - t.drawnSec < 0.004;
-    return since >= interval * (fresh ? 0.55 : 1.5);
+    const double from = last.From(fps);
+    if (nowSec < from) return false;
+    if (t.draws && t.draws == last.draws) return nowSec - std::max(last.sec, last.same) >= std::max(kStillSec, 1.0 / fps);
+    if (t.drawnSec >= from) return true;
+    // Drawn too soon after the last copy: the next drawing is better. If none comes when one should, it was the last.
+    return nowSec - t.drawnSec > std::min(t.gapSec, 1.0 / fps) * 1.25;
 }
 
 void NoteCopy(const Tracked& t, LastCopy& last, double fps, double nowSec) {
-    last = {t.draws, nowSec, std::max(last.next, nowSec) + 1.0 / fps};
+    const double next = std::max(last.next, nowSec) + 1.0 / fps;
+    if (t.draws && t.draws == last.draws) last.same = nowSec, last.next = next;
+    else last = {t.draws, nowSec, next};
 }
 
 // Copy each due local display into a free slot: not the newest (the viewer may be about to draw it),
@@ -925,7 +946,9 @@ void ServiceSlots(uint64_t completed, uint64_t now) {
             }
         }
         int mism = 0;
-        EncoderTakeMismatch(int(di), mism);
+        bool unsent = false;
+        EncoderTakeMismatch(int(di), mism, unsent);
+        if (unsent) d.copied.Again();
         if (mism) {
             d.mismatches += mism;
             d.copied.Again();
@@ -1057,6 +1080,16 @@ void FreeIdleBuffers(uint64_t now) {
     }
 }
 
+// Tells the hooks which drawings are worth a RunFrame at once, after some displays were copied.
+void NoteWanted() {
+    std::lock_guard<std::mutex> lock(g_candMutex);
+    for (auto& d : g_displays) {
+        if (!d->mapped) continue;
+        auto it = g_seen.find(d->mapped);
+        if (it != g_seen.end()) it->second.wantedSec = WantedFrom(d->mapped);
+    }
+}
+
 void RunFrame() {
     std::unique_lock<std::mutex> lock(g_engineMutex, std::try_to_lock);
     if (!lock.owns_lock()) return;
@@ -1110,7 +1143,7 @@ void RunFrame() {
         bool busy = g_probePending;
         for (auto& d : g_displays) {
             for (Slot& s : d->slots)
-                if (s.state == Slot::Copying || (s.state == Slot::Encoding && !s.done)) busy = true;
+                if (s.state == Slot::Copying || s.state == Slot::Copied || (s.state == Slot::Encoding && !s.done)) busy = true;
             for (auto& sh : d->share)
                 if (sh.copying) busy = true;
         }
@@ -1173,7 +1206,6 @@ void RunFrame() {
     if (wantProbe) {
         RecordProbe(cmd->list, recheck);
         g_probeRechecks = recheck;
-        for (Tracked& t : g_tracked) t.lastUseFence = nextFence;
     }
     int copies = 0;
     bool ok = RecordCaptures(cmd->list, nowSec, nextFence, copies);
@@ -1181,7 +1213,7 @@ void RunFrame() {
     if (!ok) {
         g_outOfMemory = true;
         Log("out of GPU memory for readback buffers; capture off");
-        return;
+        // (What was recorded before that still goes out: its textures and buffers are let go of when it is done.)
     }
     if (g_probeEntries.empty() && wantProbe) wantProbe = false;
     if (!wantProbe && !copies) {
@@ -1194,6 +1226,7 @@ void RunFrame() {
     g_fenceValue = nextFence;
     cmd->fence = nextFence;
     if (wantProbe) {
+        for (Tracked& t : g_tracked) t.lastUseFence = nextFence;
         g_probePending = true;
         g_probeFence = nextFence;
         g_lastProbeMs = now;
@@ -1201,7 +1234,10 @@ void RunFrame() {
         g_forceProbe = false;
         ++g_probes;
     }
-    if (copies) g_fence->SetEventOnCompletion(nextFence, g_copyDone);
+    if (copies) {
+        g_fence->SetEventOnCompletion(nextFence, g_copyDone);
+        NoteWanted();
+    }
     g_copies += copies;
 }
 
@@ -1253,6 +1289,7 @@ void NoteOpenDraw(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
 
 // These lists have gone to the graphics card: the textures drawn in them have a new picture.
 void NoteDrawn(UINT count, ID3D12CommandList* const* lists) {
+    const double now = NowSec();
     std::lock_guard<std::mutex> lock(g_candMutex);
     for (size_t i = 0; i < g_openDraws.size();) {
         bool sent = false;
@@ -1263,9 +1300,11 @@ void NoteDrawn(UINT count, ID3D12CommandList* const* lists) {
         }
         auto it = g_seen.find(g_openDraws[i].res);
         if (it != g_seen.end()) {
-            ++it->second.draws;
-            it->second.drawnSec = NowSec();
-            if (it->second.shown) g_drawn = true;
+            SeenInfo& s = it->second;
+            ++s.draws;
+            if (now > s.drawnSec) s.gapSec = now - s.drawnSec;  // (else two of these lists drew it)
+            s.drawnSec = now;
+            if (now >= s.wantedSec) g_drawn = true;
         }
         g_openDraws[i] = g_openDraws.back();
         g_openDraws.pop_back();
