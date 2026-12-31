@@ -279,7 +279,7 @@ test('every gauge, and a component with still parts, looks the same with its kep
   const red = createCanvas(4, 4), part = (x, more) => ({ type: 'rect', x, y: 10, w: 30, h: 60, fill: '#456', ...more });
   red.getContext('2d').fillStyle = '#f00'; red.getContext('2d').fillRect(0, 0, 4, 4);
   let here = null; // the picture in the component: comes later
-  const def = { width: 200, height: 100, areas: [], parts: [part(0), part(20, { fill: '#a52', opacity: 0.5 }), { type: 'image', asset: 'a.png', x: 40, y: 0, w: 50, h: 50 }, part(60, { fill: '#2a5' }), part(150), part(90, { bind: { turn: { v: 'x' } } }), part(170, { fill: '#fff' })] };
+  const def = { width: 200, height: 100, areas: [], parts: [part(0), part(20, { fill: '#a52', opacity: 0.5 }), { type: 'image', asset: 'a.png', x: 40, y: 0, w: 50, h: 50 }, part(60, { fill: '#2a5' }), part(150), part(90, { bind: { rotate: { v: 'x' } } }), part(170, { fill: '#fff' })] };
   const comp = (cv, seen) => window.CockpitComponents.redraw(cv.getContext('2d'), 200, 200, def, V, { picture: () => here, dpr: 2 }, seen);
   const all = Object.fromEntries(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'hsi', 'adf', 'clock'].map((type) => [type, { type, options: { var: 'rpm', max: 300, zone: 'zulu' } }]).map(([type, g]) => [type, (cv, seen) => redraw(cv.getContext('2d'), 200, 200, g, { V, dpr: 2 }, seen)]));
   for (const [name, paint] of Object.entries({ ...all, component: comp })) {
