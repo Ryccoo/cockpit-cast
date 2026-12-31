@@ -267,6 +267,41 @@ test('what stays the same of a gauge is kept as a picture, and made again when i
   assert.equal(made.length, 1, 'one picture for each piece, used again');
 });
 
+test('every gauge, and a component with still parts, looks the same with its kept picture', (t) => {
+  let made = 0, refuse = false;
+  globalThis.document = { createElement: () => { made++; const c = createCanvas(1, 1); if (refuse) c.getContext = () => null; return c; } };
+  t.after(() => { delete globalThis.document; delete globalThis.CockpitGauges; });
+  globalThis.CockpitGauges = window.CockpitGauges;
+  for (const f of ['kit', 'components']) new Function('window', 'globalThis', fs.readFileSync(new URL(`../public/${f}.js`, import.meta.url), 'utf8'))(window, window);
+  const pixels = (cv) => Buffer.from(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data);
+  let at = 0; // every value moves with it
+  const V = { live: true, get: (k, fb = 0) => (/^v(s\d|ne|fe|no)$/.test(k) ? fb : at), knows: () => true, raw: () => at };
+  const red = createCanvas(4, 4), part = (x, more) => ({ type: 'rect', x, y: 10, w: 30, h: 60, fill: '#456', ...more });
+  red.getContext('2d').fillStyle = '#f00'; red.getContext('2d').fillRect(0, 0, 4, 4);
+  let here = null; // the picture in the component: comes later
+  const def = { width: 200, height: 100, areas: [], parts: [part(0), part(20, { fill: '#a52', opacity: 0.5 }), { type: 'image', asset: 'a.png', x: 40, y: 0, w: 50, h: 50 }, part(60, { fill: '#2a5' }), part(150), part(90, { bind: { turn: { v: 'x' } } }), part(170, { fill: '#fff' })] };
+  const comp = (cv, seen) => window.CockpitComponents.redraw(cv.getContext('2d'), 200, 200, def, V, { picture: () => here, dpr: 2 }, seen);
+  const all = Object.fromEntries(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'hsi', 'adf', 'clock'].map((type) => [type, { type, options: { var: 'rpm', max: 300, zone: 'zulu' } }]).map(([type, g]) => [type, (cv, seen) => redraw(cv.getContext('2d'), 200, 200, g, { V, dpr: 2 }, seen)]));
+  for (const [name, paint] of Object.entries({ ...all, component: comp })) {
+    const cv = createCanvas(400, 400), seen = {}, before = made;
+    here = null;
+    for (const now of [10, 25, 47, 80, 120, 121]) {
+      at = now;
+      if (now === 47) here = red;
+      const anew = createCanvas(400, 400);
+      paint(cv, seen); paint(anew, {});
+      assert.ok(pixels(cv).equals(pixels(anew)), `${name} at ${now}`);
+    }
+    assert.ok(made === before + 1 || ['cdi', 'adf'].includes(name), `${name}: kept`); // (their card turns: another face every time here)
+  }
+  // A browser with no memory left for one more canvas: drawn without it.
+  refuse = true;
+  const cv = createCanvas(400, 400), seen = {};
+  for (at = 10; at < 13; at++) all.asi(cv, seen);
+  const anew = createCanvas(400, 400); at = 12; all.asi(anew, {});
+  assert.ok(pixels(cv).equals(pixels(anew)));
+});
+
 test('options edited in place (the editor): key says that they changed', () => {
   const g = { type: 'label', options: { text: 'NAV' } }, seen = {}, c = canvas(), again = () => redraw(c, 80, 40, g, { key: JSON.stringify(g.options) }, seen);
   assert.deepEqual([again(), again()], [true, false]);

@@ -10,7 +10,7 @@ const SCRIPTS = [...['kit', 'values', 'gauges', 'components', 'touch', 'two-fing
 
 /// Opens /view on screen 1. say(message): from the host; pass(ms): time goes by, 60 pictures a second.
 function open() {
-  const w = { now: 1000, calls: 0, looks: 0, sent: [], frames: [], timers: new Map(), byId: new Map(), sockets: [], n: 0 };
+  const w = { now: 1000, calls: 0, looks: 0, sent: [], frames: [], timers: new Map(), byId: new Map(), sockets: [], decoded: [], n: 0 };
   class Target {
     on = {};
     addEventListener(type, f) { (this.on[type] ??= []).push(f); }
@@ -57,11 +57,13 @@ function open() {
     navigator: { userAgent: '' }, crypto: { randomUUID: () => 'tab', getRandomValues: (a) => a }, performance: { now: () => w.now },
     requestAnimationFrame: (f) => { w.frames.push(f); return ++w.n; }, setTimeout: timer(false), setInterval: timer(true), clearTimeout: stop, clearInterval: stop,
     addEventListener: (t, f) => page.addEventListener(t, f), removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class { set src(v) {} }, fetch: () => new Promise(() => {}),
+    createImageBitmap: () => new Promise((done) => w.decoded.push(done)),
   });
   g.window = g; g.globalThis = g;
   for (const [name, code] of SCRIPTS) vm.runInContext(code, g, { filename: name });
   w.document = document; w.page = page;
   w.raw = (formula) => vm.runInContext('V', g).raw(formula);
+  w.inPage = (code) => vm.runInContext(code, g);
   w.say = (m) => w.sockets.at(-1).onmessage({ data: JSON.stringify(m) });
   w.pass = (ms) => {
     for (const end = w.now + ms; w.now < end;) {
@@ -74,8 +76,8 @@ function open() {
   w.show = (gauges) => { w.say({ type: 'layouts', layouts: [{ id: 'l', name: 'L', width: 800, height: 600, gauges }] }); w.say({ type: 'screens', screens: [{ id: '1', name: 'One', show: { kind: 'layout', id: 'l' } }], control: { enabled: true, allowed: true } }); };
   w.connect = () => { const s = w.sockets.at(-1); s.readyState = 1; s.onopen(); w.say({ type: 'welcome', page: 'p' }); };
   w.canvases = () => w.document.getElementById('stage').children;
-  /// The last thing asked about values: 'subscribeData', 'unsubscribeData' or undefined.
-  w.values = () => w.sent.filter((m) => /subscribeData$/.test(m.type)).at(-1)?.type;
+  /// How often values were last asked for, a second; 0: not any more; undefined: never.
+  w.values = () => { const m = w.sent.filter((x) => /subscribeData$/.test(x.type)).at(-1); return m && (m.maxHz ?? 0); };
   /// Commands to canvases, and looks at the pieces, in this time.
   w.during = (ms) => { const was = [w.calls, w.looks]; w.pass(ms); return { calls: w.calls - was[0], looks: w.looks - was[1] }; };
   return w;
@@ -109,28 +111,28 @@ test('what comes in is drawn at the next picture: a value, a finger, a picture l
   const [, , key, knob] = w.canvases(), touch = (el, type, more) => { w.page.fire(type, more); el.fire(type, more); };
   touch(key, 'pointerdown'); assert.ok(w.during(17).calls > 0, 'the key is lit');
   touch(key, 'pointerup'); tell(60); assert.ok(w.during(200).calls > 0, 'and dark again after a moment');
-  w.pass(1000); tell(60);
-  touch(knob, 'pointerdown'); w.pass(40); touch(knob, 'pointerup'); assert.ok(w.during(34).calls > 0, 'a knob is selected');
+  w.pass(1230); tell(60);
+  touch(knob, 'pointerdown'); w.pass(40); touch(knob, 'pointerup'); const selected = w.now; assert.ok(w.during(34).calls > 0, 'a knob is selected');
   for (let i = 0; i < 4; i++) { w.pass(1000); tell(60); }
-  assert.ok(w.during(2000).calls > 0, 'and not any more 5 seconds later');
+  w.pass(selected + 4900 - w.now); tell(60); w.pass(60); assert.ok(w.during(80).calls > 0, 'and not any more 5 seconds later, at once');
   w.pass(3000);
   key.fire('contextrestored'); assert.ok(w.during(17).calls > 0, 'the graphics card lost it');
   tell(60); w.pass(100);
   assert.ok(w.during(2600).calls > 0, 'no values any more: NO DATA');
 });
 
-test('values are asked for only by a screen that shows some, and not while it is hidden', () => {
+test('values are asked for often only by a screen that shows some, and not while it is hidden', () => {
   const w = open(), show = (...gauges) => { w.show(gauges); return w.values(); };
   w.connect();
-  assert.equal(show(...BEZEL, PLATE), undefined, 'a display in its bezel');
-  assert.equal(show(...BEZEL, DIAL), 'subscribeData');
-  assert.equal(show(...BEZEL), 'unsubscribeData');
-  assert.equal(show(LAMP), 'subscribeData');
+  assert.equal(show(...BEZEL, PLATE), 2, 'a display in its bezel');
+  assert.equal(show(...BEZEL, DIAL), 60);
+  assert.equal(show(...BEZEL), 2);
+  assert.equal(show(LAMP), 60);
   assert.deepEqual(w.sent.at(-1).vars, ['[L:A]']);
   w.document.hidden = true; w.document.fire('visibilitychange');
-  assert.equal(w.values(), 'unsubscribeData');
+  assert.equal(w.values(), 0);
   w.document.hidden = false; w.document.fire('visibilitychange');
-  assert.equal(w.values(), 'subscribeData');
+  assert.equal(w.values(), 60);
   // The host went away and came back: asked again, on the new connection.
   w.sockets.at(-1).readyState = 3; w.sockets.at(-1).onclose(); w.pass(1100);
   const before = w.sent.length;
@@ -156,4 +158,47 @@ test('shown again after a time without values: no moment of NO DATA before they 
   none.connect(); none.show([DIAL]);
   none.canvases()[0].getContext('2d').fillText = (s) => said.push(s);
   none.pass(1700); assert.ok(said.includes('NO DATA'));
+});
+
+test('turned to a page with gauges: they are drawn at the next picture, before the host has answered', () => {
+  const w = open(), texts = [], tell = (v) => w.say({ type: 'data', v: [v] });
+  w.connect(); w.show(BEZEL);
+  w.say({ type: 'dataVars', vars: ['rpm'] });
+  for (let i = 0; i < 20; i++) { tell(50); w.pass(500); }
+  w.show([DIAL]);
+  w.canvases()[0].getContext('2d').fillText = (s) => texts.push(s);
+  w.pass(17); assert.ok(texts.length && !texts.includes('NO DATA'), String(texts));
+});
+
+test('a component that shows no value stays as it is when values start or stop', () => {
+  const w = open();
+  w.connect(); w.show([PLATE]); w.pass(100);
+  w.say({ type: 'dataVars', vars: [] }); w.say({ type: 'data', v: [] });
+  assert.equal(w.during(100).calls, 0, 'they start');
+  assert.equal(w.during(4000).calls, 0, 'they stop');
+});
+
+test('a switch cover that closes by itself is shown closed at once', () => {
+  const w = open(), cover = { type: 'choose', x: 0, y: 0, w: 10, h: 10, cover: true, tap: 'next', positions: [{ events: ['A'] }, { events: ['B'] }] };
+  w.connect(); w.show([{ id: 'c', type: 'component', ...at, options: { def: { width: 10, height: 10, parts: PLATE.options.def.parts, areas: [cover] } } }]);
+  w.pass(1000);
+  const area = w.canvases().at(-1);
+  w.pass(230);
+  const opened = w.now;
+  area.fire('pointerdown'); w.page.fire('pointerdown'); area.fire('pointerup'); w.pass(200);
+  assert.ok(w.inPage('items')[0].lit.some((l) => l.how()), 'open');
+  w.pass(opened + 4950 - w.now); assert.ok(w.during(80).calls > 0);
+});
+
+test('a picture that comes while the one before it is read is not lost: the newest is shown', async () => {
+  const w = open(), frame = (n) => { const b = Buffer.alloc(26); b.write('CLF1'); b[20] = 3; b.write('pfd', 21); b[24] = n; return b.buffer.slice(b.byteOffset, b.byteOffset + 26); };
+  w.connect();
+  const onFrame = w.inPage('onFrame'), wait = () => new Promise((r) => setImmediate(r));
+  onFrame(frame(1)); onFrame(frame(2)); onFrame(frame(3));
+  assert.equal(w.decoded.length, 1);
+  w.decoded[0]({ n: 1 }); await wait();
+  assert.equal(w.decoded.length, 2, 'the last one, and not the one between');
+  w.decoded[1]({ n: 3 }); await wait();
+  assert.equal(w.inPage('frames').pfd.bmp.n, 3);
+  assert.equal(w.decoded.length, 2);
 });

@@ -494,7 +494,8 @@
   /// kept by the caller. Returns whether it was drawn. (It scales the canvas to dpr itself, only when it draws: see
   /// redraw() in gauges.js.)
   function redraw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}, seen) {
-    const how = [w, h, dpr, V.live, ...lit.flatMap(({ area: a, how }) => [a.x, a.y, a.w, a.h, how])].join();
+    if (seen.def !== def) seen.follows = formulas(def).length > 0; // (values that stop say nothing about one that shows none)
+    const how = [w, h, dpr, seen.follows && V.live, ...lit.flatMap(({ area: a, how }) => [a.x, a.y, a.w, a.h, how])].join();
     const still = ({ look, slack, was }) => { const now = look(V); return Object.is(now, was) || (typeof now === 'number' && Math.abs(now - was) <= slack); };
     // (Another canvas is empty, whatever was drawn on the last one.)
     if (seen.on === c && seen.def === def && seen.how === how && seen.looks.every(still) && [...seen.pictures].every(([a, img]) => picture(a) === img)) return false;

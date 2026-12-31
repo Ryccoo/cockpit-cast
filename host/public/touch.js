@@ -33,8 +33,9 @@
   const repeat = (n, f) => { for (let i = 0; i < Math.abs(n); i++) f(Math.sign(n)); };
 
   /// The touch of one page. send(message): to the host; raw(formula): the value now, not smoothed; id(): a name for
-  /// this page, so that what one page holds is not let go by another.
-  function create({ send, raw, id }) {
+  /// this page, so that what one page holds is not let go by another; changed(): something looks different with no finger
+  /// on it (a knob is deselected, a cover closes).
+  function create({ send, raw, id, changed = () => {} }) {
     // All events of one touch in one message: it counts as one press, so that four levers on a slider move together.
     const press = (events) => { const all = [].concat(events ?? []).filter(Boolean); if (all.length) send(all.length > 1 ? { type: 'press', events: all } : { type: 'press', event: all[0] }); };
     const touch = {
@@ -57,6 +58,7 @@
       clearTimeout(touch.selected.timer);
       touch.selected.st.selected = false;
       touch.selected = null;
+      changed();
     }
     /// el is a knob with the events o: { outer: { inc, dec }, inner?, push? }. st: { ring, outer, inner, pushed, selected },
     /// kept when it is drawn again. Returns what ends a finger on it.
@@ -190,6 +192,7 @@
             // In its first position the switch is under its cover: one tap opens that, the next one switches.
             const closed = a.cover && now <= 0 && !this.open();
             open = closed ? performance.now() + COVER_MS : 0;
+            if (closed) setTimeout(changed, COVER_MS);
             if (closed) return;
             at = [x, y];
             ask(i);

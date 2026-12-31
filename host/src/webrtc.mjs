@@ -21,7 +21,7 @@ import { makeLog } from './log.mjs';
 const log = makeLog('webrtc');
 const CONNECT_MS = 20000; // a viewer that has not connected by then is dropped
 const MAX_VIEWERS = 32;
-const MAX_PER_ADDRESS = 8; // one device: all displays of an airliner, or a few tabs, but not every slot
+const MAX_PER_ADDRESS = 16; // one device: all displays of an airliner, or a few tabs, but not every slot
 const STATS_MS = 2000; // the test page's reports: at most one this often into the log
 
 // The encoder makes H.264 Main without B-frames (encoder/). Offered as Main, Constrained High and
