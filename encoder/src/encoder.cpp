@@ -110,6 +110,8 @@ bool OpenShare() {
 }
 
 int FindEntry(const std::string& id) {
+    // The sim has closed (the viewer of local screens keeps this block open).
+    if (GetTickCount() - DWORD(g_share->heartbeat) > 3000) return -1;
     for (int i = 0; i < localshare::kMaxDisplays; ++i) {
         const auto& e = g_share->displays[i];
         if (e.active && id == std::string(e.id, strnlen(e.id, sizeof e.id))) return i;

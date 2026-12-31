@@ -11,9 +11,10 @@
 //    changes size (the EFB: tablet, on the main screen, popped out) gets another texture, while the old
 //    one can keep its marker for seconds: it is let go at once, and only one of the new size that was
 //    drawn into since is taken. Screens keep the last good picture meanwhile.
-// 4. Capture: for each display a client is watching, at its fps, copy just the display's area into a
-//    readback buffer (3 per display). When the GPU is done (checked, never waited for), the encoder
-//    pool checks the marker again, skips unchanged pictures and sends JPEGs to the host.
+// 4. Capture: for each display a client is watching, when the sim has drawn into its texture since the last
+//    copy (at most at the display's fps, and once a second in any case), copy just the display's area into a
+//    readback buffer (3 per display). When the GPU is done (a thread of ours waits for that, the sim never),
+//    the encoder pool checks the marker again, skips unchanged pictures and sends JPEGs to the host.
 //
 // 5. Local screens (displays the host wants on this PC): copy the display's area into one of 3 shared
 //    GPU textures, plus its 2 marker pixels into a small readback buffer; once the copy has finished and
@@ -21,10 +22,12 @@
 //    for those. A wrong marker (the sim reused the texture's memory, e.g. while it runs in the
 //    background) drops the frame, so the viewer keeps the last good one; 3 in a row: look again.
 //
-// RunFrame runs from ExecuteCommandLists on the sim's main queue, at most every 16 ms, and never
-// blocks: if another thread is in it, the call returns at once. There is no Present hook: finding
-// Present needs a swap chain of our own inside the sim, and creating one made the Steam overlay hook
-// itself again and recurse until the sim crashed (stack overflow in gameoverlayrenderer64.dll).
+// RunFrame runs from ExecuteCommandLists on the sim's main queue, about every 16 ms, and at once when a
+// watched display was drawn: each wait here is delay on the screens. (Its picture is complete in the command
+// list that begins the drawing: seen in the G1000, the EFB and the A330.) It never blocks: if another thread
+// is in it, the call returns at once. There is no Present hook: finding Present needs a swap chain of our own
+// inside the sim, and creating one made the Steam overlay hook itself again and recurse until the sim crashed
+// (stack overflow in gameoverlayrenderer64.dll).
 
 #include "common.h"
 #include "localshare.h"
@@ -49,6 +52,10 @@ const uint64_t kReprobeMs = 2000;   // watched displays not found yet: look agai
 const uint64_t kRecheckMs = 10000;  // watched displays already found: confirm the texture this often
 const uint64_t kResizeMs = 3000;    // after a display changed size: look often, and only for the new size
 const uint64_t kQueuePickMs = 1000;
+const double kRunSec = 0.016;        // RunFrame at least this often
+const uint64_t kHostGoneMs = 15000;  // no host for this long (longer than it takes to start again): nothing is watched
+const double kStillSec = 1.0;        // a display that is not drawn is copied this often: screens take one without
+                                     // new pictures for lost after 2 seconds
 
 // ---------------- queue selection ----------------
 struct QueueSeen {
@@ -63,11 +70,16 @@ uint64_t g_firstEclMs = 0;
 std::atomic<ID3D12CommandQueue*> g_queue{nullptr};
 ID3D12Device* g_device = nullptr;
 std::atomic<uint64_t> g_lastRunMs{0};
+std::atomic<double> g_lastRunSec{0};
+std::atomic<bool> g_drawn{false};      // a display on a screen was drawn since the last RunFrame
 
 // ---------------- candidates (filled from ResourceBarrier on game threads) ----------------
 struct SeenInfo {
     uint64_t firstMs = 0, lastMs = 0;
     bool accepted = false;
+    uint32_t draws = 0;  // how often the sim drew into it: counted when the drawing has gone to the graphics card
+    double drawnSec = 0;  // the last time
+    bool shown = false;  // a watched display
 };
 std::mutex g_candMutex;
 std::unordered_map<ID3D12Resource*, SeenInfo> g_seen;
@@ -75,7 +87,7 @@ std::vector<ID3D12Resource*> g_candidates;  // AddRef'd, waiting for RunFrame
 // What is worth tracking (under g_candMutex), from what the host watches. Nothing watched: no texture is
 // kept (AddRef) at all, so the sim can free its textures. Every watched display's texture size known
 // (the hook reports it): only textures of those sizes are kept.
-bool g_trackAny = false;
+std::atomic<bool> g_trackAny{false};
 bool g_sizeFilter = false;
 std::vector<std::pair<uint64_t, UINT>> g_wantSizes;
 bool SizeWanted(const D3D12_RESOURCE_DESC& d) {
@@ -84,6 +96,13 @@ bool SizeWanted(const D3D12_RESOURCE_DESC& d) {
         if (s.first == d.Width && s.second == d.Height) return true;
     return false;
 }
+// Drawing into accepted textures in command lists that were not handed to the graphics card yet (under g_candMutex).
+struct OpenDraw {
+    const void* list;
+    ID3D12Resource* res;
+};
+std::vector<OpenDraw> g_openDraws;
+std::atomic<size_t> g_openDrawCount{0};
 std::atomic<uint64_t> g_barrierCalls{0};
 uint64_t g_rtTransitions = 0, g_accepted = 0;
 
@@ -114,6 +133,8 @@ struct Tracked {
     D3D12_RESOURCE_DESC desc{};
     uint64_t addedMs = 0;
     uint64_t lastUseFence = 0;
+    uint32_t draws = 0;  // of SeenInfo, now
+    double drawnSec = 0;
 };
 std::vector<Tracked> g_tracked;
 
@@ -130,13 +151,21 @@ struct Slot {
     std::atomic<int> done{0};
 };
 
+// The last copy of a display: how often its texture had been drawn then, and when it was.
+struct LastCopy {
+    uint32_t draws = 0;
+    double sec = -1e9;  // never: the next one is due
+    double next = 0;    // after so many copies at its fps, one more is due then
+    void Again() { sec = -1e9; }
+};
+
 struct Display {
     std::string id;
     DisplayConfig cfg;
     ID3D12Resource* mapped = nullptr;  // matched texture (in g_tracked)
     uint64_t matchedMs = 0;
     int mismatches = 0;
-    double nextCaptureSec = 0;
+    LastCopy copied, localCopied;  // for clients, for the local screens
     Slot slots[kSlots];
     uint64_t submitted = 0;
     bool loggedNoMatch = false;
@@ -158,7 +187,6 @@ struct Display {
     int shareEntry = -1;
     UINT shareW = 0, shareH = 0;
     DXGI_FORMAT shareFmt = DXGI_FORMAT_UNKNOWN;
-    double nextLocalSec = 0;
     uint64_t localFrames = 0;
     uint64_t localIdleSinceMs = 0;
 };
@@ -172,17 +200,20 @@ CaptureConfig g_cfg;
 bool OpenShare();
 void CloseShare();
 void ReleaseShare(Display& d);
+void HideShare(Display& d);
 
 struct Cmd {
     ID3D12CommandAllocator* alloc = nullptr;
     ID3D12GraphicsCommandList* list = nullptr;
     uint64_t fence = 0;
 };
-Cmd g_cmds[4];
+Cmd g_cmds[8];
 ID3D12Fence* g_fence = nullptr;
 uint64_t g_fenceValue = 0;
+HANDLE g_copyDone = nullptr;  // set when a copy is finished
 bool g_resourcesReady = false;
 bool g_resourcesFailed = false;
+bool g_outOfMemory = false;
 bool g_released = false;
 
 ID3D12Resource* g_probeBuf = nullptr;
@@ -202,6 +233,8 @@ bool g_forceProbe = false;
 bool g_probeRechecks = false;            // the probe being recorded also re-checks found displays
 std::vector<bool> g_probed;              // per display: part of the last probe
 bool g_wasActive = false;
+uint64_t g_hostSeenMs = 0;
+bool g_off = true;  // nothing is watched, whatever the CONFIG says: no host, or no memory
 
 uint64_t g_runFrames = 0, g_probes = 0, g_copies = 0, g_skippedNoCmd = 0;
 // Time spent in RunFrame on the sim's thread (stats window, reset every StatsTick).
@@ -210,6 +243,7 @@ double g_runMsSum = 0, g_runMsMax = 0;
 uint64_t g_runCount = 0;
 
 void RunFrame();
+void CopyThread();
 
 void RunFrameTimed() {
     double t0 = NowSec();
@@ -254,6 +288,9 @@ bool CreateResources() {
     if (!g_probeBuf) return false;
     D3D12_RANGE none{0, 0};
     if (FAILED(g_probeBuf->Map(0, &none, (void**)&g_probeMapped))) return false;
+    g_copyDone = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!g_copyDone) return false;
+    std::thread(CopyThread).detach();
     return true;
 }
 
@@ -273,9 +310,12 @@ void ReleaseAll() {
     g_tracked.clear();
     {
         std::lock_guard<std::mutex> lock(g_candMutex);
+        g_trackAny = false;
         for (ID3D12Resource* r : g_candidates) r->Release();
         g_candidates.clear();
         g_seen.clear();
+        g_openDraws.clear();
+        g_openDrawCount = 0;
     }
     if (g_probeBuf) {
         g_probeBuf->Unmap(0, nullptr);
@@ -327,7 +367,9 @@ void ApplyConfig(const CaptureConfig& c) {
                 d->mapped = nullptr;
                 d->mismatches = 0;
                 d->loggedNoMatch = false;
-                d->nextCaptureSec = 0;
+                d->copied = d->localCopied = LastCopy{};
+                // Its textures were shown under the other name.
+                HideShare(*d);
                 g_forceProbe = true;
                 break;
             }
@@ -347,6 +389,8 @@ void ApplyConfig(const CaptureConfig& c) {
         bool resized = dc.texW > 0 && dc.texH > 0 && d->cfg.texW > 0 && (d->cfg.texW != dc.texW || d->cfg.texH != dc.texH);
         if (woke || resized) d->watchedSinceMs = NowMs();
         if (resized) d->resizedMs = NowMs();
+        if (d->cfg.maxFps != dc.maxFps) d->copied.next = 0;
+        if (d->cfg.localFps != dc.localFps) d->localCopied.next = 0;
         d->cfg = dc;
         if (moved || woke || resized) {
             d->mapped = nullptr;
@@ -408,6 +452,11 @@ bool UpdateTracked(uint64_t now, uint64_t completed) {
                 g_tracked.erase(g_tracked.begin() + i);
                 g_forceProbe = true;
             } else {
+                if (it != g_seen.end()) {
+                    t.draws = it->second.draws;
+                    t.drawnSec = it->second.drawnSec;
+                    it->second.shown = IsMapped(t.res);
+                }
                 ++i;
             }
         }
@@ -540,6 +589,8 @@ void EvaluateProbe(uint64_t now) {
             }
             d.mapped = pick;
             d.mismatches = 0;
+            d.copied.Again();
+            d.localCopied.Again();
         }
         if (pick) d.matchedMs = now;
         else if (!d.loggedNoMatch && d.cfg.enabled && !g_tracked.empty()) {
@@ -625,6 +676,11 @@ void ReleaseShare(Display& d) {
     }
     d.shareW = d.shareH = 0;
     d.shareFmt = DXGI_FORMAT_UNKNOWN;
+    HideShare(d);
+}
+
+// Whoever shows its shared textures lets go of them.
+void HideShare(Display& d) {
     if (g_share && d.shareEntry >= 0) InterlockedExchange(&g_share->displays[d.shareEntry].active, 0);
 }
 
@@ -651,10 +707,11 @@ int ShareEntry(Display& d) {
 // Shared textures of the display's size and format family; created again when either changes.
 bool EnsureShareTextures(Display& d, UINT w, UINT h, DXGI_FORMAT srcFormat) {
     DXGI_FORMAT fmt = IsBgra(srcFormat) ? DXGI_FORMAT_B8G8R8A8_TYPELESS : DXGI_FORMAT_R8G8B8A8_TYPELESS;
-    if (d.share[0].tex && d.shareW == w && d.shareH == h && d.shareFmt == fmt) {
+    const bool own = d.shareEntry >= 0 && strncmp(g_share->displays[d.shareEntry].id, d.id.c_str(), 31) == 0;
+    if (own && d.share[0].tex && d.shareW == w && d.shareH == h && d.shareFmt == fmt) {
         // Shown locally again before the idle textures were freed (local screens off and on quickly):
         // the entry was marked inactive; mark it active again, or the viewer waits for nothing.
-        if (g_share && d.shareEntry >= 0 && !g_share->displays[d.shareEntry].active) InterlockedExchange(&g_share->displays[d.shareEntry].active, 1);
+        if (!g_share->displays[d.shareEntry].active) InterlockedExchange(&g_share->displays[d.shareEntry].active, 1);
         return true;
     }
     for (auto& sh : d.share)
@@ -712,14 +769,31 @@ bool EnsureShareTextures(Display& d, UINT w, UINT h, DXGI_FORMAT srcFormat) {
     return true;
 }
 
+// Whether to copy a display now. Only when the sim has drawn into its texture since the last copy, or that was a while
+// ago: the same picture again is encoded, sent and decoded for nothing. (Never seen drawn: we cannot tell.) And right
+// after it was drawn, not when a clock of ours says so: that would be up to a picture's time later. So it may be a little
+// early, but over time not more often than its fps.
+bool IsDue(const Tracked& t, const LastCopy& last, double fps, double nowSec) {
+    const double interval = 1.0 / fps, since = nowSec - last.sec;
+    if (nowSec < last.next - interval) return false;
+    if (t.draws && t.draws == last.draws) return since >= kStillSec;
+    // Drawn a while ago, too soon after the last copy: the next drawing is better, if there is one.
+    const bool fresh = !t.draws || nowSec - t.drawnSec < 0.004;
+    return since >= interval * (fresh ? 0.55 : 1.5);
+}
+
+void NoteCopy(const Tracked& t, LastCopy& last, double fps, double nowSec) {
+    last = {t.draws, nowSec, std::max(last.next, nowSec) + 1.0 / fps};
+}
+
 // Copy each due local display into a free slot: not the newest (the viewer may be about to draw it),
 // not the one the viewer is drawing, not one still being copied.
 void RecordLocalCopies(ID3D12GraphicsCommandList* list, double nowSec, uint64_t nextFence, int& count) {
     for (auto& dp : g_displays) {
         Display& d = *dp;
-        if (!d.cfg.local || d.cfg.localFps <= 0 || !d.mapped || nowSec < d.nextLocalSec) continue;
+        if (!d.cfg.local || d.cfg.localFps <= 0 || !d.mapped) continue;
         const Tracked* t = FindTracked(d.mapped);
-        if (!t) continue;
+        if (!t || !IsDue(*t, d.localCopied, d.cfg.localFps, nowSec)) continue;
         D3D12_BOX box;
         if (!DisplayRegion(d, t->desc, box)) continue;
         if (!EnsureShareTextures(d, box.right - box.left, box.bottom - box.top, t->desc.Format)) continue;
@@ -750,8 +824,7 @@ void RecordLocalCopies(ID3D12GraphicsCommandList* list, double nowSec, uint64_t 
         d.share[k].copying = true;
         d.share[k].fence = nextFence;
         const_cast<Tracked*>(t)->lastUseFence = nextFence;
-        double interval = 1.0 / d.cfg.localFps;
-        d.nextLocalSec = std::max(d.nextLocalSec + interval, nowSec - interval * 0.5);
+        NoteCopy(*t, d.localCopied, d.cfg.localFps, nowSec);
         ++count;
     }
 }
@@ -774,6 +847,7 @@ void PublishLocalCopies(uint64_t completed) {
                 if (!PixelNear(px, sh.bgra, d.cfg.marker[0]) || !PixelNear(px + 4, sh.bgra, d.cfg.marker[1])) {
                     // Not the display (its texture was freed or reused): keep showing the last good frame.
                     ++d.localDropped;
+                    d.localCopied.Again();
                     g_forceProbe = true;
                     if (++d.mismatches >= 3 && d.mapped) {
                         Log("%s: marker missing in %d local frames; looking for the texture again", d.id.c_str(), d.mismatches);
@@ -808,7 +882,7 @@ void FreeIdleShares(uint64_t now) {
         if (!d.share[0].tex) continue;
         if (!d.localIdleSinceMs) {
             d.localIdleSinceMs = now;
-            if (g_share && d.shareEntry >= 0) InterlockedExchange(&g_share->displays[d.shareEntry].active, 0);
+            HideShare(d);
             continue;
         }
         bool busy = false;
@@ -844,13 +918,17 @@ void ServiceSlots(uint64_t completed, uint64_t now) {
                 j.doneFlag = &s.done;
                 s.done = 0;
                 if (EncoderSubmit(j)) s.state = Slot::Encoding;
-                else if (now - s.readyMs > 250) s.state = Slot::Free;  // encoder too busy: drop this one
+                else if (now - s.readyMs > 250) {  // encoder too busy: drop this one
+                    s.state = Slot::Free;
+                    d.copied.Again();
+                }
             }
         }
         int mism = 0;
         EncoderTakeMismatch(int(di), mism);
         if (mism) {
             d.mismatches += mism;
+            d.copied.Again();
             g_forceProbe = true;
             if (d.mismatches >= 3 && d.mapped) {
                 Log("%s: marker missing in %d captured frames; looking for the texture again", d.id.c_str(), d.mismatches);
@@ -866,12 +944,12 @@ bool RecordCaptures(ID3D12GraphicsCommandList* list, double nowSec, uint64_t nex
     for (auto& dp : g_displays) {
         Display& d = *dp;
         if (!d.cfg.enabled || d.cfg.maxFps <= 0 || !d.mapped) continue;
-        if (nowSec < d.nextCaptureSec) continue;
         const Tracked* t = FindTracked(d.mapped);
         if (!t) {
             d.mapped = nullptr;
             continue;
         }
+        if (!IsDue(*t, d.copied, d.cfg.maxFps, nowSec)) continue;
         Slot* s = nullptr;
         for (Slot& c : d.slots)
             if (c.state == Slot::Free) {
@@ -918,8 +996,7 @@ bool RecordCaptures(ID3D12GraphicsCommandList* list, double nowSec, uint64_t nex
         s->h = h;
         s->bgra = IsBgra(t->desc.Format);
         const_cast<Tracked*>(t)->lastUseFence = nextFence;
-        double interval = 1.0 / d.cfg.maxFps;
-        d.nextCaptureSec = std::max(d.nextCaptureSec + interval, nowSec - interval * 0.5);
+        NoteCopy(*t, d.copied, d.cfg.maxFps, nowSec);
         d.submitted++;
         ++count;
     }
@@ -982,7 +1059,9 @@ void FreeIdleBuffers(uint64_t now) {
 
 void RunFrame() {
     std::unique_lock<std::mutex> lock(g_engineMutex, std::try_to_lock);
-    if (!lock.owns_lock() || g_disabled || g_released) return;
+    if (!lock.owns_lock()) return;
+    g_drawn = false;
+    if (g_disabled || g_released) return;
     ID3D12CommandQueue* queue = g_queue.load();
     if (!queue || g_resourcesFailed) return;
     if (!g_resourcesReady) {
@@ -1007,10 +1086,20 @@ void RunFrame() {
     }
 
     CaptureConfig cfg = GetConfig();
-    if (cfg.generation != g_cfg.generation || (g_noEntry && now >= g_nextEntryTryMs)) {
+    // Capture only with a config and a live host.
+    bool hostAlive = cfg.valid && PipeConnected() && now - g_lastHeartbeatMs.load() <= uint64_t(cfg.heartbeatTimeoutMs);
+    if (hostAlive) g_hostSeenMs = now;
+    // The host is gone, not only slow: nothing is watched. So the sim's textures are let go of, and our buffers freed
+    // after a while; the CONFIG counts again when it is back.
+    const bool off = g_outOfMemory || now - g_hostSeenMs > kHostGoneMs;
+    if (off) {
+        if (!g_off)
+            for (auto& d : g_displays) d->cfg.enabled = d->cfg.local = false;
+    } else if (g_off || cfg.generation != g_cfg.generation || (g_noEntry && now >= g_nextEntryTryMs)) {
         ApplyConfig(cfg);
         g_nextEntryTryMs = now + 1000;
     }
+    g_off = off;
     UpdateTrackRules(now);
     FreeIdleBuffers(now);
 
@@ -1031,13 +1120,14 @@ void RunFrame() {
         return;
     }
 
-    // Capture only with a config and a live host.
-    bool hostAlive = cfg.valid && PipeConnected() && now - g_lastHeartbeatMs.load() <= uint64_t(cfg.heartbeatTimeoutMs);
     if (hostAlive != g_wasActive) {
         LogFileOnly(hostAlive ? "host alive: capturing" : "no heartbeat from the host: capture paused");
         g_wasActive = hostAlive;
     }
-    if (!hostAlive) return;
+    if (!hostAlive || off) {
+        if (off) UpdateTracked(now, completed);
+        return;
+    }
 
     bool wantLocal = false;
     for (auto& d : g_displays) wantLocal = wantLocal || (d->cfg.local && d->cfg.localFps > 0);
@@ -1058,8 +1148,9 @@ void RunFrame() {
                      ((anyMissing && now - g_lastProbeMs >= probeEvery) || recheck);
     bool anyDue = false;
     for (auto& d : g_displays) {
-        if (d->cfg.enabled && d->mapped && nowSec >= d->nextCaptureSec) anyDue = true;
-        if (d->cfg.local && d->cfg.localFps > 0 && d->mapped && g_share && nowSec >= d->nextLocalSec) anyDue = true;
+        const Tracked* t = d->mapped ? FindTracked(d->mapped) : nullptr;
+        if (d->cfg.enabled && d->cfg.maxFps > 0 && d->mapped && (!t || IsDue(*t, d->copied, d->cfg.maxFps, nowSec))) anyDue = true;
+        if (d->cfg.local && d->cfg.localFps > 0 && t && g_share && IsDue(*t, d->localCopied, d->cfg.localFps, nowSec)) anyDue = true;
     }
     if (!wantProbe && !anyDue) return;
 
@@ -1088,7 +1179,7 @@ void RunFrame() {
     bool ok = RecordCaptures(cmd->list, nowSec, nextFence, copies);
     cmd->list->Close();
     if (!ok) {
-        g_resourcesFailed = true;
+        g_outOfMemory = true;
         Log("out of GPU memory for readback buffers; capture off");
         return;
     }
@@ -1110,7 +1201,20 @@ void RunFrame() {
         g_forceProbe = false;
         ++g_probes;
     }
+    if (copies) g_fence->SetEventOnCompletion(nextFence, g_copyDone);
     g_copies += copies;
+}
+
+// Passes a finished copy on at once: the sim's next work for the graphics card can be most of a frame away.
+void CopyThread() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    while (WaitForSingleObject(g_copyDone, INFINITE) == WAIT_OBJECT_0) {
+        GuardedCall("copy", [] {
+            std::lock_guard<std::mutex> lock(g_engineMutex);
+            const uint64_t completed = g_fence ? g_fence->GetCompletedValue() : 0;
+            if (completed != UINT64_MAX) ServiceSlots(completed, NowMs());
+        });
+    }
 }
 
 void PickQueue(uint64_t now) {
@@ -1138,9 +1242,38 @@ void PickQueue(uint64_t now) {
     Log("using queue %p for copies (queues seen: %s)", (void*)best->q, all.c_str());
 }
 
-}  // namespace
+// A list with drawing into an accepted texture. (Under g_candMutex.)
+void NoteOpenDraw(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+    for (const OpenDraw& o : g_openDraws)
+        if (o.list == list && o.res == r) return;
+    if (g_openDraws.size() >= 256) g_openDraws.clear();  // lists that were never sent
+    g_openDraws.push_back({list, r});
+    g_openDrawCount = g_openDraws.size();
+}
 
-void OnExecuteCommandLists(ID3D12CommandQueue* q) {
+// These lists have gone to the graphics card: the textures drawn in them have a new picture.
+void NoteDrawn(UINT count, ID3D12CommandList* const* lists) {
+    std::lock_guard<std::mutex> lock(g_candMutex);
+    for (size_t i = 0; i < g_openDraws.size();) {
+        bool sent = false;
+        for (UINT k = 0; k < count && !sent; ++k) sent = lists[k] == g_openDraws[i].list;
+        if (!sent) {
+            ++i;
+            continue;
+        }
+        auto it = g_seen.find(g_openDraws[i].res);
+        if (it != g_seen.end()) {
+            ++it->second.draws;
+            it->second.drawnSec = NowSec();
+            if (it->second.shown) g_drawn = true;
+        }
+        g_openDraws[i] = g_openDraws.back();
+        g_openDraws.pop_back();
+    }
+    g_openDrawCount = g_openDraws.size();
+}
+
+void OnSubmit(ID3D12CommandQueue* q) {
     if (!g_queue.load()) {
         std::lock_guard<std::mutex> lock(g_queueMutex);
         if (!g_queue.load()) {
@@ -1158,32 +1291,47 @@ void OnExecuteCommandLists(ID3D12CommandQueue* q) {
         }
         return;
     }
-    // Only the main queue: frame generation's queues run on their own timing. ~60 Hz max.
+    // Only the main queue: frame generation's queues run on their own timing.
     if (q != g_queue.load()) return;
-    uint64_t now = NowMs();
-    if (now - g_lastRunMs.load() >= 16) {
-        g_lastRunMs = now;
-        RunFrameTimed();
-    }
+    const double now = NowSec();
+    if (!g_drawn.load(std::memory_order_relaxed) && now - g_lastRunSec.load(std::memory_order_relaxed) < kRunSec) return;
+    g_lastRunSec = now;
+    g_lastRunMs = NowMs();
+    RunFrameTimed();
 }
 
-void OnResourceBarrier(UINT count, const D3D12_RESOURCE_BARRIER* barriers) {
+}  // namespace
+
+// Called when the lists have gone to the graphics card: what they drew can be copied now.
+void OnExecuteCommandLists(ID3D12CommandQueue* q, UINT count, ID3D12CommandList* const* lists) {
+    if (g_openDrawCount.load(std::memory_order_relaxed)) NoteDrawn(count, lists);
+    OnSubmit(q);
+}
+
+void OnResourceBarrier(ID3D12GraphicsCommandList* list, UINT count, const D3D12_RESOURCE_BARRIER* barriers) {
+    g_barrierCalls.fetch_add(1, std::memory_order_relaxed);
+    if (!g_trackAny.load(std::memory_order_relaxed)) return;  // nothing watched: keep nothing
     uint64_t now = 0;
+    std::unique_lock<std::mutex> lock(g_candMutex, std::defer_lock);
     for (UINT i = 0; i < count; ++i) {
         const D3D12_RESOURCE_BARRIER& b = barriers[i];
         if (b.Type != D3D12_RESOURCE_BARRIER_TYPE_TRANSITION || !(b.Transition.StateAfter & D3D12_RESOURCE_STATE_RENDER_TARGET)) continue;
         ID3D12Resource* r = b.Transition.pResource;
         if (!r) continue;
-        if (!now) now = NowMs();
-        std::lock_guard<std::mutex> lock(g_candMutex);
+        if (!now) {
+            now = NowMs();
+            lock.lock();
+        }
         ++g_rtTransitions;
         auto it = g_seen.find(r);
         if (it != g_seen.end()) {
             it->second.lastMs = now;
+            if (it->second.accepted) NoteOpenDraw(list, r);
             continue;
         }
+        if (!g_trackAny) continue;
         if (g_seen.size() > 8192) continue;  // something is churning textures; skip new ones for now
-        if (!g_trackAny) continue;           // nothing watched: keep nothing
+        if (now > g_lastRunMs.load() + kDecayMs) continue;  // RunFrame does not run any more: nobody would let go of it
         SeenInfo info;
         info.firstMs = info.lastMs = now;
         D3D12_RESOURCE_DESC desc = r->GetDesc();
@@ -1193,9 +1341,9 @@ void OnResourceBarrier(UINT count, const D3D12_RESOURCE_BARRIER* barriers) {
             r->AddRef();
             g_candidates.push_back(r);
             ++g_accepted;
+            NoteOpenDraw(list, r);
         }
     }
-    g_barrierCalls.fetch_add(1, std::memory_order_relaxed);
 }
 
 void StatsTick() {
@@ -1209,9 +1357,9 @@ void StatsTick() {
         for (auto& d : g_displays) {
             char b[256];
             const Tracked* t = d->mapped ? FindTracked(d->mapped) : nullptr;
-            snprintf(b, sizeof b, "%s\"%s\":{\"enabled\":%s,\"fps\":%g,\"local\":%s,\"matched\":%s,\"texture\":\"%llux%u\",\"submitted\":%llu,\"localFrames\":%llu,\"localDropped\":%llu}",
+            snprintf(b, sizeof b, "%s\"%s\":{\"enabled\":%s,\"fps\":%g,\"local\":%s,\"matched\":%s,\"texture\":\"%llux%u\",\"drawn\":%u,\"submitted\":%llu,\"localFrames\":%llu,\"localDropped\":%llu}",
                      displays.empty() ? "" : ",", d->id.c_str(), d->cfg.enabled ? "true" : "false", d->cfg.maxFps, d->cfg.local ? "true" : "false",
-                     t ? "true" : "false", t ? (unsigned long long)t->desc.Width : 0ull, t ? t->desc.Height : 0u, (unsigned long long)d->submitted,
+                     t ? "true" : "false", t ? (unsigned long long)t->desc.Width : 0ull, t ? t->desc.Height : 0u, t ? t->draws : 0u, (unsigned long long)d->submitted,
                      (unsigned long long)d->localFrames, (unsigned long long)d->localDropped);
             displays += b;
         }
@@ -1237,16 +1385,16 @@ void StatsTick() {
         accepted = g_accepted;
         seen = g_seen.size();
     }
-    char buf[2048];
+    char buf[1024];
     snprintf(buf, sizeof buf,
              "{\"disabled\":%s,\"queue\":%s,\"runFrames\":%llu,\"runFrameMsAvg\":%.3f,\"runFrameMsMax\":%.3f,\"barrierCalls\":%llu,\"rtTransitions\":%llu,\"texturesSeen\":%zu,"
              "\"accepted\":%llu,\"tracked\":%zu,\"probes\":%llu,\"copies\":%llu,\"noFreeCmd\":%llu,"
              "\"encoder\":{\"frames\":%llu,\"unchanged\":%llu,\"mismatches\":%llu,\"dropped\":%llu,\"failed\":%llu,\"encodeMsAvg\":%.2f},"
-             "\"displays\":{%s}}",
+             "\"displays\":{",
              g_disabled ? "true" : "false", g_queue.load() ? "true" : "false",
              (unsigned long long)runFrames, runAvg, runMax, (unsigned long long)barrierCalls, (unsigned long long)rt, seen, (unsigned long long)accepted, tracked,
              (unsigned long long)probes, (unsigned long long)copies, (unsigned long long)skipped, (unsigned long long)es.frames,
              (unsigned long long)es.unchanged, (unsigned long long)es.mismatches, (unsigned long long)es.dropped, (unsigned long long)es.failed,
-             es.encodeMsAvg, displays.c_str());
-    PipeSendStats(buf);
+             es.encodeMsAvg);
+    PipeSendStats(buf + displays + "}}");
 }

@@ -71,13 +71,15 @@ void PipeSendStats(const std::string& json);
 
 // ---- hooks (hooks.cpp) ----
 bool InstallHooks();
+void GuardedCall(const char* where, void (*f)());  // an exception in f switches capture off, and the sim goes on
 
 // ---- capture engine (capture.cpp) ----
 struct ID3D12CommandQueue;
 struct ID3D12GraphicsCommandList;
+struct ID3D12CommandList;
 struct D3D12_RESOURCE_BARRIER;
-void OnExecuteCommandLists(ID3D12CommandQueue* queue);
-void OnResourceBarrier(UINT count, const D3D12_RESOURCE_BARRIER* barriers);
+void OnExecuteCommandLists(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists);
+void OnResourceBarrier(ID3D12GraphicsCommandList* list, UINT count, const D3D12_RESOURCE_BARRIER* barriers);
 void StatsTick();  // called about every 2 s from the pipe thread
 
 // The original ExecuteCommandLists, so our own submissions skip our hook.
