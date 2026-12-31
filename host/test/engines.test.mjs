@@ -99,16 +99,22 @@ test('no turbine: an ITT of 0, not of absolute zero', () => {
 });
 
 test('the sim is asked for both while a client shows gauges, and told to stop both', () => {
-  const sim = new SimMonitor(), asked = [];
-  sim.handle = { requestDataOnSimObject: (request, _def, _object, period) => asked.push([request, period]) };
+  const sim = new SimMonitor(), asked = [], skips = [];
+  sim.handle = { requestDataOnSimObject: (request, _def, _object, period, _flags, _origin, skip) => { asked.push([request, period]); skips.push(skip); } };
   sim.state.connected = true;
-  sim.setDataWanted(true);
-  sim.setDataWanted(true);
-  sim.setDataWanted(false);
+  sim.setDataWanted(60);
+  sim.setDataWanted(60);
+  sim.setDataWanted(0);
   const [on, off] = [asked[0][1], asked[2][1]], requests = asked.slice(0, 2).map(([r]) => r);
   assert.notEqual(on, off);
   assert.equal(new Set(requests).size, 2);
   assert.deepEqual(asked, [...requests.map((r) => [r, on]), ...requests.map((r) => [r, off])]);
+  // No client shows a value, but one may in a moment: only now and then, and every frame as soon as one does.
+  skips.length = 0;
+  sim.setDataWanted(2);
+  sim.setDataWanted(60);
+  assert.deepEqual(asked.slice(4).map(([, p]) => p), [on, on, on, on]);
+  assert.deepEqual(skips, [14, 14, 0, 0]);
 });
 
 test('without a sim: every engine has its own number', () => {

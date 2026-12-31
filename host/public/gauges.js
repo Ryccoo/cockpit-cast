@@ -420,6 +420,7 @@
       if (!cv) return paint(ctx); // (a test without a page)
       cv.width = ctx.canvas.width; cv.height = ctx.canvas.height; // (also empties it)
       const c = cv.getContext('2d');
+      if (!c) return paint(ctx); // (no memory left for one more: iPads have a limit)
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paint(c);
       was.kept = true;

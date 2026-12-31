@@ -874,14 +874,15 @@ const knobState = {};    // knob id -> { outer, inner } angles: the Test buttons
 
 // ---- glass displays: frames from the host, drawn into layout items ----
 const frames = {};           // display id -> { bmp, at }
-const decoding = new Set();
+const decoding = new Set(), newest = new Map(); // displays whose picture is being decoded; the last one that came meanwhile
 async function onFrame(buf) {
   const dv = new DataView(buf);
   if (buf.byteLength < 22 || dv.getUint32(0, true) !== 0x31464c43) return; // "CLF1"
   const idLen = dv.getUint8(20);
   const id = new TextDecoder().decode(new Uint8Array(buf, 21, idLen));
-  if (decoding.has(id)) return; // still decoding the previous one: skip, a newer frame follows
+  if (decoding.has(id)) return newest.set(id, buf); // after the one before it (perhaps no other follows)
   decoding.add(id);
+  newest.delete(id);
   try {
     const bmp = await createImageBitmap(new Blob([new Uint8Array(buf, 21 + idLen)], { type: 'image/jpeg' }));
     const old = frames[id];
@@ -889,6 +890,8 @@ async function onFrame(buf) {
     old?.bmp.close?.();
   } catch {} finally {
     decoding.delete(id);
+    // (A little later: mostly a newer one comes first. Else a slow device would do nothing but decode.)
+    if (newest.has(id)) setTimeout(() => { const buf = newest.get(id); if (buf && !decoding.has(id)) onFrame(buf); }, 40);
   }
 }
 // Saved pictures (host: /thumb/<id>.jpg) for displays with no live frame, e.g. other aircraft's.
@@ -2202,7 +2205,8 @@ function openInsert() {
   showTaking();
   updateSubs();
 }
-function closeInsert() { $('insert').classList.remove('open'); ticked.clear(); showTicked(); watchAgain(); forgetPictures(); }
+/// list: what was chosen, to insert (before the pictures nobody shows are let go of: these are shown).
+function closeInsert(list = []) { $('insert').classList.remove('open'); ticked.clear(); showTicked(); watchAgain(); addItems(list); forgetPictures(); }
 // A click on a card inserts it at once. Its box ticks it instead: then a click on others ticks them too, and all are
 // inserted together.
 const ticked = new Map();    // card -> { type, options }
@@ -2215,12 +2219,12 @@ function showTicked() {
   $('btnAddTicked').textContent = ticked.size === 1 ? 'Insert 1 item' : `Insert ${ticked.size} items`;
   for (const box of $('insert').querySelectorAll('.tick')) box.checked = ticked.has(box.dataset.key);
 }
-$('btnAddTicked').onclick = () => { const list = [...ticked.values()]; closeInsert(); addItems(list); };
+$('btnAddTicked').onclick = () => { closeInsert([...ticked.values()]); };
 $('btnUntick').onclick = () => { ticked.clear(); showTicked(); };
 let insertEngine = 1;        // the engine that the dials in this window are for
 for (const b of $('insEngine').children) b.onclick = () => { insertEngine = +b.dataset.engine; for (const x of $('insEngine').children) x.classList.toggle('on', x === b); renderInsert(); };
 $('btnInsert').onclick = openInsert;
-$('btnCloseInsert').onclick = closeInsert;
+$('btnCloseInsert').onclick = () => closeInsert();
 for (const h of $('insert').querySelectorAll('.body h2')) {
   const b = document.createElement('button');
   b.textContent = h.textContent;
@@ -2250,7 +2254,7 @@ function renderInsert() {
     box.dataset.key = key;
     box.checked = ticked.has(key);
     box.onchange = () => tick(key, item);
-    button.onclick = (e) => { if (ticked.size || e.shiftKey || e.ctrlKey || e.metaKey) return tick(key, item); closeInsert(); addItems([item]); };
+    button.onclick = (e) => { if (ticked.size || e.shiftKey || e.ctrlKey || e.metaKey) return tick(key, item); closeInsert([item]); };
     container.appendChild(el);
     insertList.push({ canvas: el.querySelector('canvas'), g, theme: draft?.theme });
   };

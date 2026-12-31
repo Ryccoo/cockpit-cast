@@ -93,7 +93,7 @@ let items = [];            // [{ canvas, g, stop }]
 let shownLayout = '';      // JSON of the layout drawn: knob rings and the selection survive other re-renders
 let knobStates = new Map(); // item key -> a knob's state (ring, angles, selected)
 const frames = {};         // display id -> { bmp, at }
-const decoding = new Set();
+const decoding = new Set(), newest = new Map(); // displays whose picture is being decoded; the last one that came meanwhile
 const subs = new Set();
 
 const V = {
@@ -128,7 +128,11 @@ function render() {
   shown = key;
   look();
   const stage = $('stage');
-  for (const it of items) it.stop?.(); // a finger on a knob: its pending push is dropped
+  for (const it of items) {
+    it.stop?.(); // a finger on a knob: its pending push is dropped
+    it.canvas.width = 0; // the memory is free now, not some time later
+    if (it.seen?.under?.cv) it.seen.under.cv.width = 0; // (its kept picture)
+  }
   stage.innerHTML = '';
   items = [];
   // Only a change to this layout deselects (like the app); a resize or another layout saved does not.
@@ -446,21 +450,25 @@ function toast(text, seconds, note = false) {
 
 // Knobs and the touch areas of components: touch.js. Its opts are what Settings › Knobs says (from the host with
 // the screens list).
-const touch = CockpitTouch.create({ send, raw: (f) => V.raw(f), id: () => TAB });
+const touch = CockpitTouch.create({ send, raw: (f) => V.raw(f), id: () => TAB, changed: () => look() });
 // ---- Components people built themselves (components.js): the values they show, their pictures, their touch
 // areas (touch.js). Same as the app (client/lib/components.dart).
-let valuesAsked = null;     // the formulas the host was asked for, as JSON; null: no values at all
+let valuesAsked = null;     // what the host was asked for, as JSON; null: no values at all
+let askedAt = -1e9;         // when that was
 let valuesFrom = 0;         // when it was asked for values again, after a time without
 const NO_VALUES = ['glass', 'panel', 'label', 'button', 'knob'];
 const showsValues = (g) => (g.type === 'component' ? CockpitComponents.formulas(g.options?.def).length > 0 : !NO_VALUES.includes(g.type));
-/// Asks for the values these pieces show: none for a display in its bezel (they come at every frame of the sim).
+/// Asks for the values these pieces show. For a display in its bezel only now and then (else they come at every frame of
+/// the sim): enough to draw the gauges of the next page at once when it is turned.
 function wantValues(list) {
   const vars = [...new Set(list.flatMap(({ g }) => (g.type === 'component' ? CockpitComponents.formulas(g.options?.def) : [])))].sort();
-  const ask = list.some(({ g }) => showsValues(g)) ? JSON.stringify(vars) : null;
-  if (ask === valuesAsked || ws?.readyState !== 1) return;
-  if (valuesAsked === null) valuesFrom = performance.now();
-  valuesAsked = ask;
-  send(ask ? { type: 'subscribeData', maxHz: 60, vars } : { type: 'unsubscribeData' });
+  const ask = list.length ? { type: 'subscribeData', maxHz: list.some(({ g }) => showsValues(g)) ? 60 : 2, vars } : { type: 'unsubscribeData' };
+  const key = list.length ? JSON.stringify(ask) : null;
+  if (key === valuesAsked || ws?.readyState !== 1) return;
+  askedAt = performance.now();
+  if (valuesAsked === null) valuesFrom = askedAt;
+  valuesAsked = key;
+  send(ask);
 }
 const picture = CockpitComponents.pictures(look);
 function componentInput(stage, item, itemKey, k) {
@@ -579,7 +587,7 @@ function drawGlass(ctx, w, h, o) {
 
 // Looking at the 60 pieces of a bezel costs an old tablet more than anything else here, so it is done only when one of
 // them may have changed: look() is called by everything that comes in. Twice a second as well, for what comes with time
-// (values that stop: NO DATA; a knob that is deselected).
+// (values that stop: NO DATA).
 const FINGER_MS = 1000; // so long after a finger every frame: a key lit for a moment, a long press
 let looking = false, fingerAt = -FINGER_MS;
 function look() { if (!looking) { looking = true; requestAnimationFrame(draw); } }
@@ -593,8 +601,9 @@ function draw() {
   const now = performance.now();
   looking = false;
   if (now - fingerAt < FINGER_MS) look();
-  // The values were just asked for: a moment without the pieces that show them, not a moment of NO DATA.
-  const waits = latestAt < valuesFrom && now - valuesFrom < 1000;
+  // The values were just asked for: a moment without the pieces that show them, not a moment of NO DATA, or of a lamp
+  // that is off.
+  const asked = now - askedAt < 1000, waits = (g) => (latestAt < valuesFrom ? showsValues(g) : g.type === 'component' && CockpitComponents.formulas(g.options?.def).some((f) => V.raw(f) === null && !(f in unknown)));
   for (const it of items) {
     const { canvas, g, pressedUntil, knob, video, lit } = it;
     if (video) {
@@ -602,7 +611,7 @@ function draw() {
       if (b !== video.b) { video.b = b; video.dim.style.background = b < 1 ? `rgba(0,0,0,${1 - b})` : 'transparent'; }
       continue; // the <video> over it shows the glass
     }
-    if (waits && showsValues(g)) continue;
+    if (asked && waits(g)) continue;
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const ctx = canvas.getContext('2d'), seen = (it.seen ??= {});
@@ -626,8 +635,9 @@ async function onFrame(buf) {
   if (buf.byteLength < 22 || dv.getUint32(0, true) !== 0x31464c43) return; // "CLF1"
   const idLen = dv.getUint8(20);
   const id = new TextDecoder().decode(new Uint8Array(buf, 21, idLen));
-  if (decoding.has(id)) return; // still decoding the previous one: a newer frame follows
+  if (decoding.has(id)) return newest.set(id, buf); // after the one before it (perhaps no other follows)
   decoding.add(id);
+  newest.delete(id);
   try {
     const bmp = await createImageBitmap(new Blob([new Uint8Array(buf, 21 + idLen)], { type: 'image/jpeg' }));
     frames[id]?.bmp.close?.();
@@ -635,6 +645,8 @@ async function onFrame(buf) {
     look();
   } catch {} finally {
     decoding.delete(id);
+    // (A little later: mostly a newer one comes first. Else a slow device would do nothing but decode.)
+    if (newest.has(id)) setTimeout(() => { const buf = newest.get(id); if (buf && !decoding.has(id)) onFrame(buf); }, 40);
   }
 }
 
