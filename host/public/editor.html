@@ -1025,12 +1025,14 @@ function connect() {
     if (typeof shellMsg === 'function') shellMsg(m);
     if (m.type === 'layouts') onLayouts(m.layouts);
     else if (m.type === 'screens') {
+      const names = () => JSON.stringify([knownAircraft, aircraftNames]), before = names();
       screens = m.screens;
       if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; localKnobs = m.localKnobs || null; webBase = m.webBase || null; }
       if (!screensDirty) { screensDraft = null; aircraftDraft = null; }
       renderScreens();
       renderLayouts();
       if (previewShown()) renderPreview();
+      if (document.body.dataset.tab === 'layouts' && names() !== before) Designer.afterTyping(renderProps); // they stand in the settings of an item
       if (document.body.dataset.tab === 'settings' && typeof renderShell === 'function') renderShell(); // knob settings
     }
     else if (m.type === 'displays') {
@@ -1671,7 +1673,7 @@ function setTab(tab) {
   for (const b of document.querySelectorAll('#side .nav')) b.classList.toggle('on', b.dataset.tab === tab);
   history.replaceState(null, '', `${location.pathname}${location.search}#${tab}`);
   if (tab === 'screens') renderScreens(true);
-  else if (tab === 'layouts') renderStage();
+  else if (tab === 'layouts') renderAll(); // (another aircraft may be loaded by now)
   else if (tab === 'components') Designer.shownNow();
   else if (tab === 'status') renderPreview();
   clearInterval(hookTimer);
