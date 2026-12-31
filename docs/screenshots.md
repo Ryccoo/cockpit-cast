@@ -63,7 +63,7 @@ Here the glass item (the MFD's engine strip) is selected, with the part picker i
 ![Layout editor](images/editor.jpg)
 
 The Insert window lists the displays of the aircraft loaded now, then every display seen before, by
-aircraft (here the Cessna 152's radios, ADF and hour meter), followed by all steam gauges.
+aircraft (here those of the 737 MAX), followed by all steam gauges.
 
 ![Insert window](images/editor-insert.png)
 
