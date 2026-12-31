@@ -179,7 +179,7 @@ test('a gauge that creeps is drawn as soon as the change can be seen', () => {
   const V = { live: true, v: 100, get: (k, fb = 0) => (k === 'ias' ? V.v : fb), knows: () => false }, seen = {}, c = canvas(), g = { type: 'asi', options: {} };
   let times = 0;
   for (let i = 0; i < 1000; i++) { V.v += 0.0001; if (redraw(c, 200, 200, g, { V }, seen)) times++; }
-  assert.ok(times > 50 && times < 200, `${times} times for a tenth of a knot in 1000 steps`);
+  assert.ok(times > 5 && times < 20, `${times} times for a tenth of a knot in 1000 steps`);
 });
 
 /// The texts of an altimeter: [text, x, y].
@@ -244,6 +244,26 @@ test('a clock is drawn once a second, also late in the day; an altimeter high up
   const high = { live: true, v: 41000, get: () => high.v, knows: () => true }, needle = {};
   redraw(c, 200, 200, { type: 'altimeter', options: 0 }, { V: high }, needle);
   for (let i = 0; i < 5; i++) { high.v += 1; assert.equal(redraw(c, 200, 200, { type: 'altimeter', options: 0 }, { V: high }, needle), true); }
+});
+
+test('what stays the same of a gauge is kept as a picture, and made again when it changes', (t) => {
+  const made = [];
+  globalThis.document = { createElement: () => { const c = createCanvas(1, 1); made.push(c); return c; } };
+  t.after(() => delete globalThis.document);
+  const speeds = { ias: 90, vs0: 40, vs1: 48, vne: 163, vfe: 85, vno: 129 }, V = { live: true, get: (k, fb = 0) => speeds[k] ?? fb, knows: () => true };
+  /// The picture after these changes, one by one, on one canvas; or drawn at once on an empty one.
+  const pixels = (cv) => Buffer.from(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data), g = { type: 'asi', options: {} };
+  const cv = createCanvas(400, 400), seen = {}, step = (more, options = g) => { Object.assign(speeds, more); redraw(cv.getContext('2d'), 200, 200, options, { V, dpr: 2 }, seen); };
+  const anew = (options = g) => { const c = createCanvas(400, 400); redraw(c.getContext('2d'), 200, 200, options, { V, dpr: 2 }, {}); return pixels(c); };
+  step({}); assert.equal(made.length, 0, 'drawn once: no picture is kept');
+  for (const ias of [91, 120, 60]) { step({ ias }); assert.ok(pixels(cv).equals(anew()), `the needle at ${ias}`); }
+  assert.equal(made.length, 1);
+  step({ vne: 200 }); assert.ok(pixels(cv).equals(anew()), 'another aircraft: other arcs');
+  for (const ias of [70, 80]) { step({ ias }); assert.ok(pixels(cv).equals(anew())); }
+  const vsi = { type: 'vsi', options: {} };
+  step({}, vsi); assert.ok(pixels(cv).equals(anew(vsi)), 'another gauge in its place');
+  for (const vs of [100, 200]) { step({ vs }, vsi); assert.ok(pixels(cv).equals(anew(vsi))); }
+  assert.equal(made.length, 1, 'one picture for each piece, used again');
 });
 
 test('options edited in place (the editor): key says that they changed', () => {

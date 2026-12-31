@@ -836,7 +836,8 @@ let lastSlow = 0;
 const previewShown = () => document.body.dataset.tab === 'status';
 function drawLoop(now) {
   requestAnimationFrame(drawLoop);
-  if (now - lastDraw < 30) return;
+  // (Five times a second is enough for the small pictures in Status, which people leave open beside the game.)
+  if (now - lastDraw < (previewShown() && !insertOpen() ? 190 : 30)) return;
   lastDraw = now;
   if (insertOpen()) {
     // Insert window: thumbnails every half second (steam gauges move).
@@ -859,10 +860,9 @@ function drawAll(list) {
     const { canvas, g, theme } = it, [w, h] = sizes[n], seen = (it.seen ??= {});
     if (!w) continue;
     const dpr = sizeCanvas(canvas, w, h);
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ctx = canvas.getContext('2d'); // (scaled only just before a drawing: see redraw() in gauges.js)
     const o = list === drawList ? settingsOf(g) : CockpitComponents.gaugeIn(g, Designer.aircraft), key = JSON.stringify(o); // edited in place
-    if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, w, h, g.options || {}); }
+    if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawGlass(ctx, w, h, g.options || {}); } }
     else if (g.type === 'component') Designer.drawItem(ctx, w, h, g.options, dpr, it, list === insertList, seen);
     else CockpitGauges.redraw(ctx, w, h, o === g.options ? g : { ...g, options: o }, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: w / g.w, dpr, V }, seen);
   }
@@ -902,9 +902,15 @@ function savedPicture(id) {
   fetch(`/thumb/${encodeURIComponent(id)}.jpg?t=${at}`)
     .then((r) => (r.ok ? r.blob() : Promise.reject()))
     .then(createImageBitmap)
-    .then((bmp) => { savedPics[id]?.bmp?.close?.(); savedPics[id] = { bmp, thumbAt: at, saved: true }; })
+    .then((bmp) => { savedPics[id]?.bmp?.close?.(); savedPics[id] = { bmp, thumbAt: at, saved: true }; forgetPictures(); })
     .catch(() => { savedPics[id] = { ...savedPics[id], loading: false, thumbAt: at }; });
   return s?.bmp ? s : null;
+}
+/// Lets go of the saved pictures that only the Insert window showed: each is 3 MB or more, and there can be hundreds.
+function forgetPictures() {
+  if (insertOpen()) return;
+  const used = new Set([...drawList, ...previewList].flatMap(({ g }) => displaysOn(g)).concat(Designer.displays));
+  for (const [id, s] of Object.entries(savedPics)) if (!used.has(id) && !s.loading) { s.bmp?.close?.(); delete savedPics[id]; }
 }
 /// The picture to draw: the live frame, else the saved one. The Insert window shows the saved ones: it costs the sim nothing.
 function pictureOf(id) { return insertOpen() ? savedPicture(id) || frames[id] : frames[id] || savedPicture(id); }
@@ -921,16 +927,18 @@ function pictureSize(id) {
 const subs = new Map();      // display id -> fps asked of the host
 let watchedSince = 0;        // the frames stopped until then (Insert window open, tab hidden): new ones are on their way
 function watchAgain() { watchedSince = performance.now(); updateSubs(); }
+/// The glass displays on a piece of a layout: their ids.
+const displaysOn = (g) => (g.type === 'glass' ? [g.options?.display] : g.type === 'component' ? Designer.displaysOf(g.options) : []);
 const isOld = (f) => performance.now() - Math.max(f.at, watchedSince) > 6000;
-// Ask the host for frames of the displays on screen, at 10 fps. Called about once a second.
+// Ask the host for frames of the displays on screen, at 10 fps (small ones in Status: 2). Called about once a second.
 function updateSubs() {
   const want = new Map();
   if (document.hidden) { applySubs(want); return; } // tab hidden: no previews at all
   const add = (id, fps) => { if (id) want.set(id, Math.max(want.get(id) ?? 0, fps)); };
-  const glassOf = (l) => (l?.gauges || []).flatMap((g) => (g.type === 'glass' ? g.options?.display : g.type === 'component' ? Designer.displaysOf(g.options) : []));
+  const glassOf = (l) => (l?.gauges || []).flatMap(displaysOn);
   if (insertOpen()) { applySubs(want); return; } // it is in front of the rest, with saved pictures
   if (previewShown()) {
-    for (const sc of screens) for (const id of glassOf(previewContent(sc).layout)) add(id, 10);
+    for (const sc of screens) for (const id of glassOf(previewContent(sc).layout)) add(id, 2);
   } else if (document.body.dataset.tab === 'layouts') for (const id of glassOf(draft)) add(id, 10);
   else if (document.body.dataset.tab === 'components') for (const id of Designer.displays) add(id, 10);
   applySubs(want);
@@ -1024,7 +1032,7 @@ function connect() {
     appsSub = false;
     updateAppsSub();
   };
-  ws.onclose = () => { connected = false; appsSub = false; noAnswer(); setConn(); setTimeout(connect, 2000); };
+  ws.onclose = () => { const was = connected; connected = false; appsSub = false; noAnswer(); setConn(was); setTimeout(connect, 2000); };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
@@ -1071,9 +1079,10 @@ function connect() {
 }
 /// Returns whether there is a connection to send it on.
 function send(o) { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; }
-function setConn() {
+/// lost: the connection was there until now. (Without CockpitCast it is tried again every 2 seconds, for hours.)
+function setConn(lost = false) {
   if (typeof renderShell === 'function') renderShell(); // the status bar
-  if (!connected && previewShown()) renderPreview();
+  if (lost && previewShown()) renderPreview();
 }
 function showErr(t, good = false) { $('err').textContent = t || ''; $('err').classList.toggle('good', good); }
 
@@ -2193,7 +2202,7 @@ function openInsert() {
   showTaking();
   updateSubs();
 }
-function closeInsert() { $('insert').classList.remove('open'); ticked.clear(); showTicked(); watchAgain(); }
+function closeInsert() { $('insert').classList.remove('open'); ticked.clear(); showTicked(); watchAgain(); forgetPictures(); }
 // A click on a card inserts it at once. Its box ticks it instead: then a click on others ticks them too, and all are
 // inserted together.
 const ticked = new Map();    // card -> { type, options }
@@ -2879,6 +2888,7 @@ document.addEventListener('visibilitychange', () => {
   send({ type: document.hidden ? 'unsubscribeCatalog' : 'subscribeCatalog' });
   watchAgain();
   updateAppsSub();
+  Designer.askForValues();
 });
 </script>
 <script src="/shell.js"></script>

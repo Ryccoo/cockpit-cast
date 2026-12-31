@@ -110,7 +110,7 @@ export class ClientServer {
     this.wss.on('connection', (ws, req) => this.onClient(ws, req));
     this.upgrades.set('/ws', this.wss);
     this.http.on('upgrade', (req, socket, head) => {
-      const where = new URL(req.url, 'http://x').pathname;
+      const where = pathOf(req)?.pathname;
       const wss = this.upgrades.get(where);
       if (!wss) return socket.destroy();
       // A web page from another site must not drive CockpitCast through the visitor's browser. The hook's
@@ -161,7 +161,8 @@ export class ClientServer {
   }
 
   onHttp(req, res) {
-    const url = new URL(req.url, 'http://x');
+    const url = pathOf(req);
+    if (!url) return void res.writeHead(400).end();
     const api = this.api.get(`${req.method} ${url.pathname}`);
     if (api) {
       if (!isLoopback(req.socket.remoteAddress)) return void res.writeHead(403).end('local only');
@@ -819,15 +820,16 @@ export class ClientServer {
 
   /// New gauge values (array in SIMVARS order): send to each subscribed client at its rate.
   pushData(values) {
-    let text = null;
+    let text = null, base = null; // rounded once for all clients
     const now = Date.now();
     this.values?.frame(values);
     for (const c of this.clients) {
       if (!c.data || c.paused || c.ws.readyState !== 1) continue;
       if (now - c.data.lastAt < (0.8 * 1000) / c.data.maxHz) continue;
       if (c.ws.bufferedAmount > 256 * 1024) continue; // backed up: skip, the next sample replaces it
-      if (c.data.vars.length) c.ws.send(JSON.stringify({ type: 'data', t: now, v: [...values.map(round3), ...c.data.vars.map((f) => round5(this.values.get(f)))] }));
-      else c.ws.send((text ??= JSON.stringify({ type: 'data', t: now, v: values.map(round3) })));
+      base ??= values.map(round3);
+      if (c.data.vars.length) c.ws.send(JSON.stringify({ type: 'data', t: now, v: [...base, ...c.data.vars.map((f) => round5(this.values.get(f)))] }));
+      else c.ws.send((text ??= JSON.stringify({ type: 'data', t: now, v: base })));
       c.data.lastAt = now;
     }
   }
@@ -1031,6 +1033,10 @@ const PAGE = 'CC:PAGE:', isPage = (e) => typeof e === 'string' && e.startsWith(P
 const screenOf = ({ screen, shows }) => (typeof screen === 'string' ? screen : /^screen ([A-Za-z0-9_-]{1,32})(?::|$)/.exec(shows ?? '')?.[1]) || null;
 const eventName = (v) => (typeof v === 'string' ? v.slice(0, 80) : '');
 const COMPONENTS_HERE = 'components can be changed only on the sim PC';
+/// The address asked for; null when it is none, like "//" (which must not end the host).
+function pathOf(req) {
+  try { return new URL(req.url, 'http://x'); } catch { return null; }
+}
 const round5 = (v) => Math.round(v * 1e5) / 1e5;
 function round3(v) {
   return Math.round(v * 1000) / 1000;

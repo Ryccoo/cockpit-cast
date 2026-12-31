@@ -31,7 +31,9 @@ done is under [How we work](#how-we-work); how to drive the real sim yourself is
   that was drawn again for every frame left one no time for the video in it. In the browser and the editor draw with
   `CockpitGauges.redraw` and `CockpitComponents.redraw`, never with the `draw…` functions in a loop; in the app
   a `LivePainter` says when it is `stale`. A test for something new that is drawn counts its drawings while nothing
-  changes: zero.
+  changes: zero. On a canvas in the browser it counts every command, also one that draws nothing (`setTransform`,
+  `save`, a colour): Chrome keeps them all until the canvas is drawn, which once took all memory of a tablet in 18
+  minutes. What stays the same under something that moves is kept as a picture (`CockpitGauges.under`).
 - **All code is our own; dependencies have open licences** compatible with GPL-3.0 (list new ones in
   `installer/THIRD-PARTY-NOTICES.txt`). Do not copy code, files, names or references from other
   products, add-ons or projects into the repository.

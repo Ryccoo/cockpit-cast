@@ -216,7 +216,8 @@
   /// step (and always for colours and words): the last row at or below the value.
   function mapValue(map, v, step = false) {
     if (!map?.length) return v;
-    const rows = [...map].sort((a, b) => a[0] - b[0]);
+    // (Nearly always sorted already, and read at every look at the screen.)
+    const rows = map.every((r, i) => !i || r[0] - map[i - 1][0] >= 0) ? map : [...map].sort((a, b) => a[0] - b[0]);
     let i = rows.length - 1;
     while (i > 0 && rows[i][0] > v + 1e-6) i--;
     const [x0, y0] = rows[i], next = rows[i + 1];
@@ -459,12 +460,18 @@
   const INNER_RING = 0.58; // of a knob with two rings: how large the inner one is (kit.js draws it so)
   /// Draws a filled-in component in w x h. V: { get(formula, fallback) }; picture(asset): a loaded image or null;
   /// lit: touch areas to mark, [{ area, how: 'pressed' | 'selected' | 'outer' | 'inner' (that ring of a knob) }]. V.live === false: the values are old, and it says so.
-  function draw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}) {
+  /// seen: what redraw() keeps: the parts before the first one that shows a value are kept as a picture there.
+  function draw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}, seen = null) {
     c.clearRect(0, 0, w, h);
     const { k, x, y } = place(def, w, h);
+    const parts = (on, list) => { on.save(); on.translate(x, y); on.scale(k, k); for (const p of list) drawPart(on, p, V, k * dpr, picture); on.restore(); };
+    const live = def.parts.findIndex((p) => p.value || Object.values(p.bind ?? {}).some((b) => b?.v)), still = def.parts.slice(0, live < 0 ? undefined : live);
+    // (Fewer are drawn as quickly as their picture.)
+    if (seen && still.length > 3 && globalThis.CockpitGauges) CockpitGauges.under(c, dpr, seen, [def, w, h, ...still.filter((p) => p.type === 'image').map((p) => picture?.(p.asset))], (on) => parts(on, still));
+    else parts(c, still);
+    parts(c, def.parts.slice(still.length));
     c.save();
     c.translate(x, y); c.scale(k, k);
-    for (const p of def.parts) drawPart(c, p, V, k * dpr, picture);
     for (const { area: a, how } of lit) {
       c.fillStyle = how === 'pressed' ? 'rgba(255,255,255,0.14)' : 'rgba(41,204,92,0.3)';
       if (how === 'outer' || how === 'inner') {
@@ -484,7 +491,8 @@
   }
 
   /// The same, but only when it would look different from last time (a screen has many of these). seen: {} at first,
-  /// kept by the caller. Returns whether it was drawn.
+  /// kept by the caller. Returns whether it was drawn. (It scales the canvas to dpr itself, only when it draws: see
+  /// redraw() in gauges.js.)
   function redraw(c, w, h, def, V, { picture = null, lit = [], dpr = 1 } = {}, seen) {
     const how = [w, h, dpr, V.live, ...lit.flatMap(({ area: a, how }) => [a.x, a.y, a.w, a.h, how])].join();
     const still = ({ look, slack, was }) => { const now = look(V); return Object.is(now, was) || (typeof now === 'number' && Math.abs(now - was) <= slack); };
@@ -492,7 +500,8 @@
     if (seen.on === c && seen.def === def && seen.how === how && seen.looks.every(still) && [...seen.pictures].every(([a, img]) => picture(a) === img)) return false;
     Object.assign(seen, { on: c, def, how, looks: [], pictures: new Map() });
     const shown = (look, slack) => { const was = look(V); seen.looks.push({ look, slack, was }); return was; };
-    draw(c, w, h, def, { live: V.live, shows: shown }, { lit, dpr, picture: picture && ((a) => { if (!seen.pictures.has(a)) seen.pictures.set(a, picture(a)); return seen.pictures.get(a); }) });
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw(c, w, h, def, { live: V.live, shows: shown }, { lit, dpr, picture: picture && ((a) => { if (!seen.pictures.has(a)) seen.pictures.set(a, picture(a)); return seen.pictures.get(a); }) }, seen);
     return true;
   }
 
@@ -503,14 +512,15 @@
     words(c, `No component "${name}"`, w / 2, h / 2, clamp(h * 0.14, 8, 18), '#8c99a6', { max: w * 0.9 });
   }
 
-  /// Pictures by their name, loaded when first drawn: (asset) => the image, or null until it is there.
-  function pictures() {
+  /// Pictures by their name, loaded when first drawn: (asset) => the image, or null until it is there. loaded(): one is.
+  function pictures(loaded = null) {
     const all = new Map();
     return (asset) => {
       if (!asset) return null;
       let img = all.get(asset);
       if (!img || (img.failed && performance.now() - img.failed > 5000)) {
         img = new Image();
+        img.onload = loaded;
         img.onerror = () => { img.failed = performance.now(); }; // asked for again later
         img.src = `/asset/${asset}`;
         all.set(asset, img);

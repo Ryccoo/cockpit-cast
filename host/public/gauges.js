@@ -88,18 +88,25 @@
   }
   const opt = (o, k, d) => (typeof o[k] === 'number' ? o[k] : d);
 
-  // ---------------- gauges (face + moving parts; drawn every frame) ----------------
+  // ---------------- gauges ----------------
+  // Each: face(c, o, v), what stays the same, and moving(c, o, V, v), drawn over it. values(o, V): the names of the values
+  // the face shows (v); it gets no others, and is drawn anew when one of them changes.
   const G = {};
 
-  G.asi = (c, o, V) => {
-    const vs0 = V.get('vs0'), vs1 = V.get('vs1'), vneSim = V.get('vne');
-    let vfe = V.get('vfe'), vno = V.get('vno'), est = false;
+  const ASI_VALUES = ['vs0', 'vs1', 'vne', 'vfe', 'vno'];
+  /// The speeds of an airspeed indicator, and where each is on the dial: a(speed).
+  function asiScale(o, { vs0, vs1, vne: vneSim, vfe, vno }) {
+    let est = false;
     if (vfe <= 0 && vs0 > 0) { vfe = round5(vs0 * 2.1); est = true; }
     if (vno <= 0 && vneSim > 0) { vno = round5(vneSim / 1.25); est = true; }
     const vne = typeof o.vne === 'number' ? o.vne : vneSim;
     const max = opt(o, 'max', vne > 0 ? Math.max(160, Math.ceil((vne * 1.18) / 20) * 20) : 200);
     const low = opt(o, 'low', max > 260 ? 60 : 40);
     const a = (v) => (v <= low ? (-90 + Math.max(0, Math.min(1, v / low)) * 28) * DEG : (-62 + Math.max(0, Math.min(1.02, (v - low) / (max - low))) * 300) * DEG);
+    return { vs0, vs1, vfe, vno, vne, est, max, low, a };
+  }
+  const asiFace = (c, o, v) => {
+    const { vs0, vs1, vfe, vno, vne, est, max, low, a } = asiScale(o, v);
     const rng = (k, def) => (Array.isArray(o[k]) && o[k].length === 2 ? o[k] : def);
     const white = rng('white', vs0 > 0 && vfe > 0 ? [vs0, vfe] : null);
     const green = rng('green', vs1 > 0 && vno > 0 ? [vs1, vno] : null);
@@ -113,10 +120,15 @@
     for (let v = low; v <= max + 0.1; v += major * 2) text(c, String(Math.round(v)), ...polar(124, a(v)), 30);
     text(c, 'AIRSPEED', 0, -62, 19); text(c, 'KNOTS', 0, 60, 19);
     if (est && !Array.isArray(o.white)) text(c, 'EST', 0, 92, 13, C.grey);
-    needle(c, a(Math.max(0, V.get('ias'))), 168);
+  };
+  G.asi = {
+    values: () => ASI_VALUES,
+    face: asiFace,
+    moving: (c, o, V, v) => needle(c, asiScale(o, v).a(Math.max(0, V.get('ias'))), 168),
   };
 
-  G.attitude = (c, o, V) => {
+  // (The horizon turns and moves as a whole: no face.)
+  G.attitude = { moving: (c, o, V) => {
     const pitchUp = -V.get('pitch'), rollRight = -V.get('bank'), ringR = 150, ppd = 5.2;
     c.save(); c.rotate(-rollRight * DEG);
     c.fillStyle = '#1f5a9c'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, FACE, Math.PI, 2 * Math.PI); c.fill();
@@ -145,22 +157,29 @@
     c.fillStyle = C.orange; c.beginPath(); c.arc(0, 0, 6, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#151517'; c.beginPath(); c.arc(0, 0, FACE, 35 * DEG, 145 * DEG); c.closePath(); c.fill();
     text(c, 'ATTITUDE', 0, 150, 13, C.grey);
-  };
+  } };
 
-  G.altimeter = (c, o, V) => {
-    if (o.style === 'drum') return drumAltimeter(c, V);
-    const a = (d) => (-90 + d * 36) * DEG, alt = V.get('alt');
+  const altAngle = (d) => (-90 + d * 36) * DEG;
+  const altimeterFace = (c) => {
+    const a = altAngle;
     for (let i = 0; i < 50; i++) { const m = i % 5 === 0; tick(c, (-90 + i * 7.2) * DEG, m ? 158 : 171, 184, m ? 4.5 : 2.5); }
     for (let d = 0; d < 10; d++) text(c, String(d), ...polar(132, a(d)), 38);
     text(c, 'ALT', 0, -64, 19); text(c, '100 FEET', 0, -40, 13, C.grey); text(c, 'IN HG', 100, -32, 11, C.grey);
     c.fillStyle = '#000'; roundRect(c, 62, -18, 80, 36, 4); c.fill();
     c.fillStyle = '#e9e6dc'; roundRect(c, 64, -16, 76, 32, 3); c.fill();
+  };
+  const altimeterMoving = (c, V) => {
+    const a = altAngle, alt = V.get('alt');
     text(c, V.get('baro', 29.92).toFixed(2), 102, 0, 21, '#111');
     c.save(); c.rotate(a(alt / 10000));
     c.strokeStyle = C.needle; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 0); c.lineTo(170, 0); c.stroke();
     tri(c, [[184, 0], [162, -11], [162, 11]], C.needle); c.restore();
     needle(c, a((alt % 10000) / 1000), 100, { width: 20, tail: 16, withHub: false });
     needle(c, a((alt % 1000) / 100), 166, { width: 11, tail: 30 });
+  };
+  G.altimeter = {
+    face: (c, o) => (o.style === 'drum' ? drumFace : altimeterFace)(c),
+    moving: (c, o, V) => (o.style === 'drum' ? drumMoving : altimeterMoving)(c, V),
   };
 
   /// Where the reels of a counter stand for this height: ten thousands, thousands and hundreds of feet (which digit), and
@@ -172,14 +191,16 @@
   }
   // The altimeter of jets: a counter, and one needle for the hundreds of feet.
   const REEL_Y = -54, REEL_H = 80; // the counter's window
-  function drumAltimeter(c, V) {
-    const alt = V.get('alt'), baro = V.get('baro', 29.92), [tenThousands, thousands, hundreds, last] = reels(alt);
+  const PRESSURE_X = [-73, 73]; // its two windows: millibars and inches
+  function drumFace(c) {
     for (let i = 0; i < 50; i++) { const m = i % 5 === 0; tick(c, (-90 + i * 7.2) * DEG, m ? 162 : 171, 184, m ? 4.5 : 2.5); }
     for (let d = 0; d < 10; d++) text(c, String(d), ...polar(141, (-90 + d * 36) * DEG), 30);
     text(c, 'ALT', 0, 24, 22); text(c, 'MB', -73, 48, 12, C.grey); text(c, 'IN HG', 73, 48, 12, C.grey);
-    for (const [x, s] of [[-73, String(Math.round(baro * 33.8639))], [73, baro.toFixed(2)]]) {
-      c.fillStyle = '#000'; roundRect(c, x - 38, 58, 76, 30, 3); c.fill(); text(c, s, x, 74, 23);
-    }
+    for (const x of PRESSURE_X) { c.fillStyle = '#000'; roundRect(c, x - 38, 58, 76, 30, 3); c.fill(); }
+  }
+  function drumMoving(c, V) {
+    const alt = V.get('alt'), baro = V.get('baro', 29.92), [tenThousands, thousands, hundreds, last] = reels(alt);
+    [String(Math.round(baro * 33.8639)), baro.toFixed(2)].forEach((s, i) => text(c, s, PRESSURE_X[i], 74, 23));
     c.save(); c.beginPath(); c.rect(-108, REEL_Y - REEL_H / 2, 216, REEL_H); c.clip();
     c.fillStyle = '#050506'; c.fillRect(-108, REEL_Y - REEL_H / 2, 216, REEL_H);
     // The next number comes from above.
@@ -205,17 +226,21 @@
     c.restore();
   }
 
-  G.turn = (c, o, V) => {
+  const TUBE = [[0, -330], 430]; // the ball's tube is part of this circle: its middle and radius
+  const turnFace = (c) => {
     for (const m of [-20, 0, 20]) { tick(c, (180 + m) * DEG, 148, 180, 7); tick(c, -m * DEG, 148, 180, 7); }
     const [lx, ly] = polar(128, 160 * DEG), [rx, ry] = polar(128, 20 * DEG);
     text(c, 'L', lx, ly + 14, 26); text(c, 'R', rx, ry + 14, 26);
     text(c, 'TURN COORDINATOR', 0, -118, 16); text(c, 'D.C. ELEC.', 0, -92, 11, C.grey);
     text(c, 'NO PITCH INFORMATION', 0, 62, 11, C.grey); text(c, '2 MIN', 0, 158, 15, C.grey);
-    const tc = [0, -330], tr = 430;
+    const [tc, tr] = TUBE;
     c.lineCap = 'round';
     c.strokeStyle = '#050505'; c.lineWidth = 40; c.beginPath(); c.arc(tc[0], tc[1], tr, 76 * DEG, 104 * DEG); c.stroke();
     const tg = c.createLinearGradient(0, 80, 0, 122); tg.addColorStop(0, '#dce3d2'); tg.addColorStop(1, '#9ea693');
     c.strokeStyle = tg; c.lineWidth = 32; c.beginPath(); c.arc(tc[0], tc[1], tr, 76 * DEG, 104 * DEG); c.stroke();
+  };
+  G.turn = { face: turnFace, moving: (c, o, V) => {
+    const [tc, tr] = TUBE;
     let ball = V.get('ball'); if (Math.abs(ball) > 1.5) ball /= 127;
     const [bx, by] = polar(tr, (90 - Math.max(-1, Math.min(1, ball)) * 12) * DEG);
     c.fillStyle = '#080808'; c.beginPath(); c.arc(tc[0] + bx, tc[1] + by, 15, 0, Math.PI * 2); c.fill();
@@ -226,9 +251,10 @@
     roundRect(c, -134, -6, 268, 12, 6); c.fill(); roundRect(c, -4.5, -36, 9, 36, 4); c.fill(); roundRect(c, -35, -10, 70, 8, 4); c.fill();
     c.beginPath(); c.arc(0, 0, 20, 0, Math.PI * 2); c.fill(); c.restore();
     if (V.live && V.knows('battMaster') && V.get('battMaster') < 0.5) { c.fillStyle = C.red; c.fillRect(60, 30, 56, 26); text(c, 'OFF', 88, 43, 16); }
-  };
+  } };
 
-  G.heading = (c, o, V) => {
+  // (The card turns: no face.)
+  G.heading = { moving: (c, o, V) => {
     c.save(); c.rotate(-V.get('hdg') * DEG);
     for (let d = 0; d < 360; d += 5) { const m = d % 10 === 0; tick(c, (d - 90) * DEG, m ? 152 : 166, 180, m ? 4.5 : 2.5); }
     for (let d = 0; d < 360; d += 30) { c.save(); c.rotate(d * DEG); text(c, compass(d), 0, -124, d % 90 === 0 ? 38 : 30); c.restore(); }
@@ -240,21 +266,24 @@
     c.strokeStyle = C.orange; c.lineCap = 'round'; c.lineWidth = 9;
     c.beginPath(); c.moveTo(0, -64); c.lineTo(0, 62); c.moveTo(-62, -6); c.lineTo(62, -6); c.stroke();
     c.lineWidth = 7; c.beginPath(); c.moveTo(-24, 50); c.lineTo(24, 50); c.stroke();
-  };
+  } };
 
-  G.vsi = (c, o, V) => {
-    const max = opt(o, 'max', 2000), a = (v) => (180 + Math.max(-1.02, Math.min(1.02, v / max)) * 170) * DEG;
+  const vsiAngle = (o, v) => (180 + Math.max(-1.02, Math.min(1.02, v / opt(o, 'max', 2000))) * 170) * DEG;
+  const vsiFace = (c, o) => {
+    const max = opt(o, 'max', 2000), a = (v) => vsiAngle(o, v);
     for (let i = -20; i <= 20; i++) { const m = i % 5 === 0; tick(c, a((i * max) / 20), m ? 156 : 170, 184, m ? 4.5 : 2.5); }
     for (let i = -4; i <= 4; i++) { const v = (i * max) / 4; text(c, String(Math.round(Math.abs(v) / 100)), ...polar(128, a(v)), 32); }
     text(c, 'UP', -58, -56, 18); text(c, 'DOWN', -58, 56, 18);
     text(c, 'VERTICAL SPEED', 28, -20, 13, C.grey); text(c, '100 FEET PER MINUTE', 28, 20, 11, C.grey);
-    needle(c, a(V.get('vs')), 170);
   };
+  G.vsi = { face: vsiFace, moving: (c, o, V) => needle(c, vsiAngle(o, V.get('vs')), 170) };
 
-  G.dial = (c, o, V) => {
-    const min = opt(o, 'min', 0), max = opt(o, 'max', 100), a = (v) => dialAngle(v, min, max, 150, 240);
+  const dialScale = (o) => { const min = opt(o, 'min', 0), max = opt(o, 'max', 100); return { min, max, a: (v) => dialAngle(v, min, max, 150, 240) }; };
+  const redlineOf = (o) => (typeof o.redlineVar === 'string' && o.redlineVar ? [o.redlineVar] : []);
+  const dialFace = (c, o, v) => {
+    const { min, max, a } = dialScale(o);
     for (const arcDef of Array.isArray(o.arcs) ? o.arcs : []) arc(c, 164, a(arcDef.from ?? min), a(arcDef.to ?? max), 17, named(arcDef.color));
-    const red = typeof o.redlineVar === 'string' && o.redlineVar ? V.get(o.redlineVar) : 0;
+    const red = v[o.redlineVar];
     if (red > 0) tick(c, a(red), 146, 184, 7, C.red);
     const major = opt(o, 'majorStep', (max - min) / 5), minor = opt(o, 'minorStep', 0), scale = opt(o, 'labelScale', 1);
     const marks = (max - min) / minor <= 400, numbers = (max - min) / major <= 100; // more are only a black ring, and take for ever
@@ -262,13 +291,13 @@
     const ld = (major * scale) % 1 === 0 ? 0 : 1;
     if (major > 0 && numbers) for (let v = min; v <= max + 1e-6; v += major) { tick(c, a(v), 152, 184, 5); text(c, fmt(v * scale, ld), ...polar(120, a(v)), 30); }
     text(c, o.label || '', 0, -66, 26); text(c, o.sublabel || '', 0, -38, 20, C.grey);
-    const v = V.get(o.var || '');
-    if (o.showValue !== false) {
-      c.fillStyle = '#050506'; roundRect(c, -60, 80, 120, 44, 5); c.fill();
-      text(c, fmt(v, typeof o.decimals === 'number' ? o.decimals : 0), 0, 102, 32, '#e8e2d0');
-    }
-    needle(c, a(v), 170);
+    if (o.showValue !== false) { c.fillStyle = '#050506'; roundRect(c, -60, 80, 120, 44, 5); c.fill(); }
   };
+  G.dial = { values: redlineOf, face: dialFace, moving: (c, o, V) => {
+    const v = V.get(o.var || '');
+    if (o.showValue !== false) text(c, fmt(v, typeof o.decimals === 'number' ? o.decimals : 0), 0, 102, 32, '#e8e2d0');
+    needle(c, dialScale(o).a(v), 170);
+  } };
 
   /// Whose course and needle a VOR indicator or an HSI shows: 'nav1', 'nav2' or 'gps', the first part of the names of its
   /// values. Option source: 'gps', or 'auto': what the cockpit's CDI shows; without it the radio of option nav.
@@ -276,13 +305,15 @@
     if (o.source === 'gps' || (o.source === 'auto' && V.get('gpsDrives') > 0.5)) return 'gps';
     return `nav${o.source === 'auto' ? (Math.round(V.get('navSelected')) === 2 ? 2 : 1) : Math.round(opt(o, 'nav', 1))}`;
   }
+  const SOURCES = ['nav1', 'nav2', 'gps'];
   /// 1: to, 2: from, 0: no signal or no route (the red flag).
   const toFrom = (V, src) => (V.get(`${src}HasNav`) < 0.5 ? 0 : Math.round(V.get(`${src}ToFrom`)));
   /// A needle's place, from -1 to 1 (the sim says -127 to 127). Above 0: the course is to the right, the glide path is below.
   const deviation = (V, key) => Math.max(-1, Math.min(1, V.get(key) / 127));
 
-  G.cdi = (c, o, V) => {
-    const src = navSource(o, V);
+  // (The card stands still while the course does. The source is not a value, but it says which course and what word.)
+  const cdiFace = (c, o, v) => {
+    const src = SOURCES.find((s) => `${s}Obs` in v);
     c.strokeStyle = C.white; c.lineWidth = 2.5;
     for (let i = -5; i <= 5; i++) {
       if (!i) continue;
@@ -290,12 +321,15 @@
       c.beginPath(); c.arc(0, i * 22, 5, 0, Math.PI * 2); c.stroke();
     }
     c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 24, 0, Math.PI * 2); c.stroke();
-    c.save(); c.rotate(-V.get(`${src}Obs`) * DEG);
+    c.save(); c.rotate(-v[`${src}Obs`] * DEG);
     for (let d = 0; d < 360; d += 5) { const m = d % 10 === 0; tick(c, (d - 90) * DEG, m ? 158 : 168, 182, m ? 4 : 2.5); }
     for (let d = 0; d < 360; d += 30) { c.save(); c.rotate(d * DEG); text(c, compass(d), 0, -136, 26); c.restore(); }
     c.restore();
     tri(c, [[0, -156], [-12, -182], [12, -182]], C.white); tri(c, [[0, 158], [-9, 180], [9, 180]], C.white);
     text(c, src === 'gps' ? 'GPS' : `VOR ${src.slice(3)}`, -84, -84, 17, C.grey);
+  };
+  G.cdi = { values: (o, V) => [`${navSource(o, V)}Obs`], face: cdiFace, moving: (c, o, V) => {
+    const src = navSource(o, V);
     const dev = deviation(V, `${src}Cdi`) * 110;
     c.strokeStyle = C.white; c.lineWidth = 7; c.lineCap = 'round';
     c.beginPath(); c.moveTo(dev, -120); c.lineTo(dev, 120); c.stroke();
@@ -306,11 +340,11 @@
     const tf = toFrom(V, src);
     if (tf === 0) { c.fillStyle = C.red; c.fillRect(44, 40, 66, 32); text(c, 'NAV', 77, 88, 16, C.red); }
     else { const up = tf === 1; tri(c, [[77, up ? 40 : 72], [56, up ? 70 : 42], [98, up ? 70 : 42]], C.white); text(c, up ? 'TO' : 'FR', 77, 88, 16); }
-  };
+  } };
 
   // The compass card turns with the heading, and on it the course pointer: its middle part is the deviation bar. In the
-  // colour of the source, as on a glass display: magenta for the GPS, green for a radio.
-  G.hsi = (c, o, V) => {
+  // colour of the source, as on a glass display: magenta for the GPS, green for a radio. (No face: all of it turns.)
+  G.hsi = { moving: (c, o, V) => {
     const src = navSource(o, V), tf = toFrom(V, src), color = src === 'gps' ? C.magenta : C.green;
     c.save(); c.rotate(-V.get('hdg') * DEG);
     for (let d = 0; d < 360; d += 5) { const m = d % 10 === 0; tick(c, (d - 90) * DEG, m ? 158 : 168, 182, m ? 4 : 2.5); }
@@ -343,14 +377,16 @@
     tri(c, [[0, -154], [-11, -184], [11, -184]], C.orange);
     c.strokeStyle = C.orange; c.lineCap = 'round'; c.lineWidth = 6;
     c.beginPath(); c.moveTo(0, -26); c.lineTo(0, 26); c.moveTo(-26, -4); c.lineTo(26, -4); c.moveTo(-11, 21); c.lineTo(11, 21); c.stroke();
-  };
+  } };
 
-  G.adf = (c, o, V) => {
-    c.save(); c.rotate(-V.get('adfCard') * DEG);
+  const adfFace = (c, o, v) => {
+    c.save(); c.rotate(-v.adfCard * DEG);
     for (let d = 0; d < 360; d += 5) { const m = d % 10 === 0; tick(c, (d - 90) * DEG, m ? 158 : 168, 182, m ? 4 : 2.5); }
     for (let d = 0; d < 360; d += 30) { c.save(); c.rotate(d * DEG); text(c, compass(d), 0, -134, 28); c.restore(); }
     c.restore();
     text(c, 'ADF', 0, -72, 17, C.grey);
+  };
+  G.adf = { values: () => ['adfCard'], face: adfFace, moving: (c, o, V) => {
     const rel = V.get('adfSignal') > 0 ? V.get('adfRadial') : 90;
     needle(c, (rel - 90) * DEG, 166, { width: 14, tail: 150, color: C.yellow });
     for (let m = 45; m < 360; m += 45) { c.save(); c.rotate(m * DEG); tri(c, [[0, -172], [-6, -184], [6, -184]], C.white); c.restore(); }
@@ -358,34 +394,49 @@
     c.strokeStyle = C.orange; c.lineCap = 'round'; c.lineWidth = 7;
     c.beginPath(); c.moveTo(0, -44); c.lineTo(0, 44); c.moveTo(-44, -4); c.lineTo(44, -4); c.stroke();
     c.lineWidth = 5; c.beginPath(); c.moveTo(-16, 36); c.lineTo(16, 36); c.stroke();
-  };
+  } };
 
-  G.clock = (c, o, V) => {
+  const clockFace = (c, o) => {
     for (let i = 0; i < 60; i++) { const m = i % 5 === 0; tick(c, (-90 + i * 6) * DEG, m ? 158 : 172, 184, m ? 5 : 2.5); }
     for (let h = 1; h <= 12; h++) text(c, String(h), ...polar(130, (-90 + h * 30) * DEG), 34);
-    const zulu = o.zone === 'zulu';
-    text(c, zulu ? 'UTC' : 'LOCAL', 0, 62, 17, C.grey);
-    const s = V.get(zulu ? 'zuluTime' : 'localTime');
+    text(c, o.zone === 'zulu' ? 'UTC' : 'LOCAL', 0, 62, 17, C.grey);
+  };
+  G.clock = { face: clockFace, moving: (c, o, V) => {
+    const s = V.get(o.zone === 'zulu' ? 'zuluTime' : 'localTime');
     needle(c, (-90 + ((s / 3600) % 12) * 30) * DEG, 96, { width: 16, tail: 18, withHub: false });
     needle(c, (-90 + ((s / 60) % 60) * 6) * DEG, 152, { width: 11, tail: 22, withHub: false });
     c.save(); c.rotate((-90 + Math.floor(s % 60) * 6) * DEG);
     c.strokeStyle = C.red; c.lineWidth = 3; c.beginPath(); c.moveTo(-32, 0); c.lineTo(172, 0); c.stroke(); c.restore();
     hub(c, 10);
-  };
+  } };
 
-  function drawGauge(ctx, w, h, type, options, V) {
+  /// Draws what stays the same under something that moves. From the second time on with the same key (a list) it is kept as a
+  /// picture and only put down: a dial's face is most of its drawing. seen.under remembers it. (Not at the first time: most
+  /// things on a screen are drawn once, and a picture needs as much memory as the canvas.)
+  function under(ctx, dpr, seen, key, paint) {
+    const was = seen.under;
+    if (was?.dpr !== dpr || was.key.length !== key.length || !key.every((x, i) => Object.is(x, was.key[i]))) { seen.under = { dpr, key, cv: was?.cv }; return paint(ctx); }
+    if (!was.kept) {
+      const cv = (was.cv ??= globalThis.document?.createElement('canvas'));
+      if (!cv) return paint(ctx); // (a test without a page)
+      cv.width = ctx.canvas.width; cv.height = ctx.canvas.height; // (also empties it)
+      const c = cv.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paint(c);
+      was.kept = true;
+    }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(was.cv, 0, 0); ctx.restore();
+  }
+
+  function drawGauge(ctx, w, h, type, options, V, dpr, key, seen) {
+    const s = Math.min(w, h) / (2 * R), g = G[type] ?? { moving: (c) => text(c, `unknown: ${type}`, 0, 0, 22, C.red) }, o = options || {};
+    const centred = (c) => { c.save(); c.translate(w / 2, h / 2); c.scale(s, s); };
+    const inside = (c, draw) => { c.save(); c.beginPath(); c.arc(0, 0, FACE, 0, Math.PI * 2); c.clip(); draw(); c.restore(); };
+    const values = Object.fromEntries((g.values?.(o, V) ?? []).map((k) => [k, V.get(k)]));
     ctx.clearRect(0, 0, w, h);
-    const s = Math.min(w, h) / (2 * R);
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.scale(s, s);
-    caseAndFace(ctx);
-    ctx.save();
-    ctx.beginPath(); ctx.arc(0, 0, FACE, 0, Math.PI * 2); ctx.clip();
-    const fn = G[type];
-    if (fn) fn(ctx, options || {}, V);
-    else text(ctx, `unknown: ${type}`, 0, 0, 22, C.red);
-    ctx.restore();
+    under(ctx, dpr, seen, [type, key, w, h, ...Object.entries(values).flat()], (c) => { centred(c); caseAndFace(c); if (g.face) inside(c, () => g.face(c, o, values)); c.restore(); });
+    centred(ctx);
+    inside(ctx, () => g.moving(ctx, o, V, values));
     glass(ctx);
     if (!V.live) {
       ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(0, 0, FACE, 0, Math.PI * 2); ctx.fill();
@@ -631,17 +682,20 @@
   const KNOB_STATE = ['ring', 'outer', 'inner', 'pushed', 'selected']; // all that drawKnob looks at
   // Changes far below what a needle or a digit shows do not count: values of the sim are never quite still (as
   // client/lib/gauges/gauge_base.dart does).
-  const same = (a, b) => Object.is(a, b) || Math.abs(a - b) <= 1e-5 * Math.max(1, Math.min(1000, Math.abs(b))); // (at most 0.01, high up too)
+  const same = (a, b) => Object.is(a, b) || Math.abs(a - b) <= 1e-4 * Math.max(1, Math.min(1000, Math.abs(b))); // (at most 0.1, high up too)
   const shown = (k, v) => (k === 'localTime' || k === 'zuluTime' ? Math.floor(v) : v); // a clock moves once a second
 
   /// A piece of a layout (button, knob, panel, label or gauge), drawn only when it would look different from the last
   /// time; seen remembers that (another canvas is empty, so it is drawn there). True when it was drawn. key: what stands for its options, where they are edited in
   /// place. Nothing is drawn again without a change: a bezel of 60 pieces, drawn 60 times a second, left an old tablet
-  /// no time for the video in it.
+  /// no time for the video in it. dpr: how many of the canvas's pixels are one of w and h. The canvas is scaled to it here,
+  /// just before the drawing, and never without one: Chrome keeps all commands for a canvas until it is drawn, and a page
+  /// that only scaled its canvases, 60 times a second, took all memory of a tablet.
   function redraw(ctx, w, h, g, { pressed = false, dim = false, knob = {}, unit = 1, dpr = 1, V = null, key = g.options }, seen) {
     const { type, options } = g, bezel = { button: [pressed, dim], knob: KNOB_STATE.map((k) => knob[k]), panel: [], label: [unit] }[type];
     const news = changed(seen, [ctx, type, key, w, h, dpr, ...(bezel ?? [V.live])]);
     if (!news && (bezel || seen.values.every(([read, k, fb, v]) => same(shown(k, V[read](k, fb)), shown(k, v))))) return false;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (type === 'button') drawButton(ctx, w, h, options, { pressed, dim });
     else if (type === 'knob') drawKnob(ctx, w, h, options, knob);
     else if (type === 'panel') drawPanel(ctx, w, h, options);
@@ -649,10 +703,10 @@
     else {
       seen.values = [];
       const note = (read) => (k, fb) => { const v = V[read](k, fb); seen.values.push([read, k, fb, v]); return v; };
-      drawGauge(ctx, w, h, type, options, { live: V.live, get: note('get'), knows: note('knows') });
+      drawGauge(ctx, w, h, type, options, { live: V.live, get: note('get'), knows: note('knows') }, dpr, key, seen);
     }
     return true;
   }
 
-  window.CockpitGauges = { drawGauge, drawButton, drawKnob, drawPanel, drawLabel, labelSize, redraw, changed };
+  window.CockpitGauges = { drawButton, drawKnob, drawPanel, drawLabel, labelSize, redraw, changed, under };
 })();

@@ -34,7 +34,7 @@ test('refused: no encoder (503), unknown display (400), too many from one device
   const { rtc } = setup(t);
   await assert.rejects(rtc.offer({ display: 'nope' }), (e) => e.status === 400);
   await assert.rejects(rtc.offer({ display: '../x' }), (e) => e.status === 400);
-  for (let i = 0; i < 4; i++) await rtc.offer({ display: 'pfd' }, '192.168.1.30');
+  for (let i = 0; i < 8; i++) await rtc.offer({ display: 'pfd' }, '192.168.1.30'); // (all displays of an airliner)
   await assert.rejects(rtc.offer({ display: 'pfd' }, '192.168.1.30'), (e) => e.status === 503);
   await rtc.offer({ display: 'mfd' }, '192.168.1.31'); // another device still may
 });

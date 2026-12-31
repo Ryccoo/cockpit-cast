@@ -207,6 +207,8 @@ export class VideoEncoders extends EventEmitter {
 
   stop(id, e) {
     clearTimeout(e.timer);
+    // (Wanted again before it has ended, as when a page is loaded again: it starts anew, and has not crashed.)
+    e.restart = true;
     if (e.proc) this.end(e);
     else {
       this.encoders.delete(id);
