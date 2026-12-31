@@ -68,7 +68,7 @@ Rules for a capture source (capture.dll):
 - Capture nothing until the first CONFIG arrives.
 - Send only new frames. Drop frames when the pipe is busy; never block the sim's render thread on the pipe.
 - Paint over the two marker pixels before encoding, so clients never see them.
-- Skip a frame whose picture is identical to the previous one (checksum) and send UNCHANGED instead, at least once a second, so the host keeps the display live.
+- Skip a frame whose picture is identical to the previous one (checksum) and send UNCHANGED instead, at least once a second, so the host keeps the display live. After connecting to a host, send a FRAME of each display first: that host has no picture yet.
 - If no HEARTBEAT arrives for `heartbeatTimeoutMs`, stop capturing (hooks pass straight through) until heartbeats return.
 - When the pipe breaks (host restarted), keep the hooks in pass-through and try to reconnect every 2 s. The host never injects a second copy into a process that already has the DLL loaded.
 - Maximum message length: 8 MiB. Larger messages close the connection.
@@ -159,7 +159,7 @@ Host to client:
   A connection holds at most 10 controls (`hold`). Any other refusal is
   answered with `pressRefused` (a message for people). `control` tells each connection whether its presses
   would go through (`reason`: `off`, `device` or null); apps dim their buttons when not.
-- `maxFps` is 0.2-60 (0.2: one picture every 5 s, for previews); the host never sends a display faster than that to that client. Default 30. Subscriptions also drive capture: a display nobody subscribes to is not captured.
+- `maxFps` is 0.2-60 (0.2: one picture every 5 s); the host never sends a display faster than that to that client. Default 30. Subscriptions also drive capture: a display nobody subscribes to is not captured.
 
 ### Gauge data, layouts and screens (steam gauges; same connection)
 
@@ -186,7 +186,7 @@ Client to host:
 // "label" { "text": "NAV", "size": 22 (layout units), "align": "left" | "center" | "right" }; a line break ("\n") in the text starts a new
 // line. Both take "color": "#5d7382", optional (a plate or frame is drawn a little lighter at the top and darker below)
 // crop is a fraction of the picture (omitted = all of it); fit is contain | cover | fill. Clients subscribe
-// to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (editor previews, one picture every 5 s).
+// to frames of the displays their layout uses. "subscribe" accepts maxFps down to 0.2 (one picture every 5 s).
 // "component": something people built themselves (see "Components"); values: its fields on this layout.
 // { "type": "component", "options": { "component": "toggle-switch", "values": { "label": "PITOT" } } }
 // A glass display in a component comes as a glass item after it, with "of": the id of the component's item. The host makes
@@ -195,7 +195,8 @@ Client to host:
 // { "type": "dial", "options": { "var": "rpm", "max": 3500, "also": [ { "options": { "var": "torque", "max": 120 }, "for": ["asobo_tbm930"] } ] } }
 { "type": "resetLayouts" }
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
-{ "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no picture grabs
+{ "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no pictures taken
+{ "type": "refreshPictures" }    // take a new picture of each display in the loaded cockpit (while subscribed to the catalog)
 { "type": "subscribeApps" }      // the monitor: connected apps, now and every 2 s ("apps" below)
 { "type": "unsubscribeApps" }
 { "type": "appAction", "id": 3, "action": "pause" }   // or "resume", "identify", and from the sim PC only
@@ -222,7 +223,7 @@ Host to client:
   "localMonitors": [], "localState": "on", "localOnTop": true,
   "localKnobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // local screens (screen.html)
 { "type": "layoutSaved", "id": "six-pack" }
-{ "type": "catalog", "simRunning": true, "aircraft": "asobo_sr22_g3x", "present": ["g3x-pfd-1", "gtn750"],
+{ "type": "catalog", "simRunning": true, "aircraft": "asobo_sr22_g3x", "present": ["g3x-pfd-1", "gtn750"], "taking": 0, "missed": [],
   "aircraftList": [ { "name": "asobo_sr22_g3x", "lastSeen": "2026-11-25T13:20:30Z", "displays": ["g3x-pfd-1", "gtn750"] },
                     { "name": "carenado_pa34", "lastSeen": "2026-11-10T11:00:00Z", "displays": ["gtn750"] } ],
   "displays": { "gtn750": { "name": "GTN750", "primary": false, "size": "800x600", "builtIn": false,
@@ -230,7 +231,7 @@ Host to client:
 ```
 
 - `apps` (only after `subscribeApps`): `{ "type": "apps", "list": [ { "id", "name", "window", "kind" ("app" or "settings"), "shows", "address", "version", "platform", "paused", "displays", "gauges", "fps", "connectedSec", "canPause", "control" } ], "apps": 2, "paused": 1, "pages": 1 }`. A paused app gets no frames and no gauge data, and counts for nothing in what is captured or read from the sim; the host tells it `{ "type": "paused", "paused": true }` (and `false` on resume) and remembers the pause by device and window in `paused-apps.json`. `identify` sends the app `{ "type": "identify", "seconds": 8 }`: it shows its name on screen. `control`: whether that device may press cockpit controls (null: not an app, or one too old to send a `deviceId`); kept in `control.json` with Settings' switch.
-- `catalog` (only after `subscribeCatalog`): `aircraft` is the loaded aircraft while the sim runs, else null; `present` the displays in its cockpit; `aircraftList` every aircraft seen with its displays, most recently flown first (from the instrument log and the learned displays). `thumbAt` is when the saved picture was taken (null: none yet); fetch it from `/thumb/<id>.jpg`.
+- `catalog` (only after `subscribeCatalog`): `aircraft` is the loaded aircraft while the sim runs, else null; `present` the displays in its cockpit; `taking` how many of them still wait for a new picture after `refreshPictures`, and `missed` those that gave none (dark, or nothing came); `aircraftList` every aircraft seen with its displays, most recently flown first (from the instrument log and the learned displays). `thumbAt` is when the saved picture was taken (null: none yet); fetch it from `/thumb/<id>.jpg`.
 
 - `dataVars` comes once after `subscribeData`; every `data` message has the values in that order (keys and
   SimConnect names: `host/src/simvars.mjs`; `rpm2` to `rpm4` and the like are engines 2 to 4). Read-only. The host reads SimConnect every visual frame only
@@ -376,6 +377,7 @@ Hook to host:
 - `instruments` is sent after connecting and when the list changes (rescanned every 10 s). Instruments are elements with a `url` under `/pages/vcockpit/instruments/`, or `BaseInstrument` objects in the first two levels under `<vcockpit-panel>`. `w`/`h` are texture pixels. The host learns all of them (at least 32x16) as displays (`host/src/displayRegistry.mjs`) and logs all of them per aircraft (`host/src/instruments.mjs`).
 - `panel` is the cockpit panel the page draws (its name in the aircraft's panel.cfg, lower case), `detail` a short JSON text for the host's log. When two pages report the same `key` (the A330's two PFDs, NDs and MCDUs have no index in their url), the host logs both with their `detail` and, when they are on different panels, makes one display per panel, numbered in panel order (`splitCopies()` in `host/src/displayRegistry.mjs`). Which panel holds which copy is kept per aircraft (panel names are only numbers in one aircraft's panel.cfg), and copy 1 keeps the plain `<key>`. The table then holds `<key>@<panel>` entries for the loaded aircraft's copies (it is sent again when the aircraft changes), and `<key>` for copy 1; the hook tries `<key>@<panel>` first, then `<key>`, then the bare tag, and reports the one it used as `tag` in `layout`.
 - `layout` lists every display on the page that is in the table. It is sent after connecting and whenever it changes; a display missing from it is gone from that page. All values are texture pixels: page CSS pixels times `devicePixelRatio`. `read` is the display's visible top-left corner, where the hook paints the marker; `crop` is the visible size; `texture` is the page size.
+- A page gets the whole table when it connects, so that it can paint at once. After it has sent `instruments` it gets a table with only the entries for its own instruments, and again only when those change.
 - The host merges the latest layout per display into CONFIG. CONFIG holds only displays in the loaded cockpit or watched by a client, at most 16. When all 16 entries in capture.dll are taken, it reuses an idle entry that is no longer in CONFIG.
 
 ## Tray icon: host and cockpitcast-tray.exe (Windows)
@@ -465,7 +467,7 @@ Host to client:
 - `GET /api/instruments`: instruments in the loaded cockpit (largest first, with `capturedAs`) and everything seen per aircraft.
 - `GET /api/displays`: all displays (built-in and learned) and those present in the loaded cockpit.
 - `POST /api/displays` (sim PC only): `{ "key": "<instrument key>" }` adds an instrument as a display; `{ "id", "name"?, "primary"? }` changes a learned one; `{ "id", "forget": true }` removes it.
-- `GET /thumb/<id>.jpg`: the last picture saved of a display (any client; 404 if none). The host saves one at most once a minute while a display is captured, and, only while an editor is open, grabs one by itself (1 fps for a few seconds) for displays in the loaded cockpit that nobody watches, when theirs is missing or older than 10 minutes. With no editor open, nothing is captured beyond what clients watch.
+- `GET /thumb/<id>.jpg`: the last picture saved of a display (any client; 404 if none). The host saves one at most once a minute while a display is captured. It takes one of each display in the loaded cockpit after `refreshPictures`, and, only while an editor is open, by itself of a display that has none yet. Otherwise nothing is captured beyond what clients watch. With `?t=<thumbAt>` the browser may keep the picture.
 - `GET /api/status`: JSON with host info, sim, capture, hook and injector state, capture sources with their STATS, layouts, the current CONFIG, displays and connected clients.
 - `GET /screen?screen=<id>`: one screen's layout, full window (steam gauges with live data; glass parts as
   pictures). The local screen viewer shows it for screens set to "On this PC" while they show a layout. It

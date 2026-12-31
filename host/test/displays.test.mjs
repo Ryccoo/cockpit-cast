@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { DisplayRegistry } from '../src/displayRegistry.mjs';
+import { HookServer } from '../src/hookServer.mjs';
 
 const FMGS = 'wasm-instrument:fmgs';
 const A330 = 'microsoft-a330';
@@ -156,4 +158,67 @@ test('broken copy data in displays.json: kept as an ordinary display, or dropped
   assert.equal(reg.get('one').copy, undefined);
   assert.deepEqual(reg.get('one').tags, [FMGS]);
   assert.equal(reg.get('ok').copy, 2);
+});
+
+// ---- no limit on the list ----
+/// How capture.dll tells two markers apart: both pixels, each channel within 3.
+const looksLike = (a, b) => a.every((px, n) => px.every((v, c) => Math.abs(v - b[n][c]) <= 3));
+
+test('a list of 1500 displays from 100 aircraft: each new one is added, with a marker of its own', (t) => {
+  const { reg, open } = setup(t);
+  for (let a = 0; a < 100; a++) {
+    reg.setAircraft(`aircraft-${a}`);
+    for (let i = 0; i < 15; i++) assert.ok(reg.consider({ key: `a${a}-screen-${i}`, w: 512, h: 512 }, `aircraft-${a}`));
+  }
+  // By hand (the "Add as display" button) and a second copy on another panel: as at the start of the list.
+  assert.equal(reg.add({ key: 'by-hand', w: 1, h: 1 }, 'x').id, 'by-hand');
+  assert.equal(a330(reg).two.id, 'wasm-instrument-fmgs-2');
+  const all = reg.all();
+  assert.equal(all.length, BUILT_IN.length + 1500 + 1 + 2);
+  assert.equal(new Set(all.map((d) => d.id)).size, all.length);
+  const same = all.flatMap((a, i) => all.slice(i + 1).filter((b) => looksLike(a.marker, b.marker)).map((b) => `${a.id} = ${b.id}`));
+  assert.deepEqual(same, []);
+  assert.equal(all.some((d) => looksLike([d.marker[0], d.marker[0]], [d.marker[1], d.marker[1]])), false, 'the two pixels differ');
+  assert.deepEqual(open().all().map((d) => [d.id, d.marker]), all.map((d) => [d.id, d.marker]), 'the same after a restart');
+});
+
+test('a full list of an earlier version (200 displays): nothing in it changes, and the next cockpit is added', (t) => {
+  const { reg, open } = setup(t);
+  for (let i = 0; i < 200; i++) reg.consider({ key: `old-${i}`, w: 512, h: 512 }, 'old');
+  const before = JSON.stringify(reg.learned), now = open();
+  assert.equal(JSON.stringify(now.learned), before);
+  assert.equal(now.consider({ key: 'b777-pfd', w: 1024, h: 1024 }, 'b777').id, 'b777-pfd');
+  assert.equal(JSON.stringify(now.learned.slice(0, 200)), before);
+});
+
+test('a page in the sim gets the whole table at first, then only its own displays, and nothing when others change', (t) => {
+  const { reg } = setup(t);
+  for (let i = 0; i < 300; i++) reg.consider({ key: `old-${i}`, w: 512, h: 512 }, 'old');
+  const server = new HookServer({ registry: reg });
+  t.after(() => server.close());
+  server.on('instruments', ({ instruments }) => instruments.forEach((i) => reg.consider(i, A330))); // (InstrumentLog)
+  const page = () => {
+    const ws = Object.assign(new EventEmitter(), { tables: [], terminate() {}, send: (m) => ws.tables.push(JSON.parse(m).table) });
+    server.onPage(ws, { socket: { remoteAddress: '127.0.0.1' } });
+    const got = () => ws.tables.splice(0).map((table) => Object.keys(table));
+    return { got, says: (...list) => ws.emit('message', Buffer.from(JSON.stringify({ type: 'instruments', instruments: list.map((i) => ({ tag: i.key.split(/[:#]/)[0], w: 512, h: 512, ...i })) })), false) };
+  };
+  const old = page(), mcdu = page(), late = page();
+  assert.deepEqual([old, mcdu, late].map((p) => p.got().map((keys) => keys.length)), [[301], [301], [301]], 'it can paint at once');
+  old.says({ key: 'old-7' }, { key: 'wtg1000-pfd#1' });
+  assert.deepEqual(old.got(), [['wtg1000-pfd', 'old-7']], 'with the key that has no number');
+
+  reg.setAircraft(A330);
+  mcdu.says({ key: FMGS, panel: 'vcockpit10' });
+  assert.deepEqual(mcdu.got(), [[FMGS]], 'a new display: once');
+  mcdu.says({ key: FMGS, panel: 'vcockpit10' });
+  for (let i = 0; i < 20; i++) reg.consider({ key: `a330-${i}`, w: 512, h: 512 }, A330);
+  assert.deepEqual([old, mcdu, late].map((p) => p.got()), [[], [], []], 'the displays of other pages');
+  late.says({ key: 'a330-3' });
+  assert.deepEqual(late.got(), [['a330-3']], 'added after it connected');
+
+  reg.splitCopies(FMGS, ['vcockpit10', 'vcockpit11'], A330);
+  assert.deepEqual(mcdu.got(), [[FMGS, `${FMGS}@vcockpit10`, `${FMGS}@vcockpit11`]]);
+  reg.forget('a330-3');
+  assert.deepEqual([old, mcdu, late].map((p) => p.got()), [[], [], [[]]], 'forgotten: its page stops painting it');
 });

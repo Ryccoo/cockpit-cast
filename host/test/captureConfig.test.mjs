@@ -1,5 +1,5 @@
 // What capture.dll is asked for (host/src/captureConfig.mjs): at most 16 displays. Screens and devices
-// always get theirs; previews (the editor's Insert window, below 1 fps) that do not fit take turns.
+// always get theirs; previews (the catalog's pictures, below 1 fps) that do not fit take turns.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CaptureConfig } from '../src/captureConfig.mjs';
@@ -90,4 +90,15 @@ test('a preview that comes during the rest does not cut the next rest short', (t
   assert.deepEqual(picked(), ['d18']);
   t.mock.timers.tick(1100);
   assert.deepEqual(picked(), ids(16));
+});
+
+test('all previews done, and later all asked for again: at once, without the rest of a round', (t) => {
+  const { cc, picked } = setup(t, 20);
+  for (let round = 0; round < 3; round++) {
+    const left = new Map(ids(20).map((id) => [id, 0.5]));
+    cc.setWanted(new Map(left));
+    assert.deepEqual(picked(), ids(16), `round ${round}`);
+    for (const id of ids(20)) { cc.frameSeen(id); left.delete(id); cc.setWanted(new Map(left)); } // as the catalog does
+    t.mock.timers.tick(1000);
+  }
 });

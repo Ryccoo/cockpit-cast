@@ -398,7 +398,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 
 
 - **Layouts.** Place, resize and configure items. **Insert gauge, display or component…** opens a window listing
-  everything you can add, with live previews:
+  everything you can add, with a picture of each:
   - **Steam gauges:** airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, CDI/VOR, HSI,
     ADF, clock, and dials for engine and fuel values (for engine 1 to 4): also torque, propeller RPM in %, Ng and
     ITT for turboprops, and N1 and N2 for jets. They are drawn the same way the client draws them.
@@ -409,10 +409,10 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     show RPM in a Cessna and torque in a turboprop.
     **Demo** animates them with a built-in flight; **Live** uses sim data.
   - **Glass displays:** every display seen on this computer, grouped by aircraft (a display used by
-    several aircraft shows under each). While the sim runs, the loaded aircraft's displays come first,
-    refreshing every 5 seconds. The others show the last picture the host saved of them, so you
-    can build layouts for other aircraft, or with the sim closed. A search field finds aircraft,
-    displays and gauges.
+    several aircraft shows under each). While the sim runs, the loaded aircraft's displays come first. Each
+    display shows a picture that the host saved, so you can build layouts for other aircraft, or with
+    the sim closed. **Refresh pictures** takes new ones in the loaded aircraft. A search field finds
+    aircraft, displays and gauges.
 
   - **Buttons and knobs:** a button or knob presses a cockpit control, like a click on it in the
     cockpit: pick its events from the list (G1000 NXi keys and knobs, autopilot) or type one, and
@@ -599,9 +599,9 @@ fly more aircraft. Nothing needs rebuilding, and nobody has to collect aircraft 
 
 `config/displays.json` holds the built-in displays (the default G1000 PFD and MFD). Each display gets its
 own pair of marker colours, which is how capture.dll tells their textures apart. capture.dll handles up to
-16 displays at a time; the host sends it only those in the loaded cockpit or being watched. When the
-editor's Insert window wants previews of more than that (the A330 has 20), the previews take turns, up to
-16 at a time, with a rest of 10 seconds after each round; screens and devices always keep theirs.
+16 displays at a time; the host sends it only those in the loaded cockpit or being watched. When the host
+takes pictures of more than that for the editor's Insert window (the A330 has 20), the displays take turns;
+screens and devices always keep theirs.
 
 Only instruments the sim draws as their own HTML/JS gauge texture can be captured. Steam gauges are 3D
 model parts; CockpitCast draws those itself.

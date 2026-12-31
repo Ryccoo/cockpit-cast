@@ -318,6 +318,7 @@
   #insert details.grp[open] > summary::before { content: '\25BE'; }
   #insert details.grp > summary .an { font-weight: 600; }
   #insert details.grp > summary .am { color: var(--muted); font-size: 12px; }
+  #picturesSay { margin-left: auto; }
   #insert details.grp > .cards { padding: 0 12px 12px; }
   #insert details.grp.now { border-color: var(--accent); }
   .insertbtn { width: 100%; padding: 10px; font-weight: 600; }
@@ -481,6 +482,7 @@
       <summary>Glass displays in this cockpit <span id="diagInstAc" class="sub" style="font-weight:400"></span></summary>
       <div class="hint">The instruments MSFS draws on their own page in the loaded aircraft. Each becomes a display you can put on a screen. <b>Primary</b> displays (PFD, MFD, EICAS...) make it a glass cockpit, and <i>Automatic</i> shows them in order, PFD first.
         <button id="diagInstRefresh" class="icon" style="margin-left:6px">Refresh</button></div>
+      <p class="bad" id="diagInstSay" role="alert" hidden></p>
       <div id="diagInst"><p class="hint">Loading…</p></div>
     </details>
   </div>
@@ -640,7 +642,7 @@
     <div class="jump" id="insJump"></div>
     <div class="body">
       <h2>Glass displays</h2>
-      <div class="hint">Every display seen on this computer, by aircraft (a display can be in several). Displays in the loaded cockpit refresh every 5 seconds; the others show the last picture saved. After inserting, pick a part of the display in the properties (e.g. just the ADF frequency).</div>
+      <div class="hint">Every display seen on this computer, by aircraft (a display can be in several). The pictures are saved ones, so you can also choose with the sim closed. After inserting, pick a part of the display in the properties (e.g. just the ADF frequency).</div>
       <div id="insGlass"></div>
       <h2>Display frames</h2>
       <div class="hint">A glass display with the keys and knobs around it, ready to use. Keys and knobs press the cockpit's own (when <a href="#settings" data-go="settings">Settings</a> allows it). A frame moves and grows as one; choose which display is in it at the right.</div>
@@ -822,9 +824,9 @@ for (const b of document.querySelectorAll('.seg [data-mode]')) b.onclick = () =>
 // ---- drawing: every canvas on the page is looked at ~30 times a second, and drawn when it changed ----
 let drawList = [];           // [{canvas, g}] for the editor stage
 let previewList = [];        // same for the preview
-function sizeCanvas(cv) {
+function sizeCanvas(cv, width = cv.clientWidth, height = cv.clientHeight) {
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
+  const w = Math.max(1, Math.round(width * dpr)), h = Math.max(1, Math.round(height * dpr));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   return dpr;
 }
@@ -836,8 +838,8 @@ function drawLoop(now) {
   requestAnimationFrame(drawLoop);
   if (now - lastDraw < 30) return;
   lastDraw = now;
-  if ($('insert').classList.contains('open')) {
-    // Insert window: thumbnails every half second (steam gauges move; glass pictures arrive every 5 s).
+  if (insertOpen()) {
+    // Insert window: thumbnails every half second (steam gauges move).
     if (now - lastSlow > 500) { lastSlow = now; drawAll(insertList); updateSubs(); }
     return;
   }
@@ -850,16 +852,19 @@ function drawLoop(now) {
 // The components on what is shown now: their values are asked of the host.
 Designer.shown = () => [...drawList, ...previewList].filter(({ g }) => g.type === 'component').map(({ g, theme, layout }) => ({ options: g.options, theme, layout }));
 function drawAll(list) {
-  for (const it of list) {
-    const { canvas, g, theme } = it, seen = (it.seen ??= {});
-    if (!canvas.isConnected || !canvas.clientWidth) continue; // e.g. in a closed aircraft group
-    const dpr = sizeCanvas(canvas);
+  // All are measured before the first is drawn: after a canvas got another size, measuring lays out the whole page
+  // again. In a closed aircraft group none is measured: that lays out the group.
+  const sizes = list.map(({ canvas }) => (canvas.closest('details:not([open])') ? [0, 0] : [canvas.clientWidth, canvas.clientHeight]));
+  for (const [n, it] of list.entries()) {
+    const { canvas, g, theme } = it, [w, h] = sizes[n], seen = (it.seen ??= {});
+    if (!w) continue;
+    const dpr = sizeCanvas(canvas, w, h);
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const o = list === drawList ? settingsOf(g) : CockpitComponents.gaugeIn(g, Designer.aircraft), key = JSON.stringify(o); // edited in place
-    if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {}); }
-    else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, it, list === insertList, seen);
-    else CockpitGauges.redraw(ctx, canvas.clientWidth, canvas.clientHeight, o === g.options ? g : { ...g, options: o }, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: canvas.clientWidth / g.w, dpr, V }, seen);
+    if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, w, h, g.options || {}); }
+    else if (g.type === 'component') Designer.drawItem(ctx, w, h, g.options, dpr, it, list === insertList, seen);
+    else CockpitGauges.redraw(ctx, w, h, o === g.options ? g : { ...g, options: o }, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: w / g.w, dpr, V }, seen);
   }
 }
 // The graphics card lost what was drawn: all of it again.
@@ -901,8 +906,9 @@ function savedPicture(id) {
     .catch(() => { savedPics[id] = { ...savedPics[id], loading: false, thumbAt: at }; });
   return s?.bmp ? s : null;
 }
-/// The picture to draw: the live frame, else the saved one.
-function pictureOf(id) { return frames[id] || savedPicture(id); }
+/// The picture to draw: the live frame, else the saved one. The Insert window shows the saved ones: it costs the sim nothing.
+function pictureOf(id) { return insertOpen() ? savedPicture(id) || frames[id] : frames[id] || savedPicture(id); }
+const insertOpen = () => $('insert').classList.contains('open');
 /// Picture size [w, h] of a display, as well as known.
 function pictureSize(id) {
   const p = pictureOf(id);
@@ -913,17 +919,17 @@ function pictureSize(id) {
   return m ? [+m[1], +m[2]] : [4, 3];
 }
 const subs = new Map();      // display id -> fps asked of the host
-// Ask the host for frames of the displays on screen: layout items at 10 fps, the insert window's
-// thumbnails at 0.2 fps (every 5 s). Called about once a second.
+let watchedSince = 0;        // the frames stopped until then (Insert window open, tab hidden): new ones are on their way
+function watchAgain() { watchedSince = performance.now(); updateSubs(); }
+const isOld = (f) => performance.now() - Math.max(f.at, watchedSince) > 6000;
+// Ask the host for frames of the displays on screen, at 10 fps. Called about once a second.
 function updateSubs() {
   const want = new Map();
   if (document.hidden) { applySubs(want); return; } // tab hidden: no previews at all
   const add = (id, fps) => { if (id) want.set(id, Math.max(want.get(id) ?? 0, fps)); };
   const glassOf = (l) => (l?.gauges || []).flatMap((g) => (g.type === 'glass' ? g.options?.display : g.type === 'component' ? Designer.displaysOf(g.options) : []));
-  // Insert window: only displays in the loaded cockpit (the others have no frames, and watching
-  // them would take capture slots from real ones), one picture every 5 s: previews only.
-  if ($('insert').classList.contains('open')) for (const id of catalog ? catalog.present : displayIds.filter((x) => displayInfo[x]?.live)) add(id, 0.2);
-  else if (previewShown()) {
+  if (insertOpen()) { applySubs(want); return; } // it is in front of the rest, with saved pictures
+  if (previewShown()) {
     for (const sc of screens) for (const id of glassOf(previewContent(sc).layout)) add(id, 10);
   } else if (document.body.dataset.tab === 'layouts') for (const id of glassOf(draft)) add(id, 10);
   else if (document.body.dataset.tab === 'components') for (const id of Designer.displays) add(id, 10);
@@ -936,7 +942,7 @@ function applySubs(want) {
 /// All that drawGlass shows of a display besides the options of the item: its picture and the words on it.
 function glassNow(id) {
   const f = pictureOf(id);
-  return [f, !!f && !f.saved && performance.now() - f.at > 6000, displayNames[id] || catalog?.displays[id]?.name];
+  return [f?.bmp, !!f && !f.saved && isOld(f), displayNames[id] || catalog?.displays[id]?.name];
 }
 function cropOf(o) { return o.crop || { x: 0, y: 0, w: 1, h: 1 }; }
 /// card: a small picture to choose from, without words on it.
@@ -976,7 +982,7 @@ function drawGlass(ctx, w, h, o, card = false) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(f.bmp, sx, sy, sw, sh, dx, dy, dw, dh);
   ctx.restore();
-  if (!card && (f.saved || performance.now() - f.at > 6000)) {
+  if (!card && !insertOpen() && (f.saved || isOld(f))) {
     ctx.fillStyle = '#000000a0';
     ctx.fillRect(0, h - 18, w, 18);
     ctx.fillStyle = '#c9a227';
@@ -1046,7 +1052,7 @@ function connect() {
     else if (m.type === 'catalog') {
       catalog = m;
       for (const [id, d] of Object.entries(m.displays)) if (!displayNames[id]) displayNames[id] = d.name;
-      if ($('insert').classList.contains('open')) { renderInsert(); updateSubs(); }
+      if (insertOpen()) { renderInsert(); showTaking(); }
       if (document.body.dataset.tab === 'screens') renderScreens(); // the aircraft's display lists
     }
     else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
@@ -2184,9 +2190,10 @@ function openInsert() {
   if (!draft) return;
   $('insert').classList.add('open');
   renderInsert();
+  showTaking();
   updateSubs();
 }
-function closeInsert() { $('insert').classList.remove('open'); ticked.clear(); showTicked(); updateSubs(); }
+function closeInsert() { $('insert').classList.remove('open'); ticked.clear(); showTicked(); watchAgain(); }
 // A click on a card inserts it at once. Its box ticks it instead: then a click on others ticks them too, and all are
 // inserted together.
 const ticked = new Map();    // card -> { type, options }
@@ -2217,7 +2224,9 @@ let insertKey = '';            // what renderInsert last drew, to skip identical
 $('insFilter').oninput = () => renderInsert();
 function renderInsert() {
   const filter = $('insFilter').value.trim().toLowerCase();
-  const key = JSON.stringify([catalog, Object.values(displayInfo).map((d) => [d.id, d.live, d.width, d.height]), filter, dataMode, insertEngine, plateColor(draft?.theme), Designer.list()]);
+  // (A new picture of a display is drawn by drawAll. The day an aircraft was last flown is shown, not the time.)
+  const seen = catalog && [catalog.simRunning, catalog.aircraft, catalog.present, catalog.aircraftList.map((a) => [a.name, a.displays, a.lastSeen?.slice(0, 10)]), Object.values(catalog.displays).map((d) => [d.name, d.size, !d.thumbAt])];
+  const key = JSON.stringify([seen, catalog ? 0 : displayIds, filter, dataMode, insertEngine, plateColor(draft?.theme), Designer.list()]);
   if (key === insertKey && insertList.length) return;
   insertKey = key;
   insertList = [];
@@ -2277,13 +2286,10 @@ function renderInsert() {
 function renderGlassCatalog(box, card, hit, filter) {
   const glassCard = (container, id, inGroup) => {
     const d = catalog?.displays[id] || {};
-    const info = displayInfo[id] || {};
-    const live = !!info.live;
     const others = (d.aircraft || []).filter((a) => a !== inGroup);
-    const sub = live ? `live · ${info.width}×${info.height}` : d.thumbAt ? 'saved picture' : 'no picture yet';
-    const also = others.length ? ` · also in ${others.length} other aircraft` : '';
+    const sub = [d.size?.replace('x', '×'), !d.thumbAt && 'no picture yet', others.length && `also in ${others.length} other aircraft`].filter(Boolean).join(' · ');
     const title = (d.aircraft || []).length ? `Seen in:\n${d.aircraft.join('\n')}` : 'Not seen in an aircraft yet';
-    card(container, displayNames[id] || d.name || id.toUpperCase(), sub + also, { type: 'glass', options: { display: id, fit: 'contain' } }, true, live, title);
+    card(container, displayNames[id] || d.name || id.toUpperCase(), sub, { type: 'glass', options: { display: id, fit: 'contain' } }, true, false, title);
   };
   const group = (name, meta, ids, { now = false, defaultOpen = false } = {}) => {
     const nameHit = hit(name);
@@ -2295,6 +2301,11 @@ function renderGlassCatalog(box, card, hit, filter) {
     el.innerHTML = `<summary><span class="an">${esc(name)}</span><span class="am">${esc(meta)}</span></summary><div class="cards"></div>`;
     el.ontoggle = () => { if (!filter) openGroups.set(name, el.open); drawAll(insertList); };
     box.appendChild(el);
+    if (now) {
+      el.firstChild.insertAdjacentHTML('beforeend', '<span class="am" id="picturesSay" role="status"></span><button type="button" class="icon" id="btnPictures" title="Takes a new picture of each display in the loaded aircraft">Refresh pictures</button>');
+      $('btnPictures').onclick = (e) => { e.preventDefault(); if (send({ type: 'refreshPictures' })) showTaking(true); };
+      showTaking();
+    }
     for (const id of shown) glassCard(el.querySelector('.cards'), id, now ? catalog.aircraft : name);
   };
   const note = (text) => box.insertAdjacentHTML('beforeend', `<div class="hint">${esc(text)}</div>`);
@@ -2308,7 +2319,7 @@ function renderGlassCatalog(box, card, hit, filter) {
 
   const current = catalog.simRunning ? catalog.aircraft : null;
   if (catalog.simRunning) {
-    if (catalog.present.length) group(current ? `In the ${current} now` : 'In the cockpit now', `${count(catalog.present.length)} · live`, catalog.present, { now: true, defaultOpen: true });
+    if (catalog.present.length) group(current ? `In the ${current} now` : 'In the cockpit now', count(catalog.present.length), catalog.present, { now: true, defaultOpen: true });
     else note(`${current ? `The ${current}` : 'The loaded cockpit'} has no glass displays reported (steam gauges only, or still loading).`);
   } else note('The sim is not running: displays show the last picture saved.');
 
@@ -2322,6 +2333,14 @@ function renderGlassCatalog(box, card, hit, filter) {
   const loose = Object.keys(catalog.displays).filter((id) => !catalog.displays[id].aircraft.length && !catalog.present.includes(id));
   group('Not seen in an aircraft yet', count(loose.length), loose);
   if (filter && !box.querySelector('details')) note('No display matches.');
+}
+
+/// Beside the button for new pictures of the loaded aircraft's displays: how many are to come, then which gave none.
+function showTaking(asked = false) {
+  const say = $('picturesSay'), n = catalog?.taking ?? 0, none = catalog?.missed ?? [];
+  if (!say) return;
+  say.textContent = n ? `Taking pictures: ${n} to go` : asked ? 'Taking pictures…'
+    : none.length ? `No new picture of ${none.length > 1 ? `${none.length} displays` : displayNames[none[0]] || none[0]}: dark, or nothing came` : '';
 }
 
 /// Puts these on the layout and selects them.
@@ -2858,7 +2877,7 @@ connect();
 // picture grabs stop, and start again when the tab is shown.
 document.addEventListener('visibilitychange', () => {
   send({ type: document.hidden ? 'unsubscribeCatalog' : 'subscribeCatalog' });
-  updateSubs();
+  watchAgain();
   updateAppsSub();
 });
 </script>

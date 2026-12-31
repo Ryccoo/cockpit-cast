@@ -27,6 +27,8 @@ before(async () => {
   port = await freePort();
   base = `http://127.0.0.1:${port}`;
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-smoke-'));
+  fs.mkdirSync(path.join(root, 'local', 'CockpitCast', 'thumbs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'local', 'CockpitCast', 'thumbs', 'mfd.jpg'), 'saved before');
   const env = { ...process.env, COCKPITCAST_ISOLATED: '1', COCKPITCAST_PORT: String(port), LOCALAPPDATA: path.join(root, 'local'), APPDATA: path.join(root, 'roaming'), ProgramData: path.join(root, 'programdata') };
   delete env.COCKPITCAST_TRAY_PARENT;
   proc = spawn(process.execPath, [HOST], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -312,6 +314,30 @@ test('a touch: only displays the hook says take one, from a screen to the page t
   lost.send({ type: 'setControl', on: false });
   await lost.next((x) => x.type === 'control' && !x.enabled);
   hook.ws.close();
+});
+
+test('Refresh pictures: the editor is told how many are to come', async (t) => {
+  const hook = client('/hook'), app = client();
+  t.after(() => [hook, app].forEach((c) => c.ws.close()));
+  await Promise.all([hook.open, app.open]);
+  app.send({ type: 'hello', client: 'smoke editor', role: 'editor', protocol: 1 });
+  app.send({ type: 'subscribeCatalog' });
+  assert.deepEqual((({ taking, missed }) => ({ taking, missed }))(await app.next('catalog')), { taking: 0, missed: [] });
+  hook.send({ type: 'hello', page: 'smoke test page', version: 'test' });
+  hook.send({ type: 'layout', displays: [{ id: 'pfd', tag: 'as1000-pfd', read: { x: 0, y: 0 }, crop: { w: 1024, h: 768 }, texture: { w: 1024, h: 768 } }] });
+  await app.next((m) => m.type === 'catalog' && m.present.includes('pfd'));
+  app.send({ type: 'refreshPictures' });
+  assert.deepEqual((await app.next((m) => m.type === 'catalog' && m.taking)).taking, 1);
+  hook.ws.close();
+  await app.next((m) => m.type === 'catalog' && !m.present.length && !m.taking && app.msgs.indexOf(m) > app.msgs.findIndex((x) => x.taking));
+});
+
+test('the saved picture of a display: the browser keeps the one of a given time', async () => {
+  const get = (where) => fetch(`${base}/thumb/${where}`);
+  assert.equal((await get('pfd.jpg')).status, 404);
+  assert.equal(await (await get('mfd.jpg')).text(), 'saved before');
+  assert.equal((await get('mfd.jpg')).headers.get('cache-control'), 'no-cache');
+  assert.match((await get('mfd.jpg?t=1')).headers.get('cache-control'), /immutable/);
 });
 
 test('cockpit brightness: the hook reports the backlight level, apps get it per display (0.4-1)', async (t) => {

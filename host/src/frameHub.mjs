@@ -92,6 +92,7 @@ export class FrameHub extends EventEmitter {
       d.live = true;
       this.emit('displays');
     }
+    this.emit('same', d);
   }
 
   checkLive() {
