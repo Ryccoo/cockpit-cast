@@ -65,6 +65,46 @@ void main() {
     });
   }
 
+  test('the altimeter with a drum paints at any height, and only when the height or the pressure changes', () async {
+    final v = _values(), g = makeGauge('altimeter', v, const {'style': 'drum'}, ChangeNotifier())!;
+    expect(g, isA<DrumAltimeterGauge>());
+    expect([const <String, dynamic>{}, const {'style': 'later'}].map((o) => makeGauge('altimeter', v, o, ChangeNotifier())), everyElement(isA<AltimeterGauge>()));
+    await _paint(g, save: out == null ? null : '$out/altimeter-drum.png');
+    v.push(sample);
+    expect(g.stale, isFalse);
+    for (final (key, value) in [('alt', 19990.0), ('alt', 0.0), ('alt', -260.0), ('alt', 123456.0), ('baro', 30.42)]) {
+      final now = [...sample]..[vars.indexOf(key)] = value;
+      v
+        ..push(now)
+        ..push(now);
+      expect(g.stale, isTrue, reason: '$key $value');
+      await _paint(g);
+      expect(g.stale, isFalse, reason: '$key $value');
+    }
+    g.dispose();
+  });
+
+  test('the reels of a counter stand at the height, and turn on like those of an aircraft', () {
+    // KEEP IN SYNC with host/test/gauges.test.mjs (the same heights)
+    for (final (alt, reels) in [
+      (0.0, [0, 0, 0, 0]),
+      (34020.0, [3, 4, 0, 1]),
+      (12340.0, [1, 2, 3, 2]),
+      (950.0, [0, 0, 9, 2.5]),
+      (980.0, [0, 0, 9, 4]),
+      (985.0, [0, 0.25, 9.25, 4.25]),
+      (19985.0, [1.25, 9.25, 9.25, 4.25]),
+      (20000.0, [2, 0, 0, 0]),
+      (100000.0, [0, 0, 0, 0]),
+      (-260.0, [0, 0, 2, 3]),
+    ]) {
+      final now = altimeterReels(alt);
+      for (var i = 0; i < 4; i++) {
+        expect(now[i], closeTo(reels[i], 1e-6), reason: '$alt, reel $i');
+      }
+    }
+  });
+
   test('a gauge is stale only when a value it drew changes', () async {
     final v = _values();
     final g = makeGauge('asi', v, const {}, ChangeNotifier())!;

@@ -125,17 +125,19 @@ abstract class GaugePainter extends LivePainter {
     return img;
   }
 
-  /// Needle from the centre to radius [len], at angle [a], with a soft shadow and a hub cap.
-  void drawNeedle(Canvas c, double a, double len, {double width = 12, double tail = 30, Color color = kNeedle, bool hub = true}) {
-    final key = '$len|$width|$tail|${color.toARGB32()}';
+  /// Needle from the centre to radius [len], at angle [a], with a soft shadow and a hub cap. Up to the radius [thin]
+  /// it is only a line, so that what lies under it can be read.
+  void drawNeedle(Canvas c, double a, double len, {double width = 12, double tail = 30, Color color = kNeedle, bool hub = true, double thin = 0}) {
+    final key = '$len|$width|$tail|$thin|${color.toARGB32()}';
     final bounds = Rect.fromLTRB(-tail - 2, -width / 2 - 2, len + 2, width / 2 + 2);
     Path shape() => Path()
-      ..moveTo(-tail, -width / 2)
-      ..lineTo(len - 22, -width / 2.4)
-      ..lineTo(len, 0)
-      ..lineTo(len - 22, width / 2.4)
-      ..lineTo(-tail, width / 2)
-      ..close();
+      ..addPolygon([
+        if (thin > 0) ...[Offset(-tail, -1.5), Offset(thin, -1.5), Offset(thin, -width / 2)] else Offset(-tail, -width / 2),
+        Offset(len - 22, -width / 2.4),
+        Offset(len, 0),
+        Offset(len - 22, width / 2.4),
+        if (thin > 0) ...[Offset(thin, width / 2), Offset(thin, 1.5), Offset(-tail, 1.5)] else Offset(-tail, width / 2),
+      ], true);
     // The shadow falls down-right of the needle whichever way it points: offset first, then turned.
     c.save();
     c.translate(5, 7);

@@ -234,7 +234,8 @@ Host to client:
   SimConnect names: `host/src/simvars.mjs`; `rpm2` to `rpm4` and the like are engines 2 to 4). Read-only. The host reads SimConnect every visual frame only
   while some client is subscribed, and sends each client at most `maxHz` (default 30, up to 60).
 - `layouts` is sent on connect and after any change (stored in `%LOCALAPPDATA%\CockpitCast\layouts.json`;
-  defaults in `host/defaults/layouts.json`). Gauge types: `asi`, `attitude`, `altimeter`, `turn`,
+  defaults in `host/defaults/layouts.json`). Gauge types: `asi`, `attitude`, `altimeter` (`style`: `drum` for a
+  counter and one needle; without it, or with one that is not known: three needles), `turn`,
   `heading`, `vsi`, `dial` (generic: `var`, `min`, `max`, `arcs`...), `cdi` and `hsi` (`nav` 1/2, or `source`: `gps`, or `auto` for what the CDI in the
   cockpit shows; if both are there, `source` counts; one that is not known is ignored and `nav` counts), `adf`, `clock`.
 - `screens` is sent on connect and whenever it changes. The host decides per screen (`host/src/screens.mjs`):

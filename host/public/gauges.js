@@ -46,10 +46,14 @@
     g.addColorStop(0, '#4a4b4f'); g.addColorStop(1, '#141416');
     c.fillStyle = g; c.beginPath(); c.arc(0, 0, w * 1.15, 0, Math.PI * 2); c.fill();
   }
-  function needle(c, a, len, { width = 12, tail = 30, color = C.needle, withHub = true } = {}) {
+  /// thin: up to this radius the needle is only a line, so that what lies under it can be read.
+  function needle(c, a, len, { width = 12, tail = 30, color = C.needle, withHub = true, thin = 0 } = {}) {
     const path = () => {
-      c.beginPath(); c.moveTo(-tail, -width / 2); c.lineTo(len - 22, -width / 2.4); c.lineTo(len, 0);
-      c.lineTo(len - 22, width / 2.4); c.lineTo(-tail, width / 2); c.closePath();
+      c.beginPath();
+      if (thin) { c.moveTo(-tail, -1.5); c.lineTo(thin, -1.5); c.lineTo(thin, -width / 2); } else c.moveTo(-tail, -width / 2);
+      c.lineTo(len - 22, -width / 2.4); c.lineTo(len, 0); c.lineTo(len - 22, width / 2.4);
+      if (thin) { c.lineTo(thin, width / 2); c.lineTo(thin, 1.5); c.lineTo(-tail, 1.5); } else c.lineTo(-tail, width / 2);
+      c.closePath();
     };
     c.save(); c.translate(5, 7); c.rotate(a); c.filter = 'blur(3px)'; c.fillStyle = 'rgba(0,0,0,0.4)'; path(); c.fill(); c.restore();
     c.save(); c.rotate(a); c.fillStyle = color; path(); c.fill(); c.restore();
@@ -144,6 +148,7 @@
   };
 
   G.altimeter = (c, o, V) => {
+    if (o.style === 'drum') return drumAltimeter(c, V);
     const a = (d) => (-90 + d * 36) * DEG, alt = V.get('alt');
     for (let i = 0; i < 50; i++) { const m = i % 5 === 0; tick(c, (-90 + i * 7.2) * DEG, m ? 158 : 171, 184, m ? 4.5 : 2.5); }
     for (let d = 0; d < 10; d++) text(c, String(d), ...polar(132, a(d)), 38);
@@ -157,6 +162,48 @@
     needle(c, a((alt % 10000) / 1000), 100, { width: 20, tail: 16, withHub: false });
     needle(c, a((alt % 1000) / 100), 166, { width: 11, tail: 30 });
   };
+
+  /// Where the reels of a counter stand for this height: ten thousands, thousands and hundreds of feet (which digit), and
+  /// the last reel (which of 00 20 40 60 80), which turns all the time. The others turn with its last 20 feet.
+  function reels(alt) {
+    const v = Math.abs(alt), last = (v % 100) / 20, hundreds = Math.floor(v / 100);
+    const digit = (n) => Math.floor(hundreds / n) % 10 + (hundreds % n === n - 1 ? Math.max(0, last - 4) : 0);
+    return [digit(100), digit(10), digit(1), last];
+  }
+  // The altimeter of jets: a counter, and one needle for the hundreds of feet.
+  const REEL_Y = -54, REEL_H = 80; // the counter's window
+  function drumAltimeter(c, V) {
+    const alt = V.get('alt'), baro = V.get('baro', 29.92), [tenThousands, thousands, hundreds, last] = reels(alt);
+    for (let i = 0; i < 50; i++) { const m = i % 5 === 0; tick(c, (-90 + i * 7.2) * DEG, m ? 162 : 171, 184, m ? 4.5 : 2.5); }
+    for (let d = 0; d < 10; d++) text(c, String(d), ...polar(141, (-90 + d * 36) * DEG), 30);
+    text(c, 'ALT', 0, 24, 22); text(c, 'MB', -73, 48, 12, C.grey); text(c, 'IN HG', 73, 48, 12, C.grey);
+    for (const [x, s] of [[-73, String(Math.round(baro * 33.8639))], [73, baro.toFixed(2)]]) {
+      c.fillStyle = '#000'; roundRect(c, x - 38, 58, 76, 30, 3); c.fill(); text(c, s, x, 74, 23);
+    }
+    c.save(); c.beginPath(); c.rect(-108, REEL_Y - REEL_H / 2, 216, REEL_H); c.clip();
+    c.fillStyle = '#050506'; c.fillRect(-108, REEL_Y - REEL_H / 2, 216, REEL_H);
+    // The next number comes from above.
+    const reel = (at, pitch, draw) => { for (let i = Math.floor(at) - 1; i <= Math.floor(at) + 2; i++) draw(i, REEL_Y + (at - i) * pitch); };
+    const digits = (x) => (i, y) => text(c, String((i + 10) % 10), x, y, 60);
+    if (Math.round(alt) < 0) text(c, 'NEG', -84, REEL_Y, 20);
+    else reel(tenThousands, 52, (i, y) => ((i + 10) % 10 ? digits(-84)(i, y) : stripes(c, -84, y))); // (below 10,000 feet: no digit)
+    reel(thousands, 52, digits(-37)); reel(hundreds, 52, digits(10));
+    reel(last, 40, (i, y) => text(c, `${(i + 5) % 5 * 2}0`.slice(-2), 71, y, 46));
+    const round = c.createLinearGradient(0, REEL_Y - REEL_H / 2, 0, REEL_Y + REEL_H / 2);
+    for (const [at, dark] of [[0, 0.75], [0.3, 0], [0.7, 0], [1, 0.75]]) round.addColorStop(at, `rgba(0,0,0,${dark})`);
+    c.fillStyle = round; c.fillRect(-108, REEL_Y - REEL_H / 2, 216, REEL_H);
+    c.fillStyle = '#2a2b2e'; for (const x of [-61, -14, 33]) c.fillRect(x - 1, REEL_Y - REEL_H / 2, 2, REEL_H);
+    c.restore();
+    c.strokeStyle = C.white; c.lineWidth = 3; c.strokeRect(-108, REEL_Y - REEL_H / 2, 216, REEL_H);
+    needle(c, (-90 + (alt % 1000) * 0.36) * DEG, 170, { width: 13, tail: 0, thin: 104, withHub: false });
+    hub(c, 7);
+  }
+  function stripes(c, x, y) {
+    c.save(); c.beginPath(); c.rect(x - 19, y - 23, 38, 46); c.clip();
+    c.strokeStyle = C.grey; c.lineWidth = 6;
+    for (let i = -46; i <= 46; i += 15) { c.beginPath(); c.moveTo(x + i - 30, y + 30); c.lineTo(x + i + 30, y - 30); c.stroke(); }
+    c.restore();
+  }
 
   G.turn = (c, o, V) => {
     for (const m of [-20, 0, 20]) { tick(c, (180 + m) * DEG, 148, 180, 7); tick(c, -m * DEG, 148, 180, 7); }

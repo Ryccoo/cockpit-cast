@@ -76,9 +76,9 @@ test('a knob: again for everything that shows on it, also when the same object c
 });
 
 test('a steam gauge: again when a value it shows changes, or the data stops, and not for one it does not show', () => {
-  const values = { ias: 90, alt: 3000, hdg: 90 }, V = { live: true, get: (k, fb = 0) => values[k] ?? fb, knows: (k) => k in values };
-  for (const [type, key] of [['asi', 'ias'], ['altimeter', 'alt'], ['heading', 'hdg']]) {
-    const g = { type, options: {} }, seen = {}, c = canvas(), again = () => { const before = c.calls, did = redraw(c, 200, 200, g, { V }, seen); assert.equal(c.calls > before, did); return did; };
+  const values = { ias: 90, alt: 3000, baro: 29.92, hdg: 90 }, V = { live: true, get: (k, fb = 0) => values[k] ?? fb, knows: (k) => k in values };
+  for (const [type, key, options = {}] of [['asi', 'ias'], ['altimeter', 'alt'], ['altimeter', 'alt', { style: 'drum' }], ['altimeter', 'baro', { style: 'drum' }], ['heading', 'hdg']]) {
+    const g = { type, options }, seen = {}, c = canvas(), again = () => { const before = c.calls, did = redraw(c, 200, 200, g, { V }, seen); assert.equal(c.calls > before, did); return did; };
     assert.deepEqual([again(), again(), again()], [true, false, false], type);
     values[key] += 5;
     assert.deepEqual([again(), again()], [true, false], `${type}: its value`);
@@ -179,6 +179,39 @@ test('a gauge that creeps is drawn as soon as the change can be seen', () => {
   let times = 0;
   for (let i = 0; i < 1000; i++) { V.v += 0.0001; if (redraw(c, 200, 200, g, { V }, seen)) times++; }
   assert.ok(times > 50 && times < 200, `${times} times for a tenth of a knot in 1000 steps`);
+});
+
+/// The texts of an altimeter: [text, x, y].
+function altimeter(alt, options, baro = 29.92) {
+  const out = [], gradient = { addColorStop() {} };
+  const c = { fillText: (s, x, y) => out.push([s, x, y]), createLinearGradient: () => gradient, createRadialGradient: () => gradient };
+  redraw(new Proxy(c, { get: (t, k) => t[k] ?? (() => {}), set: () => true }), 400, 400, { type: 'altimeter', options }, { V: { live: true, get: (k) => ({ alt, baro })[k], knows: () => true } }, {});
+  return out;
+}
+test('the altimeter with a drum: the counter reads the height, and turns on like the one of an aircraft', () => {
+  /// What stands in the middle of the window, from left to right; ~ after a reel that is on its way to the next number; / for the stripes.
+  const reads = (alt) => [-84, -37, 10, 71].map((x) => {
+    const [s, , y] = altimeter(alt, { style: 'drum' }).filter((t) => t[1] === x && Math.abs(t[2] + 54) < (x === 71 ? 20.01 : 26.01)).sort((a, b) => b[2] - a[2])[0] ?? ['/', x, -54];
+    return Math.abs(y + 54) < 0.01 ? s : `${s}~`;
+  }).join(' ');
+  // KEEP IN SYNC with client/test/gauge_render_test.dart (the same heights)
+  assert.equal(reads(0), '/ 0 0 00');
+  assert.equal(reads(34020), '3 4 0 20');
+  assert.equal(reads(12340), '1 2 3 40');
+  assert.equal(reads(950), '/ 0 9 40~', 'half way from 40 to 60');
+  assert.equal(reads(980), '/ 0 9 80', 'the hundreds still stand');
+  assert.equal(reads(985), '/ 0~ 9~ 80~', 'and turn with the last 20 feet');
+  assert.equal(reads(19985), '1~ 9~ 9~ 80~');
+  assert.equal(reads(20000), '2 0 0 00');
+  assert.equal(reads(100000), '/ 0 0 00');
+  assert.equal(reads(-260), 'NEG 0 2 60');
+  assert.equal(reads(-0.3), '/ 0 0 00~', 'at sea level, where the sim is never quite still');
+});
+test('the altimeter with a drum: the pressure in both units; without that setting the three needles stay', () => {
+  const texts = (options, baro) => altimeter(4500, options, baro).map((t) => t[0]);
+  assert.ok(['1013', '29.92'].every((s) => texts({ style: 'drum' }).includes(s)));
+  assert.ok(['1030', '30.42'].every((s) => texts({ style: 'drum' }, 30.42).includes(s)));
+  for (const options of [undefined, {}, { style: 'later' }]) assert.ok(texts(options).includes('100 FEET') && !texts(options).includes('MB'));
 });
 
 test('a clock is drawn once a second, also late in the day; an altimeter high up follows every foot', () => {
