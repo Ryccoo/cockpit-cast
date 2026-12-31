@@ -398,7 +398,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
 
 
 - **Layouts.** Place, resize and configure items. **Insert gauge, display or component…** opens a window listing
-  everything you can add, with live previews:
+  everything you can add, with a picture of each:
   - **Steam gauges:** airspeed, attitude, altimeter, turn coordinator, heading, vertical speed, CDI/VOR, HSI,
     ADF, clock, and dials for engine and fuel values (for engine 1 to 4): also torque, propeller RPM in %, Ng and
     ITT for turboprops, and N1 and N2 for jets. They are drawn the same way the client draws them.

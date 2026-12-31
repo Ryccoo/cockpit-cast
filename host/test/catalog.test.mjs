@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { CaptureConfig } from '../src/captureConfig.mjs';
 import { DisplayCatalog } from '../src/catalog.mjs';
 import { FrameHub } from '../src/frameHub.mjs';
 import { encodeClientFrame } from '../src/protocol.mjs';
@@ -58,7 +59,7 @@ test('a display without a picture gets one by itself, once its page is a few sec
 });
 
 test('a display without a picture that sends nothing: asked for a minute in ten, and the button is not in its way', async (t) => {
-  const { catalog, wanted, tick, frame } = setup(t, ['pfd', 'cdu'], ['pfd']);
+  const { catalog, wanted, tick, frame, cockpit } = setup(t, ['pfd', 'cdu'], ['pfd']);
   catalog.setViewers(1);
   let asked = 0;
   for (let s = 0; s < 3600; s++) {
@@ -78,7 +79,12 @@ test('a display without a picture that sends nothing: asked for a minute in ten,
   tick(70);
   assert.deepEqual(catalog.build().missed, ['pfd']);
   catalog.setViewers(0);
-  assert.deepEqual(catalog.build().missed, [], 'not said again to the next editor');
+  catalog.setViewers(1);
+  assert.deepEqual(catalog.build().missed, ['pfd'], 'the page was hidden meanwhile: said when it is back');
+  cockpit.delete('pfd');
+  tick(5);
+  cockpit.add('pfd');
+  assert.deepEqual(catalog.build().missed, [], 'another flight');
 });
 
 test('with a picture of each, an open editor captures nothing, however long', (t) => {
@@ -133,10 +139,9 @@ test('Refresh pictures: a display that did not change since its last frame is do
   assert.deepEqual([wanted(), onDisk('pfd')], [['mfd'], PICTURE + 1]);
 });
 
-test('nothing is taken with no editor open, and it stops when the editor closes or the aircraft goes', (t) => {
+test('nothing is taken by itself with no editor open; what a person asked for goes on until the aircraft goes', (t) => {
   const { catalog, wanted, tick, cockpit, hook } = setup(t);
   tick(60);
-  catalog.refresh();
   assert.deepEqual(wanted(), []);
   catalog.setViewers(1);
   assert.equal(wanted().length, 3);
@@ -144,9 +149,49 @@ test('nothing is taken with no editor open, and it stops when the editor closes 
   assert.deepEqual(wanted(), []);
   catalog.setViewers(1);
   catalog.refresh();
+  catalog.setViewers(0); // the window is minimised
+  tick(5);
+  assert.equal(wanted().length, 3);
   cockpit.delete('cdu');
   hook.emit('status');
   assert.deepEqual(wanted(), ['pfd', 'mfd']);
+});
+
+test('a picture that cannot be written: one try, the person is told, and frames of a screen do not try each time', async (t) => {
+  const { catalog, wanted, tick, frame } = setup(t, ['pfd'], ['pfd']);
+  const lines = [], failed = () => lines.filter((l) => /cannot save/.test(l)).length;
+  for (const out of ['log', 'warn', 'error']) t.mock.method(console, out, (...a) => lines.push(a.join(' ')));
+  fs.mkdirSync(path.join(catalog.dir, 'pfd.jpg.tmp')); // in the way
+  catalog.setViewers(1);
+  catalog.refresh();
+  await frame('pfd');
+  assert.deepEqual([wanted(), catalog.build().missed, failed()], [[], ['pfd'], 1]);
+  tick(30);
+  for (let i = 0; i < 5; i++) await frame('pfd');
+  assert.equal(failed(), 1);
+  fs.rmdirSync(path.join(catalog.dir, 'pfd.jpg.tmp'));
+  tick(40);
+  await frame('pfd');
+  assert.deepEqual([failed(), catalog.build().missed], [1, []]);
+});
+
+test('27 displays, two of them on screens, one that sends nothing: all others have a new picture within seconds', async (t) => {
+  const all = Array.from({ length: 27 }, (_, i) => `d${i + 1}`), { catalog, tick, frame, onDisk } = setup(t, all, all);
+  const cc = new CaptureConfig({ jpegQuality: 80, heartbeatTimeoutMs: 3000, maxCaptureFps: 30 }, { registry: { all: () => all.map((id) => ({ id })) }, present: () => new Set(all) });
+  t.after(() => cc.close());
+  const watch = () => cc.setWanted(new Map([...catalog.wanted(), ['d1', 10], ['d2', 10]]));
+  catalog.on('wanted', watch);
+  catalog.setViewers(1);
+  for (const press of [1, 2]) {
+    catalog.refresh();
+    for (let s = 0; s < 20; s++) {
+      const captured = cc.current.displays.filter((d) => d.enabled).map((d) => d.id);
+      assert.ok(captured.length <= 16 && captured.includes('d1') && captured.includes('d2'), `press ${press}, second ${s}: ${captured}`);
+      for (const id of captured) if (id !== 'd9') { await frame(id, PICTURE + press); cc.frameSeen(id); }
+      tick(1);
+    }
+    assert.deepEqual(all.filter((id) => onDisk(id) !== PICTURE + press), ['d9']);
+  }
 });
 
 test('a display that a screen shows: a new picture at most once a minute, and the editor is told of the first only', async (t) => {

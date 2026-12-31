@@ -4,8 +4,8 @@
 //
 // It also keeps the last picture of each display (<dataDir>/thumbs/<id>.jpg), so displays of aircraft not
 // loaded now still show a picture and their parts can be picked with the sim closed. Served at
-// /thumb/<id>.jpg. A picture is taken (wanted()) only while an editor is open (setViewers): by itself of a
-// display in the loaded cockpit that has none yet, and of all of them when a person asks (refresh()).
+// /thumb/<id>.jpg. A picture is taken (wanted()) of all displays in the loaded cockpit when a person asks
+// (refresh()), and, only while an editor is open (setViewers), by itself of one that has none yet.
 // A display that a screen or device shows gets a new one from those frames, at most once a minute.
 //
 // Emits 'change' (debounced) when the catalog changes, 'wanted' when wanted() changes.
@@ -41,6 +41,7 @@ export class DisplayCatalog extends EventEmitter {
     this.taking = new Map(); // id -> { at: ms since when a new picture is wanted, asked: a person wants it }
     this.again = new Map(); // id -> ms: before this, not looked at again by itself
     this.missed = new Set(); // ids of which a person asked for a picture and got none
+    this.saveAgain = 0; // ms: a picture could not be written, so before this only those that are wanted are tried
     this.viewers = 0; // editors subscribed to the catalog
     this.sweepTimer = setInterval(() => this.sweep(), 5_000);
     try {
@@ -86,7 +87,7 @@ export class DisplayCatalog extends EventEmitter {
   onFrame(d) {
     const now = Date.now(), taking = this.taking.has(d.id);
     if (this.saving.has(d.id) || !this.registry.get(d.id)) return;
-    if (!taking && (now - (this.thumbAt.get(d.id) ?? 0) < SAVE_EVERY_MS || !this.settled(d.id, now))) return;
+    if (!taking && (now - (this.thumbAt.get(d.id) ?? 0) < SAVE_EVERY_MS || now < this.saveAgain || !this.settled(d.id, now))) return;
     // The client frame is a CLF1 header (21 bytes + id) followed by the JPEG.
     const jpeg = d.frame.subarray(21 + Buffer.byteLength(d.id, 'ascii'));
     // A tiny JPEG is an (almost) blank picture: a display still booting or switched off. Keep the
@@ -104,7 +105,11 @@ export class DisplayCatalog extends EventEmitter {
         if (first || taking) this.changed();
         if (this.taking.delete(d.id)) this.emit('wanted');
       })
-      .catch((e) => log.warn(`cannot save picture of ${d.id}: ${e.message}`))
+      .catch((e) => {
+        log.warn(`cannot save picture of ${d.id}: ${e.message}`);
+        this.saveAgain = now + SAVE_EVERY_MS;
+        this.noPicture(d.id, SILENT_MS);
+      })
       .finally(() => this.saving.delete(d.id));
   }
 
@@ -123,11 +128,10 @@ export class DisplayCatalog extends EventEmitter {
     return new Map([...this.taking.keys()].map((id) => [id, TAKE_FPS]));
   }
 
-  /// Number of editors open (catalog subscribers). Pictures are taken only while there is one.
+  /// Number of editors open (catalog subscribers). Pictures are taken by themselves only while there is one.
   setViewers(n) {
     if (n === this.viewers) return;
     this.viewers = n;
-    if (!n) this.missed.clear();
     this.sweep();
   }
 
@@ -146,10 +150,10 @@ export class DisplayCatalog extends EventEmitter {
   /// Looks which pictures are to be taken. ask: displays that a person wants one of now.
   sweep(ask = new Set()) {
     const now = Date.now(), present = this.hook.present(), before = JSON.stringify([...this.taking]);
-    for (const id of this.since.keys()) if (!present.has(id)) this.since.delete(id);
+    for (const id of this.since.keys()) if (!present.has(id)) for (const m of [this.since, this.missed]) m.delete(id);
     for (const id of present) if (!this.since.has(id)) this.since.set(id, now);
-    for (const [id, { at }] of this.taking) {
-      if (!this.viewers || !present.has(id) || !this.registry.get(id)) this.taking.delete(id);
+    for (const [id, { at, asked }] of this.taking) {
+      if ((!this.viewers && !asked) || !present.has(id) || !this.registry.get(id)) this.taking.delete(id);
       else if (now - at > GIVE_UP_MS) this.noPicture(id, SILENT_MS);
     }
     if (this.viewers)

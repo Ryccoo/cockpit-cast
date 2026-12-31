@@ -919,6 +919,9 @@ function pictureSize(id) {
   return m ? [+m[1], +m[2]] : [4, 3];
 }
 const subs = new Map();      // display id -> fps asked of the host
+let watchedSince = 0;        // the frames stopped until then (Insert window open, tab hidden): new ones are on their way
+function watchAgain() { watchedSince = performance.now(); updateSubs(); }
+const isOld = (f) => performance.now() - Math.max(f.at, watchedSince) > 6000;
 // Ask the host for frames of the displays on screen, at 10 fps. Called about once a second.
 function updateSubs() {
   const want = new Map();
@@ -939,7 +942,7 @@ function applySubs(want) {
 /// All that drawGlass shows of a display besides the options of the item: its picture and the words on it.
 function glassNow(id) {
   const f = pictureOf(id);
-  return [f?.bmp, !!f && !f.saved && performance.now() - f.at > 6000, displayNames[id] || catalog?.displays[id]?.name];
+  return [f?.bmp, !!f && !f.saved && isOld(f), displayNames[id] || catalog?.displays[id]?.name];
 }
 function cropOf(o) { return o.crop || { x: 0, y: 0, w: 1, h: 1 }; }
 /// card: a small picture to choose from, without words on it.
@@ -979,7 +982,7 @@ function drawGlass(ctx, w, h, o, card = false) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(f.bmp, sx, sy, sw, sh, dx, dy, dw, dh);
   ctx.restore();
-  if (!card && !insertOpen() && (f.saved || performance.now() - f.at > 6000)) {
+  if (!card && !insertOpen() && (f.saved || isOld(f))) {
     ctx.fillStyle = '#000000a0';
     ctx.fillRect(0, h - 18, w, 18);
     ctx.fillStyle = '#c9a227';
@@ -2187,9 +2190,10 @@ function openInsert() {
   if (!draft) return;
   $('insert').classList.add('open');
   renderInsert();
+  showTaking();
   updateSubs();
 }
-function closeInsert() { $('insert').classList.remove('open'); ticked.clear(); showTicked(); updateSubs(); }
+function closeInsert() { $('insert').classList.remove('open'); ticked.clear(); showTicked(); watchAgain(); }
 // A click on a card inserts it at once. Its box ticks it instead: then a click on others ticks them too, and all are
 // inserted together.
 const ticked = new Map();    // card -> { type, options }
@@ -2335,7 +2339,7 @@ function renderGlassCatalog(box, card, hit, filter) {
 function showTaking(asked = false) {
   const b = $('btnPictures'), n = catalog?.taking ?? 0, none = asked || n ? [] : catalog?.missed ?? [];
   if (!b) return;
-  $('picturesSay').textContent = !none.length ? '' : none.length > 1 ? `No new picture of ${none.length} displays. Are they switched on?` : `No new picture of ${displayNames[none[0]] || none[0]}. Is it switched on?`;
+  $('picturesSay').textContent = !none.length ? '' : `No new picture of ${none.length > 1 ? `${none.length} displays` : displayNames[none[0]] || none[0]}: dark, or nothing came`;
   b.disabled = asked || n > 0;
   b.textContent = n ? `Taking pictures: ${n} to go` : asked ? 'Taking pictures…' : 'Refresh pictures';
 }
@@ -2874,7 +2878,7 @@ connect();
 // picture grabs stop, and start again when the tab is shown.
 document.addEventListener('visibilitychange', () => {
   send({ type: document.hidden ? 'unsubscribeCatalog' : 'subscribeCatalog' });
-  updateSubs();
+  watchAgain();
   updateAppsSub();
 });
 </script>

@@ -467,7 +467,7 @@ Host to client:
 - `GET /api/instruments`: instruments in the loaded cockpit (largest first, with `capturedAs`) and everything seen per aircraft.
 - `GET /api/displays`: all displays (built-in and learned) and those present in the loaded cockpit.
 - `POST /api/displays` (sim PC only): `{ "key": "<instrument key>" }` adds an instrument as a display; `{ "id", "name"?, "primary"? }` changes a learned one; `{ "id", "forget": true }` removes it.
-- `GET /thumb/<id>.jpg`: the last picture saved of a display (any client; 404 if none). The host saves one at most once a minute while a display is captured. Only while an editor is open it takes one itself: of a display in the loaded cockpit that has none yet, and of all of them after `refreshPictures`. With no editor open, nothing is captured beyond what clients watch. With `?t=<thumbAt>` the browser may keep the picture.
+- `GET /thumb/<id>.jpg`: the last picture saved of a display (any client; 404 if none). The host saves one at most once a minute while a display is captured. It takes one of each display in the loaded cockpit after `refreshPictures`, and, only while an editor is open, by itself of a display that has none yet. Otherwise nothing is captured beyond what clients watch. With `?t=<thumbAt>` the browser may keep the picture.
 - `GET /api/status`: JSON with host info, sim, capture, hook and injector state, capture sources with their STATS, layouts, the current CONFIG, displays and connected clients.
 - `GET /screen?screen=<id>`: one screen's layout, full window (steam gauges with live data; glass parts as
   pictures). The local screen viewer shows it for screens set to "On this PC" while they show a layout. It
