@@ -267,7 +267,7 @@ class HostConnection extends ChangeNotifier {
 
   /// Gauge data (smoothed); filled while [wantData] is on.
   final GaugeValues gaugeValues = GaugeValues();
-  bool _wantData = false;
+  int _wantHz = 0; // values a second asked for
   List<String> _formulas = const []; // the ones asked for with it, for components
   int dataHz = 60;
 
@@ -360,14 +360,14 @@ class HostConnection extends ChangeNotifier {
     return videoSupported && (until == null || !DateTime.now().isBefore(until));
   }
 
-  /// Turn the gauge data stream on or off. [formulas]: what components show, besides the gauges' values.
-  void wantData(bool on, [Iterable<String> formulas = const []]) {
-    final next = on ? (formulas.toSet().toList()..sort()) : const <String>[];
-    if (on == _wantData && listEquals(next, _formulas)) return;
-    if (on && !_wantData) gaugeValues.asked();
-    _wantData = on;
+  /// Turn the gauge data stream on or off. [formulas]: what components show, besides the gauges' values. [shown] false:
+  /// nothing here shows a value. They come only now and then, enough to draw the gauges of the next page at once.
+  void wantData(bool on, [Iterable<String> formulas = const [], bool shown = true]) {
+    final next = on ? (formulas.toSet().toList()..sort()) : const <String>[], hz = !on ? 0 : shown ? dataHz : 2;
+    if (hz == _wantHz && listEquals(next, _formulas)) return;
+    _wantHz = hz;
     _formulas = next;
-    _send(on ? subscribeDataMessage(dataHz, next) : unsubscribeDataMessage());
+    _send(on ? subscribeDataMessage(hz, next) : unsubscribeDataMessage());
   }
 
   Future<Uint8List> _fetchPicture(String name) async {
@@ -461,7 +461,7 @@ class HostConnection extends ChangeNotifier {
     for (final id in _wanted) {
       _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
-    if (_wantData) _send(subscribeDataMessage(dataHz, _formulas));
+    if (_wantHz > 0) _send(subscribeDataMessage(_wantHz, _formulas));
   }
 
   void _onMessage(dynamic data) {

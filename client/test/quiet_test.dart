@@ -105,6 +105,25 @@ void main() {
       expect(c.feed('mfd').takeStats(), startsWith('mfd: 0 received'));
     });
 
+    test('a page that shows no value gets them now and then, so that the next page has them at once', () async {
+      List<Object?> rate(Map<String, dynamic> m) => [m['type'], m['maxHz']];
+      c.wantData(true, const [], false);
+      expect(rate(await host.next()), ['subscribeData', 2]);
+      c.wantData(true, const [], false);
+      c.wantData(true);
+      expect(rate(await host.next()), ['subscribeData', 60]);
+      c.wantData(true, const ['A'], false);
+      c.wantData(false);
+      expect(rate(await host.next()), ['subscribeData', 2]);
+      expect(rate(await host.next()), ['unsubscribeData', null]);
+      c.wantData(true, const [], false);
+      expect(rate(await host.next()), ['subscribeData', 2]);
+      await host.socket!.close();
+      await until(() => c.state != LinkState.connected);
+      await until(() => c.state == LinkState.connected);
+      expect(rate(await host.next()), ['subscribeData', 2], reason: 'the same after the link came back');
+    });
+
     test('a note goes away by itself, and a second one stays its full time', () async {
       host.send({'type': 'identify', 'seconds': 1});
       await until(() => c.identifyUntil != null);
@@ -131,7 +150,7 @@ void main() {
     feed.dispose();
   });
 
-  test('a layout asks for values only when it shows some', () {
+  test('which items show a value', () {
     Map<String, dynamic> component(Map<String, dynamic> part) => {'def': {'width': 10, 'height': 10, 'parts': [part], 'areas': const []}};
     for (final type in ['glass', 'panel', 'label', 'button', 'knob']) {
       expect(showsValues(item(type)), isFalse, reason: type);
@@ -139,22 +158,6 @@ void main() {
     expect(showsValues(item('asi')), isTrue);
     expect(showsValues(item('component', component({'type': 'rect', 'x': 0, 'y': 0, 'w': 5, 'h': 5}))), isFalse);
     expect(showsValues(item('component', component({'type': 'text', 'x': 0, 'y': 0, 'w': 5, 'h': 5, 'value': 'A'}))), isTrue);
-  });
-
-  test('asked again after a time without values: no moment of NO DATA, but not for long', () {
-    var now = 0;
-    final v = GaugeValues(clock: () => now)
-      ..setVars(['a'])
-      ..asked();
-    expect(v.live, isFalse, reason: 'there never was a value');
-    v.push([1]);
-    now = 60000;
-    expect(v.live, isFalse);
-    v.asked();
-    expect(v.live, isTrue);
-    now = 61100;
-    expect(v.live, isFalse);
-    v.dispose();
   });
 
   test('a plate is drawn with a few commands, also on a large screen', () {

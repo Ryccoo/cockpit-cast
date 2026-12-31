@@ -82,12 +82,8 @@ class GaugeValues extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The host was asked for values again, after a time without: they are on their way.
-  void asked() => _askedAt = _now();
-  int _askedAt = -1000;
-
-  /// True when data arrived in the last 2 s (or will in a moment).
-  bool get live => _cur != null && (_now() - _curAt < 2000 || _now() - _askedAt < 1000);
+  /// True when data arrived in the last 2 s.
+  bool get live => _cur != null && _now() - _curAt < 2000;
 
   double get(String key, [double fallback = 0]) {
     final v = peek(key, fallback);
