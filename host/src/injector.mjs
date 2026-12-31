@@ -69,6 +69,9 @@ export class Injector extends EventEmitter {
   }
 
   async step() {
+    // capture.dll talks to the host: there is nothing to look for, so no program is started for it every 3 seconds of a
+    // flight. (When the sim closes, that connection ends.)
+    if (this.proc && this.capture.hasPid(this.proc.pid)) return this.set('connected', `capture.dll running in pid ${this.proc.pid}`);
     if (!fs.existsSync(this.cfg.injectorPath)) return this.set('no-injector', `not built: ${this.cfg.injectorPath}`);
     const { exe, proc } = await this.findSim();
     if (proc && proc.pid !== this.proc?.pid) log.info(`${exe} found, pid ${proc.pid}`);

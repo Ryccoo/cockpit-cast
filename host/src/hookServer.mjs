@@ -31,6 +31,7 @@ export class HookServer extends EventEmitter {
   }
 
   onPage(ws, req) {
+    ws.on('error', () => {}); // (also while it is closed: a bad frame then must not end the host)
     const addr = req.socket.remoteAddress;
     if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(addr)) return ws.close(1008, 'local only');
     const page = { ws, displays: new Map(), name: null, version: null, brightness: {} };
@@ -68,7 +69,6 @@ export class HookServer extends EventEmitter {
       if (page.displays.size) log.info(`page closed: ${[...page.displays.keys()].join(', ')}`);
       this.emit('status');
     });
-    ws.on('error', () => {});
   }
 
   /// Each page that has said what it holds gets the entries of its own instruments, when they changed. (The whole

@@ -209,6 +209,23 @@ test('update actions are refused for pages on other computers only (this one is 
   assert.ok(!c.msgs.some((m) => m.type === 'error'), JSON.stringify(c.msgs.filter((m) => m.type === 'error')));
 });
 
+/// Sends these bytes to the host as they are, and gives the first line of its answer.
+const raw = (bytes, address = '127.0.0.1') => new Promise((resolve) => {
+  let got = '';
+  const s = net.connect(port, address, () => s.write(bytes)).on('data', (d) => (got += d)).on('error', () => {}).on('close', () => resolve(got.split('\r\n')[0]));
+  setTimeout(() => s.destroy(), 500);
+});
+test('a request that is none does not end the host', async () => {
+  assert.match(await raw('GET // HTTP/1.1\r\nHost: x\r\n\r\n'), / 400 /);
+  assert.equal(await raw('GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'), '');
+  assert.ok((await fetch(`${base}/api/status`)).ok);
+});
+test('a bad message from another computer to the address of the sim pages does not end the host', { skip: !lanAddress && 'no network address' }, async () => {
+  const hello = `GET /hook HTTP/1.1\r\nHost: ${lanAddress}:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: MTIzNDU2Nzg5MDEyMzQ1Ng==\r\n\r\n`;
+  assert.match(await raw(Buffer.concat([Buffer.from(hello), Buffer.from([0xf1, 0x80, 0, 0, 0, 0])]), lanAddress), / 101 /);
+  assert.ok((await fetch(`${base}/api/status`)).ok);
+});
+
 test('pages from another site are refused: no WebSocket, no local API', async () => {
   const c = client('/ws', { headers: { origin: 'http://some-site.example' } });
   await assert.rejects(c.open);

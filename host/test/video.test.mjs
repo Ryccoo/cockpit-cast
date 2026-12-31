@@ -25,6 +25,36 @@ test('an encoder that starts and soon crashes, again and again, is given up afte
   assert.equal(states.at(-1), 'failed');
 });
 
+test('a page that is loaded again and again: the video starts at once each time, and is never given up', (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  const v = new VideoEncoders({ cfg: { video: false, maxCaptureFps: 60 }, captureConfig: { setVideo() {} } });
+  v.canVideo = () => !v.failed;
+  let starts = 0, encoder = null;
+  // Instead of a real encoder: its input ends, and it stops 100 ms later.
+  v.start = (id) => {
+    starts++;
+    const old = v.encoders.get(id), proc = { stdin: { end: () => setTimeout(() => v.onExit(id, e, 0), 100), write() {} }, kill() {} };
+    const e = (encoder = { proc, state: 'starting', crashes: old?.crashes ?? 0, waits: 0, logged: new Set(), fps: 30 });
+    v.encoders.set(id, e);
+    v.onMessage(id, e, 1, Buffer.from('{"width":1024,"height":768}'));
+  };
+  const want = new Map([['pfd', 30]]);
+  v.setWanted(want);
+  for (let i = 0; i < 8; i++) {
+    v.setWanted(new Map()); mock.timers.tick(50);
+    v.setWanted(want); mock.timers.tick(60);
+    assert.deepEqual([starts, v.state('pfd'), encoder.crashes], [i + 2, 'running', 0]);
+  }
+  // Not wanted any more: it ends, and no other is started.
+  v.setWanted(new Map()); mock.timers.tick(5000);
+  assert.deepEqual([starts, v.state('pfd')], [9, null]);
+  // It crashes while nobody has let it go: counted as before.
+  v.setWanted(want);
+  v.onExit('pfd', encoder, 1);
+  assert.equal(encoder.crashes, 1);
+});
+
 test('the first frame of an encoder, the keyframe, comes before its info and still reaches the viewers', () => {
   const v = new VideoEncoders({ cfg: { video: false }, captureConfig: { setVideo() {} } });
   const frames = [];

@@ -170,6 +170,7 @@ test('no signal or no route: a red flag, and the HSI has no deviation bar and no
     assert.equal(bars(fills('hsi', { source: 'gps' }, off)), 1, 'only the tail of the course pointer');
     assert.equal(count(fills('hsi', { source: 'gps' }, off), magenta), 1, 'only its head, no diamond');
   }
+  assert.ok(fills('cdi', { nav: 3 }, {}).includes(`rect ${red}`), 'a radio that does not exist, from a layout made by hand');
   assert.equal(bars(fills('hsi', { source: 'gps' }, {})), 2);
   assert.equal(count(fills('hsi', { source: 'gps' }, {}), magenta), 2);
   assert.ok(![...fills('hsi', { source: 'gps' }, {}), ...fills('cdi', { source: 'gps' }, {})].some((f) => f.includes(red)));
@@ -179,7 +180,7 @@ test('a gauge that creeps is drawn as soon as the change can be seen', () => {
   const V = { live: true, v: 100, get: (k, fb = 0) => (k === 'ias' ? V.v : fb), knows: () => false }, seen = {}, c = canvas(), g = { type: 'asi', options: {} };
   let times = 0;
   for (let i = 0; i < 1000; i++) { V.v += 0.0001; if (redraw(c, 200, 200, g, { V }, seen)) times++; }
-  assert.ok(times > 50 && times < 200, `${times} times for a tenth of a knot in 1000 steps`);
+  assert.ok(times > 5 && times < 20, `${times} times for a tenth of a knot in 1000 steps`);
 });
 
 /// The texts of an altimeter: [text, x, y].
@@ -244,6 +245,61 @@ test('a clock is drawn once a second, also late in the day; an altimeter high up
   const high = { live: true, v: 41000, get: () => high.v, knows: () => true }, needle = {};
   redraw(c, 200, 200, { type: 'altimeter', options: 0 }, { V: high }, needle);
   for (let i = 0; i < 5; i++) { high.v += 1; assert.equal(redraw(c, 200, 200, { type: 'altimeter', options: 0 }, { V: high }, needle), true); }
+});
+
+test('what stays the same of a gauge is kept as a picture, and made again when it changes', (t) => {
+  const made = [];
+  globalThis.document = { createElement: () => { const c = createCanvas(1, 1); made.push(c); return c; } };
+  t.after(() => delete globalThis.document);
+  const speeds = { ias: 90, vs0: 40, vs1: 48, vne: 163, vfe: 85, vno: 129 }, V = { live: true, get: (k, fb = 0) => speeds[k] ?? fb, knows: () => true };
+  /// The picture after these changes, one by one, on one canvas; or drawn at once on an empty one.
+  const pixels = (cv) => Buffer.from(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data), g = { type: 'asi', options: {} };
+  const cv = createCanvas(400, 400), seen = {}, step = (more, options = g) => { Object.assign(speeds, more); redraw(cv.getContext('2d'), 200, 200, options, { V, dpr: 2 }, seen); };
+  const anew = (options = g) => { const c = createCanvas(400, 400); redraw(c.getContext('2d'), 200, 200, options, { V, dpr: 2 }, {}); return pixels(c); };
+  step({}); assert.equal(made.length, 0, 'drawn once: no picture is kept');
+  for (const ias of [91, 120, 60]) { step({ ias }); assert.ok(pixels(cv).equals(anew()), `the needle at ${ias}`); }
+  assert.equal(made.length, 1);
+  step({ vne: 200 }); assert.ok(pixels(cv).equals(anew()), 'another aircraft: other arcs');
+  for (const ias of [70, 80]) { step({ ias }); assert.ok(pixels(cv).equals(anew())); }
+  const vsi = { type: 'vsi', options: {} };
+  step({}, vsi); assert.ok(pixels(cv).equals(anew(vsi)), 'another gauge in its place');
+  for (const vs of [100, 200]) { step({ vs }, vsi); assert.ok(pixels(cv).equals(anew(vsi))); }
+  assert.equal(made.length, 1, 'one picture for each piece, used again');
+});
+
+test('every gauge, and a component with still parts, looks the same with its kept picture', (t) => {
+  let made = 0, refuse = false;
+  globalThis.document = { createElement: () => { made++; const c = createCanvas(1, 1); if (refuse) c.getContext = () => null; return c; } };
+  t.after(() => { delete globalThis.document; delete globalThis.CockpitGauges; });
+  globalThis.CockpitGauges = window.CockpitGauges;
+  for (const f of ['kit', 'components']) new Function('window', 'globalThis', fs.readFileSync(new URL(`../public/${f}.js`, import.meta.url), 'utf8'))(window, window);
+  const pixels = (cv) => Buffer.from(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data);
+  let at = 0; // every value moves with it
+  const V = { live: true, get: (k, fb = 0) => (/^v(s\d|ne|fe|no)$/.test(k) ? fb : at), knows: () => true, raw: () => at };
+  const red = createCanvas(4, 4), part = (x, more) => ({ type: 'rect', x, y: 10, w: 30, h: 60, fill: '#456', ...more });
+  red.getContext('2d').fillStyle = '#f00'; red.getContext('2d').fillRect(0, 0, 4, 4);
+  let here = null; // the picture in the component: comes later
+  const def = { width: 200, height: 100, areas: [], parts: [part(0), part(20, { fill: '#a52', opacity: 0.5 }), { type: 'image', asset: 'a.png', x: 40, y: 0, w: 50, h: 50 }, part(60, { fill: '#2a5' }), part(150), part(90, { bind: { rotate: { v: 'x' } } }), part(170, { fill: '#fff' })] };
+  const comp = (cv, seen) => window.CockpitComponents.redraw(cv.getContext('2d'), 200, 200, def, V, { picture: () => here, dpr: 2 }, seen);
+  const all = Object.fromEntries(['asi', 'attitude', 'altimeter', 'turn', 'heading', 'vsi', 'dial', 'cdi', 'hsi', 'adf', 'clock'].map((type) => [type, { type, options: { var: 'rpm', max: 300, zone: 'zulu' } }]).map(([type, g]) => [type, (cv, seen) => redraw(cv.getContext('2d'), 200, 200, g, { V, dpr: 2 }, seen)]));
+  for (const [name, paint] of Object.entries({ ...all, component: comp })) {
+    const cv = createCanvas(400, 400), seen = {}, before = made;
+    here = null;
+    for (const now of [10, 25, 47, 80, 120, 121]) {
+      at = now;
+      if (now === 47) here = red;
+      const anew = createCanvas(400, 400);
+      paint(cv, seen); paint(anew, {});
+      assert.ok(pixels(cv).equals(pixels(anew)), `${name} at ${now}`);
+    }
+    assert.ok(made === before + 1 || ['cdi', 'adf'].includes(name), `${name}: kept`); // (their card turns: another face every time here)
+  }
+  // A browser with no memory left for one more canvas: drawn without it.
+  refuse = true;
+  const cv = createCanvas(400, 400), seen = {};
+  for (at = 10; at < 13; at++) all.asi(cv, seen);
+  const anew = createCanvas(400, 400); at = 12; all.asi(anew, {});
+  assert.ok(pixels(cv).equals(pixels(anew)));
 });
 
 test('options edited in place (the editor): key says that they changed', () => {

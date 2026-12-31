@@ -465,7 +465,6 @@ const Designer = (() => {
     const cv = byId('dzCanvas');
     if (!d || !cv?.isConnected) return;
     const dpr = sizeCanvas(cv), ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     redraw(ctx, cv.clientWidth, cv.clientHeight, drawn, { picture, dpr, lit: (trying?.lit ?? []).map(({ area, how }) => ({ area, how: how() })).filter((l) => l.how) }, false, seen);
     // The frames follow the parts as values move them.
     for (const b of boxes) {
@@ -516,7 +515,6 @@ const Designer = (() => {
       if (t.done || !t.cv.clientWidth) continue;
       let waits = false;
       const dpr = sizeCanvas(t.cv), ctx = t.cv.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       redraw(ctx, t.cv.clientWidth, t.cv.clientHeight, t.def, { dpr, picture: (a) => { const p = picture(a); waits ||= !p; return p; } }, true, t.seen, example);
       t.done = !waits && !(t.def.displays ?? []).some((p) => !pictureOf(p.display) && (!catalog || savedPics[p.display]?.loading));
     }
@@ -1242,7 +1240,8 @@ const Designer = (() => {
   function onRecorded(m) {
     if (!finding) return;
     const old = recorded.find((r) => r.key === m.key);
-    recorded = [{ ...m, all: [...new Set([...(old?.all ?? [m.was]), m.value])] }, ...recorded.filter((r) => r !== old)].slice(0, 30);
+    // (Its last positions: a control that never stands still has thousands.)
+    recorded = [{ ...m, all: [...new Set([...(old?.all ?? [m.was]), m.value])].slice(-40) }, ...recorded.filter((r) => r !== old)].slice(0, 30);
     renderFind();
   }
   /// Takes v; all: the positions it was seen in, when it was found by moving it.
@@ -1360,7 +1359,7 @@ const Designer = (() => {
   function drawItem(ctx, w, hh, options, dpr, { theme, layout }, onCard, seen) {
     const def = defOf(options, theme, layout);
     if (def) redraw(ctx, w, hh, def, { picture, dpr }, onCard, seen);
-    else if (CockpitGauges.changed(seen, [options?.component, w, hh, dpr])) C.drawMissing(ctx, w, hh, options?.component ?? '');
+    else if (CockpitGauges.changed(seen, [options?.component, w, hh, dpr])) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); C.drawMissing(ctx, w, hh, options?.component ?? ''); }
   }
   /// What a layout keeps when a control was chosen for the field f: the control, the values of its positions, its name.
   function controlValues(c, options, f, v, all) {
@@ -1397,12 +1396,13 @@ const Designer = (() => {
 
   // ---- the values this window asks the host for ----
   let asked = null, wantedBy = () => [];
+  /// (None while the window is minimised or another tab is in front.)
   function askForValues(force = false) {
     const list = [...new Set([...(d && document.body.dataset.tab === 'components' ? C.formulas(drawn) : []), ...wantedBy().flatMap(({ options, theme: t, layout }) => C.formulas(defOf(options, t, layout))), ...[...document.querySelectorAll('[data-now]')].map((e) => e.dataset.now).filter(Boolean)])].sort();
-    const text = JSON.stringify(list);
+    const text = document.hidden ? null : JSON.stringify(list);
     if (text === asked && !force) return;
     asked = text;
-    send({ type: 'subscribeData', maxHz: 30, vars: list });
+    send(text ? { type: 'subscribeData', maxHz: 30, vars: list } : { type: 'unsubscribeData' });
   }
   function onErrors(e) { errors = e; renderProblems(); showNow(); }
 
@@ -1466,6 +1466,8 @@ const Designer = (() => {
     /// The glass displays in a component on a layout, and in the one being built: their ids.
     displaysOf: (options) => (defOf(options)?.displays ?? []).map((p) => p.display),
     get displays() { return (drawn?.displays ?? []).map((p) => p.display); },
+    /// The displays whose picture a card still waits for.
+    get waiting() { return thumbs.filter((t) => !t.done).flatMap((t) => (t.def.displays ?? []).map((p) => p.display)); },
     /// It is a frame around a display, also when none is chosen yet.
     hasDisplay: (id) => !!defOf({ component: id, values: {} })?.displays,
     list: () => lib,
