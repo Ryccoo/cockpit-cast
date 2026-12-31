@@ -1,6 +1,7 @@
 // Video encoders (video.mjs): when one keeps crashing, devices end on JPEG frames.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { ClientServer } from '../src/clientServer.mjs';
 import { FrameHub } from '../src/frameHub.mjs';
 import { VideoEncoders } from '../src/video.mjs';
@@ -93,17 +94,26 @@ test('an encoder that ran a while before crashing starts counting again', (t) =>
   assert.notEqual(v.state('pfd'), 'failed');
 });
 
-test('video is given up while the display stands still: the device gets the picture as JPEG again', (t) => {
-  const hub = new FrameHub(), video = { canVideo: () => true, requestKey() {}, setWanted() {} };
+test('video stops while the display stands still: the device gets the JPEG picture again, once it is known to be still right', async (t) => {
+  const hub = new FrameHub(), video = Object.assign(new EventEmitter(), { canVideo: () => true, requestKey() {}, setWanted() {} });
   const s = new ClientServer({ port: 0, hub, getStatus: () => ({}), video, version: 'test' });
-  t.after(() => { for (const timer of [s.appsTimer, s.pingTimer, s.touchTimer, hub.liveTimer]) clearInterval(timer); });
-  const got = [], c = { id: 1, kind: 'app', subs: new Map(), ws: { readyState: 1, bufferedAmount: 0, send: (x) => got.push(Buffer.isBuffer(x) ? x.toString('latin1', 0, 4) : JSON.parse(x).type) } };
+  await s.start();
+  t.after(() => { s.close(); hub.close(); });
+  const got = [], c = { id: 1, kind: 'app', subs: new Map(), ws: { readyState: 1, bufferedAmount: 0, terminate() {}, send: (x) => Buffer.isBuffer(x) && got.push(x.toString('latin1', 0, 4)) } };
   s.clients.add(c);
+  const shows = (pictures, why) => { c.subs.get('pfd').lastSentAt = 0; assert.deepEqual(got.splice(0), pictures, why); }; // (a while later)
   hub.put({ id: 'pfd', width: 8, height: 6, seq: 1, jpeg: Buffer.from('jpeg') });
   s.onMessage(c, { type: 'subscribe', display: 'pfd', video: 'h264' });
-  s.sendVideo('pfd', { key: true, number: 1, width: 8, height: 6, data: Buffer.from('h264') });
-  assert.deepEqual(got.splice(0), ['CLF1', 'CLV1']);
-  c.subs.get('pfd').lastSentAt = 0; // (a while later)
-  s.videoState('pfd', 'failed');
-  assert.deepEqual(got, ['CLF1']);
+  shows(['CLF1']);
+  for (const ways of [['stopped'], ['failed'], ['stopped', 'starting', 'failed']]) {
+    c.subs.get('pfd').video = true;
+    video.emit('frame', 'pfd', { key: true, number: 1, width: 8, height: 6, data: Buffer.from('h264') });
+    shows(['CLV1']);
+    for (const state of ways) video.emit('state', 'pfd', state);
+    shows([], 'the picture kept here is from before the video: it can be an old one');
+    hub.touch('pfd'); // looked at again: the same picture
+    shows(['CLF1']);
+    hub.touch('pfd');
+    shows([], 'it has it now');
+  }
 });
