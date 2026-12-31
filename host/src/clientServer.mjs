@@ -622,9 +622,8 @@ export class ClientServer {
     }
     log.info(`client #${c.id}${c.name ? ` "${c.name}"` : ''}${c.window ? ` ${c.window}` : ''} ${on ? 'paused' : 'resumed'}`);
     this.send(c, { type: 'paused', paused: on });
-    this.wantedChanged();
+    this.wantedChanged(); // (resumed: the picture comes at the next look at the display; the one kept here can be an old one)
     this.dataWantedChanged();
-    if (!on) for (const id of c.subs.keys()) this.trySend(c, id);
   }
 
   savePaused() {

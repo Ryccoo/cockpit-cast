@@ -116,4 +116,14 @@ test('video stops while the display stands still: the device gets the JPEG pictu
     hub.touch('pfd');
     shows([], 'it has it now');
   }
+  // Paused by hand: nobody watches the display, so its encoder ends.
+  Object.assign(c.subs.get('pfd'), { video: true });
+  video.emit('frame', 'pfd', { key: true, number: 1, width: 8, height: 6, data: Buffer.from('h264') });
+  shows(['CLV1']);
+  s.setPaused(c, true, false);
+  video.emit('state', 'pfd', null);
+  s.setPaused(c, false, false);
+  shows([], 'resumed: not the picture from before the video');
+  hub.touch('pfd');
+  shows(['CLF1']);
 });
