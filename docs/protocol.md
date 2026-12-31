@@ -81,6 +81,8 @@ Rules for a capture source (capture.dll):
   (WSL, Hyper-V, Docker). Adapters are checked again every 30 s (every 5 s while none has an address).
 - Default port 8800.
 - Endpoint: `ws://<host>:8800/ws`.
+- An app asks every 10 s whether the host is still there (a WebSocket ping, answered by the WebSocket library). With
+  no answer in 10 s it counts the connection as lost and connects again.
 - A connection whose `Origin` header names another site is refused (browsers send it; apps send none), so a
   web page elsewhere cannot drive CockpitCast through a visitor's browser. The local HTTP API refuses such
   requests too (403).

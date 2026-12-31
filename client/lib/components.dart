@@ -53,6 +53,13 @@ Set<String> layoutFormulas(GaugeLayout layout) => {
         if (g.type == 'component') ...formulas(componentDef(g.options)),
     };
 
+/// Whether an item on a layout shows a value: a display in its bezel does not (and values come 60 times a second).
+bool showsValues(LayoutGauge g) => switch (g.type) {
+      'glass' || 'panel' || 'label' || 'button' || 'knob' => false,
+      'component' => formulas(componentDef(g.options)).isNotEmpty,
+      _ => true,
+    };
+
 /// Pictures in components, from the host. It names them by what is in them, so one never changes.
 class ComponentPictures extends ChangeNotifier {
   ComponentPictures(this._fetch);

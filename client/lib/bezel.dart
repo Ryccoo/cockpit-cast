@@ -12,6 +12,8 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,13 +70,15 @@ class PanelPainter extends CustomPainter {
           ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors)
               .createShader(Offset.zero & s));
     // A fine grain so it reads as matte moulded plastic (a fixed pattern, like the editor's).
+    // In one go: a full screen has thousands, and they are drawn with every frame of the video in the bezel.
     c.save();
     c.clipRRect(r);
-    final grain = Paint()..color = const Color(0x05FFFFFF);
-    final n = (s.width * s.height / 700).floor();
+    final n = (s.width * s.height / 700).floor(), grain = Float32List(2 * n);
     for (var k = 0; k < n; k++) {
-      c.drawRect(Rect.fromLTWH((k * 7919) % s.width, ((k * 104729) / s.width) % s.height, 1, 1), grain);
+      grain[2 * k] = (k * 7919) % s.width + 0.5;
+      grain[2 * k + 1] = ((k * 104729) / s.width) % s.height + 0.5;
     }
+    c.drawRawPoints(ui.PointMode.points, grain, Paint()..color = const Color(0x05FFFFFF)..strokeWidth = 1..strokeCap = StrokeCap.square);
     c.restore();
     // Edges: a dark outline (the seam) and a faint light line inside it.
     c.drawRRect(r, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = _plateEdge);

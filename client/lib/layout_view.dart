@@ -117,18 +117,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     final gap = Duration(microseconds: 1000000 ~/ widget.redrawsPerSecond.clamp(1, 60) - 1000);
     final last = _lastRedraw;
     if (!_resumed && last != null && now - last < gap) {
-      // Too early: stop asking for frames until then (every frame draws the whole window again,
-      // even when no gauge changes in it). Timers fire late (Windows: up to ~15 ms), so wake about a
-      // frame early and take the next frame whenever it comes.
-      _ticker.stop();
-      final early = gap ~/ 3 < const Duration(milliseconds: 12) ? gap ~/ 3 : const Duration(milliseconds: 12);
-      final wait = gap - (now - last) - early;
-      _resume = Timer(wait.isNegative ? Duration.zero : wait, () {
-        _resume = null;
-        _resumed = true;
-        _wake();
-      });
-      return;
+      return _rest(gap, gap - (now - last)); // too early
     }
     _resumed = false;
     var any = false;
@@ -142,9 +131,23 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
       _lastRedraw = now;
       _quietFrames = 0;
       _countRound(now, true);
+      if (widget.redrawsPerSecond < 60) _rest(gap, gap);
     } else if (++_quietFrames >= 3) {
       _ticker.stop();
     }
+  }
+
+  /// Asks for no frames for a while: every frame draws the whole window again, even when no gauge changes in it. Timers
+  /// fire late (Windows: up to ~15 ms), so it wakes about a frame early and takes the next frame whenever it comes.
+  void _rest(Duration gap, Duration time) {
+    _ticker.stop();
+    final early = gap ~/ 3 < const Duration(milliseconds: 12) ? gap ~/ 3 : const Duration(milliseconds: 12);
+    final wait = time - early;
+    _resume = Timer(wait.isNegative ? Duration.zero : wait, () {
+      _resume = null;
+      _resumed = true;
+      _wake();
+    });
   }
 
   void _countRound(Duration now, bool redraw) {
@@ -169,7 +172,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     }
     // The host sends all layouts again when any one is saved: only a change to this one counts. (Otherwise the one from
     // before stays in use: with new options, plates, texts and keys would be painted again.)
-    if (!_sameLayout(_layout, widget.layout)) {
+    if (!identical(old.layout, widget.layout) && !_sameLayout(_layout, widget.layout)) {
       _layout = widget.layout;
       for (final p in _painters.values) {
         p.dispose();
