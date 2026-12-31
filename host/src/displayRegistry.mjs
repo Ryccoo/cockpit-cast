@@ -27,7 +27,6 @@ const log = makeLog('displays');
 
 export const MIN_W = 32; // every real instrument: radios (512x90), hour meters (230x45), ...
 export const MIN_H = 16; // capture.dll ignores textures under 32x16
-const MAX_DISPLAYS = 200;
 const PANEL = /^[a-z0-9_-]{1,40}$/; // a cockpit panel's name, lower case ("vcockpit10")
 
 export class DisplayRegistry extends EventEmitter {
@@ -122,7 +121,6 @@ export class DisplayRegistry extends EventEmitter {
       // The lowest-numbered copy without a panel in this aircraft, or a new one.
       let d = this.copiesOf(plain).find((c) => !c.panels?.[aircraft]);
       if (!d) {
-        if (this.learned.length >= MAX_DISPLAYS) break;
         const copy = free();
         d = {
           id: this.freeId(`${plain}-${copy}`),
@@ -131,7 +129,7 @@ export class DisplayRegistry extends EventEmitter {
           copyOf: plain,
           copy,
           panels: {},
-          marker: pickMarker(`${plain}@copy${copy}`, this.all().flatMap((x) => x.marker)),
+          marker: pickMarker(`${plain}@copy${copy}`, this.all().map((x) => x.marker)),
           learned: true,
           primary: base.primary,
           size: base.size,
@@ -195,12 +193,11 @@ export class DisplayRegistry extends EventEmitter {
   add({ key, w, h, url }, aircraft, how = 'added') {
     if (!/^[a-z0-9_.:-]+(#\d{1,2})?$/.test(key ?? '')) throw new Error(`bad instrument key '${key}'`);
     if (this.byKey(key)?.tags.includes(key)) throw new Error(`'${key}' is already a display`);
-    if (this.learned.length >= MAX_DISPLAYS) throw new Error('too many displays; forget some first');
     const d = {
       id: this.freeId(key),
       name: prettyName(key),
       tags: [key],
-      marker: pickMarker(key, this.all().flatMap((x) => x.marker)),
+      marker: pickMarker(key, this.all().map((x) => x.marker)),
       learned: true,
       primary: guessPrimary(key, url),
       size: w && h ? `${w}x${h}` : null,
@@ -297,9 +294,10 @@ export function prettyName(key) {
   return (words.join(' ') + (n ? ` ${n}` : '')).slice(0, 40);
 }
 
-/// Two strongly coloured pixels (one channel low, one high, one in between), each at least 16 away in some
-/// channel from every pixel in `taken` (capture.dll matches within 3): colours a cockpit display rarely
-/// draws exactly at the marker point. Room for several hundred displays.
+/// Two strongly coloured pixels (one channel low, one high, one in between): colours a cockpit display rarely
+/// draws exactly at the marker point. taken: the markers of the other displays. No two are the same pair:
+/// one pixel at least is 16 or more away in some channel (capture.dll matches both, within 3). There are
+/// 470,400 pairs, so the list of displays has no limit.
 export function pickMarker(seedText, taken) {
   // Grid: low channel 5..53, high 185..249, middle 70..166, in steps of 16, for each order of channels:
   // 6 x 4 x 5 x 7 = 840 colours, all at least 16 apart. Tried in an order seeded by the instrument key.
@@ -319,9 +317,10 @@ export function pickMarker(seedText, taken) {
     [grid[k], grid[j]] = [grid[j], grid[k]];
   }
   const far = (a, b) => a.some((v, n) => Math.abs(v - b[n]) >= 16);
-  const free = grid.filter((c) => taken.every((t) => far(c, t)));
-  if (free.length < 2) throw new Error('no free marker colours left');
-  // The two pixels of one marker use different channel orders, so they never look alike.
-  const second = free.find((c) => c.indexOf(Math.max(...c)) !== free[0].indexOf(Math.max(...free[0]))) ?? free[1];
-  return [free[0], second];
+  const strongest = (c) => c.indexOf(Math.max(...c));
+  for (const a of grid)
+    for (const b of grid)
+      // The two pixels of one marker use different channel orders, so they never look alike.
+      if (strongest(a) !== strongest(b) && taken.every(([c, d]) => far(a, c) || far(b, d))) return [a, b];
+  throw new Error('no free marker colours left');
 }

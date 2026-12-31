@@ -25,5 +25,6 @@ Notes for capture.dll:
 - Element tags for the default C172 G1000 are `wtg1000-pfd` and `wtg1000-mfd` (as seen in the sim).
 - Learned displays (`host/src/displayRegistry.mjs`) get their colours from a grid: low channel 5-53, high
   185-249, middle 70-166, steps of 16, every order of channels (840 colours, at least 16 apart in some
-  channel; capture.dll matches within 3). The two pixels of one marker use different channel orders.
+  channel; capture.dll matches within 3). The two pixels of one marker use different channel orders. Only the
+  pair must differ from every other display's pair: 470,400 pairs, so the list of displays has no limit.
   The hook receives the table from the host at runtime, so no rebuild is needed.

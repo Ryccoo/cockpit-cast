@@ -822,9 +822,9 @@ for (const b of document.querySelectorAll('.seg [data-mode]')) b.onclick = () =>
 // ---- drawing: every canvas on the page is looked at ~30 times a second, and drawn when it changed ----
 let drawList = [];           // [{canvas, g}] for the editor stage
 let previewList = [];        // same for the preview
-function sizeCanvas(cv) {
+function sizeCanvas(cv, width = cv.clientWidth, height = cv.clientHeight) {
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
+  const w = Math.max(1, Math.round(width * dpr)), h = Math.max(1, Math.round(height * dpr));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   return dpr;
 }
@@ -850,16 +850,19 @@ function drawLoop(now) {
 // The components on what is shown now: their values are asked of the host.
 Designer.shown = () => [...drawList, ...previewList].filter(({ g }) => g.type === 'component').map(({ g, theme, layout }) => ({ options: g.options, theme, layout }));
 function drawAll(list) {
-  for (const it of list) {
-    const { canvas, g, theme } = it, seen = (it.seen ??= {});
-    if (!canvas.isConnected || !canvas.clientWidth) continue; // e.g. in a closed aircraft group
-    const dpr = sizeCanvas(canvas);
+  // All are measured before the first is drawn: after a canvas got another size, measuring lays out the whole page
+  // again. In a closed aircraft group none is measured: that lays out the group.
+  const sizes = list.map(({ canvas }) => (canvas.closest('details:not([open])') ? [0, 0] : [canvas.clientWidth, canvas.clientHeight]));
+  for (const [n, it] of list.entries()) {
+    const { canvas, g, theme } = it, [w, h] = sizes[n], seen = (it.seen ??= {});
+    if (!w) continue;
+    const dpr = sizeCanvas(canvas, w, h);
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const o = list === drawList ? settingsOf(g) : CockpitComponents.gaugeIn(g, Designer.aircraft), key = JSON.stringify(o); // edited in place
-    if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, canvas.clientWidth, canvas.clientHeight, g.options || {}); }
-    else if (g.type === 'component') Designer.drawItem(ctx, canvas.clientWidth, canvas.clientHeight, g.options, dpr, it, list === insertList, seen);
-    else CockpitGauges.redraw(ctx, canvas.clientWidth, canvas.clientHeight, o === g.options ? g : { ...g, options: o }, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: canvas.clientWidth / g.w, dpr, V }, seen);
+    if (g.type === 'glass') { if (CockpitGauges.changed(seen, [key, canvas.width, canvas.height, ...glassNow(g.options?.display)])) drawGlass(ctx, w, h, g.options || {}); }
+    else if (g.type === 'component') Designer.drawItem(ctx, w, h, g.options, dpr, it, list === insertList, seen);
+    else CockpitGauges.redraw(ctx, w, h, o === g.options ? g : { ...g, options: o }, { key, pressed: performance.now() < (pressedUntil[g.options?.event] ?? 0), knob: knobState[g.id], unit: w / g.w, dpr, V }, seen);
   }
 }
 // The graphics card lost what was drawn: all of it again.

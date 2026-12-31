@@ -3,8 +3,8 @@
 //
 // Every instrument page connects and reports which instruments it holds ('instruments' event, used by the
 // display registry and the instrument log). The host answers with the display table (instrument key ->
-// display id + marker colours), again whenever it changes. Pages that hold a display in that table paint
-// its marker and report where it sits in the page's texture (read point and crop, in texture pixels).
+// display id + marker colours). Pages that hold a display in that table paint its marker and report where it
+// sits in the page's texture (read point and crop, in texture pixels).
 
 import { EventEmitter } from 'node:events';
 import { WebSocketServer } from 'ws';
@@ -13,6 +13,7 @@ import { makeLog } from './log.mjs';
 const log = makeLog('hook');
 const KEY = /^[a-z0-9_.:-]{1,80}(#\d{1,2})?$/;
 const PANEL = /^[a-z0-9_-]{1,40}$/; // the cockpit panel an instrument is on ("vcockpit10")
+const bare = (key) => key.split(/[#@]/)[0]; // the hook looks for <key>@<panel>, then <key>, then <key> without its #<n>
 
 export class HookServer extends EventEmitter {
   constructor({ registry }) {
@@ -34,7 +35,10 @@ export class HookServer extends EventEmitter {
     if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(addr)) return ws.close(1008, 'local only');
     const page = { ws, displays: new Map(), name: null, version: null, brightness: {} };
     this.pages.add(page);
-    this.sendTable(page);
+    // At first the whole table, so that it paints before it has said what it holds.
+    try {
+      ws.send(JSON.stringify({ type: 'displays', table: this.registry.hookTable() }));
+    } catch {}
     ws.on('message', (data, isBinary) => {
       if (isBinary) return;
       let msg;
@@ -67,9 +71,15 @@ export class HookServer extends EventEmitter {
     ws.on('error', () => {});
   }
 
-  sendTable(only) {
-    const msg = JSON.stringify({ type: 'displays', table: this.registry.hookTable() });
-    for (const p of only ? [only] : this.pages) {
+  /// Each page that has said what it holds gets the entries of its own instruments, when they changed. (The whole
+  /// table grows with every aircraft ever loaded, and a new cockpit adds its displays one by one.)
+  sendTable(pages = this.pages) {
+    const table = Object.entries(this.registry.hookTable()).map((entry) => ({ entry, key: bare(entry[0]) }));
+    for (const p of pages) {
+      if (!p.holds) continue;
+      const msg = JSON.stringify({ type: 'displays', table: Object.fromEntries(table.filter((e) => p.holds.has(e.key)).map((e) => e.entry)) });
+      if (msg === p.table) continue;
+      p.table = msg;
       try {
         p.ws.send(msg);
       } catch {}
@@ -149,7 +159,9 @@ export class HookServer extends EventEmitter {
 
   onInstruments(msg, from = null) {
     const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
-    const list = (Array.isArray(msg.instruments) ? msg.instruments : []).slice(0, 64).flatMap((i) => {
+    const all = Array.isArray(msg.instruments) ? msg.instruments : [];
+    if (from) from.holds = new Set(all.map((i) => bare(String(i?.key ?? i?.tag ?? ''))));
+    const list = all.slice(0, 64).flatMap((i) => {
       const tag = str(i?.tag, 80);
       const key = str(i?.key, 84) ?? tag;
       if (!tag || !key || !KEY.test(key) || !KEY.test(tag)) return [];
@@ -158,6 +170,7 @@ export class HookServer extends EventEmitter {
     });
     const texture = msg.texture ? { w: int(msg.texture.w), h: int(msg.texture.h) } : null;
     this.emit('instruments', { page: str(msg.page, 200), texture, instruments: list, from });
+    if (from) this.sendTable([from]);
   }
 
   // The cockpit's brightness variable per display (raw sim values; see config/displays.json).

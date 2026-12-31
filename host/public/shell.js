@@ -287,8 +287,15 @@ $('diagInst').addEventListener('click', async (ev) => {
   const body = b.dataset.act === 'add' ? { key: b.dataset.key } : b.dataset.act === 'forget' ? { id: b.dataset.id, forget: true } : { id: b.dataset.id, primary: b.dataset.v === 'true' };
   if (b.dataset.act === 'forget' && b.textContent !== 'Sure?') return void (b.textContent = 'Sure?');
   b.disabled = true;
-  await fetch('/api/displays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
-  loadInstruments();
+  let error = '';
+  try {
+    const r = await fetch('/api/displays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) error = (await r.json().catch(() => null))?.error ?? 'refused';
+  } catch {
+    error = 'CockpitCast is not reachable';
+  }
+  await loadInstruments();
+  if (error) $('diagInst').insertAdjacentHTML('afterbegin', `<p class="bad" role="alert">That did not work: ${esc(error)}.</p>`);
 });
 $('diagInstRefresh').onclick = loadInstruments;
 
