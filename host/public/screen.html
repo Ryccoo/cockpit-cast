@@ -145,7 +145,7 @@ function render() {
   if (!inViewer && !screensKnown) { wantNothing(); return message('CockpitCast', 'Connecting'); }
   if (!inViewer && (!screenId || !s)) { wantNothing(); message(''); autoPicker = true; return showPicker(); }
   if (autoPicker) { autoPicker = false; closePanel(); } // the screen is known now (a list opened from the menu stays)
-  if (hidden) { wantNothing(); return message(s.name || `Screen ${screenId}`, paused ? 'Paused in CockpitCast on the sim PC' : ''); }
+  if (hidden) { wantNothing(); return message(s.name || `Screen ${screenId}`, paused ? `Paused in CockpitCast on the sim PC${MENU}` : ''); }
   if (!layout) { wantNothing(); return message(s?.name || `Screen ${screenId}`, `${s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'}${MENU}`); }
   message('');
   // Fit the layout into the window, keeping its shape (black bars), centred.

@@ -289,7 +289,7 @@ const Designer = (() => {
   /// Does something that ends the work on this component, once its changes are saved or the person does not want them.
   function leave(then) {
     if (!dirty) return then();
-    ask(`Save your changes to "${d.name}"?`, [['Save', 'primary', () => { if (save()) after = then; }], ['Don’t save', '', () => { dirty = false; then(); }], ['Cancel', '', null]]);
+    ask(`Save your changes to "${d.name}"?`, [['Save', 'primary', () => { if (save()) after = then; }], ['Don’t save', '', () => { dirty = false; renderBar(); then(); }], ['Cancel', '', null]]);
   }
   function ask(question, answers) {
     const box = byId('dzAsk');
@@ -519,11 +519,12 @@ const Designer = (() => {
       t.done = !waits && !(t.def.displays ?? []).some((p) => !pictureOf(p.display) && (!catalog || savedPics[p.display]?.loading));
     }
   }
-  /// The library by its groups, people's own first: [[group, components]].
+  /// The library by its groups, people's own first: [[group, components]]. A group is theirs when nothing in it is as it
+  /// came with CockpitCast; the list may be a part of the library (a search), which does not change that.
   function groups(list) {
     const all = new Map([['My components', []]]);
     for (const c of list) { const g = c.group || 'My components'; all.set(g, [...(all.get(g) ?? []), c]); }
-    const came = ([, l]) => l.some((c) => c.id in readyMade); // a group with ready-made ones in it
+    const came = ([g]) => lib.some((c) => (c.group || 'My components') === g && readyMade[c.id] === 'same');
     return [...all].filter(([, l]) => l.length).sort((a, b) => came(a) - came(b));
   }
   let libraryDrawn = '';
@@ -545,7 +546,7 @@ const Designer = (() => {
     byId('dzAddReady').replaceChildren(...groups(lib.filter((c) => c.id !== d.id)).flatMap(([g, l]) => [h('div', { class: 'dzgroup' }, g), h('div', { class: 'kit' }, l.map((c) => card(c, () => addControl(c))))]));
   }
   function renderBar() {
-    document.querySelector('#side [data-tab=components]').textContent = dirty || fresh ? 'Components *' : 'Components';
+    document.querySelector('#side [data-tab=components]').textContent = dirty ? 'Components *' : 'Components';
     byId('dzTitle').replaceChildren(h('b', {}, d?.name ?? ''), h('small', { class: dirty ? 'dirty' : '' }, dirty ? 'Unsaved changes' : fresh ? 'New, not saved yet' : savedNow ? 'Saved' : ''));
     byId('dzPut').replaceChildren(h('option', { value: '' }, 'Put on a layout…'), ...layouts.map((l) => h('option', { value: l.id }, l.name)), h('option', { value: '+' }, 'A new layout'));
     for (const b of document.querySelectorAll('#dzTry button')) b.classList.toggle('on', (b.dataset.try === '1') === !!trying);

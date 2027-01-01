@@ -452,7 +452,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   the sim PC can then press at once; a display app or web browser on another device also needs **Allow
   control** in **Devices**, once per device, or **Allow all devices** in Settings (off by default: every
   device may press, also new ones, except those stopped one by one in Devices; a browser whose data is
-  cleared comes back as a new device, so use it only on a home network you trust). Devices lists the connected display apps, with Identify and Pause. Until then its
+  cleared comes back as a new device, so use it only on a home network you trust). Devices lists the connected display apps and web browsers, with Identify and Pause. Until then its
   buttons are greyed out and say why when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
@@ -530,7 +530,7 @@ with nothing to install. In the CockpitCast window, **Screens** shows each scree
 with a **Copy** button, for example `http://192.168.1.54:8800/view?screen=1`. Open it on the device.
 Works on Android, iPhone, iPad, Windows, Mac and Linux.
 
-- `/view` without a screen asks which screen the device shows, and remembers it. Tap the screen
+- `/view` without a screen (the address in **Devices**) asks which screen the device shows, and remembers it. Tap the screen
   with **two fingers** (or right-click it) for *Full screen* and *Choose another screen*. On an iPhone or iPad, *Add to
   Home Screen* opens it full screen.
 - Steam gauges, buttons and knobs are drawn by the browser from the sim data, like in the display app.

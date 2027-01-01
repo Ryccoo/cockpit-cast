@@ -1,7 +1,7 @@
 'use strict';
 // The CockpitCast window around the layout editor (editor.html): the side menu's Status, Help and
 // Settings sections, the "install the hook by hand" part of Sim add-on, and the status bar at the bottom
-// (version, host, sim, hook, capture, display apps), shown in every section.
+// (version, host, sim, hook, capture, devices), shown in every section.
 // Uses editor.html's globals ($, esc, send, connected, screens, displayInfo, localState, setTab, ...);
 // editor.html calls shellMsg(m) for host messages and renderShell() when the connection or tab changes.
 
@@ -55,7 +55,7 @@ function captureState() {
   return ['ok', live.length ? live.join(', ') : 'ready', live.length ? 'captured for your screens' : 'nothing needed right now: no screen shows a glass display'];
 }
 /// Where a browser on another device gets its screen.
-const viewAddress = () => `${webBase ?? 'http://<this PC>:8800'}/view`;
+const viewAddress = () => (webBase ? `${webBase}/view` : '\u2026');
 function appsState() {
   const a = shell.apps;
   if (!connected || !a) return ['idle', '\u2014', ''];
@@ -218,6 +218,7 @@ function renderDevices() {
   $('devControl').disabled = !isLocalPage || !connected;
   $('devAllowAll').checked = !!shell.status?.control?.allowAll;
   $('devAllowAll').disabled = !isLocalPage || !connected;
+  if ($('devAddress').textContent !== viewAddress()) $('devAddress').textContent = viewAddress(); // (every 2 seconds: what is selected stays so)
   renderAppsTable();
 }
 $('devControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });
@@ -225,14 +226,7 @@ $('devAllowAll').onchange = (e) => send({ type: 'setControlAllowAll', on: e.targ
 function renderAppsTable() {
   const box = $('diagApps'), m = shell.apps;
   if (!m) return void (box.innerHTML = '<p class="hint">Loading\u2026</p>');
-  if (!m.list.length) {
-    const html = `<p>No device is connected. On a tablet, a phone or another PC, open this address in the web browser:</p>
-      <p class="address">${esc(viewAddress())}</p>
-      <p class="hint">The device must be on the same network as this PC. <a href="#help" data-go="help">It does not open?</a> A display PC or a Raspberry Pi can also use the display app, which finds this PC by itself: <a href="https://cockpitcast.ludvigh.dev/guides.html" target="_blank" rel="noopener">Guides</a>.</p>`;
-    if (box.none !== html) box.innerHTML = box.none = html; // (asked every 2 seconds: the address stays selected)
-    return;
-  }
-  box.none = null;
+  if (!m.list.length) return void (box.innerHTML = '<p class="hint">No device is connected.</p>');
   const ago = (s) => (s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
   box.innerHTML = `<div class="scwrap"><table class="dtable"><thead><tr><th>Device</th><th>Window</th><th>Shows</th><th>Receiving</th><th>Address</th><th>Version</th><th></th></tr></thead><tbody>${
     m.list.map((a) => {
@@ -403,6 +397,7 @@ document.addEventListener('click', (e) => {
   if (!a) return;
   e.preventDefault();
   setTab(a.dataset.go);
+  if (a.dataset.open) $(a.dataset.open).open = true;
 });
 renderTrouble();
 shellTab(document.body.dataset.tab);

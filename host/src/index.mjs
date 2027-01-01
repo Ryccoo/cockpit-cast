@@ -396,9 +396,9 @@ async function installUpdate() {
 }
 log.info(`ready. CockpitCast window: http://localhost:${cfg.port}/`);
 
-// "Display apps: 2 (1 paused)": the client apps only, not the editor or monitor pages.
+// "Devices: 2 (1 paused)": display apps and web browsers, not the editor or monitor pages.
 function appsLine({ apps, paused }) {
-  return `Display apps: ${apps}${paused ? ` (${paused} paused)` : ''}`;
+  return `Devices: ${apps}${paused ? ` (${paused} paused)` : ''}`;
 }
 
 async function shutdown() {

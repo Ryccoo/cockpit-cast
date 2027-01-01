@@ -178,11 +178,12 @@
   #screensPage { display: none; flex: 1; min-height: 0; min-width: 0; flex-direction: column; }
   #screensPage .body, #screensPage .toolbar { min-width: 0; }
   body[data-tab=screens] #screensPage { display: flex; }
-  #screensPage .body { overflow: auto; padding: 12px 16px 24px; }
+  #screensPage .body { overflow: auto; padding: 12px 16px 24px; flex: 1; container-type: size; }
   #screensPage .toolbar select { max-width: 260px; }
   #devicesPage .address { font-size: 24px; font-weight: 600; user-select: all; overflow-wrap: anywhere; margin: 8px 0; }
-  /* The table scrolls in the window, so that its headings and its bar at the bottom stay in view. */
-  .scwrap { overflow: auto; max-height: max(260px, calc(100vh - 165px)); border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; max-width: 100%; }
+  .scwrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; max-width: 100%; }
+  /* The table of screens scrolls in the window, so that its headings and its bar at the bottom stay in view. (A phone has no room for that.) */
+  @media (min-width: 701px) and (min-height: 500px) { .scwrap:has(> .sctable) { max-height: calc(100cqh - 80px); scroll-padding: 130px 10px 10px 220px; } }
   .sctable { border-collapse: separate; border-spacing: 0; }
   .sctable th, .sctable td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 10px; vertical-align: top; text-align: left; min-width: 230px; max-width: 300px; }
   .sctable tr > :last-child { border-right: 0; }
@@ -289,10 +290,10 @@
   .seg button { border: 0; border-radius: 0; }
   .seg button.on { background: var(--accent2); }
   /* Status: what each screen shows now */
-  .pgrid { display: flex; flex-wrap: wrap; gap: 18px; padding: 18px; align-content: safe center; justify-content: center; height: 56vh; min-height: 300px; background: #08090a; border: 1px solid var(--line); border-radius: 12px; overflow: auto; margin-top: 8px; }
+  .pgrid { display: flex; flex-wrap: wrap; gap: 18px; padding: 18px; align-content: safe center; justify-content: center; height: 56vh; min-height: 300px; background: #08090a; border: 1px solid var(--line); border-radius: 12px; overflow: auto; scrollbar-gutter: stable; margin-top: 8px; }
   #statusPage > .body { scrollbar-gutter: stable; } /* the pictures are measured before the page is long enough for a bar */
   .pgrid .card { display: flex; flex-direction: column; gap: 6px; }
-  .pgrid .card .t { color: var(--muted); font-size: 13px; }
+  .pgrid .card .t { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pgrid .card .t b { color: var(--text); font-weight: 600; }
   .pgrid .screenbox { background: #000; box-shadow: 0 0 0 1px var(--line); position: relative; display: flex; align-items: center; justify-content: center; }
   .pgrid .screenbox .none { color: var(--muted); }
@@ -589,6 +590,10 @@
   <div class="hint">Otherwise each device below needs <b>Allow control</b>. Screens on this PC and the editor's Test button need no permission.</div>
   <h2 style="margin-top:22px">Connected devices</h2>
   <div id="diagApps"></div>
+  <h2 style="margin-top:22px">Add a device</h2>
+  <p>On a tablet, a phone or another PC, open this address in the web browser:</p>
+  <p class="address" id="devAddress"></p>
+  <p class="hint">The device must be on the same network as this PC. <a href="#help" data-go="help" data-open="tBrowser">It does not open?</a> A display PC or a Raspberry Pi can also use the display app, which finds this PC by itself: <a href="https://cockpitcast.ludvigh.dev/guides.html" target="_blank" rel="noopener">Guides</a>.</p>
 </div></div></section>
 
 <section id="settingsPage" class="page"><div class="body"><div class="doc" style="max-width:780px">
@@ -1079,7 +1084,7 @@ function connect() {
       if (insertOpen()) { renderInsert(); showTaking(); }
       if (document.body.dataset.tab === 'screens') renderScreens(); // the aircraft's display lists
     }
-    else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
+    else if (m.type === 'status') { const was = flying; flying = !!(m.sim?.connected && m.sim.inFlight); if (flying !== was) refreshPreview(); const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
     else if (m.type === 'dataVars') { const hadVars = varInfo.length > 0; if (latest) latest = m.vars.map((k) => latest[varIndex[k]] ?? 0); varInfo = m.info || m.vars.map((k) => ({ key: k, name: k, unit: '' })); varIndex = Object.fromEntries(m.vars.map((k, i) => [k, i])); if (!hadVars) renderProps(); }
     else if (m.type === 'dataErrors') Designer.onErrors(m.errors);
     else if (m.type === 'components') Designer.onComponents(m.components, m.readyMade);
@@ -1088,7 +1093,7 @@ function connect() {
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
-    else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
+    else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); renderLayouts(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
     else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(m.id === putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); if (m.id === putThere) putThere = null; }
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
@@ -1993,7 +1998,7 @@ function startDrag(e, g, mode = 'move') {
       if (had) pick(g);
       if (again && g.type === 'label') typeText();
     },
-    giveUp() { items.forEach((it, i) => Object.assign(it, clone(from[i]))); dirty = changedHere(); renderToolbar(); show(); },
+    giveUp() { items.forEach((it, i) => Object.assign(it, clone(from[i]))); dirty = changedHere(); renderToolbar(); renderLayouts(); show(); },
   });
 }
 /// A box drawn from here selects what it touches; a plate, and the background it was started on, only when all of it is in the box.
@@ -2166,8 +2171,13 @@ renderPaste();
 window.addEventListener('resize', () => { renderStage(); if (previewShown()) renderPreview(); });
 
 // ---- preview: what every screen shows right now (the host's live state, saved settings) ----
-// A glass display (live picture when the sim runs), a layout, or nothing yet. Without a flight the demo shows an example:
-// the layout that the screen has for aircraft without glass displays. Otherwise it never guesses: the rules are in Screens.
+let flying = false;          // the sim is in a flight, also while its displays are not known yet
+/// Without a flight the demo shows an example: the layout that each screen has for aircraft without glass displays.
+function examples() {
+  return dataMode === 'demo' && !flying && screens.every((s) => s.show?.kind === 'waiting');
+}
+// A glass display (live picture when the sim runs), a layout, or nothing yet. It never guesses: other
+// aircraft and glass/steam rules are described in the Screens table instead.
 function previewContent(s) {
   const show = s.show;
   if (show?.kind === 'display') {
@@ -2178,10 +2188,9 @@ function previewContent(s) {
     const l = show.id === currentId && draft ? draft : layouts.find((x) => x.id === show.id);
     return { what: l ? l.name : show.id, layout: l ?? null };
   }
-  const l = dataMode === 'demo' && noFlight(s) && (s.steam === currentId && draft ? draft : layouts.find((x) => x.id === s.steam));
+  const l = examples() && (s.steam === currentId && draft ? draft : layouts.find((x) => x.id === s.steam));
   return l ? { what: `${l.name} (example)`, layout: l } : { what: 'nothing yet', layout: null };
 }
-const noFlight = (s) => s.show?.kind === 'waiting' && s.mode === 'waiting';
 $('btnPreviewNow').onclick = () => setTab('status');
 // Screen edits (names, layouts, added screens) show in the preview before they are saved.
 function refreshPreview() { if (previewShown()) renderPreview(); }
@@ -2190,12 +2199,11 @@ function renderPreview() {
   previewList = [];
   grid.innerHTML = '';
   const list = screens;
-  const waits = list.length > 0 && list.every(noFlight);
-  $('previewHint').textContent = !waits ? `What each screen shows right now${loadedAircraft ? ` in the ${acName(loadedAircraft)}` : ''}, from your settings in Screens.`
-    : dataMode === 'demo' ? 'No flight yet. As an example: what each screen has for "Other aircraft" in Screens, with made-up values.' : 'No flight yet.';
+  $('previewHint').textContent = examples() ? 'No flight yet. As an example: what each screen has for "Other aircraft" in Screens, with made-up values.'
+    : `What each screen shows right now${loadedAircraft ? ` in the ${acName(loadedAircraft)}` : ''}, from your settings in Screens.${dataMode === 'demo' ? ' Demo: the values are made up.' : ''}`;
   if (!list.length) { grid.innerHTML = `<div class="empty">${connected ? 'No screens.' : 'Not connected to CockpitCast.'}</div>`; return; }
   // Size the cards so all screens fit: try 1..n columns and keep the biggest.
-  const W = grid.clientWidth - 36, H = grid.clientHeight - 36, n = list.length;
+  const W = grid.clientWidth - 37, H = grid.clientHeight - 36, n = list.length;
   let best = { cols: 1, w: 0 };
   for (let cols = 1; cols <= n; cols++) {
     const rows = Math.ceil(n / cols);
@@ -2211,6 +2219,8 @@ function renderPreview() {
     card.innerHTML = `<div class="t"><b>${esc(s.name || 'Screen ' + s.id)}</b> \u00b7 ${esc(what + unsaved + note)}</div>`;
     const box = document.createElement('div');
     box.className = 'screenbox';
+    card.style.width = best.w + 'px';
+    card.firstChild.title = card.firstChild.textContent;
     const bw = best.w, bh = layout ? (bw * layout.height) / layout.width : bw / 1.5;
     box.style.width = bw + 'px';
     box.style.height = bh + 'px';
@@ -2223,7 +2233,7 @@ function renderPreview() {
       for (const cap of inner.querySelectorAll('.cap')) cap.remove(); // the screens show no captions
       box.appendChild(inner);
     } else {
-      box.innerHTML = '<div class="none">Nothing yet: waiting for a flight</div>';
+      box.innerHTML = `<div class="none">Nothing yet${flying ? '' : ': waiting for a flight'}</div>`;
     }
     card.appendChild(box);
     grid.appendChild(card);
