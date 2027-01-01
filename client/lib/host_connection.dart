@@ -213,6 +213,13 @@ class DisplayFeed extends ChangeNotifier {
   bool get stale => lastFrameAt == null || DateTime.now().difference(lastFrameAt!).inMilliseconds > 2000;
   bool _wasStale = true;
 
+  /// Its pictures are asked for again: a new one gets the time to come, before the one from then counts as old.
+  void asked() {
+    if (lastFrameAt == null) return;
+    lastFrameAt = DateTime.now();
+    _wasStale = false;
+  }
+
   /// Who shows it says that nothing comes any more. (Looked at twice a second: no frame tells it.)
   void checkStale() {
     if (stale == _wasStale) return;
@@ -349,6 +356,7 @@ class HostConnection extends ChangeNotifier {
       _feeds[id]?.stopVideo();
     }
     for (final id in next.difference(_wanted)) {
+      _feeds[id]?.asked();
       _send(subscribeMessage(id, maxFps, video: _videoFor(id)));
     }
     _wanted
@@ -511,6 +519,11 @@ class HostConnection extends ChangeNotifier {
         pressRefusedUntil = _until(4, () => pressRefusedUntil, () => pressRefusedUntil = null);
       case 'paused':
         paused = msg['paused'] == true;
+        if (!paused) {
+          for (final id in _wanted) {
+            _feeds[id]?.asked();
+          }
+        }
         AppLog.info('link', paused ? 'paused from the host' : 'resumed from the host');
       case 'identify':
         identifyUntil = _until((msg['seconds'] as num?)?.toInt() ?? 8, () => identifyUntil, () => identifyUntil = null);

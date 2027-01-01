@@ -27,14 +27,7 @@ class DisplayView extends StatelessWidget {
           children: [
             if (video) VideoPicture(feed: feed)
             else if (img != null) CustomPaint(painter: _FramePainter(img, brightness: feed.brightness)),
-            if ((img == null && !video) || feed.stale)
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(6)),
-                  child: Text('${name ?? feed.id.toUpperCase()}\n$waitingText', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFB0B0B0), fontSize: 16)),
-                ),
-              ),
+            if ((img == null && !video) || feed.stale) _WaitingNote('${name ?? feed.id.toUpperCase()}\n$waitingText'),
             if (showStats && (img != null || video))
               Positioned(
                 left: 6,
@@ -52,12 +45,33 @@ class DisplayView extends StatelessWidget {
   }
 }
 
-/// A glass item inside a gauge layout: part of a display, fitted to its box. Shows the last picture
-/// while none arrive, and a dim name when there has never been one (display not in this cockpit).
+/// Why no picture comes, over the last one or where it would be. (Smaller in a small display.)
+class _WaitingNote extends StatelessWidget {
+  const _WaitingNote(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(6)),
+            child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFB0B0B0), fontSize: 16)),
+          ),
+        ),
+      );
+}
+
+/// A glass item inside a gauge layout: part of a display, fitted to its box. While no pictures arrive it shows
+/// the last one and what it waits for, and a dim name when there has never been one (display not in this cockpit).
 class GlassItemView extends StatelessWidget {
-  const GlassItemView({super.key, required this.feed, this.crop, this.fit = BoxFit.contain, this.name});
+  const GlassItemView({super.key, required this.feed, this.waitingFor, this.crop, this.fit = BoxFit.contain, this.name});
   final DisplayFeed feed;
   final String? name;
+
+  /// Asked when no picture came for a while: what this display waits for (null: the last picture is still right).
+  final String? Function(String id)? waitingFor;
   final Rect? crop;
   final BoxFit fit;
 
@@ -66,17 +80,22 @@ class GlassItemView extends StatelessWidget {
     return ListenableBuilder(
       listenable: feed,
       builder: (context, _) {
-        final img = feed.image;
-        if (feed.showingVideo && feed.textureId != null) {
-          return ColoredBox(color: Colors.black, child: VideoPicture(feed: feed, crop: crop, fit: fit));
-        }
-        if (img == null) {
+        final img = feed.image, video = feed.showingVideo && feed.textureId != null;
+        if (img == null && !video) {
           return ColoredBox(
             color: Colors.black,
             child: Center(child: Text(name ?? feed.id.toUpperCase(), style: const TextStyle(color: Color(0xFF3A3F46), fontSize: 14))),
           );
         }
-        return ColoredBox(color: Colors.black, child: ClipRect(child: CustomPaint(size: Size.infinite, painter: _FramePainter(img, crop: crop, fit: fit, brightness: feed.brightness))));
+        final waiting = feed.stale ? waitingFor?.call(feed.id) : null;
+        return ColoredBox(
+          color: Colors.black,
+          child: Stack(fit: StackFit.expand, children: [
+            if (video) VideoPicture(feed: feed, crop: crop, fit: fit)
+            else ClipRect(child: CustomPaint(painter: _FramePainter(img!, crop: crop, fit: fit, brightness: feed.brightness))),
+            if (waiting != null) _WaitingNote('${name ?? feed.id.toUpperCase()}\n$waiting'),
+          ]),
+        );
       },
     );
   }

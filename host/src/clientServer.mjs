@@ -121,7 +121,8 @@ export class ClientServer {
       }
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     });
-    this.hub.on('frame', (d) => {
+    // ('same': a device whose video stopped has not got this picture yet. The others have it.)
+    for (const event of ['frame', 'same']) this.hub.on(event, (d) => {
       for (const c of this.clients) if (c.subs.has(d.id)) this.trySend(c, d.id);
     });
     this.hub.on('displays', () => this.broadcast({ type: 'displays', displays: this.hub.list() }));
@@ -621,9 +622,8 @@ export class ClientServer {
     }
     log.info(`client #${c.id}${c.name ? ` "${c.name}"` : ''}${c.window ? ` ${c.window}` : ''} ${on ? 'paused' : 'resumed'}`);
     this.send(c, { type: 'paused', paused: on });
-    this.wantedChanged();
+    this.wantedChanged(); // (resumed: the picture comes at the next look at the display; the one kept here can be an old one)
     this.dataWantedChanged();
-    if (!on) for (const id of c.subs.keys()) this.trySend(c, id);
   }
 
   savePaused() {
@@ -799,13 +799,11 @@ export class ClientServer {
       if (state === 'failed') s.video = false;
       if (s.videoOn) {
         s.videoOn = false;
+        s.lastSeq = -1; // also the same JPEG picture as before the video. Not at once: the one kept here can be an old one
         changed = true;
       }
     }
-    if (changed) {
-      this.wantedChanged();
-      for (const c of this.clients) if (c.subs.has(id)) this.trySend(c, id);
-    }
+    if (changed) this.wantedChanged();
   }
 
   // Gauge data: how often it is read from the sim: 0 (no client is subscribed), 2 a second, or 60: every frame.

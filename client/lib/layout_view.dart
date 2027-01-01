@@ -25,7 +25,7 @@ import 'protocol.dart';
 import 'touch_area.dart';
 
 class LayoutView extends StatefulWidget {
-  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.onPress, this.onHold, this.onRelease, this.pictures, this.drops = 0, this.canPress = false, this.takesTouch, this.onTouch, this.onZoom, this.knobs = const KnobOptions(), this.redrawsPerSecond = 60});
+  const LayoutView({super.key, required this.layout, required this.values, this.feedFor, this.nameFor, this.waitingFor, this.onPress, this.onHold, this.onRelease, this.pictures, this.drops = 0, this.canPress = false, this.takesTouch, this.onTouch, this.onZoom, this.knobs = const KnobOptions(), this.redrawsPerSecond = 60});
   final GaugeLayout layout;
   final GaugeValues values;
 
@@ -36,6 +36,8 @@ class LayoutView extends StatefulWidget {
   final DisplayFeed Function(String id)? feedFor;
   /// Display names from the host, for glass items whose display is not in the cockpit.
   final String? Function(String id)? nameFor;
+  /// What a glass item waits for whose pictures stopped (see [GlassItemView.waitingFor]).
+  final String? Function(String id)? waitingFor;
 
   /// Button items: send this cockpit event (null: buttons do nothing).
   /// A key, knob or component was touched: the events of one touch.
@@ -258,7 +260,7 @@ class _LayoutViewState extends State<LayoutView> with SingleTickerProviderStateM
     final feed = widget.feedFor?.call(id);
     if (feed == null || id.isEmpty) return const IgnorePointer(child: ColoredBox(color: Colors.black));
     final crop = glassCrop(g.options), fit = glassFit(g.options), send = widget.onTouch, zoom = widget.onZoom;
-    final view = GlassItemView(feed: feed, crop: crop, fit: fit, name: widget.nameFor?.call(id));
+    final view = GlassItemView(feed: feed, waitingFor: widget.waitingFor, crop: crop, fit: fit, name: widget.nameFor?.call(id));
     if (send == null || zoom == null || !(widget.takesTouch?.call(id) ?? false)) return IgnorePointer(child: view);
     return TouchArea(feed: feed, onTouch: send, onZoom: zoom, canPress: widget.canPress, turnsKnob: () => _knobs.wantsDrag, crop: crop, fit: fit, child: view);
   }
