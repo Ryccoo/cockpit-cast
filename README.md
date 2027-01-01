@@ -466,7 +466,8 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     normal rules. The loaded aircraft always has a column; *Set up another aircraft* adds any aircraft
     you have flown. Aircraft show their names from the sim (once they have been loaded).
 - **Status** shows what every screen shows right now (live glass displays, layouts), from the saved
-  settings for the loaded aircraft; *Preview* in Screens goes there.
+  settings for the loaded aircraft; *Preview* in Screens goes there. Without a flight, *Demo* shows the layouts
+  for other aircraft as an example.
 
 Airspeed arcs come from the sim (stall speeds, Vne). The sim has no values for Vfe and Vno: these come from
 aircraft profiles in `host/defaults/aircraft.json` and are estimated when an aircraft is not listed. The arcs of other dials

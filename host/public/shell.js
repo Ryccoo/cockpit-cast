@@ -397,7 +397,7 @@ document.addEventListener('click', (e) => {
   if (!a) return;
   e.preventDefault();
   setTab(a.dataset.go);
-  if (a.dataset.open) $(a.dataset.open).open = true;
+  if (a.dataset.open) { $(a.dataset.open).open = true; $(a.dataset.open).scrollIntoView(); }
 });
 renderTrouble();
 shellTab(document.body.dataset.tab);

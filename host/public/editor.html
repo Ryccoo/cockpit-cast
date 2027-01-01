@@ -183,7 +183,8 @@
   #devicesPage .address { font-size: 24px; font-weight: 600; user-select: all; overflow-wrap: anywhere; margin: 8px 0; }
   .scwrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; max-width: 100%; }
   /* The table of screens scrolls in the window, so that its headings and its bar at the bottom stay in view. (A phone has no room for that.) */
-  @media (min-width: 701px) and (min-height: 500px) { .scwrap:has(> .sctable) { max-height: calc(100cqh - 80px); scroll-padding: 130px 10px 10px 220px; } }
+  @media (min-width: 701px) and (min-height: 500px) { .scwrap:has(> .sctable) { max-height: calc(100cqh - 80px); } }
+  .sctable tbody :is(input, select, button, a) { scroll-margin-top: 130px; } /* what gets the keyboard comes out from under the headings */
   .sctable { border-collapse: separate; border-spacing: 0; }
   .sctable th, .sctable td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 10px; vertical-align: top; text-align: left; min-width: 230px; max-width: 300px; }
   .sctable tr > :last-child { border-right: 0; }
@@ -548,7 +549,7 @@
   <h2>Problems and fixes</h2>
   <details id="tBrowser">
     <summary>A tablet or phone does not open the page</summary>
-    <p>Type the address as <a href="#devices" data-go="devices">Devices</a> shows it, also <code>http://</code> and the number at its end. The device must be on the same network as this PC, not on a guest network.</p>
+    <p>Type all of the address that <a href="#devices" data-go="devices">Devices</a> shows, also <code>http://</code> and <code>:8800/view</code>. The device must be on the same network as this PC, not on a guest network.</p>
     <p>If it still does not open, the Windows firewall on this PC may block it: open Windows Security › Firewall &amp; network protection › Allow an app through firewall, and look if <b>Node.js</b> (it runs CockpitCast) is allowed on <b>private</b> networks. The network of this PC must be set to private too.</p>
   </details>
   <details id="tAdmin">
@@ -2185,7 +2186,7 @@ window.addEventListener('resize', () => { renderStage(); if (previewShown()) ren
 let flying = false;          // the sim is in a flight, also while its displays are not known yet
 /// Without a flight the demo shows an example: the layout that each screen has for aircraft without glass displays.
 function examples() {
-  return dataMode === 'demo' && !flying && screens.every((s) => s.show?.kind === 'waiting');
+  return dataMode === 'demo' && !flying && screens.length > 0 && screens.every((s) => s.show?.kind === 'waiting');
 }
 // A glass display (live picture when the sim runs), a layout, or nothing yet. It never guesses: other
 // aircraft and glass/steam rules are described in the Screens table instead.
@@ -2211,7 +2212,7 @@ function renderPreview() {
   grid.innerHTML = '';
   const list = screens;
   $('previewHint').textContent = examples() ? 'No flight yet. As an example: what each screen has for "Other aircraft" in Screens, with made-up values.'
-    : `What each screen shows right now${loadedAircraft ? ` in the ${acName(loadedAircraft)}` : ''}, from your settings in Screens.${dataMode === 'demo' ? ' Demo: the values are made up.' : ''}`;
+    : `What each screen shows right now${loadedAircraft ? ` in the ${acName(loadedAircraft)}` : ''}, from your settings in Screens.${dataMode === 'demo' ? ' Demo: the gauges show made-up values.' : ''}`;
   if (!list.length) { grid.innerHTML = `<div class="empty">${connected ? 'No screens.' : 'Not connected to CockpitCast.'}</div>`; return; }
   // Size the cards so all screens fit: try 1..n columns and keep the biggest.
   const W = grid.clientWidth - 37, H = grid.clientHeight - 36, n = list.length;

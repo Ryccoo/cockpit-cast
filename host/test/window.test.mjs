@@ -21,6 +21,7 @@ test('Status without a flight: the demo shows the layout for other aircraft as a
   assert.deepEqual(shown([waits]), ['Six-pack (example)']);
   assert.deepEqual(shown([{ ...waits, steam: null }]), ['nothing yet']);
   assert.deepEqual(shown([waits], { dataMode: 'live' }), ['nothing yet']);
+  assert.equal(taken('editor.html', 'examples')({ screens: [], dataMode: 'demo', flying: false })(), false, 'before the screens are known');
   assert.deepEqual(shown([waits], { flying: true }), ['nothing yet'], 'a flight whose displays are not known yet');
   assert.deepEqual(shown([waits, shows]), ['nothing yet', 'Other'], 'no example beside what a screen really shows');
   assert.deepEqual(shown([waits], { draft: { ...six, name: 'Changed' }, currentId: 'six' }), ['Changed (example)']);
