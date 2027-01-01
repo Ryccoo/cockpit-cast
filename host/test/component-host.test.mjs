@@ -121,7 +121,7 @@ test('a layout that a screen uses is not deleted; putting the ready-made ones ba
   await s.next('layouts', (m) => !m.layouts.some((l) => l.id === 'g1000-mfd-bezel'));
   s.send({ type: 'restoreLayouts' });
   const back = await s.next('layoutsRestored');
-  assert.deepEqual([back.ids, back.copies], [['six-pack', 'g1000-mfd-bezel'], ['Changed']]);
+  assert.deepEqual([back.ids, back.copies], [['six-pack', 'g1000-mfd-bezel'], [{ of: 'six-pack', name: 'Changed' }]]);
   const names = Object.fromEntries((await now()).map((l) => [l.id, l.name]));
   assert.deepEqual([names['six-pack'], names['six-pack-2'], names.mine, 'g1000-mfd-bezel' in names], ['Six-pack', 'Changed', 'My panel', true]);
   // No screen has it any more.

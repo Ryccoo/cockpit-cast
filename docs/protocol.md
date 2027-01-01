@@ -195,7 +195,7 @@ Client to host:
 // these when it sends layouts; "saveLayout" leaves them out.
 // A steam gauge can have other settings in other aircraft (at most 16), each with all its options:
 // { "type": "dial", "options": { "var": "rpm", "max": 3500, "also": [ { "options": { "var": "torque", "max": 120 }, "for": ["asobo_tbm930"] } ] } }
-{ "type": "restoreLayouts" }     // the ready-made ones as they came; a changed one stays as a copy. Answer: "layoutsRestored" with "ids", and the names of the "copies"
+{ "type": "restoreLayouts" }     // the ready-made ones as they came; a changed one stays as a copy. Answer: "layoutsRestored" with "ids", and "copies": [{ "of": id, "name" }]
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
 { "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no pictures taken
 { "type": "refreshPictures" }    // take a new picture of each display in the loaded cockpit (while subscribed to the catalog)

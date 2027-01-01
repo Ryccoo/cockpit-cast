@@ -21,13 +21,26 @@ test('the ready-made layouts come back as they came; one that was changed or ren
   const six = store.save({ ...ready('six-pack'), gauges: [] }), radios = store.save({ ...ready('engine-radios'), name: 'My C206 panel' });
   store.save(layout([]));
   store.delete('g1000-mfd-bezel');
-  assert.deepEqual(store.restoreAll(), { ids: ['six-pack', 'engine-radios', 'g1000-mfd-bezel'], copies: ['Six-pack (yours)', 'My C206 panel'] });
+  assert.deepEqual(store.restoreAll(), { ids: ['six-pack', 'engine-radios', 'g1000-mfd-bezel'], copies: [{ of: 'six-pack', name: 'Six-pack (yours)' }, { of: 'engine-radios', name: 'My C206 panel' }] });
   const now = new LayoutStore(dir).list(), at = (id) => now.find((l) => l.id === id);
   for (const id of first) assert.deepEqual(at(id), store.validate(ready(id)), id);
   assert.deepEqual(at('six-pack-2'), { ...six, id: 'six-pack-2', name: 'Six-pack (yours)' });
   assert.deepEqual(at('engine-radios-2'), { ...radios, id: 'engine-radios-2' });
   assert.ok(at('test'));
   assert.deepEqual(store.restoreAll(), { ids: [], copies: [] }, 'no more copies the next time');
+  store.save({ ...ready('six-pack'), gauges: [] });
+  assert.deepEqual(store.restoreAll().copies, [{ of: 'six-pack', name: 'Six-pack (yours 2)' }], 'changed again: a name of its own');
+});
+
+test('a ready-made layout that is saved as it came does not count as changed, and later versions of it still come', (t) => {
+  const dir = scratch(t), store = new LayoutStore(dir), bezel = store.defaults().find((l) => l.id === 'g1000-pfd-bezel');
+  assert.notEqual(JSON.stringify(store.save(bezel)), JSON.stringify(bezel), 'saved with its settings in another order');
+  assert.equal(store.readyMade()['g1000-pfd-bezel'], 'same');
+  store.defaultsSeen = { ...store.defaultsSeen, 'six-pack': null, 'g1000-pfd-bezel': null }; // as older versions wrote it
+  assert.deepEqual(store.restoreAll(), { ids: [], copies: [] });
+  const again = new LayoutStore(dir), seen = new LayoutStore(scratch(t)).defaultsSeen;
+  assert.deepEqual(again.defaultsSeen, seen);
+  assert.equal(JSON.stringify(again.list().find((l) => l.id === bezel.id)), JSON.stringify(bezel));
 });
 
 test('a button keeps its label, event and round flag; anything else is dropped', (t) => {
@@ -200,7 +213,7 @@ test('what could not be written does not count', (t) => {
   let told = 0;
   store.on('change', () => told++);
   t.mock.method(fs, 'writeFileSync', () => { throw new Error('ENOSPC'); });
-  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack'])]) assert.throws(change, /ENOSPC/);
+  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack']), () => store.restoreAll()]) assert.throws(change, /ENOSPC/);
   assert.equal(JSON.stringify(store.list()), saved);
   assert.deepEqual(store.defaultsSeen, seen);
   assert.equal(told, 0);
