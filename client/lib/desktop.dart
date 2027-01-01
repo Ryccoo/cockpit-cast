@@ -2,6 +2,7 @@
 // windows (one more copy of the app per extra output) and starting at sign-in.
 // On phones and tablets these do nothing.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -119,12 +120,28 @@ Future<void> startExtraWindows(Settings s) async {
   for (var i = 1; i < s.outputs.length; i++) {
     final args = ['--child', '--output', '$i', if (s.profile.isNotEmpty) ...['--profile', s.profile]];
     try {
-      _children.add(await Process.start(Platform.resolvedExecutable, args, mode: ProcessStartMode.detachedWithStdio));
+      _children.add(await startWindow(Platform.resolvedExecutable, args, (line) => AppLog.info('window', 'window ${i + 1} says: $line')));
       AppLog.info('window', 'started window ${i + 1} (pid ${_children.last.pid})');
     } catch (e) {
       AppLog.error('window', 'could not start window ${i + 1}: $e');
     }
   }
+}
+
+/// Starts [exe] as an extra window. What it writes (messages of the Flutter engine) must be read for as long as it runs:
+/// a pipe holds only about 1 kB, and a window that cannot write any more stands still for ever. [said] gets the first
+/// lines, for the log.
+Future<Process> startWindow(String exe, List<String> args, void Function(String line) said) async {
+  const most = 50; // (an error with every picture must not fill the log)
+  final p = await Process.start(exe, args, mode: ProcessStartMode.detachedWithStdio);
+  var lines = 0;
+  for (final out in [p.stdout, p.stderr]) {
+    out.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen((line) {
+      if (line.isEmpty || lines > most) return;
+      said(++lines > most ? '(more; not in this log)' : line);
+    }, onError: (_) {});
+  }
+  return p;
 }
 
 Future<void> stopExtraWindows() async {

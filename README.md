@@ -623,8 +623,8 @@ keys. For example:
 | `POST /api/inject` | Inject capture.dll now (when `autoInject` is off) |
 
 - **Logs:** `%LOCALAPPDATA%\CockpitCast\logs\`: `host.log`, `capture.log`, `hook-setup.log`,
-  `update-install.log`, and the display app's `client.log` (extra windows: `client-window2.log` ...)
-  when it runs on this PC. The previous run's are kept as `*.1.log`. To open the folder: **Help > Logs**
+  `update-install.log`, and the display app's `client.log` (extra windows: `client-window2.log` ...,
+  and what Flutter itself says in them is in `client.log`) when it runs on this PC. The previous run's are kept as `*.1.log`. To open the folder: **Help > Logs**
   or **Settings** in the CockpitCast window, or the display app's **Settings > Logs** (on Linux the app
   logs to `~/.local/share/cockpitcast/logs/`). For a bug report, **Help > Logs** and the app's
   **Save logs to desktop** zip them with Windows' recent crash records.
