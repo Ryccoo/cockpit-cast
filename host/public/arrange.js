@@ -1,6 +1,6 @@
 // Arranging the items of a layout, for the layout editor: groups, what is in front of what, aligning, dividing the
-// layout, guides that a drag snaps to, copy and paste; and the bar between the two lists beside the layout. Only the
-// sums: nothing here draws or knows the page (host/test/arrange.test.mjs).
+// layout, guides that a drag snaps to, copy and paste; and the two lists beside the layout: the bar between them, names of
+// items. Only the sums: nothing here draws or knows the page (host/test/arrange.test.mjs).
 //
 // An item is { id, type, x, y, w, h, options, group? }. The items of a layout are drawn in list order, the last one on
 // top. A group is a name that its items share: screens need not know it, and an older CockpitCast just ignores it.
@@ -9,6 +9,14 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const LEAST = 10; // the smallest width and height the host takes
+
+  /// What a list calls a component on a layout: the name it has there, then what it is. The name is in the text field
+  /// "label", which the editor fills in too, or else in the first field.
+  function called({ name, fields = [] }, values = {}) {
+    const words = fields.find((x) => x.id === 'label' && x.kind === 'text'), f = words ?? fields[0];
+    const own = words || (f?.kind === 'text' && /^(name|title|label)\b/i.test(f.name)) ? String(values[f.id] ?? f.value ?? '').replace(/\s+/g, ' ').trim() : '';
+    return own ? `${own} \u00b7 ${name}` : name;
+  }
 
   /// Two lists, one above the other, share a height: the part of the upper one after the bar between them moved by dy.
   function share(upper, lower, dy, least) {
@@ -205,5 +213,5 @@
     return to;
   }
 
-  globalThis.CockpitArrange = { share, bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, middles, nearest, typed, copied, pasted };
+  globalThis.CockpitArrange = { called, share, bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, middles, nearest, typed, copied, pasted };
 }

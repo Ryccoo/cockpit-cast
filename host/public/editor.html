@@ -377,7 +377,7 @@
     </div>
     <details class="more"><summary>More</summary>
     <div class="row"><button id="btnImport" title="Take in a layout or component somebody gave you">Import…</button><button id="btnExport" title="A file with this layout and its components and pictures, to give to other people">Export</button><button id="btnSort" title="Sort the layouts by name. To put them in your own order, drag them.">Sort A–Z</button></div>
-    <div class="row"><button id="btnReset" class="danger">Reset all to defaults</button></div>
+    <div class="row"><button id="btnRestore" class="danger" title="Puts the layouts that came with CockpitCast back as they came, also deleted ones. Your own layouts stay. A ready-made one that you changed stays as a copy; a screen that shows it gets the ready-made one.">Restore ready-made ones</button></div>
     </details>
     <div class="hint" style="margin-top:8px">Which screen shows which layout: <a href="#screens" data-go="screens" style="color:inherit">Screens</a>.</div>
     <div id="listBar" title="Drag it to give one of the two lists more room. Double-click: both the same."></div>
@@ -752,7 +752,7 @@ let base = '';               // what the host had when draft was made from it (t
 let sent = null;             // draft as it was sent to be saved, until the host says that it is
 let saving = false;          // ... and there is no answer yet
 let told = false;            // the person knows that Save takes the place of another one
-let leaving = null;          // the layout that is being deleted, or 'all'
+let leaving = null;          // the layout that is being deleted
 const kept = new Map();      // layouts with unsaved changes, other than the open one: id -> { draft, undo, redo, base }
 let sel = [];                // ids of the selected items
 let inside = null;           // the group whose items are selected one by one (after a double-click); else a click takes all of it
@@ -1017,11 +1017,11 @@ function captionOf(g) {
   if (g.type === 'hsi') return { gps: 'HSI (GPS)', auto: 'HSI' }[o.source] ?? `HSI (NAV ${o.nav || 1})`;
   if (g.type === 'altimeter' && o.style === 'drum') return DRUM;
   if (g.type === 'clock') return o.zone === 'zulu' ? 'Clock (UTC)' : 'Clock';
-  if (g.type === 'button') return `Button ${o.label || o.event || ''}`;
+  if (g.type === 'button') { const key = !o.label && /SOFTKEYS?_(\d+)$/.exec(o.event); return key ? `Softkey ${key[1]}` : `Button ${o.label || o.event || ''}`; }
   if (g.type === 'knob') return `Knob ${o.label || ''}`;
   if (g.type === 'panel') return { recess: 'Screen recess', frame: 'Raised frame' }[o.style] ?? 'Bezel plate';
   if (g.type === 'label') return `Text ${o.text || ''}`;
-  if (g.type === 'component') return Designer.list().find((c) => c.id === o.component)?.name ?? o.component;
+  if (g.type === 'component') { const c = Designer.list().find((x) => x.id === o.component); return c ? Arrange.called(c, o.values) : o.component; }
   return TYPES[g.type] || g.type;
 }
 
@@ -1081,6 +1081,7 @@ function connect() {
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
     else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
     else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(m.id === putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); if (m.id === putThere) putThere = null; }
+    else if (m.type === 'layoutsRestored') onRestored(m);
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
 }
@@ -1102,7 +1103,7 @@ function onLayouts(list) {
     l.gauges = l.gauges.filter((g) => g.of === undefined);
     for (const g of l.gauges) if (g.type === 'component') delete g.options.def; else if (g.own) { g.options = g.own; delete g.own; }
   }
-  if (leaving === 'all' || (leaving && !layouts.some((l) => l.id === leaving))) { if (leaving === 'all') kept.clear(); if (leaving === 'all' || leaving === currentId) { currentId = null; dirty = false; } leaving = null; }
+  if (leaving && !layouts.some((l) => l.id === leaving)) { if (leaving === currentId) { currentId = null; dirty = false; } leaving = null; }
   for (const [id, k] of kept) if (textOf(k.draft) === textOf(layouts.find((l) => l.id === id))) kept.delete(id); // saved meanwhile
   // (One that another window deleted stays while there are changes to it, also one that is still being typed.)
   if (currentId && !stored() && !dirty && $('props').contains(document.activeElement)) sameField(() => document.activeElement.blur());
@@ -1153,6 +1154,12 @@ function onLayoutSaved(id) {
   dirty = textOf(draft) !== base;
   renderToolbar();
   renderLayouts();
+}
+/// The ready-made layouts are as they came again. (What was not saved of them stays here, with its star, until Revert.)
+function onRestored({ ids, copies }) {
+  const names = (list) => list.map((n) => `"${n}"`).join(', '), on = [...new Set(copies.flatMap((c) => usesOf(c.of).map((u) => u.id)))].sort();
+  showErr([ids.length ? `As they came with CockpitCast: ${names(ids.map((id) => layouts.find((l) => l.id === id)?.name ?? id))}.` : 'The ready-made layouts are as they came already.',
+    copies.length ? `What you changed is kept as ${names(copies.map((c) => c.name))}. Screens and page buttons that had it go to the ready-made one now${on.length ? ` (screen ${on.join(', ')})` : ''}: to have yours there, choose it again.` : '', dirty || kept.size ? 'A layout with a * has changes that are not saved: Revert drops them.' : ''].filter(Boolean).join(' '), true);
 }
 /// What was asked for was refused, or its answer is lost: the changes are still here.
 function noAnswer() {
@@ -1232,13 +1239,17 @@ function step(from, to) {
 }
 
 // ---- layouts list ----
+/// The screens where this layout is chosen, and for which aircraft.
+const usesOf = (layout) => screens.map(({ id, steam, glassLayout }) => ({ id, where: [
+  ...(steam === layout || glassLayout === layout ? ['all aircraft'] : []),
+  ...Object.keys(perAircraft).filter((a) => perAircraft[a][id]?.kind === 'layout' && perAircraft[a][id].id === layout).map(acName)] })).filter((u) => u.where.length);
 function renderLayouts() {
   const mine = new Map([...kept].map(([id, k]) => [id, k.draft]));
   if (draft) mine.set(currentId, draft);
   // (Those that another window deleted stand last, while there are changes to them here.)
   $('layouts').innerHTML = [...layouts, ...[...mine.values()].filter((d) => !layouts.some((l) => l.id === d.id))].map((l) => {
-    const used = screens.filter((s) => s.steam === l.id || s.glassLayout === l.id).map((s) => s.id).join(', '), unsaved = kept.has(l.id) || (l.id === currentId && dirty);
-    return `<div class="item ${l.id === currentId ? 'active' : ''}" data-key="${esc(l.id)}" draggable="true"${unsaved ? ' title="Not saved yet"' : ''}><span>${esc((mine.get(l.id) ?? l).name)}${unsaved ? ' *' : ''}</span><small>${used ? 'screen ' + esc(used) : ''}</small></div>`;
+    const used = usesOf(l.id), unsaved = kept.has(l.id) || (l.id === currentId && dirty), title = [unsaved && 'Not saved yet', ...used.map((u) => `Screen ${u.id}: ${u.where.join(', ')}`)].filter(Boolean).join('\n');
+    return `<div class="item ${l.id === currentId ? 'active' : ''}" data-key="${esc(l.id)}" draggable="true" title="${esc(title)}"><span>${esc((mine.get(l.id) ?? l).name)}${unsaved ? ' *' : ''}</span><small>${used.length ? 'screen ' + esc(used.map((u) => u.id).join(', ')) : ''}</small></div>`;
   }).join('');
   for (const el of $('layouts').querySelectorAll('.item')) {
     const id = el.dataset.key;
@@ -1347,7 +1358,7 @@ const disarm = armButton($('btnDel'), 'Delete?', () => {
   if (!stored()) { dirty = false; return onLayouts(layouts); } // deleted already
   if (send({ type: 'deleteLayout', id: draft.id })) leaving = draft.id; else showErr(AWAY);
 });
-armButton($('btnReset'), 'Really reset?', () => { if (send({ type: 'resetLayouts' })) leaving = 'all'; else showErr(AWAY); });
+armButton($('btnRestore'), 'Put them back?', () => { if (!send({ type: 'restoreLayouts' })) showErr(AWAY); });
 
 function armButton(btn, armedText, action) {
   const text = btn.textContent;
@@ -1385,8 +1396,7 @@ function screenColumns() {
   for (const a of [...own, ...extraCols]) if (!cols.includes(a)) cols.push(a);
   return cols;
 }
-// "showing PFD · on Cockpit Pi left": what the screen shows now (host) and which display apps show it
-// (their 'shows' text starts with "screen <id>").
+// "showing PFD · on Cockpit Pi left": what the screen shows now (host) and which devices show it.
 function statusText(id) {
   const live = screens.find((s) => s.id === id);
   let t = !live ? 'new, not saved yet'
@@ -1394,8 +1404,9 @@ function statusText(id) {
     : live.show?.kind === 'layout' ? `showing <span class="on">${esc(lname(live.show.id))}</span>`
     : 'waiting for a flight';
   if (apps) {
-    const on = apps.filter((x) => { const sh = x.shows || ''; return sh === `screen ${id}` || sh.startsWith(`screen ${id}:`); });
-    t += on.length ? ` · on ${on.map((x) => esc(x.name + (x.window && x.window !== 'Window 1' ? ` (${x.window})` : ''))).join(', ')}` : ' · no display app';
+    const on = apps.filter((x) => x.screen === id).map((x) => x.name + (x.window && x.window !== 'Window 1' ? ` (${x.window})` : ''));
+    if (live?.local && localState === 'on') on.push('this PC');
+    t += on.length ? ` · on ${esc(on.join(', '))}` : ' · no device';
   }
   return t;
 }
@@ -2529,7 +2540,7 @@ function drawProps() {
   } else {
     g.options ||= {};
     const o = settingsOf(g);
-    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Plate', label: 'Text', component: `Component: ${esc(captionOf(g))}` };
+    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Plate', label: 'Text', component: `Component: ${esc(Designer.list().find((x) => x.id === o.component)?.name ?? o.component)}` };
     h += `<h2>${heads[g.type] || `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
       ${g.type === 'label' ? `<label class="f">Words <textarea data-o="text" rows="2" maxlength="200" spellcheck="false">${esc(o.text ?? '')}</textarea></label>` : ''}
       <label class="f">Position <span class="row" style="flex-wrap:nowrap"><input data-g="x" type="number" value="${g.x}"><input data-g="y" type="number" value="${g.y}"></span></label>

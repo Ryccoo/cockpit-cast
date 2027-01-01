@@ -76,8 +76,9 @@ export class Screens extends EventEmitter {
       log.warn(`cannot read ${this.file}: ${e.message}`);
     }
     // Readable aircraft names for the editor (folder name -> the sim's TITLE), remembered so aircraft
-    // that are not loaded show them too.
-    this.namesFile = path.join(cfg.dataDir, 'aircraft-names.json');
+    // that are not loaded show them too. (Older versions had aircraft-names.json, in which an aircraft could have the
+    // name of the one loaded after it. It is not read: a folder name until the next flight is better than a wrong name.)
+    this.namesFile = path.join(cfg.dataDir, 'aircraft-titles.json');
     this.names = {};
     try {
       if (fs.existsSync(this.namesFile)) this.names = JSON.parse(fs.readFileSync(this.namesFile, 'utf8')) || {};
@@ -232,6 +233,17 @@ export class Screens extends EventEmitter {
     for (const d of this.registry.all()) for (const name of d.aircraft ?? []) known.add(name);
     if (aircraft) known.add(aircraft);
     return { aircraft, perAircraft: this.perAircraft, knownAircraft: [...known].sort(), aircraftNames: this.names, localMonitors: this.localMonitors?.() ?? [], localState: this.localState?.() ?? 'none', localOnTop: this.localOnTop?.() ?? true, localKnobs: this.localKnobs?.() ?? null, webBase: webBase(this.cfg.port) };
+  }
+
+  /// Where this layout is chosen, in words: 'screen 1' for all aircraft, 'screen 2 (Cessna 172, TBM 930)' for these.
+  usesOf(layout) {
+    const uses = [];
+    for (const s of this.assignments) {
+      const only = Object.entries(this.perAircraft).filter(([, m]) => m[s.id]?.kind === 'layout' && m[s.id].id === layout).map(([a]) => this.names[a] ?? a);
+      if (s.steam === layout || s.glassLayout === layout) uses.push(`screen ${s.id}`);
+      if (only.length) uses.push(`screen ${s.id} (${only.join(', ')})`);
+    }
+    return uses;
   }
 
   /// Replace the screen list (from the editor): any number of screens, each with an id (what a client
