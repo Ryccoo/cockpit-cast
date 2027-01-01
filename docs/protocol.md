@@ -206,6 +206,7 @@ Client to host:
 { "type": "setScreens", "screens": [ { "id": "1", "name": "Screen 1", "glass": "pfd", "steam": "six-pack" } ],
   "aircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } } }   // aircraft: optional, left out = keep
   // a screen can have "glassLayout": "my-g1000", a layout for glass cockpits, instead of "glass"
+  // "held": true: this list was made from screens that came with "held": true; it is refused, people's own count
 { "type": "setLocalScreens", "on": true, "onTop": true,
   "knobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // screens on the sim PC; every field
   // optional. knobs: how knobs behave on them (holdSeconds 3, 5, 10, 30, or 0: until a tap elsewhere). Sim PC only
@@ -222,8 +223,10 @@ Host to client:
   "aircraft": "asobo_c152", "perAircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } },
   "knownAircraft": ["asobo_c152", "asobo_tbm930"],
   "aircraftNames": { "asobo_c152": "Cessna 152 Asobo" },
+  "held": false,                                  // true: screens.json cannot be read now, so these are the default screens, and nothing is saved
   "localMonitors": [], "localState": "on", "localOnTop": true,
   "localKnobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // local screens (screen.html)
+{ "type": "screensSaved" }                      // the answer to setScreens (or "error": nothing was saved)
 { "type": "layoutSaved", "id": "six-pack" }
 { "type": "catalog", "simRunning": true, "aircraft": "asobo_sr22_g3x", "present": ["g3x-pfd-1", "gtn750"], "taking": 0, "missed": [],
   "aircraftList": [ { "name": "asobo_sr22_g3x", "lastSeen": "2026-11-25T13:20:30Z", "displays": ["g3x-pfd-1", "gtn750"] },

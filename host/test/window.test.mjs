@@ -10,6 +10,58 @@ const taken = (file, name) => {
   return (uses) => new Function(...Object.keys(uses), `${code}\nreturn ${name};`)(...Object.values(uses));
 };
 
+/// Functions of the page that change what it remembers: they come with those variables (let …, as the page has them).
+const living = (file, names, lets, uses) => {
+  const text = page(file), code = names.map((n) => new RegExp(`^function ${n}\\([^]*?\\n\\}$`, 'm').exec(text)[0]), vars = text.split('\n').filter((l) => lets.some((v) => l.startsWith(`let ${v} `)));
+  assert.equal(vars.length, lets.length);
+  return new Function(...Object.keys(uses), `${vars.join('\n')}\n${code.join('\n')}\nreturn { ${names}, state: () => ({ names: screensDraft?.map((s) => s.name), dirty: screensDirty, say: screensNote(), sent: screensSent }) };`)(...Object.values(uses));
+};
+function screensPage() {
+  const o = { sent: [], open: true, shown: '' };
+  const p = living('editor.html', ['startDraft', 'takeScreens', 'screensChanged', 'saveScreens', 'onScreensSaved', 'screensRefused', 'screensNote'], ['screensDraft', 'screensSent', 'screensHeld', 'draftHeld', 'screensSay', 'perAircraft'], {
+    screens: [], AWAY: 'away', clone: structuredClone, refreshPreview() {}, renderScreensToolbar() {}, setTimeout() {}, $: () => ({ set textContent(v) { o.shown = v; } }), renderScreens: () => p.startDraft(), send: (m) => o.open && !!o.sent.push(m),
+  });
+  const list = (...names) => names.map((name, i) => ({ id: String(i + 1), name }));
+  return Object.assign(o, p, { told: (held, ...names) => { p.takeScreens({ screens: list(...names), held }); p.startDraft(); }, state: p.state });
+}
+test('Screens: "Saved" only after the host saved, and the changes stay until then', () => {
+  const p = screensPage();
+  p.told(false, 'Mine'); p.screensChanged(); p.saveScreens();
+  assert.deepEqual([p.sent[0].held, p.state().dirty, p.shown], [false, true, '']);
+  p.screensRefused('not saved: full');
+  assert.deepEqual([p.state().dirty, p.state().say], [true, 'not saved: full']);
+  p.screensRefused('about something else');
+  assert.equal(p.state().say, 'not saved: full', 'an error that is not the answer');
+  p.saveScreens(); p.screensChanged(); p.onScreensSaved();
+  assert.equal(p.state().dirty, true, 'changed again before the answer');
+  p.saveScreens(); p.told(false, 'Mine'); p.onScreensSaved();
+  assert.deepEqual([p.state().dirty, p.state().say, p.shown], [false, '', 'Saved. Screens update straight away.']);
+  p.screensChanged(); p.open = false; p.saveScreens();
+  assert.deepEqual([p.state().dirty, p.state().say, p.state().sent], [true, 'away', false]);
+});
+test('Screens: what was changed on the default screens does not replace people\'s own', () => {
+  const p = screensPage();
+  p.told(true, 'Screen 1');
+  assert.match(p.state().say, /these are the default ones/);
+  p.screensChanged(); p.saveScreens();
+  assert.equal(p.sent[0].held, true);
+  p.told(false, 'Mine', 'Too');
+  assert.deepEqual([p.state().names, p.state().dirty], [['Mine', 'Too'], false]);
+  assert.match(p.state().say, /not saved/);
+  // Without a change of their own: nothing to say.
+  const q = screensPage();
+  q.told(true, 'Screen 1'); q.told(false, 'Mine');
+  assert.deepEqual([q.state().names, q.state().say], [['Mine'], '']);
+});
+test('Screens: a change of people\'s own screens stays when CockpitCast starts again and cannot read them', () => {
+  const p = screensPage();
+  p.told(false, 'Mine'); p.screensChanged(); p.told(true, 'Screen 1');
+  assert.deepEqual([p.state().names, p.state().dirty], [['Mine'], true]);
+  assert.match(p.state().say, /nothing can be saved/); assert.doesNotMatch(p.state().say, /default/);
+  p.told(false, 'Mine'); p.saveScreens();
+  assert.deepEqual([p.state().say, p.sent[0].held], ['', false]);
+});
+
 test('Status without a flight: the demo shows the layout for other aircraft as an example, and only then', () => {
   const six = { id: 'six', name: 'Six-pack', width: 3, height: 2, gauges: [] }, other = { ...six, id: 'other', name: 'Other' };
   const waits = { id: '1', steam: 'six', show: { kind: 'waiting' } }, shows = { id: '2', steam: 'six', show: { kind: 'layout', id: 'other' } };
@@ -25,6 +77,16 @@ test('Status without a flight: the demo shows the layout for other aircraft as a
   assert.deepEqual(shown([waits], { flying: true }), ['nothing yet'], 'a flight whose displays are not known yet');
   assert.deepEqual(shown([waits, shows]), ['nothing yet', 'Other'], 'no example beside what a screen really shows');
   assert.deepEqual(shown([waits], { draft: { ...six, name: 'Changed' }, currentId: 'six' }), ['Changed (example)']);
+});
+
+test('Status in flight: a cockpit with steam gauges is not called a glass cockpit, also when displays in it are captured', () => {
+  const text = (mode, glass, cs = 'ok') => taken('shell.js', 'flightText')({ screens: mode ? [{ id: '1', mode }] : [] })(glass, cs);
+  assert.equal(text('glass', ['PFD', 'MFD']), 'Glass cockpit \u00b7 PFD, MFD captured');
+  assert.equal(text('steam', ['AS5 1', 'GTN750']), 'Steam gauges are drawn from the sim\'s data \u00b7 AS5 1, GTN750 captured');
+  assert.equal(text('steam', []), 'Steam gauges are drawn from the sim\'s data');
+  for (const mode of ['waiting', null]) assert.equal(text(mode, ['GTN750']), 'GTN750 captured', 'not decided yet');
+  assert.equal(text('glass', []), 'Glass cockpit', 'no screen shows a display of it');
+  for (const mode of ['waiting', 'glass']) assert.equal(text(mode, [], 'warn'), 'Getting the displays ready\u2026');
 });
 
 test('the library of components: people\'s own groups first, each group as a whole', () => {

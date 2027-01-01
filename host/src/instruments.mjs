@@ -6,8 +6,8 @@
 // <dataDir>/instruments.json and shown on the monitor page (GET /api/instruments).
 
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
 import path from 'node:path';
+import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('instruments');
@@ -21,7 +21,6 @@ function dropClosed(pages) {
 export class InstrumentLog extends EventEmitter {
   constructor({ dataDir, sim, hook, registry }) {
     super();
-    this.file = path.join(dataDir, 'instruments.json');
     this.sim = sim;
     this.registry = registry; // learns the big instruments as displays
     // Instruments in the cockpit now: key -> { at, page, texture, instrument }. Keyed by instrument,
@@ -36,11 +35,20 @@ export class InstrumentLog extends EventEmitter {
     // same meanwhile: right after a change the sim may still name the previous aircraft. key -> timer.
     this.splitTimers = new Map();
     this.byAircraft = {};
-    try {
-      if (fs.existsSync(this.file)) this.byAircraft = JSON.parse(fs.readFileSync(this.file, 'utf8')).aircraft ?? {};
-    } catch (e) {
-      log.warn(`cannot read ${this.file}: ${e.message}`);
-    }
+    this.saved = new SavedFile(path.join(dataDir, 'instruments.json'), {
+      log,
+      // (With what was seen while the file was in use.)
+      take: (saved) => {
+        const now = this.byAircraft;
+        this.byAircraft = saved.aircraft ?? {};
+        for (const [a, e] of Object.entries(now)) {
+          const was = this.byAircraft[a], known = was?.instruments ?? {}, merged = { ...known };
+          for (const [key, i] of Object.entries(e.instruments)) merged[key] = { ...i, size: i.size ?? known[key]?.size ?? null, firstSeen: known[key]?.firstSeen ?? i.firstSeen };
+          this.byAircraft[a] = { ...e, firstSeen: was?.firstSeen ?? e.firstSeen, instruments: merged };
+        }
+      },
+      give: () => JSON.stringify({ aircraft: this.byAircraft }, null, 2),
+    });
     this.aircraft = null;
     this.changedAt = 0; // last time an instrument was added to the loaded cockpit
     this.saveTimer = null;
@@ -181,14 +189,7 @@ export class InstrumentLog extends EventEmitter {
     }, 5000);
   }
 
-  save() {
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ aircraft: this.byAircraft }, null, 2));
-    } catch (e) {
-      log.warn(`cannot save ${this.file}: ${e.message}`);
-    }
-  }
+  save() { this.saved.save(); }
 
   /// For the API and the monitor page: the cockpit loaded now (largest first), plus everything seen before.
   report() {

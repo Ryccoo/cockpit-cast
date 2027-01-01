@@ -27,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLog } from './log.mjs';
 import { parseEvent } from './control.mjs';
+import { IN_USE, patiently, replaceFile } from './files.mjs';
 
 const log = makeLog('layouts');
 const DEFAULTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'layouts.json');
@@ -40,17 +41,6 @@ const GAUGE_TYPES = new Set(['asi', 'attitude', 'altimeter', 'turn', 'heading', 
 const seenNow = (defaults) => Object.fromEntries(defaults.map((d) => [d.id, fingerprint(d)]));
 /// The list with these in it, each in the place of the one with its id.
 const withThese = (list, these) => [...list.map((l) => these.findLast((x) => x.id === l.id) ?? l), ...these.filter((x, i) => !list.some((l) => l.id === x.id) && these.findLastIndex((y) => y.id === x.id) === i)];
-/// Another program has the file open.
-const IN_USE = ['EBUSY', 'EPERM', 'EACCES'];
-/// Does this, and again for a moment while another program (a backup, a virus scanner) has the file open.
-const patiently = (tries, f) => {
-  for (let n = 1; ; n++) {
-    try { return f(); } catch (e) {
-      if (n >= tries || !IN_USE.includes(e.code)) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    }
-  }
-};
 /// What the rest of the host relies on; a file changed by hand may not have it.
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const wholeLayout = (l) => (typeof l?.id === 'string' && Array.isArray(l.gauges) && l.gauges.every((g) => isObject(g) && (g.type === 'component' ? isObject(g.options?.values) : wholeSets(g.options?.also))) ? l : null);
@@ -160,14 +150,7 @@ export class LayoutStore extends EventEmitter {
 
   /// Writes these, and only then they are the ones that count.
   persist(layouts = this.layouts, defaultsSeen = this.defaultsSeen) {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = this.file + '.tmp';
-    const text = JSON.stringify({ [this.key]: layouts, defaultsSeen }, null, 2);
-    try {
-      patiently(5, () => { fs.writeFileSync(tmp, text, { flush: true }); fs.renameSync(tmp, this.file); });
-    } catch (e) {
-      throw IN_USE.includes(e.code) ? new Error(`${path.basename(this.file)} cannot be written, probably because another program is using it: close it and try again`) : e;
-    }
+    replaceFile(this.file, JSON.stringify({ [this.key]: layouts, defaultsSeen }, null, 2));
     Object.assign(this, { layouts, defaultsSeen });
     this.emit('change', this.layouts);
   }

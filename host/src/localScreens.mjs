@@ -18,6 +18,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('local');
@@ -48,16 +49,19 @@ export class LocalScreens extends EventEmitter {
     this.proc = null;
     this.last = '';
     this.closing = false;
-    this.file = path.join(cfg.dataDir, 'local-screens.json');
     this.enabled = true;
     this.onTop = true;
     this.knobs = { ...KNOB_DEFAULTS };
-    try {
-      const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      this.enabled = saved.enabled !== false;
-      this.onTop = saved.onTop !== false;
-      this.knobs = knobOptions(saved.knobs);
-    } catch {}
+    this.saved = new SavedFile(path.join(cfg.dataDir, 'local-screens.json'), {
+      log,
+      take: (saved) => {
+        this.enabled = saved.enabled !== false;
+        this.onTop = saved.onTop !== false;
+        this.knobs = knobOptions(saved.knobs);
+      },
+      give: () => JSON.stringify({ enabled: this.enabled, onTop: this.onTop, knobs: this.knobs }, null, 2) + '\n',
+      again: () => { this.lastState = ''; this.update(); },
+    });
     this.lastState = '';
     screens.on('change', () => this.update());
   }
@@ -69,15 +73,13 @@ export class LocalScreens extends EventEmitter {
   }
 
   setEnabled(on) {
-    this.enabled = !!on;
-    this.save();
+    this.saved.change(() => { this.enabled = !!on; });
     log.info(`local screens ${this.enabled ? 'on' : 'off'}`);
     this.update();
   }
 
   setOnTop(on) {
-    this.onTop = !!on;
-    this.save();
+    this.saved.change(() => { this.onTop = !!on; });
     log.info(`local screens: ${this.onTop ? 'always on top' : 'normal windows'}`);
     this.lastState = ''; // tell the editor
     this.update();
@@ -85,21 +87,11 @@ export class LocalScreens extends EventEmitter {
 
   setKnobs(k) {
     const before = JSON.stringify(this.knobs);
-    this.knobs = knobOptions(k, this.knobs);
-    if (JSON.stringify(this.knobs) === before) return;
+    if (JSON.stringify(knobOptions(k, this.knobs)) === before) return;
+    this.saved.change(() => { this.knobs = knobOptions(k, this.knobs); });
     log.info(`local screens: knobs stay selected ${this.knobs.holdSeconds ? `${this.knobs.holdSeconds} s` : 'until a tap elsewhere'}, drag anywhere ${this.knobs.dragAnywhere ? 'on' : 'off'}, tap to deselect ${this.knobs.tapDeselects ? 'on' : 'off'}`);
-    this.save();
     this.lastState = ''; // tell the pages (the screens list carries it)
     this.update();
-  }
-
-  save() {
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ enabled: this.enabled, onTop: this.onTop, knobs: this.knobs }, null, 2) + '\n');
-    } catch (e) {
-      log.warn(`cannot save ${this.file}: ${e.message}`);
-    }
   }
 
   start() {

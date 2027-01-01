@@ -32,10 +32,10 @@
 // Emits 'change' with the list whenever any screen's content changes.
 
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lanAddresses } from './discovery.mjs';
+import { SavedFile, readSaved, replaceFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 import { guessPrimary } from './displayRegistry.mjs';
 
@@ -66,25 +66,15 @@ export class Screens extends EventEmitter {
     this.assignments = cfg.screens.map((s) => ({ ...s }));
     // aircraft -> { screen id -> { kind: 'layout' | 'display', id } }
     this.perAircraft = {};
-    try {
-      if (fs.existsSync(this.file)) {
-        const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-        if (Array.isArray(saved.screens) && saved.screens.length) this.assignments = saved.screens.map(cleanScreen);
-        this.perAircraft = cleanPerAircraft(saved.aircraft, this.assignments);
-      }
-    } catch (e) {
-      log.warn(`cannot read ${this.file}: ${e.message}`);
-    }
+    this.held = false; // the file could be neither read nor set aside: nothing may be written over it
+    this.load();
     // Readable aircraft names for the editor (folder name -> the sim's TITLE), remembered so aircraft
     // that are not loaded show them too. (Older versions had aircraft-names.json, in which an aircraft could have the
     // name of the one loaded after it. It is not read: a folder name until the next flight is better than a wrong name.)
-    this.namesFile = path.join(cfg.dataDir, 'aircraft-titles.json');
     this.names = {};
-    try {
-      if (fs.existsSync(this.namesFile)) this.names = JSON.parse(fs.readFileSync(this.namesFile, 'utf8')) || {};
-    } catch (e) {
-      log.warn(`cannot read ${this.namesFile}: ${e.message}`);
-    }
+    this.savedNames = new SavedFile(path.join(cfg.dataDir, 'aircraft-titles.json'), {
+      log, take: (names) => { this.names = { ...names }; }, give: () => JSON.stringify(this.names, null, 2), again: () => { this.last = ''; this.update(); },
+    });
     this.sim = sim;
     this.hook = hook;
     this.registry = registry;
@@ -95,10 +85,18 @@ export class Screens extends EventEmitter {
     instruments?.on('change', () => this.update());
     this.mode = cfg.screenMode === 'glass' || cfg.screenMode === 'steam' ? cfg.screenMode : 'waiting';
     this.last = '';
-    this.timer = setInterval(() => this.update(), 1000);
+    this.timer = setInterval(() => { if (this.held) this.load(1); this.update(); }, 1000);
     sim.on('status', () => this.update());
     hook.on('status', () => this.update());
     this.update();
+  }
+
+  /// What people saved, when there is something.
+  load(tries = 10) {
+    this.held = readSaved(this.file, (saved) => {
+      if (Array.isArray(saved.screens) && saved.screens.length) this.assignments = saved.screens.map(cleanScreen);
+      this.perAircraft = cleanPerAircraft(saved.aircraft, this.assignments);
+    }, { log, what: 'the default screens', tries, again: this.held });
   }
 
   decideMode() {
@@ -139,19 +137,11 @@ export class Screens extends EventEmitter {
       this.mode = mode;
     }
     const { aircraft, title } = this.sim.status();
-    if (aircraft && title && this.names[aircraft] !== title) {
-      this.names[aircraft] = title;
-      try {
-        fs.mkdirSync(path.dirname(this.namesFile), { recursive: true });
-        fs.writeFileSync(this.namesFile, JSON.stringify(this.names, null, 2));
-      } catch (e) {
-        log.warn(`cannot write ${this.namesFile}: ${e.message}`);
-      }
-    }
+    if (aircraft && title && this.names[aircraft] !== title) this.savedNames.change(() => { this.names[aircraft] = title; });
     const normal = this.normal();
     for (const id of this.pages.keys()) if (!this.pageOf(normal.find((s) => s.id === id))) this.pages.delete(id);
     const list = this.list();
-    const json = JSON.stringify([list, aircraft ?? null, title ?? null]);
+    const json = JSON.stringify([list, aircraft ?? null, title ?? null, this.held]);
     if (json === this.last) return;
     this.last = json;
     this.emit('change', list);
@@ -225,14 +215,15 @@ export class Screens extends EventEmitter {
 
   /// Extra fields for the 'screens' message (the editor uses them; clients only read 'screens'):
   /// the loaded aircraft, the per-aircraft choices, every aircraft the host knows of, and readable names
-  /// (aircraftNames: folder name -> the sim's title) for those it has seen loaded.
+  /// (aircraftNames: folder name -> the sim's title) for those it has seen loaded. held: these are the default screens,
+  /// because the file with people's own cannot be read now.
   extra() {
     const aircraft = this.sim.status().aircraft ?? null;
     const known = new Set(Object.keys(this.perAircraft));
     for (const name of Object.keys(this.instruments?.byAircraft ?? {})) known.add(name);
     for (const d of this.registry.all()) for (const name of d.aircraft ?? []) known.add(name);
     if (aircraft) known.add(aircraft);
-    return { aircraft, perAircraft: this.perAircraft, knownAircraft: [...known].sort(), aircraftNames: this.names, localMonitors: this.localMonitors?.() ?? [], localState: this.localState?.() ?? 'none', localOnTop: this.localOnTop?.() ?? true, localKnobs: this.localKnobs?.() ?? null, webBase: webBase(this.cfg.port) };
+    return { aircraft, held: this.held, perAircraft: this.perAircraft, knownAircraft: [...known].sort(), aircraftNames: this.names, localMonitors: this.localMonitors?.() ?? [], localState: this.localState?.() ?? 'none', localOnTop: this.localOnTop?.() ?? true, localKnobs: this.localKnobs?.() ?? null, webBase: webBase(this.cfg.port) };
   }
 
   /// Where this layout is chosen, in words: 'screen 1' for all aircraft, 'screen 2 (Cessna 172, TBM 930)' for these.
@@ -249,16 +240,26 @@ export class Screens extends EventEmitter {
   /// Replace the screen list (from the editor): any number of screens, each with an id (what a client
   /// is started with: --screen <id>), a name, a glass display (or a layout for glass cockpits) and a steam layout. Saved to disk.
   /// perAircraft (optional; left out = keep): { aircraft: { screen id: { kind: 'layout' | 'display', id } } }.
-  setAssignments(list, perAircraft) {
+  /// onDefaults: this list was made from the default screens, while people's own could not be read (left out: not known).
+  setAssignments(list, perAircraft, onDefaults) {
     if (!Array.isArray(list) || list.length < 1 || list.length > 16) throw new Error('need 1 to 16 screens');
     const next = list.map(cleanScreen);
     const ids = new Set(next.map((s) => s.id));
     if (ids.size !== next.length) throw new Error('screen ids must be unique');
-    this.assignments = next;
-    this.perAircraft = cleanPerAircraft(perAircraft === undefined ? this.perAircraft : perAircraft, next);
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const saved = { screens: this.assignments.map(({ id, name, glass, glassLayout, steam, local }) => ({ id, name, glass, glassLayout, steam, local })), aircraft: this.perAircraft };
-    fs.writeFileSync(this.file, JSON.stringify(saved, null, 2));
+    if (this.held) {
+      this.load(1);
+      if (this.held) throw new Error(`another program is using ${path.basename(this.file)}, so nothing can be saved: close it and try again`);
+      onDefaults ??= true;
+    }
+    if (onDefaults) { // it would take the place of people's own: the window gets those
+      this.last = '';
+      this.update();
+      throw new Error('your screens could not be read before, and now they can: look at what is there, then do it again');
+    }
+    const aircraft = cleanPerAircraft(perAircraft === undefined ? this.perAircraft : perAircraft, next);
+    // Only what is written counts.
+    replaceFile(this.file, JSON.stringify({ screens: next.map(({ id, name, glass, glassLayout, steam, local }) => ({ id, name, glass, glassLayout, steam, local })), aircraft }, null, 2), { tries: 2 });
+    Object.assign(this, { assignments: next, perAircraft: aircraft });
     log.info(`screens: ${this.assignments.map((a) => `${a.id}=${a.glassLayout ? `layout ${a.glassLayout}` : a.glass ?? '-'}/${a.steam ?? '-'}`).join(' ')}`);
     for (const [a, m] of Object.entries(this.perAircraft)) log.info(`  ${a}: ${Object.entries(m).map(([sid, o]) => `${sid}=${o.kind} ${o.id}`).join(' ')}`);
     this.last = ''; // the editor needs the new choices even if no screen changes now

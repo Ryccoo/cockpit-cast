@@ -102,7 +102,7 @@ Per language:
 
 | Part | Style |
 |---|---|
-| Host (`host/`, Node.js, ES modules) | No build step, no TypeScript. Node's standard library first; a new npm dependency needs a good reason. `async`/`await`; never block the event loop with long sync work while streaming. |
+| Host (`host/`, Node.js, ES modules) | No build step, no TypeScript. Node's standard library first; a new npm dependency needs a good reason. `async`/`await`; never block the event loop with long sync work while streaming. Files with what people saved are read and written with `files.mjs`: another program can have them open, and nothing may be lost then. |
 | Window (`host/public/`) | Plain HTML, CSS and JavaScript, no framework or bundler. Escape everything inserted as HTML (`esc`). Pages from other computers are read-only: local-only APIs answer 403 to them. |
 | Hook (`hook/`) | Runs inside the sim's instrument pages: small, no dependencies, must never break an instrument. |
 | C++ (`capture/`, `injector/`, `tray/`, `screens/`) | C++20, Win32 and D3D directly, RAII for handles. capture.dll runs inside the sim: never block the render thread, never crash on unexpected input, fail closed (stop capturing). |

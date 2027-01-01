@@ -108,6 +108,22 @@ test('a page button turns the screen it is on, for every device that shows it, a
   h.later(); a.turn('');
   assert.equal(told, 3, 'nothing changed: nothing is told, so nothing is drawn again');
 });
+test('the window is told that the screens are saved only when they are', async (t) => {
+  const h = await make(t), e = h.device({ client: 'editor' }), types = (screens) => e.say({ type: 'setScreens', screens }).map((m) => m.type);
+  assert.deepEqual(types([{ id: '1', name: 'New', steam: 'two' }]), ['screensSaved']);
+  t.mock.method(fs, 'writeFileSync', () => { throw new Error('ENOSPC'); });
+  assert.deepEqual(types([{ id: '1', name: 'Newer', steam: 'two' }]), ['error']);
+  assert.equal(h.screens.list()[0].name, 'New');
+});
+test('a window that is older than this host and was told the default screens: its first list is refused', async (t) => {
+  const h = await make(t), old = h.device({ client: 'editor' }), now = h.device({ client: 'editor' });
+  const save = (e, more) => e.say({ type: 'setScreens', screens: [{ id: '1', name: 'New', steam: 'two' }], ...more }).map((m) => m.type)[0];
+  h.screens.held = true;
+  h.s.broadcastScreens(h.screens.list());
+  h.screens.held = false;
+  assert.deepEqual([save(old), save(old)], ['error', 'screensSaved']);
+  assert.deepEqual([save(now, { held: true }), save(now, { held: false })], ['error', 'screensSaved'], 'this version says it');
+});
 test('page buttons work where cockpit controls are not allowed; those stay refused, also in one press with a page', async (t) => {
   const h = await make(t), a = h.device({ screen: '1' });
   h.control.allowed = false;

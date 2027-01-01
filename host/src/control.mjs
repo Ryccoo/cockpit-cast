@@ -20,9 +20,9 @@
 // Kept in %LOCALAPPDATA%\CockpitCast\control.json: { enabled, allowAll, devices: { <deviceId>: { name, allowed } } }
 
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
 import path from 'node:path';
 import '../public/cockpit-events.js';
+import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 import { NOT_READY } from './simValues.mjs';
 
@@ -60,7 +60,6 @@ export class Control extends EventEmitter {
     this.hook = hook;
     this.cockpit = cockpit;
     this.apMode = apMode;
-    this.file = dataDir ? path.join(dataDir, 'control.json') : null;
     this.enabled = false;
     this.allowAll = false; // devices never allowed or stopped one by one may press
     this.devices = {};
@@ -68,35 +67,24 @@ export class Control extends EventEmitter {
     this.holding = new Map(); // connection -> Map(its id for a control held down -> { ups: the events that let go, aircraft })
     this.owed = []; // [{ event, aircraft, until }]: events that let go and could not reach the sim yet
     cockpit?.on?.('ready', () => this.payOwed());
-    try {
-      if (this.file && fs.existsSync(this.file)) {
-        const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    this.saved = new SavedFile(dataDir ? path.join(dataDir, 'control.json') : null, {
+      log,
+      take: (j) => {
         this.enabled = j.enabled === true;
         this.allowAll = j.allowAll === true;
         for (const [id, d] of Object.entries(j.devices ?? {})) {
           if (DEVICE_ID.test(id)) this.devices[id] = { name: String(d?.name ?? '').slice(0, 64), allowed: d?.allowed === true };
         }
-      }
-    } catch (e) {
-      log.warn(`cannot read ${this.file} (${e.message}); control stays off`);
-    }
-  }
-
-  save() {
-    if (!this.file) return;
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ enabled: this.enabled, allowAll: this.allowAll, devices: this.devices }, null, 2));
-    } catch (e) {
-      log.warn(`cannot save ${this.file}: ${e.message}`);
-    }
+      },
+      give: () => JSON.stringify({ enabled: this.enabled, allowAll: this.allowAll, devices: this.devices }, null, 2),
+      again: () => { this.dropRefused(); this.emit('change'); },
+    });
   }
 
   setEnabled(on) {
     if (this.enabled === !!on) return;
-    this.enabled = !!on;
+    this.saved.change(() => { this.enabled = !!on; });
     this.dropRefused();
-    this.save();
     log.info(`pressing cockpit controls from CockpitCast screens: ${this.enabled ? 'on' : 'off'}`);
     this.emit('change');
   }
@@ -104,9 +92,8 @@ export class Control extends EventEmitter {
   /// Let every device press, except those stopped one by one in Devices.
   setAllowAll(on) {
     if (this.allowAll === !!on) return;
-    this.allowAll = !!on;
+    this.saved.change(() => { this.allowAll = !!on; });
     this.dropRefused();
-    this.save();
     log.info(`all devices ${this.allowAll ? 'may' : 'may not'} press cockpit controls, unless set one by one`);
     this.emit('change');
   }
@@ -114,9 +101,8 @@ export class Control extends EventEmitter {
   /// Allow or stop a display app's device (by the id the app sends with hello).
   setAllowed(deviceId, name, on) {
     if (!DEVICE_ID.test(deviceId ?? '')) throw new Error('this app is too old to press cockpit controls: update it');
-    this.devices[deviceId] = { name: String(name ?? '').slice(0, 64), allowed: !!on };
+    this.saved.change(() => { this.devices[deviceId] = { name: String(name ?? '').slice(0, 64), allowed: !!on }; });
     this.dropRefused();
-    this.save();
     log.info(`device "${name}" ${on ? 'may' : 'may not'} press cockpit controls`);
     this.emit('change');
   }
@@ -128,10 +114,11 @@ export class Control extends EventEmitter {
     return c.local || (c.kind === 'app' && this.deviceAllowed(c.deviceId));
   }
 
-  /// A device's own choice when it has one, else "Allow all devices". No id (an old app): never.
+  /// A device's own choice when it has one, else "Allow all devices". No id (an old app): never. While the file with these
+  /// choices cannot be read, "all" does not count: this device may be one that people stopped.
   deviceAllowed(deviceId) {
     if (!DEVICE_ID.test(deviceId ?? '')) return false;
-    return this.devices[deviceId]?.allowed ?? this.allowAll;
+    return this.devices[deviceId]?.allowed ?? (this.allowAll && !this.saved.held);
   }
 
   /// What a connection is told: whether its presses would go through, and why not.

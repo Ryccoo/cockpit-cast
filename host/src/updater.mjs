@@ -23,6 +23,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('update');
@@ -46,23 +47,22 @@ export class Updater extends EventEmitter {
     this.state = 'idle'; // idle | available | downloading | installing | error
     this.error = null;
     this.timers = [];
-    this.settingsFile = path.join(cfg.dataDir, 'update-settings.json');
     this.beta = cfg.updateChannel === 'beta';
-    try {
-      const saved = JSON.parse(fs.readFileSync(this.settingsFile, 'utf8'));
-      if (typeof saved.beta === 'boolean' && !process.env.COCKPITCAST_UPDATE_CHANNEL) this.beta = saved.beta;
-    } catch {}
+    this.saved = new SavedFile(path.join(cfg.dataDir, 'update-settings.json'), {
+      log,
+      take: (saved) => { if (typeof saved.beta === 'boolean' && !process.env.COCKPITCAST_UPDATE_CHANNEL) this.beta = saved.beta; },
+      give: () => JSON.stringify({ beta: this.beta }, null, 2) + '\n',
+      again: () => { if (this.timers.length) this.betaChanged(); },
+    });
   }
 
   /// Switch beta versions on or off (saved), and check again straight away.
   setBeta(on) {
-    this.beta = !!on;
-    try {
-      fs.mkdirSync(path.dirname(this.settingsFile), { recursive: true });
-      fs.writeFileSync(this.settingsFile, JSON.stringify({ beta: this.beta }, null, 2) + '\n');
-    } catch (e) {
-      log.warn(`cannot save ${this.settingsFile}: ${e.message}`);
-    }
+    this.saved.change(() => { this.beta = !!on; });
+    return this.betaChanged();
+  }
+
+  betaChanged() {
     log.info(`beta versions ${this.beta ? 'on' : 'off'}`);
     this.release = null;
     if (this.state === 'available') this.set('idle');
