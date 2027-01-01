@@ -16,8 +16,6 @@ test('the bar between two lists follows the mouse, and no list gets too small to
   assert.equal(A.share(360, 240, -60, 90), 0.5, 'and back');
   assert.equal(A.share(300, 300, 1000, 90), 0.85);
   assert.equal(A.share(300, 300, -1000, 90), 0.15);
-  assert.equal(A.share(70, 70, 50, 90), 0.5, 'a window too low for both: equal');
-  assert.equal(A.share(0, 0, 50, 90), 0.5, 'lists that are not shown');
 });
 
 test('a click on one item of a group takes all of it, and nothing else', () => {

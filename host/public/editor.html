@@ -269,7 +269,7 @@
   main > aside:first-child { display: flex; flex-direction: column; overflow: hidden; } main > aside:first-child > * { flex: none; }
   /* The two lists share the height (see "the bar between the two lists"), whatever is in them: nothing jumps when another layout opens. */
   main #layouts, main #items { flex: var(--upper, .5) 1 0; min-height: 90px; overflow: auto; } main #items { flex-grow: calc(1 - var(--upper, .5)); }
-  #listBar { position: relative; height: 13px; margin: 2px -12px -10px; cursor: ns-resize; touch-action: none; } #listBar::before, #listBar::after { content: ''; position: absolute; top: 6px; left: 0; right: 0; height: 1px; background: var(--line); } #listBar::after { top: 4px; left: calc(50% - 18px); right: auto; width: 36px; height: 5px; border-radius: 3px; background: #4a4f57; } #listBar:hover::after, #listBar:active::after { background: var(--accent); }
+  #listBar { position: relative; height: 13px; margin: 2px -12px -10px; cursor: ns-resize; touch-action: none; user-select: none; } #listBar::before, #listBar::after { content: ''; position: absolute; top: 6px; left: 0; right: 0; height: 1px; background: var(--line); } #listBar::after { top: 4px; left: calc(50% - 18px); right: auto; width: 36px; height: 5px; border-radius: 3px; background: #4a4f57; } #listBar:hover::after, #listBar:active::after { background: var(--accent); }
   #layouts .item { flex: none; padding: 6px 10px; } #items .item { flex: none; padding: 3px 8px; font-size: 13px; } #items .item.in { margin-left: 16px; }
   .item > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; } .item.before { box-shadow: 0 -2px 0 var(--accent); } .item.after { box-shadow: 0 2px 0 var(--accent); }
   #btnUndo, #btnRedo { font-size: 18px; line-height: 1; padding: 6px 11px; }
@@ -1264,19 +1264,25 @@ function renderLayouts() {
 }
 /// The bar between the two lists: how they share the height. One setting for all layouts, kept in this browser.
 {
-  const bar = $('listBar'), KEY = 'clEditorLists', column = bar.parentElement;
-  let share = 0.5, from = null;
+  const bar = $('listBar'), KEY = 'clEditorLists', LEAST = 90, column = bar.parentElement; // LEAST: min-height of the lists
+  let share = 0.5, from = null, moved = false;
   const show = (v) => { share = v; column.style.setProperty('--upper', v); };
-  const keep = () => { from = null; try { localStorage.setItem(KEY, share); } catch {} };
+  const keep = () => { try { localStorage.setItem(KEY, share); } catch {} };
   try { const v = Number(localStorage.getItem(KEY)); if (v > 0 && v < 1) show(v); } catch {}
   bar.onpointerdown = (e) => {
-    if (e.button !== 0) return;
+    const upper = $('layouts').offsetHeight, lower = $('items').offsetHeight;
+    moved = false;
+    if (e.button !== 0 || upper + lower <= 2 * LEAST) return; // (a window too low to share: what was set stays)
     bar.setPointerCapture(e.pointerId);
-    from = { y: e.clientY, upper: $('layouts').offsetHeight, lower: $('items').offsetHeight };
+    from = { y: e.clientY, upper, lower };
   };
-  bar.onpointermove = (e) => { if (from && e.clientY !== from.y) show(Arrange.share(from.upper, from.lower, e.clientY - from.y, 90)); };
-  bar.onlostpointercapture = () => { if (from) keep(); };
-  bar.ondblclick = () => { show(0.5); keep(); };
+  bar.onpointermove = (e) => {
+    if (!from || (!moved && e.clientY === from.y)) return;
+    moved = true;
+    show(Arrange.share(from.upper, from.lower, e.clientY - from.y, LEAST));
+  };
+  bar.onlostpointercapture = () => { from = null; if (moved) keep(); };
+  bar.ondblclick = () => { if (!moved) { show(0.5); keep(); } }; // (not after two drags soon after each other)
 }
 /// Clicks on the rows of a list. (Not onclick of the row: what was typed in a field counts when the field loses the focus,
 /// and the list may be made anew then, in the middle of the click.)

@@ -1,6 +1,6 @@
 // Arranging the items of a layout, for the layout editor: groups, what is in front of what, aligning, dividing the
-// layout, guides that a drag snaps to, copy and paste. Only the sums: nothing here draws or knows the page
-// (host/test/arrange.test.mjs).
+// layout, guides that a drag snaps to, copy and paste; and the bar between the two lists beside the layout. Only the
+// sums: nothing here draws or knows the page (host/test/arrange.test.mjs).
 //
 // An item is { id, type, x, y, w, h, options, group? }. The items of a layout are drawn in list order, the last one on
 // top. A group is a name that its items share: screens need not know it, and an older CockpitCast just ignores it.
@@ -12,8 +12,8 @@
 
   /// Two lists, one above the other, share a height: the part of the upper one after the bar between them moved by dy.
   function share(upper, lower, dy, least) {
-    const all = upper + lower, edge = all > 2 * least ? least / all : 0.5;
-    return clamp(all ? (upper + dy) / all : 0.5, edge, 1 - edge);
+    const all = upper + lower;
+    return clamp((upper + dy) / all, least / all, 1 - least / all);
   }
 
   /// The box around these items.
