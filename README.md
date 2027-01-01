@@ -452,7 +452,7 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
   the sim PC can then press at once; a display app or web browser on another device also needs **Allow
   control** in **Devices**, once per device, or **Allow all devices** in Settings (off by default: every
   device may press, also new ones, except those stopped one by one in Devices; a browser whose data is
-  cleared comes back as a new device, so use it only on a home network you trust). Devices lists the connected display apps, with Identify and Pause. Until then its
+  cleared comes back as a new device, so use it only on a home network you trust). Devices lists the connected display apps and web browsers, with Identify and Pause. Until then its
   buttons are greyed out and say why when pressed.
 - **Screens tab.** A table with one row per physical screen (1 to 16): add, remove and name them.
   Each row also says what the screen shows right now and which display app shows it. A client window
@@ -466,7 +466,8 @@ Open the CockpitCast window (the tray icon, or `http://<sim PC>:8800/` in a brow
     normal rules. The loaded aircraft always has a column; *Set up another aircraft* adds any aircraft
     you have flown. Aircraft show their names from the sim (once they have been loaded).
 - **Status** shows what every screen shows right now (live glass displays, layouts), from the saved
-  settings for the loaded aircraft; *Preview* in Screens goes there.
+  settings for the loaded aircraft; *Preview* in Screens goes there. Without a flight, *Demo* shows the layouts
+  for other aircraft as an example.
 
 Airspeed arcs come from the sim (stall speeds, Vne). The sim has no values for Vfe and Vno: these come from
 aircraft profiles in `host/defaults/aircraft.json` and are estimated when an aircraft is not listed. The arcs of other dials
@@ -530,7 +531,7 @@ with nothing to install. In the CockpitCast window, **Screens** shows each scree
 with a **Copy** button, for example `http://192.168.1.54:8800/view?screen=1`. Open it on the device.
 Works on Android, iPhone, iPad, Windows, Mac and Linux.
 
-- `/view` without a screen asks which screen the device shows, and remembers it. Tap the screen
+- `/view` without a screen (the address in **Devices**) asks which screen the device shows, and remembers it. Tap the screen
   with **two fingers** (or right-click it) for *Full screen* and *Choose another screen*. On an iPhone or iPad, *Add to
   Home Screen* opens it full screen.
 - Steam gauges, buttons and knobs are drawn by the browser from the sim data, like in the display app.
@@ -617,7 +618,7 @@ keys. For example:
 
 | Page or API | What |
 |---|---|
-| `http://localhost:8800/` | The CockpitCast window (also from the tray icon): **Status** (sim, hook, capture, display apps, what each screen shows), **Screens**, **Devices** (the connected display apps and web browsers with Identify, Pause and Allow control; the cockpit controls switches), **Layouts**, **Sim add-on** (the hook: folder, Save, Reinstall, installing it by hand), **Help** (fixes for common problems, logs) and **Settings** (version and updates, beta versions, cockpit controls and allow all devices, knobs on screens on this PC, start with Windows). A status bar at the bottom shows the version, CockpitCast, the sim, the hook, capture and display apps in every section. Sections: `/#status`, `/#screens`, `/#devices`, `/#layouts`, `/#addon`, `/#help`, `/#settings` |
+| `http://localhost:8800/` | The CockpitCast window (also from the tray icon): **Status** (sim, hook, capture, connected devices, what each screen shows), **Screens**, **Devices** (the connected display apps and web browsers with Identify, Pause and Allow control; the cockpit controls switches), **Layouts**, **Sim add-on** (the hook: folder, Save, Reinstall, installing it by hand), **Help** (fixes for common problems, logs) and **Settings** (version and updates, beta versions, cockpit controls and allow all devices, knobs on screens on this PC, start with Windows). A status bar at the bottom shows the version, CockpitCast, the sim, the hook, capture and the connected devices in every section. Sections: `/#status`, `/#screens`, `/#devices`, `/#layouts`, `/#addon`, `/#help`, `/#settings` |
 | `http://localhost:8800/api/status` | Full state as JSON (sim PC only) |
 | `POST /api/inject` | Inject capture.dll now (when `autoInject` is off) |
 

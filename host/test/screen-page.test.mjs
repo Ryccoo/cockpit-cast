@@ -9,7 +9,7 @@ const file = (f) => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 
 const SCRIPTS = [...['kit', 'values', 'gauges', 'components', 'touch', 'two-fingers'].map((f) => [f, file(`${f}.js`)]), ['screen', file('screen.html').split('<script>')[1].split('</script>')[0]]];
 
 /// Opens /view on screen 1. say(message): from the host; pass(ms): time goes by, 60 pictures a second.
-function open() {
+function open(more = {}) {
   const w = { now: 1000, calls: 0, looks: 0, sent: [], frames: [], timers: new Map(), byId: new Map(), sockets: [], decoded: [], n: 0 };
   class Target {
     on = {};
@@ -60,6 +60,7 @@ function open() {
     createImageBitmap: () => new Promise((done) => w.decoded.push(done)),
   });
   g.window = g; g.globalThis = g;
+  Object.assign(g, more);
   for (const [name, code] of SCRIPTS) vm.runInContext(code, g, { filename: name });
   w.document = document; w.page = page;
   w.raw = (formula) => vm.runInContext('V', g).raw(formula);
@@ -87,6 +88,20 @@ const BEZEL = [{ id: 'p', type: 'panel', ...at, options: {} }, { id: 'l', type: 
 const LAMP = { id: 'c', type: 'component', ...at, options: { component: 'lamp', def: { width: 10, height: 10, areas: [], parts: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000', bind: { fill: { v: '[L:A]', map: [[0, '#000'], [1, '#fff']] } } }] } } };
 const PLATE = { id: 'f', type: 'component', ...at, options: { component: 'plate', def: { width: 10, height: 10, areas: [], parts: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000' }] } } };
 const DIAL = { id: 'd', type: 'dial', ...at, options: { var: 'rpm', max: 100 } };
+
+test('a screen that waits tells how to open its menu', () => {
+  const w = open(), line = () => w.byId.get('msg').lastChild.textContent;
+  assert.match(line(), /^Waiting for CockpitCast\nMenu: /);
+  w.connect();
+  w.say({ type: 'screens', screens: [{ id: '1', name: 'Left', show: { kind: 'waiting' } }] });
+  assert.equal(line(), 'Waiting for a flight\nMenu: tap with two fingers, or right-click');
+  w.say({ type: 'screens', screens: [{ id: '1', name: 'Left', show: { kind: 'layout', id: 'gone' } }] });
+  assert.match(line(), /^Layout gone not found\nMenu: /);
+  w.say({ type: 'paused', paused: true });
+  assert.match(line(), /^Paused in CockpitCast on the sim PC\nMenu: /);
+  const local = open({ chrome: { webview: { postMessage() {}, addEventListener() {} } } });
+  assert.equal(local.byId.get('msg').lastChild.textContent, 'Waiting for CockpitCast', 'a screen on this PC has a menu of its own');
+});
 
 test('a screen where nothing changes sends no command to any canvas, and hardly looks at its pieces', () => {
   const w = open();

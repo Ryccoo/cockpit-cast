@@ -84,7 +84,7 @@
 
     <section id="window">
       <h2>The CockpitCast window</h2>
-      <p>Open it from the tray icon (click it, or right-click > <span class="ui">Open CockpitCast</span>), or start CockpitCast from the Start menu. The status bar at the bottom always shows the version, the sim, the add-on, the capture and the display apps.</p>
+      <p>Open it from the tray icon (click it, or right-click > <span class="ui">Open CockpitCast</span>), or start CockpitCast from the Start menu. The status bar at the bottom always shows the version, the sim, the add-on, the capture and the connected devices.</p>
       <figure><img src="images/window-status.png" alt="The Status section: the loaded aircraft, the add-on, capture, display apps and screens on this PC, and what each screen shows" width="1400" height="880" loading="lazy"><figcaption><b>Status</b>: the flight, the four steps to your screens (click one for its section), and what each screen shows right now.</figcaption></figure>
       <ul>
         <li><b>Status</b>: what is going on, and anything that needs fixing.</li>
@@ -152,15 +152,15 @@
       </ol>
       <div class="tip"><b>Raspberry Pi without a desktop</b> (Raspberry Pi OS Lite; tested on a Pi 2): no app settings needed. On the Pi, paste <code style="word-break:break-all">curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3</code>, with your screen's number instead of 3. It installs everything, starts the app at every power-on and plays the displays as hardware video. Paste it again to update. <a href="https://github.com/Ryccoo/cockpit-cast#raspberry-pi-without-a-desktop-flutter-pi">All options</a>.</div>
       <p><b>A small or slow box</b> (a Raspberry Pi, an old mini PC)? <span class="ui">Steam gauge smoothness</span> in the display app's Settings (under <span class="ui">Other</span>) sets how often moving gauges redraw: <i>Smooth</i> (60 a second), <i>Balanced</i> (30) or <i>Low power</i> (15).</p>
-      <p>The first time, allow CockpitCast through the Windows firewall on <b>private</b> networks on the sim PC. <span class="ui">Devices</span> in the CockpitCast window lists the connected display apps; <span class="ui">Identify</span> shows an app's name on its screen.</p>
+      <p>The first time, allow CockpitCast through the Windows firewall on <b>private</b> networks on the sim PC. <span class="ui">Devices</span> in the CockpitCast window lists the connected display apps and web browsers; <span class="ui">Identify</span> shows an app's name on its screen.</p>
     </section>
 
     <section id="browser">
       <h2>In a web browser</h2>
       <p class="sub">A phone, tablet or laptop on your network shows a screen in its browser, with nothing to install.</p>
       <ol>
-        <li>In the CockpitCast window, open <span class="ui">Screens</span>. Under each screen is its address, for example <code>http://192.168.1.54:8800/view?screen=1</code>, with <span class="ui">Copy</span>.</li>
-        <li>Open the address on the device. Without <code>?screen=</code>, it asks which screen to show and remembers it.</li>
+        <li>In the CockpitCast window, open <span class="ui">Devices</span>: it shows the address for your devices, for example <code>http://192.168.1.54:8800/view</code>.</li>
+        <li>Open the address on the device. It asks which screen to show and remembers it. (<span class="ui">Screens</span> has an address for each screen, with <span class="ui">Copy</span>: that one does not ask.)</li>
         <li>Tap the screen with <b>two fingers</b> (or right-click it) for <i>Full screen</i> or <i>Choose another screen</i>. On an iPhone or iPad, <i>Add to Home Screen</i> opens it full screen.</li>
       </ol>
       <p>Works on Android, iPhone, iPad, Windows, Mac and Linux. Glass displays play as live video, steam gauges are drawn by the browser. The browser is listed in <span class="ui">Devices</span> like a display app, so its buttons and knobs can press cockpit controls once allowed. Keep the device's screen on in its own settings: a browser does not let the page keep it awake.</p>
