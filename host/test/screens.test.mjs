@@ -238,8 +238,10 @@ test('a list that was made from the default screens is refused also after screen
   const { sc, mine, onDisk, unlock } = inUse(t), list = [{ id: 'a', name: 'New', steam: 'six' }];
   unlock();
   t.mock.timers.tick(1000);
+  const told = [];
+  sc.on('change', (l) => told.push(l.map((s) => s.id).join()));
   assert.throws(() => sc.setAssignments(list, {}, true), /look at what is there/);
-  assert.equal(onDisk(), mine);
+  assert.deepEqual([onDisk(), told], [mine, ['a,b,c']], 'and the window that sent it gets what is there');
   const other = inUse(t);
   other.unlock();
   other.sc.setAssignments(list, {}, false); // from before CockpitCast started again

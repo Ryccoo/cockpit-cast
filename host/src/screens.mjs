@@ -249,11 +249,13 @@ export class Screens extends EventEmitter {
     if (this.held) {
       this.load(1);
       if (this.held) throw new Error(`another program is using ${path.basename(this.file)}, so nothing can be saved: close it and try again`);
-      this.update();
       onDefaults ??= true;
     }
-    // (It would take the place of people's own.)
-    if (onDefaults) throw new Error('your screens could not be read before, and now they can: look at what is there, then do it again');
+    if (onDefaults) { // it would take the place of people's own: the window gets those
+      this.last = '';
+      this.update();
+      throw new Error('your screens could not be read before, and now they can: look at what is there, then do it again');
+    }
     const aircraft = cleanPerAircraft(perAircraft === undefined ? this.perAircraft : perAircraft, next);
     // Only what is written counts.
     replaceFile(this.file, JSON.stringify({ screens: next.map(({ id, name, glass, glassLayout, steam, local }) => ({ id, name, glass, glassLayout, steam, local })), aircraft }, null, 2), { tries: 2 });

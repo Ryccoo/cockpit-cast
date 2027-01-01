@@ -1784,7 +1784,7 @@ $('btnHookReinstall').onclick = async () => {
 const TABS = ['status', 'screens', 'devices', 'layouts', 'components', 'addon', 'help', 'settings'];
 function setTab(tab) {
   if (!TABS.includes(tab)) tab = 'status';
-  if (document.body.dataset.tab !== tab) { showErr(''); Designer.note(''); screensSay = ''; } // what was said belongs to the section it was said in
+  if (document.body.dataset.tab !== tab) { showErr(''); Designer.note(''); if (document.body.dataset.tab === 'screens') screensSay = ''; } // what was said belongs to the section it was said in
   document.body.dataset.tab = tab;
   closeInsert(); // a link in it may lead to another section
   for (const b of document.querySelectorAll('#side .nav')) b.classList.toggle('on', b.dataset.tab === tab);
