@@ -102,6 +102,14 @@ function renderSide() {
   $('navSettingsDot').className = 'navdot ' + (u?.available ? 'ok' : '');
 }
 
+/// What the cockpit has, in words. glass: names of the displays that are captured now, cs: the state of the capture.
+/// (The screens know whether it is a glass cockpit: one with steam gauges has displays too, a GPS or a tablet.)
+function flightText(glass, cs) {
+  const captured = glass.length ? `${glass.join(', ')} captured` : '', is = (mode) => screens.some((s) => s.mode === mode);
+  const kind = is('steam') ? 'Steam gauges are drawn from the sim\'s data' : is('glass') && (captured || cs === 'ok') ? 'Glass cockpit' : '';
+  return [kind, captured].filter(Boolean).join(' \u00b7 ') || 'Getting the displays ready\u2026';
+}
+
 // ---- Status section: the flight on top, then the way to the screens (hook, capture, apps, this PC) ----
 function renderStatusPage() {
   const s = shell.status?.sim;
@@ -111,7 +119,7 @@ function renderStatusPage() {
     : !s?.connected ? ['idle', 'MSFS', 'Not running', 'Start MSFS and load a flight: the screens follow by themselves.', 'waiting']
     : !s.inFlight ? ['idle', 'MSFS', 'In the menu', 'Load a flight: the screens follow by themselves.', 'menu']
     : [s.paused ? 'warn' : 'ok', s.paused ? 'Paused' : 'In flight', aircraftTitle() || 'Unknown aircraft',
-      glass.length ? `Glass cockpit \u00b7 ${glass.join(', ')} captured` : cs === 'ok' ? 'Steam gauges are drawn from the sim\'s data' : 'Getting the displays ready\u2026', s.paused ? 'paused' : 'live'];
+      flightText(glass, cs), s.paused ? 'paused' : 'live'];
   $('hero').className = 'hero ' + hero[0];
   $('heroK').textContent = hero[1];
   $('heroT').textContent = hero[2];

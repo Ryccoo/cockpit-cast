@@ -11,6 +11,7 @@ import { PROTOCOL_VERSION, encodeClientVideo } from './protocol.mjs';
 import { SIMVARS, SIMVAR_KEYS } from './simvars.mjs';
 import { ValueHub } from './valueHub.mjs';
 import { DEVICE_ID } from './control.mjs';
+import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('clients');
@@ -30,11 +31,13 @@ const PAGES = { '/': 'editor.html', '/monitor.html': 'editor.html', '/editor': '
 export class ClientServer {
   constructor({ port, hub, getStatus, getDetail = () => ({}), onWanted = () => {}, onDataWanted = () => {}, onInstallUpdate = null, onSetUpdateBeta = null, onCheckUpdate = null, onSetLocalScreens = null, video = null, webrtc = null, control = null, efb = null, layouts = null, components = null, simValues = null, screens = null, catalog = null, maxDataHz = 60, version, dataDir = null }) {
     // Paused apps (by device and window): they get nothing, so nothing is captured for them. Kept on disk.
-    this.pausedFile = dataDir ? path.join(dataDir, 'paused-apps.json') : null;
     this.paused = new Set();
-    try {
-      if (this.pausedFile && fs.existsSync(this.pausedFile)) this.paused = new Set(JSON.parse(fs.readFileSync(this.pausedFile, 'utf8')).paused ?? []);
-    } catch {}
+    this.savedPaused = new SavedFile(dataDir ? path.join(dataDir, 'paused-apps.json') : null, {
+      log,
+      take: (saved) => { this.paused = new Set(saved.paused ?? []); },
+      give: () => JSON.stringify({ paused: [...this.paused] }, null, 2),
+      again: () => { for (const c of this.clients) if (c.kind === 'app' && this.paused.has(c.key)) this.setPaused(c, true, false); },
+    });
     this.appsTimer = setInterval(() => this.sendApps(), 2000);
     // Every 30 s: a connection that did not answer the last ping is gone (a device that slept or left
     // the network without closing it) and is dropped.
@@ -586,8 +589,9 @@ export class ClientServer {
       case 'setScreens':
         try {
           this.screens?.setAssignments(msg.screens, msg.aircraft);
+          this.send(c, { type: 'screensSaved' });
         } catch (e) {
-          this.send(c, { type: 'error', message: `screens not saved: ${e.message}` });
+          this.send(c, { type: 'error', message: `Screens not saved: ${e.message}` });
         }
         break;
       default:
@@ -617,25 +621,11 @@ export class ClientServer {
   setPaused(c, on, remember) {
     if (c.paused === on) return;
     c.paused = on;
-    if (remember && c.key) {
-      if (on) this.paused.add(c.key);
-      else this.paused.delete(c.key);
-      this.savePaused();
-    }
+    if (remember && c.key) this.savedPaused.change(() => (on ? this.paused.add(c.key) : this.paused.delete(c.key)));
     log.info(`client #${c.id}${c.name ? ` "${c.name}"` : ''}${c.window ? ` ${c.window}` : ''} ${on ? 'paused' : 'resumed'}`);
     this.send(c, { type: 'paused', paused: on });
     this.wantedChanged(); // (resumed: the picture comes at the next look at the display; the one kept here can be an old one)
     this.dataWantedChanged();
-  }
-
-  savePaused() {
-    if (!this.pausedFile) return;
-    try {
-      fs.mkdirSync(path.dirname(this.pausedFile), { recursive: true });
-      fs.writeFileSync(this.pausedFile, JSON.stringify({ paused: [...this.paused] }, null, 2));
-    } catch (e) {
-      log.warn(`cannot save ${this.pausedFile}: ${e.message}`);
-    }
   }
 
   /// Connected display apps, one row per app window (not the CockpitCast window). An app's settings page

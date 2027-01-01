@@ -19,8 +19,8 @@
 // Emits 'change' when displays are added, changed or removed.
 
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
 import path from 'node:path';
+import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('displays');
@@ -32,18 +32,20 @@ const PANEL = /^[a-z0-9_-]{1,40}$/; // a cockpit panel's name, lower case ("vcoc
 export class DisplayRegistry extends EventEmitter {
   constructor({ builtIn, dataDir }) {
     super();
-    this.file = path.join(dataDir, 'displays.json');
     this.builtIn = builtIn.map((d) => ({ primary: true, ...d, tags: d.tags.map((t) => t.toLowerCase()), builtIn: true }));
     this.learned = [];
     this.aircraft = null; // the loaded aircraft (setAircraft): which panel holds which copy
-    try {
-      if (fs.existsSync(this.file)) {
-        const saved = JSON.parse(fs.readFileSync(this.file, 'utf8')).displays;
-        if (Array.isArray(saved)) this.learned = saved.filter(validLearned);
-      }
-    } catch (e) {
-      log.warn(`cannot read ${this.file}: ${e.message}`);
-    }
+    this.saved = new SavedFile(path.join(dataDir, 'displays.json'), {
+      log,
+      // (With those learned while the file was in use, unless it has them.)
+      take: ({ displays }) => {
+        if (!Array.isArray(displays)) return;
+        const mine = displays.filter(validLearned);
+        this.learned = [...mine, ...this.learned.filter((d) => !mine.some((m) => m.id === d.id || m.tags.some((t) => d.tags.includes(t))))];
+      },
+      give: () => JSON.stringify({ displays: this.learned }, null, 2),
+      again: () => this.emit('change'),
+    });
     log.info(`${this.builtIn.length} built-in and ${this.learned.length} learned displays`);
   }
 
@@ -238,14 +240,7 @@ export class DisplayRegistry extends EventEmitter {
     for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
   }
 
-  save() {
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ displays: this.learned }, null, 2));
-    } catch (e) {
-      log.warn(`cannot save ${this.file}: ${e.message}`);
-    }
-  }
+  save() { this.saved.save(); }
 }
 
 /// PFD/MFD-like instruments: what makes a cockpit a glass cockpit.

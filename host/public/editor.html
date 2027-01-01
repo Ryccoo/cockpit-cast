@@ -486,6 +486,7 @@
       <b>Glass cockpits</b> show the display or layout that you choose here (<i>Automatic</i>: their own displays in order, PFD first). A layout shows in every cockpit that has one of its displays.
       <b>Other aircraft</b> show their layout.
       <b>An aircraft column</b> overrides that while the aircraft is loaded. The loaded aircraft always has a column.</div>
+    <p class="bad" id="scSay" role="alert" hidden></p>
     <div class="scwrap"><table class="sctable" id="scTable"></table></div>
     <details class="doc dispbox" id="dispBox">
       <summary>Glass displays in this cockpit <span id="diagInstAc" class="sub" style="font-weight:400"></span></summary>
@@ -1064,8 +1065,12 @@ function connect() {
       const names = () => JSON.stringify([knownAircraft, aircraftNames]), before = names();
       screens = m.screens;
       if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; localKnobs = m.localKnobs || null; webBase = m.webBase || null; }
-      if (!screensDirty) { screensDraft = null; aircraftDraft = null; }
-      renderScreens();
+      // (A draft made from the default screens would take the place of people's own, which can be read again now.)
+      const was = screensHeld, dropped = screensDirty && draftHeld && !m.held;
+      screensHeld = !!m.held;
+      if (!screensDirty || dropped) { screensDraft = null; aircraftDraft = null; screensDirty = false; }
+      if (dropped) screensSay = 'Your own screens are here again. What you changed meanwhile was on the default screens, and it is not saved.';
+      renderScreens(was !== screensHeld);
       renderLayouts();
       if (previewShown()) renderPreview();
       if (document.body.dataset.tab === 'layouts' && names() !== before) Designer.afterTyping(renderProps); // they stand in the settings of an item
@@ -1094,7 +1099,8 @@ function connect() {
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
-    else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); renderLayouts(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
+    else if (m.type === 'screensSaved') onScreensSaved();
+    else if (m.type === 'error') { if (screensSent) { screensSent = false; screensSay = m.message; renderScreensToolbar(); } if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); renderLayouts(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
     else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(m.id === putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); if (m.id === putThere) putThere = null; }
     else if (m.type === 'layoutsRestored') onRestored(m);
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
@@ -1394,6 +1400,10 @@ function armButton(btn, armedText, action) {
 // (a glass display or a layout for glass cockpits, a layout otherwise), then one per aircraft with its own choices: a
 // screen can show one layout or one glass display whenever that aircraft is loaded.
 let screensDraft = null, screensDirty = false;
+let screensSent = false;     // the draft went to the host, which has not answered yet
+let screensHeld = false;     // the host cannot read people's own screens now: these are the default ones, and it saves nothing
+let draftHeld = false;       // the draft was made from those
+let screensSay = '';         // why something was not saved
 let perAircraft = {}, aircraftDraft = null, knownAircraft = [], loadedAircraft = null, aircraftNames = {};
 let localMonitors = [];      // monitors of this PC, for "On this PC" (the host's local screen viewer)
 let localState = 'none';     // all local screens: 'none' (none set up), 'on' or 'off'
@@ -1436,6 +1446,7 @@ function defaultText(d) {
 // force: redraw even while a field in the table has the focus (our own handlers). Updates from the host
 // then only refresh the status lines, so typing a name or an open list is not interrupted.
 function renderScreens(force) {
+  if (!screensDraft) draftHeld = screensHeld;
   if (!screensDraft) screensDraft = screens.map((s) => ({ id: s.id, name: s.name, glass: s.glass, glassLayout: s.glassLayout ?? null, steam: s.steam, local: s.local ? { ...s.local } : null }));
   if (!aircraftDraft) aircraftDraft = clone(perAircraft);
   renderScreensToolbar();
@@ -1594,6 +1605,9 @@ function renderScreensToolbar() {
   $('btnScreens').disabled = !screensDirty;
   $('btnScreensRevert').disabled = !screensDirty;
   $('screensDirty').textContent = screensDirty ? 'Unsaved changes' : '';
+  const say = screensSay || (screensHeld ? 'Another program is using the file with your screens, so these are the default ones. Yours come back as soon as CockpitCast can read the file. Until then, nothing can be saved here.' : '');
+  if ($('scSay').textContent !== say) $('scSay').textContent = say;
+  $('scSay').hidden = !say;
   document.querySelector('#side [data-tab=screens]').textContent = screensDirty ? 'Screens *' : 'Screens';
   const cols = new Set(screenColumns());
   const rest = knownAircraft.filter((a) => !cols.has(a)).sort((x, y) => acName(x).localeCompare(acName(y)));
@@ -1607,7 +1621,7 @@ $('addAircraft').onchange = () => { const a = $('addAircraft').value; if (a && !
 
 // What a screen shows in the preview: the chosen aircraft's own choice, else its layout.
 
-function screensChanged() { screensDirty = true; renderScreensToolbar(); refreshPreview(); }
+function screensChanged() { screensDirty = true; screensSent = false; screensSay = ''; renderScreensToolbar(); refreshPreview(); }
 $('btnAddScreen').onclick = () => {
   let n = 1;
   while (screensDraft.some((s) => s.id === String(n))) n++;
@@ -1615,7 +1629,7 @@ $('btnAddScreen').onclick = () => {
   screensChanged();
   renderScreens(true);
 };
-$('btnScreensRevert').onclick = () => { screensDraft = null; aircraftDraft = null; screensDirty = false; renderScreens(true); refreshPreview(); };
+$('btnScreensRevert').onclick = () => { screensDraft = null; aircraftDraft = null; screensDirty = false; screensSay = ''; renderScreens(true); refreshPreview(); };
 $('btnScreens').onclick = () => {
   // Choices for removed screens go too.
   const ids = new Set(screensDraft.map((s) => s.id));
@@ -1624,11 +1638,17 @@ $('btnScreens').onclick = () => {
     if (!Object.keys(m).length) delete aircraftDraft[a];
   }
   send({ type: 'setScreens', screens: screensDraft.map((s) => ({ ...s, name: s.name || `Screen ${s.id}` })), aircraft: aircraftDraft || perAircraft });
-  screensDirty = false;
-  renderScreensToolbar();
+  screensSent = true;
+};
+function onScreensSaved() {
+  if (!screensSent) return; // (changed again since)
+  screensSent = screensDirty = false;
+  screensDraft = aircraftDraft = null;
+  screensSay = '';
+  renderScreens();
   $('screensMsg').textContent = 'Saved. Screens update straight away.';
   setTimeout(() => ($('screensMsg').textContent = ''), 3000);
-};
+}
 
 // ---- sim add-on tab: the Community hook (host/src/hookSetup.mjs; local-only API) ----
 // hookResult: the last reinstall's message and output. It stays until the next click (status refreshes

@@ -27,6 +27,16 @@ test('Status without a flight: the demo shows the layout for other aircraft as a
   assert.deepEqual(shown([waits], { draft: { ...six, name: 'Changed' }, currentId: 'six' }), ['Changed (example)']);
 });
 
+test('Status in flight: a cockpit with steam gauges is not called a glass cockpit, also when displays in it are captured', () => {
+  const text = (mode, glass, cs = 'ok') => taken('shell.js', 'flightText')({ screens: mode ? [{ id: '1', mode }] : [] })(glass, cs);
+  assert.equal(text('glass', ['PFD', 'MFD']), 'Glass cockpit \u00b7 PFD, MFD captured');
+  assert.equal(text('steam', ['AS5 1', 'GTN750']), 'Steam gauges are drawn from the sim\'s data \u00b7 AS5 1, GTN750 captured');
+  assert.equal(text('steam', []), 'Steam gauges are drawn from the sim\'s data');
+  for (const mode of ['waiting', null]) assert.equal(text(mode, ['GTN750']), 'GTN750 captured', 'not decided yet');
+  assert.equal(text('glass', []), 'Glass cockpit', 'no screen shows a display of it');
+  for (const mode of ['waiting', 'glass']) assert.equal(text(mode, [], 'warn'), 'Getting the displays ready\u2026');
+});
+
 test('the library of components: people\'s own groups first, each group as a whole', () => {
   const c = (id, group) => ({ id, name: id, group }), lib = [c('toggle', 'Switches'), c('lamp', 'Lights'), c('pump', 'Cessna'), c('dimmer', 'Cessna'), c('mine', 'Switches'), c('first')];
   const readyMade = { toggle: 'same', lamp: 'same', dimmer: 'changed', gone: 'deleted' }, groups = taken('designer.js', 'groups')({ lib, readyMade });

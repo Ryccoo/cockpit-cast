@@ -115,7 +115,7 @@ test('another size of apps while the pop-out is being sized: it gets that one ne
 test('settings from before the size of apps, or changed by hand: small', (t) => {
   const { efb, make } = setup(t);
   for (const text of ['{"popOut":true}', '{"popOut":true,"apps":"giant"}', '{"popOut":true,"apps":["large"]}']) {
-    fs.writeFileSync(efb.file, text);
+    fs.writeFileSync(efb.saved.file, text);
     assert.deepEqual(make().status(), { popOut: true, apps: 'small' }, text);
   }
 });

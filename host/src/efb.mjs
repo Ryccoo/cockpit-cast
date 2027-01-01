@@ -8,8 +8,8 @@
 // The settings are kept in %LOCALAPPDATA%\CockpitCast\efb.json: { popOut, apps }
 
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
 import path from 'node:path';
+import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('efb');
@@ -27,18 +27,17 @@ export class Efb extends EventEmitter {
   constructor({ dataDir, hook, sim, captureConfig, windowTool, devices = () => [] }) {
     super();
     Object.assign(this, { hook, sim, captureConfig, windowTool, devices });
-    this.file = dataDir ? path.join(dataDir, 'efb.json') : null;
     this.popOut = false;
     this.apps = 'small';
-    try {
-      if (this.file && fs.existsSync(this.file)) {
-        const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    this.saved = new SavedFile(dataDir ? path.join(dataDir, 'efb.json') : null, {
+      log,
+      take: (saved) => {
         this.popOut = saved.popOut === true;
         if (known(saved.apps)) this.apps = saved.apps;
-      }
-    } catch (e) {
-      log.warn(`cannot read ${this.file} (${e.message}); the EFB is not popped out`);
-    }
+      },
+      give: () => JSON.stringify({ popOut: this.popOut, apps: this.apps }),
+      again: () => this.changed(),
+    });
     this.shown = false;
     this.ids = []; // the EFB displays shown (kept while shown is)
     this.state = { external: false, popped: false, w: 0, h: 0 }; // from the hook
@@ -59,7 +58,7 @@ export class Efb extends EventEmitter {
 
   setPopOut(on) {
     if (this.popOut === !!on) return;
-    this.popOut = !!on;
+    this.saved.change(() => { this.popOut = !!on; });
     log.info(`pop out the EFB automatically: ${this.popOut ? 'on' : 'off'}`);
     this.changed();
   }
@@ -67,20 +66,12 @@ export class Efb extends EventEmitter {
   /// How large apps look: small, medium or large. A pop-out of ours that is open changes at once.
   setApps(size) {
     if (this.apps === size || !known(size)) return;
-    this.apps = size;
+    this.saved.change(() => { this.apps = size; });
     log.info(`apps on the EFB: ${size}`);
     this.changed();
   }
 
   changed() {
-    if (this.file) {
-      try {
-        fs.mkdirSync(path.dirname(this.file), { recursive: true });
-        fs.writeFileSync(this.file, JSON.stringify({ popOut: this.popOut, apps: this.apps }));
-      } catch (e) {
-        log.warn(`cannot save ${this.file}: ${e.message}`);
-      }
-    }
     this.emit('change');
     this.send();
     this.window();

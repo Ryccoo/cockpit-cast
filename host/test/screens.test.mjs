@@ -207,6 +207,74 @@ test('setAssignments: checks ids, saves, and is read back', (t) => {
   assert.deepEqual(again.list().map((s) => s.id), ['a']);
 });
 
+// A screens.json with a choice for one aircraft, that another program has open until unlock().
+function inUse(t) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-screens-')), file = path.join(dataDir, 'screens.json'), read = fs.readFileSync;
+  const mine = JSON.stringify({ screens: [{ id: 'a', name: 'Mine', steam: 'six' }, { id: 'b', name: 'Too', steam: 'six' }, { id: 'c', name: 'Three', steam: 'six' }], aircraft: { test_c172: { a: { kind: 'layout', id: 'x' } } } });
+  fs.writeFileSync(file, mine);
+  let locked = true;
+  t.mock.method(fs, 'readFileSync', (f, ...a) => { if (f === file && locked) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return read(f, ...a); });
+  const sc = new Screens({ cfg: { dataDir, screens: TWO, steamAfterSec: 30, screenMode: 'auto' }, sim: new FakeSim(), hook: new FakeHook(), registry: new FakeRegistry(REGISTRY) });
+  t.after(() => { sc.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  return { sc, dataDir, mine, onDisk: () => read(file, 'utf8'), unlock: () => { locked = false; } };
+}
+const ids = (sc) => sc.list().map((s) => s.id);
+
+test('a screens.json that another program has open is never written over', (t) => {
+  const { sc, dataDir, mine, onDisk, unlock } = inUse(t), change = () => sc.setAssignments([{ id: 'a', name: 'New', steam: 'six' }]);
+  assert.deepEqual([ids(sc), sc.extra().held], [['1', '2'], true], 'the default screens meanwhile');
+  assert.throws(change, /another program is using screens\.json/);
+  assert.equal(onDisk(), mine);
+  unlock();
+  assert.throws(change, /look at what is there/); // made on the default screens: refused once
+  assert.deepEqual([ids(sc), sc.extra().held, onDisk()], [['a', 'b', 'c'], false, mine]);
+  change();
+  assert.deepEqual([ids(sc), JSON.parse(onDisk()).screens[0].name], [['a'], 'New']);
+  assert.deepEqual(fs.readdirSync(dataDir).filter((f) => f.startsWith('screens')), ['screens.json'], 'nothing had to be set aside');
+});
+
+test('people see their own screens as soon as screens.json can be read', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { sc, unlock } = inUse(t), told = [];
+  sc.on('change', (list) => told.push(list.map((s) => s.id).join()));
+  t.mock.timers.tick(3000);
+  assert.deepEqual(told, [], 'nothing new while it is in use');
+  unlock();
+  t.mock.timers.tick(3000);
+  assert.deepEqual(told, ['a,b,c'], 'told once');
+  assert.deepEqual(sc.perAircraft, { test_c172: { a: { kind: 'layout', id: 'x' } } });
+});
+
+test('a damaged screens.json is kept under another name; one that cannot be set aside is not written over', (t) => {
+  for (const text of ['{"screens": [', 'null', JSON.stringify({ screens: [{ id: 'bad id!' }] })]) {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-screens-')), file = path.join(dataDir, 'screens.json');
+    fs.writeFileSync(file, text);
+    const open = () => { const sc = new Screens({ cfg: { dataDir, screens: TWO, steamAfterSec: 30, screenMode: 'auto' }, sim: new FakeSim(), hook: new FakeHook(), registry: new FakeRegistry(REGISTRY) }); sc.close(); return sc; };
+    t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+    const stuck = t.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+    assert.throws(() => open().setAssignments([{ id: 'a' }]), /nothing can be saved/);
+    assert.equal(fs.readFileSync(file, 'utf8'), text);
+    stuck.mock.restore();
+    const sc = open();
+    assert.deepEqual([ids(sc), sc.extra().held], [['1', '2'], false]);
+    sc.setAssignments([{ id: 'a' }]);
+    const kept = fs.readdirSync(dataDir).filter((f) => f.startsWith('screens.unreadable-'));
+    assert.deepEqual(kept.map((f) => fs.readFileSync(path.join(dataDir, f), 'utf8')), [text]);
+  }
+});
+
+test('screens that could not be written do not count, and the file stays whole', (t) => {
+  const { sc, dataDir } = make(t, { screens: TWO, saved: { screens: TWO } }), file = path.join(dataDir, 'screens.json'), before = fs.readFileSync(file, 'utf8');
+  const write = fs.writeFileSync;
+  const full = t.mock.method(fs, 'writeFileSync', (f, text, ...a) => { write(f, String(text).slice(0, 9), ...a); throw new Error('ENOSPC'); });
+  assert.throws(() => sc.setAssignments([{ id: 'a' }], {}), /ENOSPC/);
+  assert.deepEqual([ids(sc), fs.readFileSync(file, 'utf8')], [['1', '2'], before]);
+  full.mock.restore();
+  t.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+  assert.throws(() => sc.setAssignments([{ id: 'a' }], {}), /screens\.json cannot be written/);
+  assert.deepEqual([ids(sc), fs.readFileSync(file, 'utf8')], [['1', '2'], before]);
+});
+
 test('where a layout is used: for all aircraft, for glass cockpits, and for one aircraft', (t) => {
   const screens = [{ id: '1', steam: 'six' }, { id: '2', glassLayout: 'bezel', steam: 'six' }];
   const aircraft = { tbm930: { 1: { kind: 'layout', id: 'bezel' }, 2: { kind: 'layout', id: 'bezel' } }, c172: { 1: { kind: 'layout', id: 'bezel' }, 2: { kind: 'display', id: 'six' } } };
