@@ -10,6 +10,14 @@ const ids = (list) => list.map((g) => g.id).join(' ');
 const box = ({ x, y, w, h }) => [x, y, w, h];
 const by = (list, id) => list.find((g) => g.id === id);
 
+test('the bar between two lists follows the mouse, and no list gets too small to use', () => {
+  assert.equal(A.share(300, 300, 0, 90), 0.5);
+  assert.equal(A.share(300, 300, 60, 90), 0.6);
+  assert.equal(A.share(360, 240, -60, 90), 0.5, 'and back');
+  assert.equal(A.share(300, 300, 1000, 90), 0.85);
+  assert.equal(A.share(300, 300, -1000, 90), 0.15);
+});
+
 test('a click on one item of a group takes all of it, and nothing else', () => {
   const list = [item('a', 0, 0, 10, 10, { group: 'Engine' }), item('b'), item('c', 0, 0, 10, 10, { group: 'Engine' }), item('d', 0, 0, 10, 10, { group: 'Radios' })];
   assert.deepEqual(A.whole(list, ['a']), ['a', 'c']);
