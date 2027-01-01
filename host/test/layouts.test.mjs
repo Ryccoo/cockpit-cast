@@ -15,6 +15,42 @@ function scratch(t) {
 const layout = (gauges) => ({ id: 'test', name: 'Test', width: 1200, height: 800, gauges });
 const button = (options) => ({ id: 'b1', type: 'button', x: 0, y: 0, w: 120, h: 60, options });
 
+test('the ready-made layouts come back as they came; one that was changed or renamed stays as a copy', (t) => {
+  const dir = scratch(t), store = new LayoutStore(dir), first = store.list().map((l) => l.id), came = structuredClone(store.defaults()), ready = (id) => came.find((l) => l.id === id);
+  assert.deepEqual(store.restoreAll(), { ids: [], copies: [] }, 'nothing to do');
+  const six = store.save({ ...ready('six-pack'), gauges: [] }), radios = store.save({ ...ready('engine-radios'), name: 'My C206 panel' });
+  store.save(layout([]));
+  store.delete('g1000-mfd-bezel');
+  assert.deepEqual(store.restoreAll(), { ids: ['six-pack', 'engine-radios', 'g1000-mfd-bezel'], copies: [{ of: 'six-pack', name: 'Six-pack (yours)' }, { of: 'engine-radios', name: 'My C206 panel' }] });
+  const now = new LayoutStore(dir).list(), at = (id) => now.find((l) => l.id === id);
+  for (const id of first) assert.deepEqual(at(id), store.validate(ready(id)), id);
+  assert.deepEqual(at('six-pack-2'), { ...six, id: 'six-pack-2', name: 'Six-pack (yours)' });
+  assert.deepEqual(at('engine-radios-2'), { ...radios, id: 'engine-radios-2' });
+  assert.ok(at('test'));
+  assert.deepEqual(store.restoreAll(), { ids: [], copies: [] }, 'no more copies the next time');
+  store.save({ ...ready('six-pack'), gauges: [] });
+  assert.deepEqual(store.restoreAll().copies, [{ of: 'six-pack', name: 'Six-pack (yours 2)' }], 'changed again: a name of its own');
+});
+
+test('a ready-made layout that is saved as it came does not count as changed, and later versions of it still come', (t) => {
+  const dir = scratch(t), store = new LayoutStore(dir), bezel = store.defaults().find((l) => l.id === 'g1000-pfd-bezel');
+  assert.notEqual(JSON.stringify(store.save(bezel)), JSON.stringify(bezel), 'saved with its settings in another order');
+  assert.equal(store.readyMade()['g1000-pfd-bezel'], 'same');
+  const radios = structuredClone(store.defaults().find((l) => l.id === 'engine-radios')), dial = radios.gauges.find((g) => Object.keys(g.options ?? {}).length > 1);
+  dial.options = Object.fromEntries(Object.entries(dial.options).reverse());
+  store.save(radios);
+  assert.equal(store.readyMade()['engine-radios'], 'same');
+  const [was] = store.layouts.filter((l) => l.id === 'six-pack'), newer = { ...was, later: 'a setting of a newer version' };
+  store.layouts = store.layouts.map((l) => (l === was ? newer : l));
+  assert.equal(store.readyMade()['six-pack'], 'changed', 'this version cannot know what it is, so it is kept');
+  store.layouts = store.layouts.map((l) => (l === newer ? was : l));
+  store.defaultsSeen = { ...store.defaultsSeen, 'six-pack': null, 'g1000-pfd-bezel': null }; // as older versions wrote it
+  assert.deepEqual(store.restoreAll(), { ids: [], copies: [] });
+  const again = new LayoutStore(dir), seen = new LayoutStore(scratch(t)).defaultsSeen;
+  assert.deepEqual(again.defaultsSeen, seen);
+  assert.equal(JSON.stringify(again.list().find((l) => l.id === bezel.id)), JSON.stringify(bezel));
+});
+
 test('a button keeps its label, event and round flag; anything else is dropped', (t) => {
   const store = new LayoutStore(scratch(t));
   const saved = store.save(layout([button({ label: 'SOFT 1', event: 'AS1000_PFD_SOFTKEYS_1', round: true, script: 'x' })]));
@@ -158,7 +194,7 @@ test('a file that another program has open is never written over, and is read as
   t.mock.method(fs, 'readFileSync', (f, ...a) => { if (f === file && locked) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return read(f, ...a); });
   const store = new LayoutStore(dir);
   assert.ok(store.list().length, 'the defaults meanwhile');
-  for (const change of [() => store.save(layout([])), () => store.delete('six-pack'), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /another program is using layouts\.json/);
+  for (const change of [() => store.save(layout([])), () => store.delete('six-pack'), () => store.restore(['six-pack'])]) assert.throws(change, /another program is using layouts\.json/);
   assert.equal(read(file, 'utf8'), mine);
   locked = false;
   assert.throws(() => store.save(layout([])), /look at what is there/); // made on the defaults: refused once
@@ -185,7 +221,7 @@ test('what could not be written does not count', (t) => {
   let told = 0;
   store.on('change', () => told++);
   t.mock.method(fs, 'writeFileSync', () => { throw new Error('ENOSPC'); });
-  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /ENOSPC/);
+  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack']), () => store.restoreAll()]) assert.throws(change, /ENOSPC/);
   assert.equal(JSON.stringify(store.list()), saved);
   assert.deepEqual(store.defaultsSeen, seen);
   assert.equal(told, 0);

@@ -104,6 +104,43 @@ test('a switch held on a screen that disappears comes back', async () => {
   b.ws.close();
 });
 
+test('a layout that a screen uses is not deleted; putting the ready-made ones back keeps your own', async () => {
+  const s = await screen(), now = async () => { const x = await screen(), { layouts } = await x.next('layouts'); x.ws.close(); return layouts; };
+  const mine = { id: 'mine', name: 'My panel', width: 500, height: 500, gauges: [] }, screens = [{ id: '1', name: 'One', steam: 'six-pack' }, { id: '2', name: 'Two', steam: 'engine-radios' }];
+  await s.next('layouts'); // as it was
+  s.send({ type: 'saveLayout', layout: mine });
+  s.send({ type: 'setScreens', screens, aircraft: { asobo_tbm930: { 2: { kind: 'layout', id: 'mine' } } } });
+  await s.next('screens', (m) => m.perAircraft?.asobo_tbm930);
+  s.send({ type: 'deleteLayout', id: 'mine' });
+  assert.match((await s.next('error')).message, /^"My panel" is on screen 2 \(asobo_tbm930\): /);
+  s.send({ type: 'deleteLayout', id: 'six-pack' });
+  assert.match((await s.next('error')).message, /is on screen 1: /);
+  // A ready-made one changed, another one deleted: both come back as they came, and the changed one stays too.
+  s.send({ type: 'saveLayout', layout: { id: 'six-pack', name: 'Changed', width: 500, height: 500, gauges: [] } });
+  s.send({ type: 'deleteLayout', id: 'g1000-mfd-bezel' });
+  await s.next('layouts', (m) => !m.layouts.some((l) => l.id === 'g1000-mfd-bezel'));
+  s.send({ type: 'restoreLayouts' });
+  const back = await s.next('layoutsRestored');
+  assert.deepEqual([back.ids, back.copies], [['six-pack', 'g1000-mfd-bezel'], [{ of: 'six-pack', name: 'Changed' }]]);
+  const names = Object.fromEntries((await now()).map((l) => [l.id, l.name]));
+  assert.deepEqual([names['six-pack'], names['six-pack-2'], names.mine, 'g1000-mfd-bezel' in names], ['Six-pack', 'Changed', 'My panel', true]);
+  // No screen has it any more.
+  s.send({ type: 'setScreens', screens, aircraft: {} });
+  s.send({ type: 'deleteLayout', id: 'mine' });
+  for (let n = 0; (await now()).some((l) => l.id === 'mine'); n++) assert.ok(n < 50, 'deleted');
+  s.ws.close();
+});
+
+test('the list of devices says which screen each one shows', async () => {
+  const web = await screen('app'), app = await screen('app'), s = await screen();
+  web.send({ type: 'hello', client: 'iPad', device: 'iPad', window: 'browser', shows: 'Left panel', screen: '2', platform: 'web', protocol: 1 });
+  app.send({ type: 'hello', client: 'Pi', device: 'Pi', window: 'Window 1', shows: 'screen 1: PFD', protocol: 1 }); // an older one
+  s.send({ type: 'subscribeApps' });
+  const { list } = await s.next('apps', (m) => ['iPad', 'Pi'].every((n) => m.list.some((a) => a.name === n)));
+  assert.deepEqual(['iPad', 'Pi'].map((n) => list.find((a) => a.name === n).screen), ['2', '1']);
+  for (const x of [web, app, s]) x.ws.close();
+});
+
 test('a component: saved, placed, changed; every screen gets it at once; one in use is not deleted', async () => {
   const s = await screen(), other = await screen();
   s.send({ type: 'subscribeComponents' });

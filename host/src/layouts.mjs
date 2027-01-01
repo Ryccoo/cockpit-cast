@@ -222,9 +222,11 @@ export class LayoutStore extends EventEmitter {
     log.info(`deleted ${this.what} ${id}`);
   }
 
-  /// What came with CockpitCast, by id: 'same' as it came, 'changed' or 'deleted' here.
+  /// What came with CockpitCast, by id: 'same' as it came (also when it was saved with its settings in another order),
+  /// 'changed' or 'deleted' here.
   readyMade() {
-    return Object.fromEntries(this.defaults().map((d) => { const l = this.layouts.find((x) => x.id === d.id); return [d.id, !l ? 'deleted' : fingerprint(l) === fingerprint(d) ? 'same' : 'changed']; }));
+    const ordered = (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v), text = (l) => JSON.stringify(l, ordered);
+    return Object.fromEntries(this.defaults().map((d) => { const l = this.layouts.find((x) => x.id === d.id); return [d.id, !l ? 'deleted' : fingerprint(l) === fingerprint(d) || text(l) === text(this.validate(d)) ? 'same' : 'changed']; }));
   }
 
   /// Puts these back as they came.
@@ -232,6 +234,24 @@ export class LayoutStore extends EventEmitter {
     this.ready();
     const all = this.defaults().filter((x) => ids.includes(x.id));
     this.persist(withThese(this.layouts, all), { ...this.defaultsSeen, ...seenNow(all) });
+    log.info(`${all.length} ready-made ${this.what}(s) put back as they came`);
+  }
+
+  /// All that came with CockpitCast is as it came again. One that was changed here stays too, as a copy. (What goes to
+  /// it by its id, a screen or a page button, gets the ready-made one.)
+  /// Returns { ids: that were put back, copies: [{ of: id, name }] }.
+  restoreAll() {
+    this.ready();
+    const here = this.readyMade(), all = this.defaults(), ids = all.map((d) => d.id).filter((id) => here[id] !== 'same');
+    const changed = all.filter((d) => here[d.id] === 'changed'), copies = changed.map((d) => {
+      const l = this.layouts.find((x) => x.id === d.id);
+      let { name } = l;
+      if (name === d.name) for (let n = 1; this.layouts.some((x) => x.name === name); n++) name = `${d.name} (yours${n > 1 ? ` ${n}` : ''})`;
+      return { ...l, id: this.freeId(l.id), name };
+    });
+    this.persist(withThese(this.layouts, [...all, ...copies]), { ...this.defaultsSeen, ...seenNow(all) });
+    log.info(`${ids.length} ready-made ${this.what}(s) put back as they came, ${copies.length} changed one(s) kept as a copy`);
+    return { ids, copies: copies.map(({ name }, i) => ({ of: changed[i].id, name })) };
   }
 
   /// This id, or the first free one after it: my-panel, my-panel-2, ...
@@ -240,13 +260,6 @@ export class LayoutStore extends EventEmitter {
     let free = id;
     for (let n = 2; taken.has(free) || this.layouts.some((l) => l.id === free); n++) free = `${id.slice(0, 58)}-${n}`;
     return free;
-  }
-
-  resetDefaults() {
-    this.ready();
-    const all = this.defaults();
-    this.persist(all, seenNow(all));
-    log.info(`${this.what}s reset to defaults`);
   }
 }
 
