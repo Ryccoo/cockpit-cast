@@ -377,7 +377,7 @@
     </div>
     <details class="more"><summary>More</summary>
     <div class="row"><button id="btnImport" title="Take in a layout or component somebody gave you">Import…</button><button id="btnExport" title="A file with this layout and its components and pictures, to give to other people">Export</button><button id="btnSort" title="Sort the layouts by name. To put them in your own order, drag them.">Sort A–Z</button></div>
-    <div class="row"><button id="btnRestore" class="danger" title="Puts the layouts that came with CockpitCast back as they came, also deleted ones. Your own layouts stay. One of these that you changed stays as a copy; a screen that shows it gets the ready-made one.">Restore ready-made ones</button></div>
+    <div class="row"><button id="btnRestore" class="danger" title="Puts the layouts that came with CockpitCast back as they came, also deleted ones. Your own layouts stay. A ready-made one that you changed stays as a copy; a screen that shows it gets the ready-made one.">Restore ready-made ones</button></div>
     </details>
     <div class="hint" style="margin-top:8px">Which screen shows which layout: <a href="#screens" data-go="screens" style="color:inherit">Screens</a>.</div>
     <div id="listBar" title="Drag it to give one of the two lists more room. Double-click: both the same."></div>
@@ -1159,7 +1159,7 @@ function onLayoutSaved(id) {
 function onRestored({ ids, copies }) {
   const names = (list) => list.map((n) => `"${n}"`).join(', '), on = [...new Set(copies.flatMap((c) => usesOf(c.of).map((u) => u.id)))].sort();
   showErr([ids.length ? `As they came with CockpitCast: ${names(ids.map((id) => layouts.find((l) => l.id === id)?.name ?? id))}.` : 'The ready-made layouts are as they came already.',
-    copies.length ? `What you changed is kept as ${names(copies.map((c) => c.name))}.` : '', on.length ? `Screen ${on.join(', ')} has the ready-made one now: to have yours there, choose it in Screens.` : '', dirty || kept.size ? 'A layout with a * has changes that are not saved: Revert drops them.' : ''].filter(Boolean).join(' '), true);
+    copies.length ? `What you changed is kept as ${names(copies.map((c) => c.name))}. Screens and page buttons that had it go to the ready-made one now${on.length ? ` (screen ${on.join(', ')})` : ''}: to have yours there, choose it again.` : '', dirty || kept.size ? 'A layout with a * has changes that are not saved: Revert drops them.' : ''].filter(Boolean).join(' '), true);
 }
 /// What was asked for was refused, or its answer is lost: the changes are still here.
 function noAnswer() {

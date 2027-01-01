@@ -225,8 +225,8 @@ export class LayoutStore extends EventEmitter {
   /// What came with CockpitCast, by id: 'same' as it came (also when it was saved with its settings in another order),
   /// 'changed' or 'deleted' here.
   readyMade() {
-    const text = (l) => { try { return JSON.stringify(this.validate(l)); } catch { return null; } };
-    return Object.fromEntries(this.defaults().map((d) => { const l = this.layouts.find((x) => x.id === d.id); return [d.id, !l ? 'deleted' : fingerprint(l) === fingerprint(d) || text(l) === text(d) ? 'same' : 'changed']; }));
+    const ordered = (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v), text = (l) => JSON.stringify(l, ordered);
+    return Object.fromEntries(this.defaults().map((d) => { const l = this.layouts.find((x) => x.id === d.id); return [d.id, !l ? 'deleted' : fingerprint(l) === fingerprint(d) || text(l) === text(this.validate(d)) ? 'same' : 'changed']; }));
   }
 
   /// Puts these back as they came.

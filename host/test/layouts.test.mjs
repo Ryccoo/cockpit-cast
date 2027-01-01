@@ -36,6 +36,14 @@ test('a ready-made layout that is saved as it came does not count as changed, an
   const dir = scratch(t), store = new LayoutStore(dir), bezel = store.defaults().find((l) => l.id === 'g1000-pfd-bezel');
   assert.notEqual(JSON.stringify(store.save(bezel)), JSON.stringify(bezel), 'saved with its settings in another order');
   assert.equal(store.readyMade()['g1000-pfd-bezel'], 'same');
+  const radios = structuredClone(store.defaults().find((l) => l.id === 'engine-radios')), dial = radios.gauges.find((g) => Object.keys(g.options ?? {}).length > 1);
+  dial.options = Object.fromEntries(Object.entries(dial.options).reverse());
+  store.save(radios);
+  assert.equal(store.readyMade()['engine-radios'], 'same');
+  const [was] = store.layouts.filter((l) => l.id === 'six-pack'), newer = { ...was, later: 'a setting of a newer version' };
+  store.layouts = store.layouts.map((l) => (l === was ? newer : l));
+  assert.equal(store.readyMade()['six-pack'], 'changed', 'this version cannot know what it is, so it is kept');
+  store.layouts = store.layouts.map((l) => (l === newer ? was : l));
   store.defaultsSeen = { ...store.defaultsSeen, 'six-pack': null, 'g1000-pfd-bezel': null }; // as older versions wrote it
   assert.deepEqual(store.restoreAll(), { ids: [], copies: [] });
   const again = new LayoutStore(dir), seen = new LayoutStore(scratch(t)).defaultsSeen;
