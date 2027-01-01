@@ -215,20 +215,20 @@ export class DisplayRegistry extends EventEmitter {
 
   /// Change a learned display: { name, primary }.
   update(id, { name, primary } = {}) {
-    const d = this.learned.find((x) => x.id === id);
-    if (!d) throw new Error(`no learned display '${id}'`);
-    if (name !== undefined) d.name = String(name ?? '').trim().slice(0, 40) || d.name;
-    if (primary !== undefined) d.primary = primary === true;
-    this.save();
+    const find = () => this.learned.find((x) => x.id === id);
+    if (!find()) throw new Error(`no learned display '${id}'`);
+    this.saved.change(() => {
+      const d = find();
+      if (d && name !== undefined) d.name = String(name ?? '').trim().slice(0, 40) || d.name;
+      if (d && primary !== undefined) d.primary = primary === true;
+    });
     this.emit('change');
-    return d;
+    return find();
   }
 
   forget(id) {
-    const before = this.learned.length;
-    this.learned = this.learned.filter((x) => x.id !== id);
-    if (this.learned.length === before) throw new Error(`no learned display '${id}'`);
-    this.save();
+    if (!this.learned.some((x) => x.id === id)) throw new Error(`no learned display '${id}'`);
+    this.saved.change(() => { this.learned = this.learned.filter((x) => x.id !== id); });
     log.info(`display '${id}' forgotten`);
     this.emit('change');
   }

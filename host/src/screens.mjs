@@ -240,7 +240,8 @@ export class Screens extends EventEmitter {
   /// Replace the screen list (from the editor): any number of screens, each with an id (what a client
   /// is started with: --screen <id>), a name, a glass display (or a layout for glass cockpits) and a steam layout. Saved to disk.
   /// perAircraft (optional; left out = keep): { aircraft: { screen id: { kind: 'layout' | 'display', id } } }.
-  setAssignments(list, perAircraft) {
+  /// onDefaults: this list was made from the default screens, while people's own could not be read (left out: not known).
+  setAssignments(list, perAircraft, onDefaults) {
     if (!Array.isArray(list) || list.length < 1 || list.length > 16) throw new Error('need 1 to 16 screens');
     const next = list.map(cleanScreen);
     const ids = new Set(next.map((s) => s.id));
@@ -249,12 +250,13 @@ export class Screens extends EventEmitter {
       this.load(1);
       if (this.held) throw new Error(`another program is using ${path.basename(this.file)}, so nothing can be saved: close it and try again`);
       this.update();
-      // This list was made from the default screens: it would take the place of people's own.
-      throw new Error('your screens could not be read before, and now they can: look at what is there, then do it again');
+      onDefaults ??= true;
     }
+    // (It would take the place of people's own.)
+    if (onDefaults) throw new Error('your screens could not be read before, and now they can: look at what is there, then do it again');
     const aircraft = cleanPerAircraft(perAircraft === undefined ? this.perAircraft : perAircraft, next);
     // Only what is written counts.
-    replaceFile(this.file, JSON.stringify({ screens: next.map(({ id, name, glass, glassLayout, steam, local }) => ({ id, name, glass, glassLayout, steam, local })), aircraft }, null, 2));
+    replaceFile(this.file, JSON.stringify({ screens: next.map(({ id, name, glass, glassLayout, steam, local }) => ({ id, name, glass, glassLayout, steam, local })), aircraft }, null, 2), { tries: 2 });
     Object.assign(this, { assignments: next, perAircraft: aircraft });
     log.info(`screens: ${this.assignments.map((a) => `${a.id}=${a.glassLayout ? `layout ${a.glassLayout}` : a.glass ?? '-'}/${a.steam ?? '-'}`).join(' ')}`);
     for (const [a, m] of Object.entries(this.perAircraft)) log.info(`  ${a}: ${Object.entries(m).map(([sid, o]) => `${sid}=${o.kind} ${o.id}`).join(' ')}`);

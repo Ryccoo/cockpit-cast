@@ -233,6 +233,19 @@ test('a screens.json that another program has open is never written over', (t) =
   assert.deepEqual(fs.readdirSync(dataDir).filter((f) => f.startsWith('screens')), ['screens.json'], 'nothing had to be set aside');
 });
 
+test('a list that was made from the default screens is refused also after screens.json can be read; one of their own is not', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { sc, mine, onDisk, unlock } = inUse(t), list = [{ id: 'a', name: 'New', steam: 'six' }];
+  unlock();
+  t.mock.timers.tick(1000);
+  assert.throws(() => sc.setAssignments(list, {}, true), /look at what is there/);
+  assert.equal(onDisk(), mine);
+  const other = inUse(t);
+  other.unlock();
+  other.sc.setAssignments(list, {}, false); // from before CockpitCast started again
+  assert.deepEqual(ids(other.sc), ['a']);
+});
+
 test('people see their own screens as soon as screens.json can be read', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { sc, unlock } = inUse(t), told = [];

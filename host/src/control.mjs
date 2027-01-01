@@ -67,7 +67,6 @@ export class Control extends EventEmitter {
     this.holding = new Map(); // connection -> Map(its id for a control held down -> { ups: the events that let go, aircraft })
     this.owed = []; // [{ event, aircraft, until }]: events that let go and could not reach the sim yet
     cockpit?.on?.('ready', () => this.payOwed());
-    // (Control stays off as long as the file cannot be read.)
     this.saved = new SavedFile(dataDir ? path.join(dataDir, 'control.json') : null, {
       log,
       take: (j) => {
@@ -115,10 +114,11 @@ export class Control extends EventEmitter {
     return c.local || (c.kind === 'app' && this.deviceAllowed(c.deviceId));
   }
 
-  /// A device's own choice when it has one, else "Allow all devices". No id (an old app): never.
+  /// A device's own choice when it has one, else "Allow all devices". No id (an old app): never. While the file with these
+  /// choices cannot be read, "all" does not count: this device may be one that people stopped.
   deviceAllowed(deviceId) {
     if (!DEVICE_ID.test(deviceId ?? '')) return false;
-    return this.devices[deviceId]?.allowed ?? this.allowAll;
+    return this.devices[deviceId]?.allowed ?? (this.allowAll && !this.saved.held);
   }
 
   /// What a connection is told: whether its presses would go through, and why not.

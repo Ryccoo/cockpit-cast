@@ -44,6 +44,10 @@ export function replaceFile(file, text, { tries = 5, flush = true } = {}) {
   }
 }
 
+const waiting = new Set(); // those that could not be written yet
+/// CockpitCast quits: the last chance for what people changed while a file was in use.
+export const finishSaving = () => { for (const s of [...waiting]) s.settle(3); };
+
 /// A small file with the settings of one part of the host, or with what it learned. While it is in use, the part goes on
 /// with what it has, and the file is read or written as soon as that ends.
 export class SavedFile {
@@ -51,11 +55,12 @@ export class SavedFile {
   constructor(file, { log, take, give, again = () => {} }) {
     Object.assign(this, { file, log, take, give, again });
     this.changes = []; // made while the file is held
-    this.due = false; // there is something to write
     this.wait = 500;
     this.held = !!file && this.read(3);
     if (this.held) this.later();
   }
+
+  get due() { return waiting.has(this); }
 
   read(tries) { return readSaved(this.file, this.take, { log: this.log, what: 'the usual settings', tries, again: this.held }); }
 
@@ -66,16 +71,17 @@ export class SavedFile {
     this.save();
   }
 
-  save() {
+  save(tries = 1) { // (also during a flight: it does not wait)
     if (!this.file) return;
-    if (this.held) return void (this.due = true);
+    if (this.held) return void waiting.add(this);
     try {
-      replaceFile(this.file, this.give(), { tries: 1, flush: false }); // (also during a flight: it never waits)
-      this.due = false;
+      replaceFile(this.file, this.give(), { tries, flush: false });
+      waiting.delete(this);
     } catch (e) {
-      if (!this.due) this.log.warn(`cannot save ${this.file}: ${e.message}`);
-      this.due = IN_USE.includes(e.cause?.code);
-      if (this.due) this.later();
+      const inUse = IN_USE.includes(e.cause?.code);
+      if (!this.due || !inUse) this.log.warn(`cannot save ${this.file}: ${e.message}`);
+      if (inUse) waiting.add(this); else waiting.delete(this);
+      if (inUse) this.later();
     }
   }
 
@@ -86,13 +92,18 @@ export class SavedFile {
     this.timer = setTimeout(() => {
       this.timer = null;
       const was = this.held;
-      if (was) this.held = this.read(1);
-      if (this.held) return this.later();
-      for (const f of this.changes.splice(0)) f();
-      if (this.due) this.save();
-      if (!this.due) this.wait = 500;
-      if (was) this.again();
+      this.settle(1);
+      if (was && !this.held) this.again();
     }, this.wait);
     this.timer.unref?.();
+  }
+
+  /// Reads the file if it is held, and writes what waits.
+  settle(tries) {
+    if (this.held) this.held = this.read(tries);
+    if (this.held) return this.later();
+    for (const f of this.changes.splice(0)) f();
+    if (this.due) this.save(tries);
+    if (!this.due) this.wait = 500;
   }
 }

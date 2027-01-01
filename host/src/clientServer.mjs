@@ -268,6 +268,7 @@ export class ClientServer {
     this.send(c, { type: 'status', ...this.getStatus() });
     if (this.layouts) this.send(c, this.layoutsMessage());
     if (this.screens) this.send(c, { type: 'screens', screens: this.screens.list(), ...this.screens.extra() });
+    c.sawDefaults = this.screens?.held; // (a window that is older than this host does not say what its list was made from)
 
     c.heardAt = Date.now();
     ws.on('pong', () => {
@@ -588,11 +589,12 @@ export class ClientServer {
         break;
       case 'setScreens':
         try {
-          this.screens?.setAssignments(msg.screens, msg.aircraft);
+          this.screens?.setAssignments(msg.screens, msg.aircraft, msg.held ?? (c.sawDefaults || undefined));
           this.send(c, { type: 'screensSaved' });
         } catch (e) {
           this.send(c, { type: 'error', message: `Screens not saved: ${e.message}` });
         }
+        c.sawDefaults = this.screens?.held;
         break;
       default:
         this.send(c, { type: 'error', message: `unknown message type '${eventName(msg.type)}'` });
@@ -880,6 +882,7 @@ export class ClientServer {
   }
 
   broadcastScreens(screens) {
+    if (this.screens?.held) for (const c of this.clients) c.sawDefaults = true;
     this.broadcast({ type: 'screens', screens, ...(this.screens?.extra() ?? {}) });
   }
 

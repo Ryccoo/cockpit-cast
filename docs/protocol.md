@@ -206,6 +206,7 @@ Client to host:
 { "type": "setScreens", "screens": [ { "id": "1", "name": "Screen 1", "glass": "pfd", "steam": "six-pack" } ],
   "aircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } } }   // aircraft: optional, left out = keep
   // a screen can have "glassLayout": "my-g1000", a layout for glass cockpits, instead of "glass"
+  // "held": true: this list was made from screens that came with "held": true; it is refused, people's own count
 { "type": "setLocalScreens", "on": true, "onTop": true,
   "knobs": { "holdSeconds": 5, "dragAnywhere": true, "tapDeselects": true } }   // screens on the sim PC; every field
   // optional. knobs: how knobs behave on them (holdSeconds 3, 5, 10, 30, or 0: until a tap elsewhere). Sim PC only

@@ -16,15 +16,17 @@ const known = new Promise((r) => (now = r)); // the screens as the host has them
 ws.on('message', (d, binary) => {
   if (binary) return;
   const m = JSON.parse(d);
-  if (m.type === 'screens') now({ screens: m.screens, aircraft: m.perAircraft });
+  if (m.type === 'screens') now({ held: m.held, mine: { screens: m.screens, aircraft: m.perAircraft } });
   if (m.type !== 'error') return;
   failed = true;
   console.error(String(d));
 });
 await new Promise((resolve, reject) => ws.on('open', resolve).on('error', reject));
 if (mode === 'on' && !fs.existsSync(KEPT)) {
+  const { held, mine } = await known;
+  if (held) throw new Error('CockpitCast cannot read your screens now (another program is using screens.json) and shows the default ones: try again later');
   const { localScreens } = await (await fetch('http://127.0.0.1:8800/api/status')).json();
-  fs.writeFileSync(KEPT, JSON.stringify({ ...(await known), on: localScreens.enabled === true }));
+  fs.writeFileSync(KEPT, JSON.stringify({ ...mine, on: localScreens.enabled === true }));
 }
 if (!fs.existsSync(KEPT)) throw new Error('nothing to restore');
 const { screens, aircraft, on } = JSON.parse(fs.readFileSync(KEPT, 'utf8'));

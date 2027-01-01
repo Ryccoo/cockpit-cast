@@ -1055,7 +1055,7 @@ function connect() {
     appsSub = false;
     updateAppsSub();
   };
-  ws.onclose = () => { const was = connected; connected = false; appsSub = false; noAnswer(); setConn(was); setTimeout(connect, 2000); };
+  ws.onclose = () => { const was = connected; connected = false; appsSub = false; screensSent = false; noAnswer(); setConn(was); setTimeout(connect, 2000); };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     const m = JSON.parse(ev.data);
@@ -1063,14 +1063,9 @@ function connect() {
     if (m.type === 'layouts') onLayouts(m.layouts);
     else if (m.type === 'screens') {
       const names = () => JSON.stringify([knownAircraft, aircraftNames]), before = names();
-      screens = m.screens;
+      const other = takeScreens(m);
       if ('perAircraft' in m) { perAircraft = m.perAircraft || {}; knownAircraft = m.knownAircraft || []; loadedAircraft = m.aircraft || null; aircraftNames = m.aircraftNames || {}; localMonitors = m.localMonitors || []; localState = m.localState || 'none'; localOnTop = m.localOnTop !== false; localKnobs = m.localKnobs || null; webBase = m.webBase || null; }
-      // (A draft made from the default screens would take the place of people's own, which can be read again now.)
-      const was = screensHeld, dropped = screensDirty && draftHeld && !m.held;
-      screensHeld = !!m.held;
-      if (!screensDirty || dropped) { screensDraft = null; aircraftDraft = null; screensDirty = false; }
-      if (dropped) screensSay = 'Your own screens are here again. What you changed meanwhile was on the default screens, and it is not saved.';
-      renderScreens(was !== screensHeld);
+      renderScreens(other);
       renderLayouts();
       if (previewShown()) renderPreview();
       if (document.body.dataset.tab === 'layouts' && names() !== before) Designer.afterTyping(renderProps); // they stand in the settings of an item
@@ -1100,7 +1095,7 @@ function connect() {
     else if (m.type === 'apps') { apps = m.list || []; if (document.body.dataset.tab === 'screens') updateScreenStatus(); }
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
     else if (m.type === 'screensSaved') onScreensSaved();
-    else if (m.type === 'error') { if (screensSent) { screensSent = false; screensSay = m.message; renderScreensToolbar(); } if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); renderLayouts(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
+    else if (m.type === 'error') { screensRefused(m.message); if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); renderLayouts(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
     else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(m.id === putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); if (m.id === putThere) putThere = null; }
     else if (m.type === 'layoutsRestored') onRestored(m);
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
@@ -1443,12 +1438,35 @@ function defaultText(d) {
   return `${d.glassLayout ? `Glass cockpits: ${lname(d.glassLayout)} (if they have its displays); else ` : d.glass ? `${dname(d.glass)} if the cockpit has it, else ` : 'Glass cockpits: their own displays; else '}${d.steam ? lname(d.steam) : 'nothing'}`;
 }
 
+/// The screens as the host has them now. Returns whether people's own took the place of the default ones, or the other way.
+function takeScreens(m) {
+  const was = screensHeld, dropped = screensDirty && draftHeld && !m.held;
+  screens = m.screens;
+  screensHeld = !!m.held;
+  if (was && !screensHeld) screensSay = '';
+  // (A draft made from the default screens would take the place of people's own.)
+  if (!screensDirty || dropped) { screensDraft = null; aircraftDraft = null; screensDirty = false; }
+  if (dropped) screensSay = 'What you changed is not saved: it was on the default screens. The file with your screens can be read again, and these are the ones that count now.';
+  return was !== screensHeld;
+}
+function startDraft() {
+  if (!screensDraft) {
+    draftHeld = screensHeld;
+    screensDraft = screens.map((s) => ({ id: s.id, name: s.name, glass: s.glass, glassLayout: s.glassLayout ?? null, steam: s.steam, local: s.local ? { ...s.local } : null }));
+  }
+  if (!aircraftDraft) aircraftDraft = clone(perAircraft);
+}
+/// Why something was not saved, or cannot be.
+function screensNote() {
+  if (screensSay || !screensHeld) return screensSay;
+  return draftHeld ? 'Another program is using the file with your screens, so these are the default ones. Yours come back as soon as CockpitCast can read the file. Until then, nothing can be saved here.'
+    : 'Another program is using the file with your screens, so nothing can be saved here now.';
+}
+
 // force: redraw even while a field in the table has the focus (our own handlers). Updates from the host
 // then only refresh the status lines, so typing a name or an open list is not interrupted.
 function renderScreens(force) {
-  if (!screensDraft) draftHeld = screensHeld;
-  if (!screensDraft) screensDraft = screens.map((s) => ({ id: s.id, name: s.name, glass: s.glass, glassLayout: s.glassLayout ?? null, steam: s.steam, local: s.local ? { ...s.local } : null }));
-  if (!aircraftDraft) aircraftDraft = clone(perAircraft);
+  startDraft();
   renderScreensToolbar();
   if (document.body.dataset.tab !== 'screens') return;
   const focus = document.activeElement;
@@ -1605,7 +1623,7 @@ function renderScreensToolbar() {
   $('btnScreens').disabled = !screensDirty;
   $('btnScreensRevert').disabled = !screensDirty;
   $('screensDirty').textContent = screensDirty ? 'Unsaved changes' : '';
-  const say = screensSay || (screensHeld ? 'Another program is using the file with your screens, so these are the default ones. Yours come back as soon as CockpitCast can read the file. Until then, nothing can be saved here.' : '');
+  const say = screensNote();
   if ($('scSay').textContent !== say) $('scSay').textContent = say;
   $('scSay').hidden = !say;
   document.querySelector('#side [data-tab=screens]').textContent = screensDirty ? 'Screens *' : 'Screens';
@@ -1630,16 +1648,24 @@ $('btnAddScreen').onclick = () => {
   renderScreens(true);
 };
 $('btnScreensRevert').onclick = () => { screensDraft = null; aircraftDraft = null; screensDirty = false; screensSay = ''; renderScreens(true); refreshPreview(); };
-$('btnScreens').onclick = () => {
+$('btnScreens').onclick = saveScreens;
+function saveScreens() {
   // Choices for removed screens go too.
   const ids = new Set(screensDraft.map((s) => s.id));
   for (const [a, m] of Object.entries(aircraftDraft || {})) {
     for (const sid of Object.keys(m)) if (!ids.has(sid)) delete m[sid];
     if (!Object.keys(m).length) delete aircraftDraft[a];
   }
-  send({ type: 'setScreens', screens: screensDraft.map((s) => ({ ...s, name: s.name || `Screen ${s.id}` })), aircraft: aircraftDraft || perAircraft });
-  screensSent = true;
-};
+  screensSent = send({ type: 'setScreens', screens: screensDraft.map((s) => ({ ...s, name: s.name || `Screen ${s.id}` })), aircraft: aircraftDraft || perAircraft, held: draftHeld });
+  screensSay = screensSent ? '' : AWAY;
+  renderScreensToolbar();
+}
+function screensRefused(why) {
+  if (!screensSent) return; // (about something else)
+  screensSent = false;
+  screensSay = why;
+  renderScreensToolbar();
+}
 function onScreensSaved() {
   if (!screensSent) return; // (changed again since)
   screensSent = screensDirty = false;
@@ -1758,7 +1784,7 @@ $('btnHookReinstall').onclick = async () => {
 const TABS = ['status', 'screens', 'devices', 'layouts', 'components', 'addon', 'help', 'settings'];
 function setTab(tab) {
   if (!TABS.includes(tab)) tab = 'status';
-  if (document.body.dataset.tab !== tab) { showErr(''); Designer.note(''); } // what was said belongs to the section it was said in
+  if (document.body.dataset.tab !== tab) { showErr(''); Designer.note(''); screensSay = ''; } // what was said belongs to the section it was said in
   document.body.dataset.tab = tab;
   closeInsert(); // a link in it may lead to another section
   for (const b of document.querySelectorAll('#side .nav')) b.classList.toggle('on', b.dataset.tab === tab);

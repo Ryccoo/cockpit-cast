@@ -36,6 +36,7 @@ import { VideoEncoders } from './video.mjs';
 import { WebRtcViewers } from './webrtc.mjs';
 import { Control } from './control.mjs';
 import { Efb } from './efb.mjs';
+import { finishSaving } from './files.mjs';
 import { logToConsole, logToFile, makeLog } from './log.mjs';
 
 const cfg = loadConfig();
@@ -404,6 +405,8 @@ function appsLine({ apps, paused }) {
 async function shutdown() {
   log.info('shutting down');
   control.close(); // while the sim can still be told
+  instruments.close();
+  finishSaving(); // before all that can take long: the tray ends this program after 5 s
   updater.close();
   localScreens.close();
   webrtc.close();
@@ -412,7 +415,6 @@ async function shutdown() {
   await Promise.race([efb.close(), new Promise((r) => setTimeout(r, 3000))]);
   injector.close();
   screens.close();
-  instruments.close();
   catalog.close();
   if (dataSource !== sim) dataSource.close();
   sim.close();

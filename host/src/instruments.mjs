@@ -39,9 +39,13 @@ export class InstrumentLog extends EventEmitter {
       log,
       // (With what was seen while the file was in use.)
       take: (saved) => {
-        const now = this.byAircraft, before = saved.aircraft ?? {};
-        this.byAircraft = { ...before, ...now };
-        for (const a of Object.keys(now)) if (before[a]) this.byAircraft[a] = { ...now[a], firstSeen: before[a].firstSeen, instruments: { ...before[a].instruments, ...now[a].instruments } };
+        const now = this.byAircraft;
+        this.byAircraft = saved.aircraft ?? {};
+        for (const [a, e] of Object.entries(now)) {
+          const was = this.byAircraft[a], known = was?.instruments ?? {}, merged = { ...known };
+          for (const [key, i] of Object.entries(e.instruments)) merged[key] = { ...i, size: i.size ?? known[key]?.size ?? null, firstSeen: known[key]?.firstSeen ?? i.firstSeen };
+          this.byAircraft[a] = { ...e, firstSeen: was?.firstSeen ?? e.firstSeen, instruments: merged };
+        }
       },
       give: () => JSON.stringify({ aircraft: this.byAircraft }, null, 2),
     });
