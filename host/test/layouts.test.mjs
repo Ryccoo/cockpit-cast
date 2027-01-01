@@ -15,6 +15,21 @@ function scratch(t) {
 const layout = (gauges) => ({ id: 'test', name: 'Test', width: 1200, height: 800, gauges });
 const button = (options) => ({ id: 'b1', type: 'button', x: 0, y: 0, w: 120, h: 60, options });
 
+test('the ready-made layouts come back as they came; one that was changed or renamed stays as a copy', (t) => {
+  const dir = scratch(t), store = new LayoutStore(dir), first = store.list().map((l) => l.id), came = structuredClone(store.defaults()), ready = (id) => came.find((l) => l.id === id);
+  assert.deepEqual(store.restoreAll(), { ids: [], copies: [] }, 'nothing to do');
+  const six = store.save({ ...ready('six-pack'), gauges: [] }), radios = store.save({ ...ready('engine-radios'), name: 'My C206 panel' });
+  store.save(layout([]));
+  store.delete('g1000-mfd-bezel');
+  assert.deepEqual(store.restoreAll(), { ids: ['six-pack', 'engine-radios', 'g1000-mfd-bezel'], copies: ['Six-pack (yours)', 'My C206 panel'] });
+  const now = new LayoutStore(dir).list(), at = (id) => now.find((l) => l.id === id);
+  for (const id of first) assert.deepEqual(at(id), store.validate(ready(id)), id);
+  assert.deepEqual(at('six-pack-2'), { ...six, id: 'six-pack-2', name: 'Six-pack (yours)' });
+  assert.deepEqual(at('engine-radios-2'), { ...radios, id: 'engine-radios-2' });
+  assert.ok(at('test'));
+  assert.deepEqual(store.restoreAll(), { ids: [], copies: [] }, 'no more copies the next time');
+});
+
 test('a button keeps its label, event and round flag; anything else is dropped', (t) => {
   const store = new LayoutStore(scratch(t));
   const saved = store.save(layout([button({ label: 'SOFT 1', event: 'AS1000_PFD_SOFTKEYS_1', round: true, script: 'x' })]));

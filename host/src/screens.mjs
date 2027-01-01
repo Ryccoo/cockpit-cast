@@ -235,13 +235,13 @@ export class Screens extends EventEmitter {
     return { aircraft, perAircraft: this.perAircraft, knownAircraft: [...known].sort(), aircraftNames: this.names, localMonitors: this.localMonitors?.() ?? [], localState: this.localState?.() ?? 'none', localOnTop: this.localOnTop?.() ?? true, localKnobs: this.localKnobs?.() ?? null, webBase: webBase(this.cfg.port) };
   }
 
-  /// Where this layout is chosen, in words: 'screen 1', or 'screen 2 (Cessna 172, TBM 930)' when only these aircraft have it there.
+  /// Where this layout is chosen, in words: 'screen 1' for all aircraft, 'screen 2 (Cessna 172, TBM 930)' for these.
   usesOf(layout) {
     const uses = [];
     for (const s of this.assignments) {
       const only = Object.entries(this.perAircraft).filter(([, m]) => m[s.id]?.kind === 'layout' && m[s.id].id === layout).map(([a]) => this.names[a] ?? a);
       if (s.steam === layout || s.glassLayout === layout) uses.push(`screen ${s.id}`);
-      else if (only.length) uses.push(`screen ${s.id} (${only.join(', ')})`);
+      if (only.length) uses.push(`screen ${s.id} (${only.join(', ')})`);
     }
     return uses;
   }

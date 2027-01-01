@@ -209,10 +209,10 @@ test('setAssignments: checks ids, saves, and is read back', (t) => {
 
 test('where a layout is used: for all aircraft, for glass cockpits, and for one aircraft', (t) => {
   const screens = [{ id: '1', steam: 'six' }, { id: '2', glassLayout: 'bezel', steam: 'six' }];
-  const aircraft = { tbm930: { 1: { kind: 'layout', id: 'bezel' }, 2: { kind: 'display', id: 'six' } }, c172: { 1: { kind: 'layout', id: 'bezel' } } };
+  const aircraft = { tbm930: { 1: { kind: 'layout', id: 'bezel' }, 2: { kind: 'layout', id: 'bezel' } }, c172: { 1: { kind: 'layout', id: 'bezel' }, 2: { kind: 'display', id: 'six' } } };
   const { sc } = make(t, { screens, saved: { screens, aircraft }, sim: new FakeSim({ aircraft: 'tbm930', title: 'TBM 930' }) });
   assert.deepEqual(sc.usesOf('six'), ['screen 1', 'screen 2']);
-  assert.deepEqual(sc.usesOf('bezel'), ['screen 1 (TBM 930, c172)', 'screen 2']);
+  assert.deepEqual(sc.usesOf('bezel'), ['screen 1 (TBM 930, c172)', 'screen 2', 'screen 2 (TBM 930)'], 'each place where it must be changed');
   assert.deepEqual(sc.usesOf('other'), []);
 });
 

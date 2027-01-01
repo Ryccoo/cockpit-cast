@@ -377,7 +377,7 @@
     </div>
     <details class="more"><summary>More</summary>
     <div class="row"><button id="btnImport" title="Take in a layout or component somebody gave you">Import…</button><button id="btnExport" title="A file with this layout and its components and pictures, to give to other people">Export</button><button id="btnSort" title="Sort the layouts by name. To put them in your own order, drag them.">Sort A–Z</button></div>
-    <div class="row"><button id="btnRestore" class="danger" title="Puts the layouts that came with CockpitCast back as they came, also deleted ones. Your own layouts stay.">Restore ready-made ones</button></div>
+    <div class="row"><button id="btnRestore" class="danger" title="Puts the layouts that came with CockpitCast back as they came, also deleted ones. Your own layouts stay. One of these that you changed stays as a copy.">Restore ready-made ones</button></div>
     </details>
     <div class="hint" style="margin-top:8px">Which screen shows which layout: <a href="#screens" data-go="screens" style="color:inherit">Screens</a>.</div>
     <div id="listBar" title="Drag it to give one of the two lists more room. Double-click: both the same."></div>
@@ -1081,7 +1081,7 @@ function connect() {
     else if (m.type === 'pressRefused') { if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.note(m.message); }
     else if (m.type === 'error') { if (saving) { sent = null; dirty = changedHere(); } for (const k of kept.values()) if (k.saving) k.sent = null; noAnswer(); if (document.body.dataset.tab !== 'components') showErr(m.message); Designer.onError(m.message); }
     else if (m.type === 'layoutSaved') { onLayoutSaved(m.id); showErr(m.id === putThere && !screens.some((s) => s.steam === putThere || s.glassLayout === putThere) ? 'It is saved. Now choose this layout for a screen, in Screens at the left.' : '', true); if (m.id === putThere) putThere = null; }
-    else if (m.type === 'layoutsRestored') onRestored(m.ids);
+    else if (m.type === 'layoutsRestored') onRestored(m);
     else if (m.type === 'componentSaved') Designer.onSaved(m.id);
   };
 }
@@ -1155,12 +1155,11 @@ function onLayoutSaved(id) {
   renderToolbar();
   renderLayouts();
 }
-/// These are again as they came with CockpitCast: what was not saved of them goes too.
-function onRestored(ids) {
-  for (const id of ids) kept.delete(id);
-  if (ids.includes(currentId)) { dirty = false; loadDraft(); }
-  renderLayouts();
-  showErr('The ready-made layouts are as they came with CockpitCast. Your own layouts did not change.', true);
+/// The ready-made layouts are as they came again. (What was not saved of them stays here, with its star, until Revert.)
+function onRestored({ ids, copies }) {
+  const names = (list) => list.map((n) => `"${n}"`).join(', ');
+  showErr([ids.length ? `As they came with CockpitCast: ${names(ids.map((id) => layouts.find((l) => l.id === id)?.name ?? id))}.` : 'The ready-made layouts are as they came already.',
+    copies.length ? `What you changed is kept as ${names(copies)}.` : '', dirty || kept.size ? 'A layout with a * has changes that are not saved: Revert drops them.' : ''].filter(Boolean).join(' '), true);
 }
 /// What was asked for was refused, or its answer is lost: the changes are still here.
 function noAnswer() {
@@ -1359,7 +1358,7 @@ const disarm = armButton($('btnDel'), 'Delete?', () => {
   if (!stored()) { dirty = false; return onLayouts(layouts); } // deleted already
   if (send({ type: 'deleteLayout', id: draft.id })) leaving = draft.id; else showErr(AWAY);
 });
-armButton($('btnRestore'), 'Lose your changes to them?', () => { if (!send({ type: 'restoreLayouts' })) showErr(AWAY); });
+armButton($('btnRestore'), 'Put them back?', () => { if (!send({ type: 'restoreLayouts' })) showErr(AWAY); });
 
 function armButton(btn, armedText, action) {
   const text = btn.textContent;
@@ -2541,7 +2540,7 @@ function drawProps() {
   } else {
     g.options ||= {};
     const o = settingsOf(g);
-    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Plate', label: 'Text', component: `Component: ${esc(captionOf(g))}` };
+    const heads = { glass: 'Glass display', button: 'Button', knob: 'Knob', panel: 'Plate', label: 'Text', component: `Component: ${esc(Designer.list().find((x) => x.id === o.component)?.name ?? o.component)}` };
     h += `<h2>${heads[g.type] || `Gauge: ${esc(TYPES[g.type] || g.type)}`}</h2>
       ${g.type === 'label' ? `<label class="f">Words <textarea data-o="text" rows="2" maxlength="200" spellcheck="false">${esc(o.text ?? '')}</textarea></label>` : ''}
       <label class="f">Position <span class="row" style="flex-wrap:nowrap"><input data-g="x" type="number" value="${g.x}"><input data-g="y" type="number" value="${g.y}"></span></label>

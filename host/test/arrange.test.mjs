@@ -26,6 +26,8 @@ test('the list calls a component by the name it has on the layout, then by what 
   assert.equal(A.called(toggle, { label: ' ' }), 'Switch');
   assert.equal(A.called({ name: 'Flap lever', fields: [] }, {}), 'Flap lever');
   assert.equal(A.called({ name: 'G430', fields: [{ id: 'keys', name: 'Its keys start with', kind: 'text', value: 'AS430' }] }, {}), 'G430', 'a text that is not a name');
+  const last = [{ id: 'what', name: 'What it works', kind: 'control', value: '' }, { id: 'label', name: 'Words', kind: 'text', value: 'PUMP' }];
+  assert.equal(A.called({ name: 'My switch', fields: last }, {}), 'PUMP \u00b7 My switch', 'the field that follows what it works, wherever it stands');
   assert.equal(A.called({ name: 'Radio', fields: [{ id: 'nr', name: 'Name', kind: 'number', value: 1 }] }, {}), 'Radio');
 });
 

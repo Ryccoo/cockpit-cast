@@ -171,7 +171,7 @@ Client to host:
 { "type": "subscribeData", "maxHz": 60, "vars": ["[GEAR HANDLE POSITION, bool]"] }   // vars: optional, what components show ("Components")
 { "type": "unsubscribeData" }
 { "type": "saveLayout", "layout": { "id": "six-pack", "name": "Six-pack", "width": 1200, "height": 800, "gauges": [ { "id": "asi", "type": "asi", "x": 0, "y": 0, "w": 400, "h": 400, "options": {} } ] } }
-{ "type": "deleteLayout", "id": "my-layout" }   // refused while a screen uses it, also in one aircraft only
+{ "type": "deleteLayout", "id": "my-layout" }   // refused while a screen uses it, also in one aircraft only (a page button to it does not count)
 { "type": "orderLayouts", "ids": ["my-layout", "six-pack"] }   // the order of the list; those not named come after them
 // The items ("gauges") are drawn in this order, the last one on top. "group": "Engine 1" on an item, optional: the editor
 // moves items with the same name as one. Screens do not use it.
@@ -195,7 +195,7 @@ Client to host:
 // these when it sends layouts; "saveLayout" leaves them out.
 // A steam gauge can have other settings in other aircraft (at most 16), each with all its options:
 // { "type": "dial", "options": { "var": "rpm", "max": 3500, "also": [ { "options": { "var": "torque", "max": 120 }, "for": ["asobo_tbm930"] } ] } }
-{ "type": "restoreLayouts" }     // the ready-made ones as they came; people's own stay. Answer: "layoutsRestored" with their "ids"
+{ "type": "restoreLayouts" }     // the ready-made ones as they came; a changed one stays as a copy. Answer: "layoutsRestored" with "ids", and the names of the "copies"
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
 { "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no pictures taken
 { "type": "refreshPictures" }    // take a new picture of each display in the loaded cockpit (while subscribed to the catalog)

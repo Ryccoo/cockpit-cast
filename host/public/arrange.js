@@ -10,9 +10,11 @@
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const LEAST = 10; // the smallest width and height the host takes
 
-  /// What a list calls a component on a layout: the name it has there, which is in its first field, then what it is.
+  /// What a list calls a component on a layout: the name it has there, then what it is. The name is in the text field
+  /// "label", which the editor fills in too, or else in the first field.
   function called({ name, fields = [] }, values = {}) {
-    const [f] = fields, own = f?.kind === 'text' && /^(name|title|label)\b/i.test(f.name) ? String(values[f.id] ?? f.value ?? '').replace(/\s+/g, ' ').trim() : '';
+    const words = fields.find((x) => x.id === 'label' && x.kind === 'text'), f = words ?? fields[0];
+    const own = words || (f?.kind === 'text' && /^(name|title|label)\b/i.test(f.name)) ? String(values[f.id] ?? f.value ?? '').replace(/\s+/g, ' ').trim() : '';
     return own ? `${own} \u00b7 ${name}` : name;
   }
 

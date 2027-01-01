@@ -235,6 +235,17 @@ export class LayoutStore extends EventEmitter {
     log.info(`${all.length} ready-made ${this.what}(s) put back as they came`);
   }
 
+  /// All that came with CockpitCast is as it came again. One that was changed here stays too, as a copy.
+  /// Returns the ids that were put back and the names of the copies.
+  restoreAll() {
+    this.ready();
+    const here = this.readyMade(), all = this.defaults().filter((d) => here[d.id] !== 'same'), ids = all.map((d) => d.id);
+    const copies = all.filter((d) => here[d.id] === 'changed').map((d) => { const l = this.layouts.find((x) => x.id === d.id); return { ...l, id: this.freeId(l.id), name: l.name === d.name ? `${l.name} (yours)` : l.name }; });
+    if (ids.length) this.persist(withThese(this.layouts, [...all, ...copies]), { ...this.defaultsSeen, ...seenNow(all) });
+    log.info(`${ids.length} ready-made ${this.what}(s) put back as they came, ${copies.length} changed one(s) kept as a copy`);
+    return { ids, copies: copies.map((l) => l.name) };
+  }
+
   /// This id, or the first free one after it: my-panel, my-panel-2, ...
   /// taken: ids that are about to be used too.
   freeId(id, taken = new Set()) {

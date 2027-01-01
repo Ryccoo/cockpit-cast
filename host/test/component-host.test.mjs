@@ -115,18 +115,19 @@ test('a layout that a screen uses is not deleted; putting the ready-made ones ba
   assert.match((await s.next('error')).message, /^"My panel" is on screen 2 \(asobo_tbm930\): /);
   s.send({ type: 'deleteLayout', id: 'six-pack' });
   assert.match((await s.next('error')).message, /is on screen 1: /);
-  // A ready-made one changed, another one deleted: both come back as they came.
+  // A ready-made one changed, another one deleted: both come back as they came, and the changed one stays too.
   s.send({ type: 'saveLayout', layout: { id: 'six-pack', name: 'Changed', width: 500, height: 500, gauges: [] } });
   s.send({ type: 'deleteLayout', id: 'g1000-mfd-bezel' });
   await s.next('layouts', (m) => !m.layouts.some((l) => l.id === 'g1000-mfd-bezel'));
   s.send({ type: 'restoreLayouts' });
-  assert.ok((await s.next('layoutsRestored')).ids.includes('six-pack'));
+  const back = await s.next('layoutsRestored');
+  assert.deepEqual([back.ids, back.copies], [['six-pack', 'g1000-mfd-bezel'], ['Changed']]);
   const names = Object.fromEntries((await now()).map((l) => [l.id, l.name]));
-  assert.deepEqual([names['six-pack'], names.mine, 'g1000-mfd-bezel' in names], ['Six-pack', 'My panel', true]);
+  assert.deepEqual([names['six-pack'], names['six-pack-2'], names.mine, 'g1000-mfd-bezel' in names], ['Six-pack', 'Changed', 'My panel', true]);
   // No screen has it any more.
   s.send({ type: 'setScreens', screens, aircraft: {} });
   s.send({ type: 'deleteLayout', id: 'mine' });
-  await s.next('layouts', (m) => !m.layouts.some((l) => l.id === 'mine'));
+  for (let n = 0; (await now()).some((l) => l.id === 'mine'); n++) assert.ok(n < 50, 'deleted');
   s.ws.close();
 });
 

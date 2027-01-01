@@ -494,8 +494,8 @@ export class ClientServer {
         break;
       case 'deleteLayout':
         try {
-          const id = String(msg.id ?? ''), uses = this.screens?.usesOf(id) ?? [], name = this.layouts?.list().find((l) => l.id === id)?.name;
-          if (name !== undefined && uses.length) throw new Error(`"${name}" is on ${uses.join(', ')}: choose something else there in Screens, and save, before you delete it`);
+          const id = String(msg.id ?? ''), uses = this.screens?.usesOf(id) ?? [], layout = this.layouts?.list().find((l) => l.id === id);
+          if (layout && uses.length) throw new Error(`"${layout.name ?? id}" is on ${uses.join(', ')}: choose something else there in Screens, and save, before you delete it`);
           this.layouts?.delete(id);
         } catch (e) {
           this.send(c, { type: 'error', message: e.message });
@@ -510,9 +510,7 @@ export class ClientServer {
         break;
       case 'restoreLayouts': // the editor: those that came with CockpitCast, as they came; people's own stay
         try {
-          const ids = this.layouts.defaults().map((d) => d.id);
-          this.layouts.restore(ids);
-          this.send(c, { type: 'layoutsRestored', ids });
+          this.send(c, { type: 'layoutsRestored', ...this.layouts.restoreAll() });
         } catch (e) {
           this.send(c, { type: 'error', message: `layouts not put back: ${e.message}` });
         }
