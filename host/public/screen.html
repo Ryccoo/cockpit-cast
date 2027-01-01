@@ -19,7 +19,7 @@
   #msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
          color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
          pointer-events: none; /* lies over the layout (empty then): clicks go to its buttons */ }
-  #msg small { color: #616b75; font-weight: 400; font-size: 0.55em; }
+  #msg small { color: #616b75; font-weight: 400; font-size: 0.55em; white-space: pre-line; }
   /* Glass in a web browser: the display's video, cropped and placed by CSS (placeVideo). */
   .glass { position: absolute; overflow: hidden; background: #000; pointer-events: none; }
   .glass .clip { position: absolute; overflow: hidden; }
@@ -113,6 +113,9 @@ function message(title, line) {
   if (title) { $('msg').firstChild.textContent = title; $('msg').lastChild.textContent = line || ''; }
 }
 
+/// Under what a screen waits for: nothing else on it tells that there is a menu.
+const MENU = inViewer ? '' : '\nMenu: tap with two fingers, or right-click';
+
 // What this screen shows: a layout (drawn here), or something else (the viewer switches away from this page).
 function render() {
   const s = screens.find((x) => x.id === screenId);
@@ -138,12 +141,12 @@ function render() {
   // Only a change to this layout deselects (like the app); a resize or another layout saved does not.
   const layoutKey = JSON.stringify(layout ?? null);
   if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); touch.clear(); }
-  if (!connected) { wantNothing(); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), 'Waiting for CockpitCast'); }
+  if (!connected) { wantNothing(); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), `Waiting for CockpitCast${MENU}`); }
   if (!inViewer && !screensKnown) { wantNothing(); return message('CockpitCast', 'Connecting'); }
   if (!inViewer && (!screenId || !s)) { wantNothing(); message(''); autoPicker = true; return showPicker(); }
   if (autoPicker) { autoPicker = false; closePanel(); } // the screen is known now (a list opened from the menu stays)
   if (hidden) { wantNothing(); return message(s.name || `Screen ${screenId}`, paused ? 'Paused in CockpitCast on the sim PC' : ''); }
-  if (!layout) { wantNothing(); return message(s?.name || `Screen ${screenId}`, s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'); }
+  if (!layout) { wantNothing(); return message(s?.name || `Screen ${screenId}`, `${s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'}${MENU}`); }
   message('');
   // Fit the layout into the window, keeping its shape (black bars), centred.
   const k = Math.min(innerWidth / layout.width, innerHeight / layout.height);

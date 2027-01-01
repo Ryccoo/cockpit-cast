@@ -523,7 +523,8 @@ const Designer = (() => {
   function groups(list) {
     const all = new Map([['My components', []]]);
     for (const c of list) { const g = c.group || 'My components'; all.set(g, [...(all.get(g) ?? []), c]); }
-    return [...all].filter(([, l]) => l.length);
+    const came = ([, l]) => l.some((c) => c.id in readyMade); // a group with ready-made ones in it
+    return [...all].filter(([, l]) => l.length).sort((a, b) => came(a) - came(b));
   }
   let libraryDrawn = '';
   function renderLibrary() {
@@ -544,6 +545,7 @@ const Designer = (() => {
     byId('dzAddReady').replaceChildren(...groups(lib.filter((c) => c.id !== d.id)).flatMap(([g, l]) => [h('div', { class: 'dzgroup' }, g), h('div', { class: 'kit' }, l.map((c) => card(c, () => addControl(c))))]));
   }
   function renderBar() {
+    document.querySelector('#side [data-tab=components]').textContent = dirty || fresh ? 'Components *' : 'Components';
     byId('dzTitle').replaceChildren(h('b', {}, d?.name ?? ''), h('small', { class: dirty ? 'dirty' : '' }, dirty ? 'Unsaved changes' : fresh ? 'New, not saved yet' : savedNow ? 'Saved' : ''));
     byId('dzPut').replaceChildren(h('option', { value: '' }, 'Put on a layout…'), ...layouts.map((l) => h('option', { value: l.id }, l.name)), h('option', { value: '+' }, 'A new layout'));
     for (const b of document.querySelectorAll('#dzTry button')) b.classList.toggle('on', (b.dataset.try === '1') === !!trying);

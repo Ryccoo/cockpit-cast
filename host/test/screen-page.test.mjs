@@ -88,6 +88,16 @@ const LAMP = { id: 'c', type: 'component', ...at, options: { component: 'lamp', 
 const PLATE = { id: 'f', type: 'component', ...at, options: { component: 'plate', def: { width: 10, height: 10, areas: [], parts: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000' }] } } };
 const DIAL = { id: 'd', type: 'dial', ...at, options: { var: 'rpm', max: 100 } };
 
+test('a screen that waits tells how to open its menu', () => {
+  const w = open(), line = () => w.byId.get('msg').lastChild.textContent;
+  assert.match(line(), /^Waiting for CockpitCast\nMenu: /);
+  w.connect();
+  w.say({ type: 'screens', screens: [{ id: '1', name: 'Left', show: { kind: 'waiting' } }] });
+  assert.equal(line(), 'Waiting for a flight\nMenu: tap with two fingers, or right-click');
+  w.say({ type: 'screens', screens: [{ id: '1', name: 'Left', show: { kind: 'layout', id: 'gone' } }] });
+  assert.match(line(), /^Layout gone not found\nMenu: /);
+});
+
 test('a screen where nothing changes sends no command to any canvas, and hardly looks at its pieces', () => {
   const w = open();
   w.connect(); w.show([...BEZEL, PLATE, LAMP, DIAL]);

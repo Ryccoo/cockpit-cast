@@ -54,10 +54,12 @@ function captureState() {
   const live = liveDisplays();
   return ['ok', live.length ? live.join(', ') : 'ready', live.length ? 'captured for your screens' : 'nothing needed right now: no screen shows a glass display'];
 }
+/// Where a browser on another device gets its screen.
+const viewAddress = () => `${webBase ?? 'http://<this PC>:8800'}/view`;
 function appsState() {
   const a = shell.apps;
   if (!connected || !a) return ['idle', '\u2014', ''];
-  if (!a.apps) return ['idle', 'none', 'Start the display app on a display PC, phone or tablet: it finds this PC by itself.'];
+  if (!a.apps) return ['idle', 'none', `Tablet or phone: open ${viewAddress()} in its browser. Display PC: start the display app.`];
   const names = (a.list ?? []).filter((x) => x.kind === 'app').map((x) => `${x.name}${x.shows ? `: ${x.shows.replace(/^screen \d+: /, '')}` : ''}`);
   return ['ok', `${a.apps} connected${a.paused ? `, ${a.paused} paused` : ''}`, names.join(' \u00b7 ')];
 }
@@ -86,7 +88,7 @@ function renderStatusBar() {
   item('sbSim', 'MSFS', simState());
   item('sbHook', 'The Community hook in the sim', hookState());
   item('sbCap', 'Capture of the glass displays', captureState());
-  item('sbApps', 'Display apps connected', appsState());
+  item('sbApps', 'Connected devices: display apps and web browsers', appsState());
   $('sbAdmin').style.display = shell.status?.elevated ? '' : 'none';
 }
 
@@ -120,7 +122,7 @@ function renderStatusPage() {
     : localState === 'on' ? ['ok', 'on', 'screens set to "On this PC" show here'] : ['idle', 'off', 'turned off (Screens or the tray menu)'];
   const step = (label, [st, v, d], go) => `<${go ? `a href="#${go}" data-go="${go}"` : 'div'} class="step ${st}"><div class="sl"><span>${esc(label)}</span>${go ? '<span>\u203a</span>' : ''}</div><div class="sv">${esc(v)}</div><div class="sd">${esc(d)}</div></${go ? 'a' : 'div'}>`;
   $('stFlow').innerHTML = step('Sim add-on', hookState(), 'addon') + step('Glass capture', captureState(), '')
-    + step('Display apps', appsState(), 'devices') + step('Screens on this PC', local, 'screens');
+    + step('Devices', appsState(), 'devices') + step('Screens on this PC', local, 'screens');
   renderStatusWarnings();
 }
 // Things to fix, with where.
@@ -223,7 +225,14 @@ $('devAllowAll').onchange = (e) => send({ type: 'setControlAllowAll', on: e.targ
 function renderAppsTable() {
   const box = $('diagApps'), m = shell.apps;
   if (!m) return void (box.innerHTML = '<p class="hint">Loading\u2026</p>');
-  if (!m.list.length) return void (box.innerHTML = '<p class="hint">No display apps connected. Start the CockpitCast display app on a display PC; it finds this PC by itself.</p>');
+  if (!m.list.length) {
+    const html = `<p>No device is connected. On a tablet, a phone or another PC, open this address in the web browser:</p>
+      <p class="address">${esc(viewAddress())}</p>
+      <p class="hint">The device must be on the same network as this PC. <a href="#help" data-go="help">It does not open?</a> A display PC or a Raspberry Pi can also use the display app, which finds this PC by itself: <a href="https://cockpitcast.ludvigh.dev/guides.html" target="_blank" rel="noopener">Guides</a>.</p>`;
+    if (box.none !== html) box.innerHTML = box.none = html; // (asked every 2 seconds: the address stays selected)
+    return;
+  }
+  box.none = null;
   const ago = (s) => (s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
   box.innerHTML = `<div class="scwrap"><table class="dtable"><thead><tr><th>Device</th><th>Window</th><th>Shows</th><th>Receiving</th><th>Address</th><th>Version</th><th></th></tr></thead><tbody>${
     m.list.map((a) => {

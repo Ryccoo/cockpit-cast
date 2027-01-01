@@ -180,13 +180,15 @@
   body[data-tab=screens] #screensPage { display: flex; }
   #screensPage .body { overflow: auto; padding: 12px 16px 24px; }
   #screensPage .toolbar select { max-width: 260px; }
-  .scwrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; max-width: 100%; }
+  #devicesPage .address { font-size: 24px; font-weight: 600; user-select: all; overflow-wrap: anywhere; margin: 8px 0; }
+  /* The table scrolls in the window, so that its headings and its bar at the bottom stay in view. */
+  .scwrap { overflow: auto; max-height: max(260px, calc(100vh - 165px)); border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; max-width: 100%; }
   .sctable { border-collapse: separate; border-spacing: 0; }
   .sctable th, .sctable td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 10px; vertical-align: top; text-align: left; min-width: 230px; max-width: 300px; }
   .sctable tr > :last-child { border-right: 0; }
   .sctable tbody tr:last-child td { border-bottom: 0; }
-  .sctable th { background: var(--panel); font-weight: 600; }
-  .sctable .sc { position: sticky; left: 0; background: var(--panel); z-index: 1; min-width: 210px; }
+  .sctable th { background: var(--panel); font-weight: 600; position: sticky; top: 0; z-index: 2; }
+  .sctable .sc { position: sticky; left: 0; background: var(--panel); z-index: 1; min-width: 210px; } .sctable th.sc { z-index: 3; }
   .sctable td.custom { box-shadow: inset 3px 0 0 var(--accent); }
   .sctable label.f { grid-template-columns: 90px 1fr; }
   .sctable label.f.local { grid-template-columns: 78px 1fr; margin-top: 8px; }
@@ -287,7 +289,8 @@
   .seg button { border: 0; border-radius: 0; }
   .seg button.on { background: var(--accent2); }
   /* Status: what each screen shows now */
-  .pgrid { display: flex; flex-wrap: wrap; gap: 18px; padding: 18px; align-content: center; justify-content: center; height: 56vh; min-height: 300px; background: #08090a; border: 1px solid var(--line); border-radius: 12px; overflow: auto; margin-top: 8px; }
+  .pgrid { display: flex; flex-wrap: wrap; gap: 18px; padding: 18px; align-content: safe center; justify-content: center; height: 56vh; min-height: 300px; background: #08090a; border: 1px solid var(--line); border-radius: 12px; overflow: auto; margin-top: 8px; }
+  #statusPage > .body { scrollbar-gutter: stable; } /* the pictures are measured before the page is long enough for a bar */
   .pgrid .card { display: flex; flex-direction: column; gap: 6px; }
   .pgrid .card .t { color: var(--muted); font-size: 13px; }
   .pgrid .card .t b { color: var(--text); font-weight: 600; }
@@ -540,7 +543,13 @@
 </section>
 
 <section id="helpPage" class="page"><div class="body"><div class="doc">
+  <p>How to set up screens, layouts and your own controls, with pictures: <a href="https://cockpitcast.ludvigh.dev/guides.html" target="_blank" rel="noopener">Guides</a> on the web.</p>
   <h2>Problems and fixes</h2>
+  <details id="tBrowser">
+    <summary>A tablet or phone does not open the page</summary>
+    <p>Type the address as <a href="#devices" data-go="devices">Devices</a> shows it, also <code>http://</code> and the number at its end. The device must be on the same network as this PC, not on a guest network.</p>
+    <p>If it still does not open, the Windows firewall on this PC may block it: open Windows Security › Firewall &amp; network protection › Allow an app through firewall, and look if <b>Node.js</b> (it runs CockpitCast) is allowed on <b>private</b> networks. The network of this PC must be set to private too.</p>
+  </details>
   <details id="tAdmin">
     <summary>CockpitCast is running as administrator</summary>
     <p>An elevated CockpitCast can be refused folders you can open yourself, such as the MS Store sim's Community folder. Right-click the CockpitCast tray icon, choose <b>Quit CockpitCast</b>, then start <b>CockpitCast</b> from the Start menu normally (not "Run as administrator").</p>
@@ -628,7 +637,7 @@
   <span id="sbSim" class="sbi">Sim <b>…</b></span>
   <span id="sbHook" class="sbi" data-go="addon">Hook <b>…</b></span>
   <span id="sbCap" class="sbi">Capture <b>…</b></span>
-  <span id="sbApps" class="sbi" data-go="devices">Display apps <b>…</b></span>
+  <span id="sbApps" class="sbi" data-go="devices">Devices <b>…</b></span>
   <span id="sbAdmin" class="sbi bad" data-go="help" style="display:none"><b>running as administrator</b></span>
 </footer>
 
@@ -820,7 +829,7 @@ function setDataMode(m) {
   dataMode = m;
   for (const b of document.querySelectorAll('.seg [data-mode]')) b.classList.toggle('on', b.dataset.mode === m);
   if (document.body.dataset.tab === 'components') Designer.shownNow();
-  $('previewHint').textContent = m === 'demo' ? 'Demo: a synthetic flight, generated in this page.' : 'Live: values from the sim (or the host\'s test data).';
+  refreshPreview();
   try { localStorage.setItem('clEditorData', m); } catch {}
 }
 for (const b of document.querySelectorAll('.seg [data-mode]')) b.onclick = () => setDataMode(b.dataset.mode);
@@ -1261,6 +1270,7 @@ function renderLayouts() {
   }
   $('btnDel').disabled = !draft || layouts.length <= 1;
   $('btnDup').disabled = !draft;
+  document.querySelector('#side [data-tab=layouts]').textContent = dirty || kept.size ? 'Layouts *' : 'Layouts';
 }
 /// The bar between the two lists: how they share the height. One setting for all layouts, kept in this browser.
 {
@@ -2156,8 +2166,8 @@ renderPaste();
 window.addEventListener('resize', () => { renderStage(); if (previewShown()) renderPreview(); });
 
 // ---- preview: what every screen shows right now (the host's live state, saved settings) ----
-// A glass display (live picture when the sim runs), a layout, or nothing yet. It never guesses: other
-// aircraft and glass/steam rules are described in the Screens table instead.
+// A glass display (live picture when the sim runs), a layout, or nothing yet. Without a flight the demo shows an example:
+// the layout that the screen has for aircraft without glass displays. Otherwise it never guesses: the rules are in Screens.
 function previewContent(s) {
   const show = s.show;
   if (show?.kind === 'display') {
@@ -2168,8 +2178,10 @@ function previewContent(s) {
     const l = show.id === currentId && draft ? draft : layouts.find((x) => x.id === show.id);
     return { what: l ? l.name : show.id, layout: l ?? null };
   }
-  return { what: 'nothing yet', layout: null };
+  const l = dataMode === 'demo' && noFlight(s) && (s.steam === currentId && draft ? draft : layouts.find((x) => x.id === s.steam));
+  return l ? { what: `${l.name} (example)`, layout: l } : { what: 'nothing yet', layout: null };
 }
+const noFlight = (s) => s.show?.kind === 'waiting' && s.mode === 'waiting';
 $('btnPreviewNow').onclick = () => setTab('status');
 // Screen edits (names, layouts, added screens) show in the preview before they are saved.
 function refreshPreview() { if (previewShown()) renderPreview(); }
@@ -2178,7 +2190,9 @@ function renderPreview() {
   previewList = [];
   grid.innerHTML = '';
   const list = screens;
-  $('previewHint').textContent = `What each screen shows right now${loadedAircraft ? ` in the ${acName(loadedAircraft)}` : ''}, from your settings in Screens.`;
+  const waits = list.length > 0 && list.every(noFlight);
+  $('previewHint').textContent = !waits ? `What each screen shows right now${loadedAircraft ? ` in the ${acName(loadedAircraft)}` : ''}, from your settings in Screens.`
+    : dataMode === 'demo' ? 'No flight yet. As an example: what each screen has for "Other aircraft" in Screens, with made-up values.' : 'No flight yet.';
   if (!list.length) { grid.innerHTML = `<div class="empty">${connected ? 'No screens.' : 'Not connected to CockpitCast.'}</div>`; return; }
   // Size the cards so all screens fit: try 1..n columns and keep the biggest.
   const W = grid.clientWidth - 36, H = grid.clientHeight - 36, n = list.length;
