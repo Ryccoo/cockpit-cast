@@ -130,16 +130,16 @@ Future<void> startExtraWindows(Settings s) async {
 
 /// Starts [exe] as an extra window. What it writes (messages of the Flutter engine) must be read for as long as it runs:
 /// a pipe holds only about 1 kB, and a window that cannot write any more stands still for ever. [said] gets the first
-/// lines, for the log.
+/// lines of both outputs, for the log.
 Future<Process> startWindow(String exe, List<String> args, void Function(String line) said) async {
   const most = 50; // (an error with every picture must not fill the log)
   final p = await Process.start(exe, args, mode: ProcessStartMode.detachedWithStdio);
-  var lines = 0;
   for (final out in [p.stdout, p.stderr]) {
+    var lines = 0;
     out.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen((line) {
       if (line.isEmpty || lines > most) return;
       said(++lines > most ? '(more; not in this log)' : line);
-    }, onError: (_) {});
+    }, onError: (_) {}); // (the pipe is closed then: the window does not wait for it)
   }
   return p;
 }

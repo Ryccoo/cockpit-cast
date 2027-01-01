@@ -33,6 +33,6 @@ void main() {
     }
     expect(done.existsSync(), isTrue, reason: 'it stands still');
     expect(said.where((l) => l.startsWith('error 1 ') || l.startsWith('out 1 ')), hasLength(2));
-    expect([said.length, said.last], [51, '(more; not in this log)'], reason: 'the log is for the first ones: it must not get full');
+    expect([said.length, said.where((l) => l == '(more; not in this log)').length], [102, 2], reason: 'the log is for the first ones: it must not get full');
   });
 }

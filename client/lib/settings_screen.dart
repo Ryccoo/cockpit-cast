@@ -393,7 +393,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _openFolder(String folder) async {
     try {
-      await Process.start(Platform.isWindows ? 'explorer.exe' : Platform.isMacOS ? 'open' : 'xdg-open', [folder]);
+      await Process.start(Platform.isWindows ? 'explorer.exe' : Platform.isMacOS ? 'open' : 'xdg-open', [folder], mode: ProcessStartMode.detached);
     } catch (e) {
       AppLog.warn('app', 'cannot open $folder: $e');
     }
