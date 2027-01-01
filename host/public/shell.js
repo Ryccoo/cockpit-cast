@@ -237,7 +237,7 @@ function renderAppsTable() {
       const actions = a.canPause
         ? `<button class="icon" data-app="${a.id}" data-a="identify" title="Show this app's name on its screen for a few seconds">Identify</button> <button class="icon" data-app="${a.id}" data-a="${a.paused ? 'resume' : 'pause'}" title="${a.paused ? 'Start sending to it again' : 'Send it nothing (no capture for it), until resumed'}">${a.paused ? 'Resume' : 'Pause'}</button>${control}`
         : '';
-      return `<tr><td>${esc(a.name)}${kind}</td><td>${esc(a.window ?? '')}</td><td>${esc(a.shows ?? '')}</td><td>${recv}</td><td>${esc(a.address)}</td><td>${esc(a.version ?? 'old')}${a.platform ? ' \u00b7 ' + esc(a.platform) : ''} \u00b7 ${ago(a.connectedSec)}</td><td class="nowrap">${actions}</td></tr>`;
+      return `<tr><td>${esc(a.name)}${kind}</td><td>${esc(a.window ?? '')}</td><td>${esc(a.shows ?? '')}</td><td>${recv}</td><td>${esc(a.address)}</td><td>${a.platform === 'web' ? 'web page' : esc(a.version ?? 'old') + (a.platform ? ' \u00b7 ' + esc(a.platform) : '')} \u00b7 ${ago(a.connectedSec)}</td><td class="nowrap">${actions}</td></tr>`;
     }).join('')
   }</tbody></table></div>
   <p class="hint"><b>Identify</b> shows the app's name on its screen. <b>Pause</b> sends it nothing, so nothing is captured just for it; it shows "Paused" and stays paused (also after restarts) until resumed here. <b>Allow control</b> lets that device's layout buttons press cockpit controls (remembered; also needs Cockpit controls on, above${shell.status?.control?.enabled ? '' : ': <b>off</b> now'}).</p>`;

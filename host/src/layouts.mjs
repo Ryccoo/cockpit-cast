@@ -232,6 +232,7 @@ export class LayoutStore extends EventEmitter {
     this.ready();
     const all = this.defaults().filter((x) => ids.includes(x.id));
     this.persist(withThese(this.layouts, all), { ...this.defaultsSeen, ...seenNow(all) });
+    log.info(`${all.length} ready-made ${this.what}(s) put back as they came`);
   }
 
   /// This id, or the first free one after it: my-panel, my-panel-2, ...
@@ -240,13 +241,6 @@ export class LayoutStore extends EventEmitter {
     let free = id;
     for (let n = 2; taken.has(free) || this.layouts.some((l) => l.id === free); n++) free = `${id.slice(0, 58)}-${n}`;
     return free;
-  }
-
-  resetDefaults() {
-    this.ready();
-    const all = this.defaults();
-    this.persist(all, seenNow(all));
-    log.info(`${this.what}s reset to defaults`);
   }
 }
 

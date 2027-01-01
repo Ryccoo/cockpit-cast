@@ -207,6 +207,26 @@ test('setAssignments: checks ids, saves, and is read back', (t) => {
   assert.deepEqual(again.list().map((s) => s.id), ['a']);
 });
 
+test('where a layout is used: for all aircraft, for glass cockpits, and for one aircraft', (t) => {
+  const screens = [{ id: '1', steam: 'six' }, { id: '2', glassLayout: 'bezel', steam: 'six' }];
+  const aircraft = { tbm930: { 1: { kind: 'layout', id: 'bezel' }, 2: { kind: 'display', id: 'six' } }, c172: { 1: { kind: 'layout', id: 'bezel' } } };
+  const { sc } = make(t, { screens, saved: { screens, aircraft }, sim: new FakeSim({ aircraft: 'tbm930', title: 'TBM 930' }) });
+  assert.deepEqual(sc.usesOf('six'), ['screen 1', 'screen 2']);
+  assert.deepEqual(sc.usesOf('bezel'), ['screen 1 (TBM 930, c172)', 'screen 2']);
+  assert.deepEqual(sc.usesOf('other'), []);
+});
+
+// Versions before 0.6.0-beta.5 could keep the title of the aircraft that was loaded next, in aircraft-names.json.
+test('names of aircraft that an old version kept are not used', (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-names-')), sim = new FakeSim({ aircraft: 'asobo_b737max', title: '737 MAX' });
+  fs.writeFileSync(path.join(dataDir, 'aircraft-names.json'), JSON.stringify({ asobo_b737max: '747-8i', asobo_cj4: 'VL3' }));
+  const open = () => { const sc = new Screens({ cfg: { dataDir, screens: TWO, steamAfterSec: 30, screenMode: 'auto' }, sim, hook: new FakeHook(), registry: new FakeRegistry(REGISTRY) }); sc.close(); return sc.names; };
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  assert.deepEqual(open(), { asobo_b737max: '737 MAX' });
+  sim.s = {};
+  assert.deepEqual(open(), { asobo_b737max: '737 MAX' }, 'and the new ones are remembered');
+});
+
 test('knob settings for local screens: checked and remembered', async (t) => {
   const { LocalScreens, KNOB_DEFAULTS } = await import('../src/localScreens.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-local-'));

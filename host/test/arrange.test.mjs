@@ -18,6 +18,17 @@ test('the bar between two lists follows the mouse, and no list gets too small to
   assert.equal(A.share(300, 300, -1000, 90), 0.15);
 });
 
+test('the list calls a component by the name it has on the layout, then by what it is', () => {
+  const toggle = { name: 'Switch', fields: [{ id: 'label', name: 'Name', kind: 'text', value: 'SWITCH' }, { id: 'control', name: 'Control', kind: 'control', value: '' }] };
+  assert.equal(A.called(toggle, { label: 'BATTERY' }), 'BATTERY \u00b7 Switch');
+  assert.equal(A.called(toggle, { label: 'FUEL\n  PUMP' }), 'FUEL PUMP \u00b7 Switch', 'on one line');
+  assert.equal(A.called(toggle, {}), 'SWITCH \u00b7 Switch', 'not filled in: what stands on it');
+  assert.equal(A.called(toggle, { label: ' ' }), 'Switch');
+  assert.equal(A.called({ name: 'Flap lever', fields: [] }, {}), 'Flap lever');
+  assert.equal(A.called({ name: 'G430', fields: [{ id: 'keys', name: 'Its keys start with', kind: 'text', value: 'AS430' }] }, {}), 'G430', 'a text that is not a name');
+  assert.equal(A.called({ name: 'Radio', fields: [{ id: 'nr', name: 'Name', kind: 'number', value: 1 }] }, {}), 'Radio');
+});
+
 test('a click on one item of a group takes all of it, and nothing else', () => {
   const list = [item('a', 0, 0, 10, 10, { group: 'Engine' }), item('b'), item('c', 0, 0, 10, 10, { group: 'Engine' }), item('d', 0, 0, 10, 10, { group: 'Radios' })];
   assert.deepEqual(A.whole(list, ['a']), ['a', 'c']);

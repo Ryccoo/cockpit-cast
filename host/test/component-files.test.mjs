@@ -148,7 +148,7 @@ test('layouts that cannot be read: a component is not deleted, it may be on one 
   const dir = made(), free = lock(t, path.join(dir, 'layouts.json')), h = host(dir);
   assert.match(errors(h.say({ type: 'deleteComponent', id: 'sw' }))[0], /another program/);
   assert.ok(h.components.get('sw'));
-  assert.match(errors(h.say({ type: 'resetLayouts' }))[0], /layouts not reset: another program/);
+  assert.match(errors(h.say({ type: 'restoreLayouts' }))[0], /layouts not put back: another program/);
   const { components, layouts } = h.components.importFile({ cockpitcast: 1, components: [{ ...component(), id: 'new' }] }, h.layouts);
   assert.deepEqual([components, layouts], [['new'], []]);
   assert.throws(() => h.components.importFile({ cockpitcast: 1, components: [{ ...component(), id: 'with' }], layouts: [layout({}, 'with')] }, h.layouts), /another program/);

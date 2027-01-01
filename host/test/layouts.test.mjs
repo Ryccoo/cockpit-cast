@@ -158,7 +158,7 @@ test('a file that another program has open is never written over, and is read as
   t.mock.method(fs, 'readFileSync', (f, ...a) => { if (f === file && locked) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return read(f, ...a); });
   const store = new LayoutStore(dir);
   assert.ok(store.list().length, 'the defaults meanwhile');
-  for (const change of [() => store.save(layout([])), () => store.delete('six-pack'), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /another program is using layouts\.json/);
+  for (const change of [() => store.save(layout([])), () => store.delete('six-pack'), () => store.restore(['six-pack'])]) assert.throws(change, /another program is using layouts\.json/);
   assert.equal(read(file, 'utf8'), mine);
   locked = false;
   assert.throws(() => store.save(layout([])), /look at what is there/); // made on the defaults: refused once
@@ -185,7 +185,7 @@ test('what could not be written does not count', (t) => {
   let told = 0;
   store.on('change', () => told++);
   t.mock.method(fs, 'writeFileSync', () => { throw new Error('ENOSPC'); });
-  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack']), () => store.resetDefaults()]) assert.throws(change, /ENOSPC/);
+  for (const change of [() => store.save({ ...layout([]), name: 'New' }), () => store.delete('test'), () => store.renameFields([{ id: 'x', renamed: { a: 'b' } }]), () => store.restore(['six-pack'])]) assert.throws(change, /ENOSPC/);
   assert.equal(JSON.stringify(store.list()), saved);
   assert.deepEqual(store.defaultsSeen, seen);
   assert.equal(told, 0);

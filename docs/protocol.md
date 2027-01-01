@@ -171,7 +171,7 @@ Client to host:
 { "type": "subscribeData", "maxHz": 60, "vars": ["[GEAR HANDLE POSITION, bool]"] }   // vars: optional, what components show ("Components")
 { "type": "unsubscribeData" }
 { "type": "saveLayout", "layout": { "id": "six-pack", "name": "Six-pack", "width": 1200, "height": 800, "gauges": [ { "id": "asi", "type": "asi", "x": 0, "y": 0, "w": 400, "h": 400, "options": {} } ] } }
-{ "type": "deleteLayout", "id": "my-layout" }
+{ "type": "deleteLayout", "id": "my-layout" }   // refused while a screen uses it, also in one aircraft only
 { "type": "orderLayouts", "ids": ["my-layout", "six-pack"] }   // the order of the list; those not named come after them
 // The items ("gauges") are drawn in this order, the last one on top. "group": "Engine 1" on an item, optional: the editor
 // moves items with the same name as one. Screens do not use it.
@@ -195,7 +195,7 @@ Client to host:
 // these when it sends layouts; "saveLayout" leaves them out.
 // A steam gauge can have other settings in other aircraft (at most 16), each with all its options:
 // { "type": "dial", "options": { "var": "rpm", "max": 3500, "also": [ { "options": { "var": "torque", "max": 120 }, "for": ["asobo_tbm930"] } ] } }
-{ "type": "resetLayouts" }
+{ "type": "restoreLayouts" }     // the ready-made ones as they came; people's own stay. Answer: "layoutsRestored" with their "ids"
 { "type": "subscribeCatalog" }   // the editor: every display seen, by aircraft (sent now and on change)
 { "type": "unsubscribeCatalog" } // the editor tab is hidden: no catalog, no pictures taken
 { "type": "refreshPictures" }    // take a new picture of each display in the loaded cockpit (while subscribed to the catalog)
@@ -232,7 +232,7 @@ Host to client:
                             "thumbAt": 1764076830175, "aircraft": ["asobo_sr22_g3x", "carenado_pa34"] } } }
 ```
 
-- `apps` (only after `subscribeApps`): `{ "type": "apps", "list": [ { "id", "name", "window", "kind" ("app" or "settings"), "shows", "address", "version", "platform", "paused", "displays", "gauges", "fps", "connectedSec", "canPause", "control" } ], "apps": 2, "paused": 1, "pages": 1 }`. A paused app gets no frames and no gauge data, and counts for nothing in what is captured or read from the sim; the host tells it `{ "type": "paused", "paused": true }` (and `false` on resume) and remembers the pause by device and window in `paused-apps.json`. `identify` sends the app `{ "type": "identify", "seconds": 8 }`: it shows its name on screen. `control`: whether that device may press cockpit controls (null: not an app, or one too old to send a `deviceId`); kept in `control.json` with Settings' switch.
+- `apps` (only after `subscribeApps`): `{ "type": "apps", "list": [ { "id", "name", "window", "kind" ("app" or "settings"), "shows", "screen" (the id of the screen it shows, or null), "address", "version", "platform", "paused", "displays", "gauges", "fps", "connectedSec", "canPause", "control" } ], "apps": 2, "paused": 1, "pages": 1 }`. A paused app gets no frames and no gauge data, and counts for nothing in what is captured or read from the sim; the host tells it `{ "type": "paused", "paused": true }` (and `false` on resume) and remembers the pause by device and window in `paused-apps.json`. `identify` sends the app `{ "type": "identify", "seconds": 8 }`: it shows its name on screen. `control`: whether that device may press cockpit controls (null: not an app, or one too old to send a `deviceId`); kept in `control.json` with Settings' switch.
 - `catalog` (only after `subscribeCatalog`): `aircraft` is the loaded aircraft while the sim runs, else null; `present` the displays in its cockpit; `taking` how many of them still wait for a new picture after `refreshPictures`, and `missed` those that gave none (dark, or nothing came); `aircraftList` every aircraft seen with its displays, most recently flown first (from the instrument log and the learned displays). `thumbAt` is when the saved picture was taken (null: none yet); fetch it from `/thumb/<id>.jpg`.
 
 - `dataVars` comes once after `subscribeData`; every `data` message has the values in that order (keys and
@@ -258,7 +258,7 @@ Host to client:
   Per-aircraft choices (`perAircraft`, by aircraft folder name): while that aircraft is loaded, a screen
   with a choice shows it (`custom: true`) whatever the mode, and its glass display is not given to another
   screen. Clients read only `screens`; `aircraft`, `perAircraft`, `knownAircraft` and `aircraftNames` (the
-  sim's title for aircraft seen loaded, kept in `aircraft-names.json`) are for the editor.
+  sim's title for aircraft seen loaded, kept in `aircraft-titles.json`) are for the editor.
 
 ### Binary messages (frames)
 
