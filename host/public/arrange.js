@@ -10,6 +10,12 @@
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const LEAST = 10; // the smallest width and height the host takes
 
+  /// Two lists, one above the other, share a height: the part of the upper one after the bar between them moved by dy.
+  function share(upper, lower, dy, least) {
+    const all = upper + lower, edge = all > 2 * least ? least / all : 0.5;
+    return clamp(all ? (upper + dy) / all : 0.5, edge, 1 - edge);
+  }
+
   /// The box around these items.
   const bounds = (items) => {
     const x = Math.min(...items.map((g) => g.x)), y = Math.min(...items.map((g) => g.y));
@@ -199,5 +205,5 @@
     return to;
   }
 
-  globalThis.CockpitArrange = { bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, middles, nearest, typed, copied, pasted };
+  globalThis.CockpitArrange = { share, bounds, units, whole, free, groupNames, newId, group, ungroup, tidy, order, align, distribute, fit, cells, split, lines, middles, nearest, typed, copied, pasted };
 }

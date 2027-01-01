@@ -267,7 +267,10 @@
   .guides { position: absolute; inset: 0; pointer-events: none; } .dragging > .guides { z-index: 3; } .guides i { position: absolute; background: #4aa8ff80; }
   .guides .v, .marks .v { top: 0; bottom: 0; width: 1px; } .guides .h, .marks .h { left: 0; right: 0; height: 1px; }
   main > aside:first-child { display: flex; flex-direction: column; overflow: hidden; } main > aside:first-child > * { flex: none; }
-  main #layouts, main #items { flex: 0 1 auto; min-height: 90px; overflow: auto; } #layouts .item { flex: none; padding: 6px 10px; } #items .item { flex: none; padding: 3px 8px; font-size: 13px; } #items .item.in { margin-left: 16px; }
+  /* The two lists share the height (see "the bar between the two lists"), whatever is in them: nothing jumps when another layout opens. */
+  main #layouts, main #items { flex: var(--upper, .5) 1 0; min-height: 90px; overflow: auto; } main #items { flex-grow: calc(1 - var(--upper, .5)); }
+  #listBar { position: relative; height: 13px; margin: 2px -12px -10px; cursor: ns-resize; touch-action: none; } #listBar::before, #listBar::after { content: ''; position: absolute; top: 6px; left: 0; right: 0; height: 1px; background: var(--line); } #listBar::after { top: 4px; left: calc(50% - 18px); right: auto; width: 36px; height: 5px; border-radius: 3px; background: #4a4f57; } #listBar:hover::after, #listBar:active::after { background: var(--accent); }
+  #layouts .item { flex: none; padding: 6px 10px; } #items .item { flex: none; padding: 3px 8px; font-size: 13px; } #items .item.in { margin-left: 16px; }
   .item > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; } .item.before { box-shadow: 0 -2px 0 var(--accent); } .item.after { box-shadow: 0 2px 0 var(--accent); }
   #btnUndo, #btnRedo { font-size: 18px; line-height: 1; padding: 6px 11px; }
   .errover { position: relative; z-index: 6; height: 0; } .errover .err { position: absolute; left: 50%; transform: translateX(-50%); top: 4px; width: max-content; max-width: 94%; min-height: 0; padding: 4px 12px; border-radius: 6px; background: #26282c; } .errover .err:empty { display: none; }
@@ -323,7 +326,7 @@
   #insert details.grp.now { border-color: var(--accent); }
   .insertbtn { width: 100%; padding: 10px; font-weight: 600; }
   #cropCv { width: 100%; display: block; background: #000; border-radius: 4px; cursor: crosshair; touch-action: none; margin: 6px 0; }
-  @media (max-width: 900px) { main #layouts, main #items { max-height: 38vh; } main, #componentsPage { grid-template-columns: 1fr !important; flex: none; } #dzStage { min-height: 50vh; } aside { border: 0; } .stagewrap { height: 60vh; } }
+  @media (max-width: 900px) { main #layouts, main #items { flex: 0 1 auto; max-height: 38vh; } #listBar { display: none; } main, #componentsPage { grid-template-columns: 1fr !important; flex: none; } #dzStage { min-height: 50vh; } aside { border: 0; } .stagewrap { height: 60vh; } }
 </style>
 </head>
 <body>
@@ -377,6 +380,7 @@
     <div class="row"><button id="btnReset" class="danger">Reset all to defaults</button></div>
     </details>
     <div class="hint" style="margin-top:8px">Which screen shows which layout: <a href="#screens" data-go="screens" style="color:inherit">Screens</a>.</div>
+    <div id="listBar" title="Drag it to give one of the two lists more room. Double-click: both the same."></div>
     <h2 title="The first one is in front of all others">Items, front to back <span class="updown"><button id="itemUp" title="The selected items one step to the front (Ctrl+])">▲</button><button id="itemDown" title="The selected items one step back (Ctrl+[)">▼</button></span></h2>
     <div id="items" class="list"></div>
   </aside>
@@ -1257,6 +1261,22 @@ function renderLayouts() {
   }
   $('btnDel').disabled = !draft || layouts.length <= 1;
   $('btnDup').disabled = !draft;
+}
+/// The bar between the two lists: how they share the height. One setting for all layouts, kept in this browser.
+{
+  const bar = $('listBar'), KEY = 'clEditorLists', column = bar.parentElement;
+  let share = 0.5, from = null;
+  const show = (v) => { share = v; column.style.setProperty('--upper', v); };
+  const keep = () => { from = null; try { localStorage.setItem(KEY, share); } catch {} };
+  try { const v = Number(localStorage.getItem(KEY)); if (v > 0 && v < 1) show(v); } catch {}
+  bar.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    bar.setPointerCapture(e.pointerId);
+    from = { y: e.clientY, upper: $('layouts').offsetHeight, lower: $('items').offsetHeight };
+  };
+  bar.onpointermove = (e) => { if (from && e.clientY !== from.y) show(Arrange.share(from.upper, from.lower, e.clientY - from.y, 90)); };
+  bar.onlostpointercapture = () => { if (from) keep(); };
+  bar.ondblclick = () => { show(0.5); keep(); };
 }
 /// Clicks on the rows of a list. (Not onclick of the row: what was typed in a field counts when the field loses the focus,
 /// and the list may be made anew then, in the middle of the click.)
