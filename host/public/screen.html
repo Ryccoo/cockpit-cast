@@ -17,7 +17,7 @@
   #stage canvas { position: absolute; display: block; }
   #stage .area { position: absolute; } /* where a component takes a finger */
   #msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-         color: #8c99a6; font: 600 clamp(14px, 6vmin, 48px) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
+         color: #8c99a6; font: 600 clamp(14px, 6vmin, calc(48px * var(--big, 1))) "Segoe UI", system-ui, sans-serif; text-align: center; padding: 6vmin;
          pointer-events: none; /* lies over the layout (empty then): clicks go to its buttons */ }
   #msg small { color: #616b75; font-weight: 400; font-size: 0.55em; white-space: pre-line; }
   /* Glass in a web browser: the display's video, cropped and placed by CSS (placeVideo). */
@@ -28,17 +28,17 @@
   /* Web browser: the screen list, the menu (openMenu) and Identify. */
   #panel { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #000c; z-index: 5; }
   #panel.on { display: flex; }
-  #panel .box { display: flex; flex-direction: column; gap: 12px; min-width: min(80vw, 360px); max-height: 90vh; overflow: auto; padding: 20px;
-                background: #161b22; border: 1px solid #2a3140; border-radius: 12px; color: #e6edf3; font: 16px "Segoe UI", system-ui, sans-serif; }
-  #panel h1 { margin: 0 0 4px; font-size: 20px; }
-  #panel button { font: inherit; padding: 14px 16px; border-radius: 10px; border: 1px solid #2a3140; background: #1c2230; color: #e6edf3; text-align: left; }
+  #panel .box { display: flex; flex-direction: column; gap: 0.75em; min-width: min(80vw, 22.5em); max-height: 90vh; overflow: auto; padding: 1.25em;
+                background: #161b22; border: 1px solid #2a3140; border-radius: 12px; color: #e6edf3; font: calc(16px * var(--big, 1)) "Segoe UI", system-ui, sans-serif; }
+  #panel h1 { margin: 0 0 0.2em; font-size: 1.25em; }
+  #panel button { font: inherit; padding: 0.875em 1em; border-radius: 10px; border: 1px solid #2a3140; background: #1c2230; color: #e6edf3; text-align: left; }
   #panel button.on { border-color: #2ecc71; }
-  #panel p { margin: 0; color: #9aa4b2; font-size: 14px; }
+  #panel p { margin: 0; color: #9aa4b2; font-size: 0.875em; white-space: pre-line; }
   #toast { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; z-index: 6; pointer-events: none;
-           color: #fff; font: 700 clamp(24px, 10vmin, 96px) "Segoe UI", system-ui, sans-serif; text-shadow: 0 0 20px #000; background: #0008; }
+           color: #fff; font: 700 clamp(24px, 10vmin, calc(96px * var(--big, 1))) "Segoe UI", system-ui, sans-serif; text-shadow: 0 0 20px #000; background: #0008; }
   #toast.on { display: flex; }
   /* Why a press was refused: a small note that hides nothing. */
-  #toast.on.note { inset: 24px 24px auto; z-index: 4; padding: 12px 18px; font: 18px "Segoe UI", system-ui, sans-serif; text-align: center; text-shadow: none;
+  #toast.on.note { inset: 24px 24px auto; z-index: 4; padding: 12px 18px; font: calc(18px * var(--big, 1)) "Segoe UI", system-ui, sans-serif; text-align: center; text-shadow: none;
                    background: #2a1d1dee; border: 2px solid #c0504d; border-radius: 10px; }
 </style>
 </head>
@@ -76,10 +76,15 @@ const store = {
   get(k) { try { return localStorage.getItem(`cockpitcast.${k}`); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(`cockpitcast.${k}`, v); } catch {} },
 };
+// Opened by the start file of a PC (start-screens.cmd): one page pixel is one pixel of the monitor there, so the menu and the
+// texts are made bigger on a big monitor.
+const onStartedPc = new URLSearchParams(location.search).has('pc');
+if (onStartedPc) document.documentElement.style.setProperty('--big', Math.max(1, Math.min(innerWidth, innerHeight) / 900));
 let screenId = new URLSearchParams(location.search).get('screen') || (inViewer ? '1' : store.get('screen'));
 if (!inViewer && screenId) store.set('screen', screenId);
 let paused = false;        // paused in Devices on the sim PC (web browser)
 let menuOpen = false;
+let startOpen = false; // the steps of "Start with this PC": a new list of screens or window size leaves them
 let screensKnown = false;   // the host has sent the screen list (until then nothing is decided)
 let autoPicker = false;    // the screen list is open because this browser has no (valid) screen yet
 let ws = null, connected = false;
@@ -143,7 +148,7 @@ function render() {
   if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); touch.clear(); }
   if (!connected) { wantNothing(); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), `Waiting for CockpitCast${MENU}`); }
   if (!inViewer && !screensKnown) { wantNothing(); return message('CockpitCast', 'Connecting'); }
-  if (!inViewer && (!screenId || !s)) { wantNothing(); message(''); autoPicker = true; return showPicker(); }
+  if (!inViewer && (!screenId || !s)) { wantNothing(); message(''); autoPicker = true; if (!startOpen) showPicker(); return; }
   if (autoPicker) { autoPicker = false; closePanel(); } // the screen is known now (a list opened from the menu stays)
   if (hidden) { wantNothing(); return message(s.name || `Screen ${screenId}`, paused ? `Paused in CockpitCast on the sim PC${MENU}` : ''); }
   if (!layout) { wantNothing(); return message(s?.name || `Screen ${screenId}`, `${s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'}${MENU}`); }
@@ -406,12 +411,27 @@ function panel(title, note, buttons) {
   p.className = 'on';
 }
 
-function closePanel() { $('panel').className = ''; menuOpen = false; }
+function closePanel() { $('panel').className = ''; menuOpen = startOpen = false; }
 
 function showPicker() {
+  startOpen = false;
   panel('Which screen does this device show?', 'CockpitCast keeps the choice. To change it later: tap the screen with two fingers, or right-click it.', [
     ...screens.map((s) => [s.name || `Screen ${s.id}`, () => chooseScreen(s.id), s.id === screenId]),
+    ...(/Windows/.test(navigator.userAgent) && !onStartedPc ? [['Start with this PC…', showStart]] : []),
     ...(autoPicker ? [] : [['Close', closePanel]]), // opened from the menu: may stay on this screen
+  ]);
+}
+
+/// For a PC next to the cockpit: a small file that opens this page in full screen on each of its monitors.
+function showStart() {
+  startOpen = true;
+  panel('Start with this PC', `A small file opens CockpitCast in full screen on each monitor of this PC, also when you sign in to Windows.
+
+1. Download the file. If the browser blocks it, choose Keep.
+2. Open the file. If Windows asks, choose Run (it can be under More info).
+3. Tick the monitors and press Show the screens. Each monitor then asks which screen it shows.`, [
+    ['Download the file', () => { location.href = '/start-screens.cmd'; }],
+    ['Back', showPicker],
   ]);
 }
 
@@ -419,7 +439,7 @@ function chooseScreen(id) {
   screenId = id;
   autoPicker = false;
   store.set('screen', id);
-  history.replaceState(null, '', `${location.pathname}?screen=${encodeURIComponent(id)}`);
+  history.replaceState(null, '', `${location.pathname}?${onStartedPc ? 'pc&' : ''}screen=${encodeURIComponent(id)}`);
   closePanel();
   send({ type: 'shows', shows: screenName(), screen: id });
   shown = '';
@@ -431,8 +451,9 @@ function showMenu() {
   const full = document.fullscreenElement || document.webkitFullscreenElement;
   const canFull = document.fullscreenEnabled || document.webkitFullscreenEnabled;
   panel(screenName(), `${deviceName()} · CockpitCast`, [
-    ...(canFull ? [[full ? 'Leave full screen' : 'Full screen', () => { closePanel(); toggleFullscreen(); }]] : []),
+    ...(canFull && !onStartedPc ? [[full ? 'Leave full screen' : 'Full screen', () => { closePanel(); toggleFullscreen(); }]] : []),
     ['Choose another screen', () => { menuOpen = false; showPicker(); }],
+    ...(onStartedPc ? [['Close this screen', () => window.close()]] : []), // (there may be no keyboard for Alt+F4)
     ['Close', closePanel],
   ]);
 }

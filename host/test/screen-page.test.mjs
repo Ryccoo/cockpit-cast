@@ -18,7 +18,7 @@ function open(more = {}) {
     fire(type, more = {}) { for (const f of this.on[type] ?? []) f({ type, button: 0, buttons: 1, pointerId: 1, pointerType: 'touch', clientX: 5, clientY: 5, target: this, preventDefault() {}, stopPropagation() {}, ...more }); }
   }
   class Element extends Target {
-    style = {}; dataset = {}; children = []; classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; width = 300; height = 150;
+    style = { setProperty() {} }; dataset = {}; children = []; classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; width = 300; height = 150;
     get clientWidth() { return Math.round(parseFloat(this.style.width) || 0); }
     get clientHeight() { return Math.round(parseFloat(this.style.height) || 0); }
     get firstChild() { return (this.first ??= new Element()); }
@@ -101,6 +101,28 @@ test('a screen that waits tells how to open its menu', () => {
   assert.match(line(), /^Paused in CockpitCast on the sim PC\nMenu: /);
   const local = open({ chrome: { webview: { postMessage() {}, addEventListener() {} } } });
   assert.equal(local.byId.get('msg').lastChild.textContent, 'Waiting for CockpitCast', 'a screen on this PC has a menu of its own');
+});
+
+test('the screen list offers a Windows PC to start with its screens, but not in the windows that were started that way', () => {
+  let w, went;
+  const buttons = () => w.byId.get('panel').children[0].children.slice(2).map((b) => b.textContent);
+  const list = (userAgent, search = '') => {
+    w = open({ navigator: { userAgent }, history: { replaceState: (a, b, url) => (went = url) }, location: { search, host: 'x', hostname: 'x', protocol: 'http:', pathname: '/view', href: 'http://x/view' } });
+    w.connect();
+    w.say({ type: 'screens', screens: [{ id: '1', name: 'Left', show: { kind: 'waiting' } }] });
+    return buttons();
+  };
+  assert.deepEqual(list('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), ['Left', 'Start with this PC…']);
+  w.inPage('showStart()');
+  w.say({ type: 'screens', screens: [{ id: '1', name: 'Right', show: { kind: 'waiting' } }] });
+  assert.deepEqual(buttons(), ['Download the file', 'Back'], 'the steps stay while the list of screens changes');
+  w.inPage('showPicker()');
+  w.say({ type: 'screens', screens: [{ id: '1', name: 'Centre', show: { kind: 'waiting' } }] });
+  assert.deepEqual(buttons(), ['Centre', 'Start with this PC…'], 'the list follows again after Back');
+  assert.deepEqual(list('Mozilla/5.0 (Linux; Android 11)'), ['Left']);
+  assert.deepEqual(list('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', '?pc'), ['Left']);
+  w.inPage("chooseScreen('1')");
+  assert.equal(went, '/view?pc&screen=1', 'still such a window after the page is loaded again');
 });
 
 test('a screen where nothing changes sends no command to any canvas, and hardly looks at its pieces', () => {

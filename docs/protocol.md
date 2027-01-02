@@ -485,6 +485,9 @@ Host to client:
   its name), `POST /api/export` and `POST /api/import` (components and layouts as one file).
 - `POST /api/inject` (localhost only): inject capture.dll now, skipping the wait for a live flight.
 - `POST /api/capture/shutdown` (localhost only): send SHUTDOWN to every capture source.
+- `GET /start-screens.cmd`: the start file for a Windows PC that opens its screens by itself (`host/public/start-screens.cmd`, with
+  this host's addresses put in by `host/src/startFile.mjs`). It opens `/view?pc` in full screen on each monitor: `pc` tells the
+  page that one page pixel is one pixel of the monitor.
 - `GET /view?screen=<id>`: a screen in a web browser (above). `GET /webrtc-test`: a test page that plays one
   display as WebRTC video with statistics.
 - `GET /`: debug monitor page (for testing only; real clients are apps).

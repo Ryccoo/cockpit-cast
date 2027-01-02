@@ -105,6 +105,22 @@ test('the CockpitCast window and its old addresses', async () => {
   assert.equal((await fetch(`${base}/nothing-here`)).status, 404);
 });
 
+test('the start file for another PC: with an address that PC can reach', async () => {
+  const get = (host) => new Promise((resolve, reject) => http.get(`${base}/start-screens.cmd`, { headers: { host } }, (r) => {
+    let text = '';
+    r.on('data', (d) => (text += d)).on('end', () => resolve({ r, address: /CC_ADDRESSES=(\S+)/.exec(text)[1].replace(/"$/, '') }));
+  }).on('error', reject));
+  const port = new URL(base).port, name = os.hostname().toLowerCase();
+  const { r, address } = await get(`${name}:${port}`);
+  assert.equal(r.statusCode, 200);
+  assert.match(r.headers['content-disposition'], /^attachment; filename="CockpitCast screens\.cmd"$/);
+  assert.equal(address, `http://${name}:${port}`, 'the way the other PC reached this one');
+  // Made on the sim PC itself, or asked for under a name that is not ours: never localhost, never that name.
+  for (const host of [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`, `evil.example:${port}`]) {
+    assert.doesNotMatch((await get(host)).address, /localhost|127\.0\.0\.1|::1|evil/, host);
+  }
+});
+
 test('APIs answer on this PC', async () => {
   const st = await (await fetch(`${base}/api/status`)).json();
   assert.ok(st && typeof st === 'object');

@@ -164,6 +164,23 @@
         <li>Tap the screen with <b>two fingers</b> (or right-click it) for <i>Full screen</i> or <i>Choose another screen</i>. On an iPhone or iPad, <i>Add to Home Screen</i> opens it full screen.</li>
       </ol>
       <p>Works on Android, iPhone, iPad, Windows, Mac and Linux. Glass displays play as live video, steam gauges are drawn by the browser. The browser is listed in <span class="ui">Devices</span> like a display app, so its buttons and knobs can press cockpit controls once allowed. Keep the device's screen on in its own settings: a browser does not let the page keep it awake.</p>
+
+      <h3 id="start-with-pc">A PC that opens its screens by itself <span class="badge">Beta</span></h3>
+      <p>A mini PC next to your cockpit monitors can open a screen in full screen on <b>each of its monitors</b>, also when it is switched on. Nothing is installed: a small start file uses Google Chrome, or else Microsoft Edge.</p>
+      <ol>
+        <li>On that PC, open the address from <span class="ui">Devices</span> in the browser, for example <code>http://192.168.1.54:8800/view</code>. If a screen shows already, right-click it and choose <i>Choose another screen</i>.</li>
+        <li>Choose <span class="ui">Start with this PC…</span> and <span class="ui">Download the file</span>. Chrome blocks files from a plain <code>http</code> address at first: choose <span class="ui">Keep</span>.</li>
+        <li>Open the file <code>CockpitCast screens.cmd</code>. Windows asks because the file has no signature: choose <span class="ui">Run</span>. If it says <i>Windows protected your PC</i>, <span class="ui">Run anyway</span> is under <span class="ui">More info</span>. (A PC where <i>Smart App Control</i> is on does not run such a file: open the screen's address in the browser by hand there.)</li>
+        <li>Tick the monitors, leave <span class="ui">Start when I sign in to Windows</span> ticked, and press <span class="ui">Show the screens</span>.</li>
+        <li>Each monitor asks once which screen it shows.</li>
+      </ol>
+      <ul>
+        <li>The sim PC may be off or start later: the screens open when CockpitCast runs there, and come back after a restart of it.</li>
+        <li>The PC and its monitors stay on as long as this runs, also while it waits for the sim PC. To close a screen, press <b>Alt+F4</b>, or right-click it and choose <i>Close this screen</i>. Open the file again to change something.</li>
+        <li>Give the sim PC a fixed address in your router. If its address changes, close the screens and show them again: each monitor asks once more.</li>
+        <li>To remove it, untick <span class="ui">Start when I sign in to Windows</span>, close the window, and delete the folder <code>%LOCALAPPDATA%\CockpitCast screens</code>.</li>
+        <li>On Linux there is no start file, but one Chrome command for each monitor does most of it: <a href="https://github.com/Ryccoo/cockpit-cast#a-pc-that-opens-its-screens-by-itself">README</a>.</li>
+      </ul>
     </section>
 
     <section id="layouts">

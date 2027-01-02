@@ -12,6 +12,8 @@ import { SIMVARS, SIMVAR_KEYS } from './simvars.mjs';
 import { ValueHub } from './valueHub.mjs';
 import { DEVICE_ID } from './control.mjs';
 import { SavedFile } from './files.mjs';
+import { webBase } from './screens.mjs';
+import { startFile } from './startFile.mjs';
 import { makeLog } from './log.mjs';
 
 const log = makeLog('clients');
@@ -238,6 +240,20 @@ export class ClientServer {
         res.writeHead(200, { 'content-type': type, 'cache-control': asset[2] === 'svg' ? 'max-age=3600' : 'no-store' });
         res.end(data);
       });
+      return;
+    }
+    // For a PC on the network that opens its screens by itself. With the address by which that PC reached this one.
+    if (url.pathname === '/start-screens.cmd') {
+      const host = String(req.headers.host).replace(/:\d+$/, '');
+      const reachable = ownName(host) && !/^(localhost|127\.0\.0\.1)$|\.localhost$|[^a-z0-9._-]/i.test(host);
+      let body, why = 'This PC has no address on the network that another PC could use.';
+      try { body = startFile(reachable ? `http://${host}:${this.port}` : webBase(this.port)); } catch (e) { // (a virus scanner may take it away)
+        log.warn('start file', e.message);
+        why = `CockpitCast on the sim PC cannot read its start file (${e.code}). Its log has more.`;
+      }
+      if (!body) return void res.writeHead(500, { 'content-type': 'text/plain' }).end(why);
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="CockpitCast screens.cmd"', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
+      res.end(body);
       return;
     }
     const page = PAGES[url.pathname];

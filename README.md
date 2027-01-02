@@ -540,10 +540,49 @@ Works on Android, iPhone, iPad, Windows, Mac and Linux.
 - The browser is listed in **Devices** like a display app (Identify, Pause, Allow control).
 - A browser tab in the background, or a paused device, gets no video, so nothing is encoded for it.
 - Keep the screen on in the device's own settings: browsers do not let a page on a plain `http` address
-  keep it awake.
+  keep it awake. (On a Windows PC the start file below does it.)
 - The sim PC's firewall must let Node.js in on private networks, the same as for the display app (the
   video uses UDP, which that permission covers). Nothing is sent outside your network: the host offers
   only its local addresses and asks no outside server.
+
+### A PC that opens its screens by itself
+
+A mini PC next to your cockpit monitors can open a screen in full screen **on each of its monitors**, also when it is
+switched on. Nothing is installed: a small start file uses the browser that is there, Google Chrome or else Microsoft Edge.
+
+**Windows:**
+
+1. On that PC, open the address from **Devices** in the browser, for example `http://192.168.1.54:8800/view`. If a screen shows already, right-click it and choose
+   *Choose another screen*.
+2. Choose **Start with this PC…** and **Download the file**. Chrome blocks files from a plain `http` address at first:
+   choose **Keep**.
+3. Open the file `CockpitCast screens.cmd`. Windows asks because the file has no signature: choose **Run**. If it says
+   *Windows protected your PC*, **Run anyway** is under **More info**. A PC where *Smart App Control* is on does not run
+   such a file; there, open the screen's address in the browser by hand.
+4. Tick the monitors, leave **Start when I sign in to Windows** ticked, and press **Show the screens**.
+5. Each monitor asks once which screen it shows. CockpitCast remembers it for each monitor.
+
+- The sim PC may be off or start later: the screens open when CockpitCast runs there, and come back after a restart of it.
+- The PC and its monitors stay on as long as this runs, also while it waits for the sim PC. A monitor that is switched off or unplugged gets its screen back when it returns.
+- To close one screen, press **Alt+F4**, or right-click it (two fingers on a touchscreen) and choose *Close this screen*.
+  Open the file again to change something; close its window to close all screens.
+- To remove it: untick **Start when I sign in to Windows**, close the window and delete the folder
+  `%LOCALAPPDATA%\CockpitCast screens`.
+- Let Windows sign in by itself if the PC has no keyboard. Buttons and knobs need **Allow control** in **Devices**, once for
+  each monitor.
+- Give the sim PC a fixed address in your router. If its address changes, close the screens and show them again: each monitor
+  then asks once more for its screen, and needs **Allow control** again. For another sim PC, download the file again.
+
+**Linux:** there is no start file, but the browser can do most of it. Add this command to the programs that start with your
+desktop, once for each monitor, with another folder and another screen each time. `--window-position` is the monitor's top
+left corner (`xrandr` lists them); with Wayland a program cannot choose its monitor. Turn off screen blanking in the
+desktop's settings. If the sim PC starts later, Chrome tries again by itself, but that can take some minutes. The program
+can also be called `chromium`.
+
+```sh
+google-chrome --user-data-dir="$HOME/.cockpitcast/monitor1" --no-first-run --hide-crash-restore-bubble \
+  --force-device-scale-factor=1 --window-position=0,0 --kiosk "http://192.168.1.54:8800/view?screen=1"
+```
 
 ### Touchscreens
 
