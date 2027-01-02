@@ -70,7 +70,11 @@ Name: hook\msfs2020; Description: "MSFS 2020"; Check: HasSim(True)
 Name: startup; Description: "Start CockpitCast when I sign in to Windows"; Flags: unchecked
 
 [Files]
-Source: "stage\host\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+; First the two programs that run: setup that cannot replace them stops before it has changed the rest. The new
+; cockpitcast.exe does not start while setup runs; one from before that does, and is closed (CloseStarted).
+Source: "stage\host\cockpitcast.exe"; DestDir: "{app}"; BeforeInstall: CloseStarted; Flags: ignoreversion
+Source: "stage\host\node\node.exe"; DestDir: "{app}\node"; BeforeInstall: CloseStarted; Flags: ignoreversion
+Source: "stage\host\*"; DestDir: "{app}"; Excludes: "\cockpitcast.exe,\node\node.exe"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
 Name: "{group}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Comment: "Start CockpitCast (tray icon and its window). If it already runs: show its window."
@@ -84,7 +88,7 @@ Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters
 ; (an elevated CockpitCast can be refused the MS Store sim's Community folder).
 Filename: "{app}\cockpitcast.exe"; Description: "Start CockpitCast now"; Flags: postinstall nowait skipifsilent runasoriginaluser
 ; Updates from CockpitCast itself (/SILENT /UPDATE=1; host/src/updater.mjs): start it again when done.
-Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Flags: nowait runasoriginaluser; Check: IsUpdate
+Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Flags: nowait runasoriginaluser; Check: IsUpdate; BeforeInstall: LetStart
 
 [UninstallRun]
 Filename: "{app}\node\node.exe"; Parameters: """{app}\hook\install-hook.mjs"" --remove"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "RemoveHook"
@@ -100,6 +104,16 @@ const
   WM_CLOSE = $0010;
   // The tray's single-instance mutexes and window classes (the second: the former name, up to 0.1.1).
   TrayMutexes = 'Local\CockpitCastTray,Local\CockpitLinkTray';
+  // Exists while setup replaces the files: cockpitcast.exe does not start then (tray/src/tray.cpp).
+  SetupMutexName = 'Local\CockpitCastSetup';
+
+var
+  SetupMutex: THandle;
+  MovedDll: String;    // the capture DLL that the sim has loaded, under its new name
+  Replacing: Boolean;  // setup is replacing the files
+
+function CreateMutexW(Security: LongWord; Owner: BOOL; Name: String): THandle; external 'CreateMutexW@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
 
 // Started by CockpitCast's own updater.
 function IsUpdate: Boolean;
@@ -156,6 +170,11 @@ begin
   Result := WaitTrayGone(5);
 end;
 
+procedure CloseStarted;
+begin
+  CloseCockpitCast;
+end;
+
 function InitializeSetup: Boolean;
 begin
   Result := CloseCockpitCast;
@@ -172,17 +191,73 @@ begin
            '"Quit CockpitCast host", then uninstall again.', mbError, MB_OK);
 end;
 
+function InUse(const FileName: String): Boolean;
+var
+  S: TFileStream;
+begin
+  Result := False;
+  try
+    S := TFileStream.Create(FileName, fmOpenReadWrite or fmShareDenyNone);
+    S.Free;
+  except
+    Result := True;
+  end;
+end;
+
+function CaptureDll: String;
+begin
+  Result := ExpandConstant('{app}\bin\cockpitcast-capture.dll');
+end;
+
+// The files are in place (or setup gives up): CockpitCast may start again.
+procedure LetStart;
+begin
+  if SetupMutex <> 0 then
+    CloseHandle(SetupMutex);
+  SetupMutex := 0;
+end;
+
+// From here to the end of the copying CockpitCast cannot start, and one that was started since setup opened is
+// closed: its files would be in use, and setup would stop halfway and take away the files it had added.
+//
 // The sim keeps the capture DLL loaded until it exits, so it cannot be overwritten then; a loaded DLL
 // can be renamed, though. Move it aside: the new one is installed under the real name and used from the
-// next injection (the next sim start); [InstallDelete] removes the old copies later.
+// next injection (the next sim start); [InstallDelete] removes the old copies later. One that is not loaded
+// stays: setup that stops halfway takes away only what was not there before.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Dll: String;
+  Old: String;
 begin
   Result := '';
-  Dll := ExpandConstant('{app}\bin\cockpitcast-capture.dll');
-  if FileExists(Dll) and not DeleteFile(Dll) then
-    RenameFile(Dll, Dll + '.' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.old');
+  SetupMutex := CreateMutexW(0, False, SetupMutexName);
+  if not CloseCockpitCast then
+  begin
+    Result := 'CockpitCast is running and could not be closed. Right-click its tray icon, choose ' +
+              '"Quit CockpitCast host", then run setup again.';
+    LetStart;
+    Exit;
+  end;
+  Old := CaptureDll + '.' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.old';
+  if FileExists(CaptureDll) and InUse(CaptureDll) and RenameFile(CaptureDll, Old) then
+    MovedDll := Old;
+end;
+
+// Setup stopped halfway: the files are partly the new ones. In CockpitCast's own update nobody has seen a message
+// (/SUPPRESSMSGBOXES), so this one tells it, and can start setup again: that one does show its questions.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  LetStart;
+  if not Replacing then
+    Exit;
+  if (MovedDll <> '') and not FileExists(CaptureDll) then
+    RenameFile(MovedDll, CaptureDll);
+  if IsUpdate and (MsgBox('The update of CockpitCast did not finish: one of its files could not be replaced. ' +
+                          'CockpitCast may not work until it is installed again.' + #13#10#13#10 +
+                          'Install it again now?', mbError, MB_YESNO) = IDYES) then
+    Exec(ExpandConstant('{srcexe}'), ExpandConstant('/SILENT /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /DIR="{app}" /LOG="' +
+         '{localappdata}\CockpitCast\logs\update-again.log"'), '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // ---- Community folder page: where the hook goes ----
@@ -610,6 +685,13 @@ var
   First2024: Boolean;
   Log: AnsiString;
 begin
+  if CurStep = ssInstall then
+    Replacing := True;
+  if CurStep = ssPostInstall then  // (after the [Run] entry of an update)
+  begin
+    Replacing := False;
+    LetStart;
+  end;
   if (CurStep = ssPostInstall) and (SimChosen(False) or SimChosen(True)) then
   begin
     // setup-hook.mjs sets up the chosen sims, MSFS 2024 first, each into the folder from its own field

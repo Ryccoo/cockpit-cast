@@ -147,6 +147,13 @@ The URL must answer like `GET /repos/<owner>/<repo>/releases/latest` (`tag_name`
 `assets[].name` and `browser_download_url`), with `SHA256SUMS.txt` among the assets. The installers must
 be built with a higher version (host/package.json, client/pubspec.yaml and client/lib/about.dart).
 
+While setup replaces the files it holds the mutex `Local\CockpitCastSetup`, and `cockpitcast.exe` ends at once when that
+exists; setup starts it when the files are in place. To test a change of this: install an older build, start the update as
+the tray program does (`RunInstaller` in `tray/src/tray.cpp`), and meanwhile start `cockpitcast.exe`, block `node\node.exe`
+with a program of its own, or load `cockpitcast-capture.dll` as the sim does. Afterwards every file must be there. Use a
+copy of `host.iss` and `tray.cpp` with another AppId, `DefaultDirName` and other mutex and window names: setup closes the
+real CockpitCast.
+
 ## Keeping things in sync
 
 - `host/public/gauges.js` (editor) is a port of `client/lib/gauges/instruments.dart` (client). Change both.
@@ -284,7 +291,7 @@ Signing:
 |---|---|
 | Host log | `%LOCALAPPDATA%\CockpitCast\logs\host.log` (previous run: `host.1.log`) |
 | capture.dll log | `%LOCALAPPDATA%\CockpitCast\logs\capture.log` |
-| Update installs | `%LOCALAPPDATA%\CockpitCast\logs\update-install.log` (host), `%LOCALAPPDATA%\CockpitCast\client-update.log` (client) |
+| Update installs | `%LOCALAPPDATA%\CockpitCast\logs\update-install.log` (host; `update-again.log` after "Install it again now?"), `%LOCALAPPDATA%\CockpitCast\client-update.log` (client) |
 | Full host state | `http://localhost:8800/api/status` |
 | Learned displays | `http://localhost:8800/api/displays`, `%LOCALAPPDATA%\CockpitCast\displays.json` |
 | Saved display pictures (editor Insert window) | `%LOCALAPPDATA%\CockpitCast\thumbs\<id>.jpg`, `http://localhost:8800/thumb/<id>.jpg` |

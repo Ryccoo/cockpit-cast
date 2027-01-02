@@ -661,6 +661,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
       }
       return 0;
     }
+    // Setup replaces the files right now: a copy that runs would stop it halfway. It starts us when it is done.
+    // (Checked after making our own mutex, as setup makes its own first: one of the two always sees the other.)
+    if (HANDLE setup = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\CockpitCastSetup")) {
+      CloseHandle(setup);
+      CloseHandle(g_single);
+      return 0;
+    }
     if (!FindHost()) {
       MessageBoxW(nullptr, L"CockpitCast: the host program (host\\src\\index.mjs) was not found next to this program.", L"CockpitCast", MB_ICONERROR);
       return 1;

@@ -72,7 +72,7 @@ export class Injector extends EventEmitter {
     // capture.dll talks to the host: there is nothing to look for, so no program is started for it every 3 seconds of a
     // flight. (When the sim closes, that connection ends.)
     if (this.proc && this.capture.hasPid(this.proc.pid)) return this.set('connected', `capture.dll running in pid ${this.proc.pid}`);
-    if (!fs.existsSync(this.cfg.injectorPath)) return this.set('no-injector', `not built: ${this.cfg.injectorPath}`);
+    if (!fs.existsSync(this.cfg.injectorPath)) return this.set('no-injector', `file missing (or not built): ${this.cfg.injectorPath}`);
     const { exe, proc } = await this.findSim();
     if (proc && proc.pid !== this.proc?.pid) log.info(`${exe} found, pid ${proc.pid}`);
     if (!proc && this.proc) log.info(`${this.procExe} (pid ${this.proc.pid}) has exited`);
@@ -93,7 +93,7 @@ export class Injector extends EventEmitter {
     const tried = this.attempts.get(proc.pid);
     if (tried && !tried.ok) return this.set('failed', `${tried.error} (POST /api/inject to retry)`);
     if (!this.cfg.autoInject) return this.set('manual', 'automatic injection is off (POST /api/inject to inject)');
-    if (!fs.existsSync(this.cfg.dllPath)) return this.set('no-dll', `capture.dll not built: ${this.cfg.dllPath}`);
+    if (!fs.existsSync(this.cfg.dllPath)) return this.set('no-dll', `file missing (or not built): ${this.cfg.dllPath}`);
 
     if (this.requireFlight) {
       const s = this.sim.status();
@@ -112,7 +112,7 @@ export class Injector extends EventEmitter {
     try {
       const { proc } = await this.findSim();
       if (!proc) throw new Error(`${this.simExes().join(' or ')} not running`);
-      if (!fs.existsSync(this.cfg.dllPath)) throw new Error(`capture.dll not built: ${this.cfg.dllPath}`);
+      if (!fs.existsSync(this.cfg.dllPath)) throw new Error(`file missing (or not built): ${this.cfg.dllPath}`);
       return await this.inject(proc.pid);
     } finally {
       this.busy = false;
