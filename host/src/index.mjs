@@ -30,6 +30,7 @@ import { SIMVARS } from './simvars.mjs';
 import { advertise } from './discovery.mjs';
 import { Tray } from './tray.mjs';
 import { Updater } from './updater.mjs';
+import { tellWindows } from './updateFolder.mjs';
 import { HookSetup, isElevated } from './hookSetup.mjs';
 import { LocalScreens } from './localScreens.mjs';
 import { VideoEncoders } from './video.mjs';
@@ -370,23 +371,34 @@ tray.setLocal(localScreens.state());
 tray.on('update', () => installUpdate().catch((e) => log.warn(`update failed: ${e.message}`)));
 if (cfg.tray || Tray.parented) tray.start();
 updater.start();
+updater.afterStart(async () => {
+  await tellWindows(cfg.root, version).catch((e) => log.warn(`version in the list of apps: ${e.message}`));
+  await hookSetup.afterUpdate();
+}).catch((e) => log.warn(`after the update: ${e.message}`));
 if (!cfg.isolated) localScreens.start();
 
 // Install the newer version: download and check it, tell the client apps to update themselves too,
-// then hand over to the installer, which restarts CockpitCast when done (see updater.mjs).
+// then hand over to the new version or the installer, which starts CockpitCast when done (see updater.mjs).
 let installing = false;
 async function installUpdate() {
   if (installing) return;
   installing = true;
   try {
-    const file = await updater.download();
+    // The displays would stop in the middle of a flight, and the sim loads a new hook only when it starts.
+    const sim = cfg.isolated ? null : await hookSetup.runningSim();
+    if (sim) {
+      installing = false;
+      return updater.set('error', `${sim} is running. Close it, then try again.`);
+    }
+    const next = await updater.download({ swap: !!tray.parent });
     clients.broadcast({ type: 'update' });
     updater.installing();
     setTimeout(() => {
-      // The tray launcher stops the host, starts the installer and exits; otherwise the host does it.
-      if (tray.parent) tray.install(file);
+      // The tray launcher stops the host, starts what comes next and exits; otherwise the host does it.
+      if (next.swap) tray.swap(next.swap);
+      else if (tray.parent) tray.install(next.setup);
       else {
-        updater.runInstaller(file);
+        updater.runInstaller(next.setup);
         shutdown();
       }
     }, 1500); // let the pages and clients get the news

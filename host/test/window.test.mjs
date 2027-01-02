@@ -109,3 +109,29 @@ test('Status: a missing capture or injector file is an error that says what to d
   assert.deepEqual(state('stabilizing').slice(0, 2), ['warn', 'starting']);
   assert.deepEqual(state('waiting-flight', { inFlight: false }).slice(0, 2), ['idle', 'waiting']);
 });
+
+test('The update card: what it says and where the plane is', () => {
+  const card = taken('shell.js', 'updateCard')({ whyNotInstall: () => '' }), u = { current: '1.0.0', latest: '1.1.0', available: true, error: null, updated: null };
+  assert.equal(card(null), null);
+  for (const state of ['idle', 'available']) assert.equal(card({ ...u, state }), null, state);
+  const at = (over) => { const c = card({ ...u, ...over }); return [c.kind, c.from, c.to, c.at, c.step]; };
+  assert.deepEqual(at({ state: 'downloading' }), ['busy', '1.0.0', '1.1.0', 0, 'Downloading\u2026'], 'nothing is known yet');
+  assert.deepEqual(at({ state: 'downloading', progress: 0.4, mb: [22, 44] }), ['busy', '1.0.0', '1.1.0', 0.4, 'Downloading: 22 of 44 MB']);
+  assert.equal(at({ state: 'unpacking', progress: 0.9 })[3], 0.9);
+  assert.equal(at({ state: 'installing' })[3], 1);
+  assert.deepEqual(at({ state: 'error', error: 'why' }), ['bad', '1.0.0', '1.1.0', 0, 'why']);
+  const updated = { from: '1.0.0', url: 'news' };
+  assert.deepEqual(at({ state: 'idle', current: '1.1.0', available: false, updated }).slice(0, 4), ['done', '1.0.0', '1.1.0', 1]);
+  assert.equal(card({ ...u, state: 'available', current: '1.1.0', latest: '1.2.0', updated }).to, '1.1.0', 'a newer one meanwhile does not change what was installed');
+  assert.equal(card({ ...u, state: 'downloading', current: '1.1.0', latest: '1.2.0', updated }).kind, 'busy', 'the next update');
+});
+
+test('An update can be installed on the sim PC only, and not while MSFS runs', () => {
+  const why = (u, { local = true, sim = false } = {}) => taken('shell.js', 'whyNotInstall')({ isLocalPage: local, shell: { status: { sim: { connected: sim } } } })(u);
+  const u = { available: true, canInstall: true };
+  assert.equal(why(u), '');
+  assert.match(why(u, { sim: true }), /^Close MSFS first/);
+  assert.match(why(u, { local: false, sim: true }), /sim PC/);
+  assert.match(why({ ...u, canInstall: false }), /download the new version/);
+  for (const none of [null, { ...u, available: false }]) assert.equal(why(none, { sim: true }), '', 'no update: nothing to say');
+});

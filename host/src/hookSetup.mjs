@@ -73,6 +73,12 @@ export class HookSetup {
     });
   }
 
+  /// The name of a sim that runs now, or null.
+  async runningSim() {
+    for (const sim of Object.values(SIMS)) if (await this.simRunning(sim)) return sim.label;
+    return null;
+  }
+
   builtFolder(sim) {
     return path.join(this.dir, 'dist', ...sim.distParts, PKG);
   }
@@ -112,6 +118,20 @@ export class HookSetup {
       busy: this.busy,
       last: this.last,
     };
+  }
+
+  /// After an update without Setup (which does this too): the new hook for every sim that has ours.
+  async afterUpdate() {
+    for (const sim of Object.values(SIMS)) {
+      if (!(await this.status(sim.id)).installedVersion) continue;
+      const r = await this.run('setup-hook.mjs', ['--sim', sim.id], 180_000);
+      if (r.code === 0) {
+        log.info(`hook updated for ${sim.label}`);
+        continue;
+      }
+      this.last = { ok: false, output: r.out, at: new Date().toISOString(), community: null };
+      log.warn(`the hook for ${sim.label} could not be updated (reinstall it in the Sim add-on section): ${r.out}`);
+    }
   }
 
   /// Remember this Community folder (the editor's Save), even if it cannot be opened now: the user knows.

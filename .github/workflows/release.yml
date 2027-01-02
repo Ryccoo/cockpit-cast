@@ -1,5 +1,6 @@
 # Builds a release when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0) and attaches:
 #   CockpitCast-Host-Setup.exe            sim PC (Windows)
+#   CockpitCast-Host-windows.zip          the same files, for updates of an installed copy (host/src/updateFolder.mjs)
 #   CockpitCast-Client-Setup.exe          display PCs (Windows), and CockpitCast-Client-windows.zip
 #   CockpitCast-Client-linux-x64.tar.gz   Linux PCs
 #   CockpitCast-Client-linux-arm64.tar.gz Raspberry Pi 4/5 (64-bit OS, desktop)
@@ -85,6 +86,7 @@ jobs:
           $v = '${{ needs.version.outputs.version }}'
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "installer/output/CockpitCast-Host-$v-Setup.exe" dist/CockpitCast-Host-Setup.exe
+          Copy-Item "installer/output/CockpitCast-Host-$v-windows.zip" dist/CockpitCast-Host-windows.zip
           if ('${{ needs.version.outputs.apps }}' -eq 'true') {
             Copy-Item "installer/output/CockpitCast-Client-$v-Setup.exe" dist/CockpitCast-Client-Setup.exe
             Copy-Item "installer/output/CockpitCast-Client-$v-windows.zip" dist/CockpitCast-Client-windows.zip

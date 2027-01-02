@@ -141,7 +141,7 @@ Host to client:
   variable for it (`config/displays.json`: `brightness.var` and its value at `full`; the host converts the
   level to the cockpit's setting, `sqrt(level / full)`, and keeps screens readable: `0.4 + 0.6 * setting`).
 - `status` is sent on connect and whenever it changes. `capture.injector` is the host's injection state: `waiting-sim`, `waiting-simconnect`, `waiting-flight`, `stabilizing`, `injecting`, `loaded`, `connected`, `failed`, `manual`, `no-dll`, `no-injector`, `error`.
-- `status.update` (host/src/updater.mjs): `state` is `idle`, `available`, `downloading`, `installing` or `error`; `canInstall` is false for copies not installed with the Setup program. The pages show a banner from it; client apps ignore it and act on `update` (client/lib/updater.dart).
+- `status.update` (host/src/updater.mjs): `state` is `idle`, `available`, `downloading`, `unpacking`, `installing` or `error`; while it updates, `progress` is how far it is (0 to 1) and `mb` the megabytes `[loaded, all]`; `updated` is `{ from, url }` after an update without Setup (the version before, and what is new); an update is refused with `error` while the sim runs; `canInstall` is false for copies not installed with the Setup program. The pages show a banner from it; client apps ignore it and act on `update` (client/lib/updater.dart).
 - **Cockpit controls** (`host/src/control.mjs`): the sim only changes when a person presses a layout button or
   touches a display ("Touches" below).
   A `press` goes to the cockpit (hook link, `hEvent`) only if Settings' switch is on (`status.control.enabled`,
@@ -395,9 +395,10 @@ stdout, one UTF-8 line per message. When the host exits, stdin closes and the tr
 - Host to tray: `editor <url>`, `monitor <url>` (what the click and the menu open), `support <url>`,
   `status <idle|sim|live> <tooltip>` (lines separated by a literal `\n`; at most 127 characters; sent when
   it changes, checked every 2 s), `update <version>` (a newer version can be installed: menu item and a
-  notification) and `install <installer path>` (launcher mode: stop the host, run that installer with
-  `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=...`, exit; the installer
-  starts CockpitCast again).
+  notification), `swap <new cockpitcast.exe>` (launcher mode: stop the host, start that program with
+  `--swap <installed folder>`, exit; it swaps the two folders and starts CockpitCast again, see
+  `host/src/updateFolder.mjs`) and `install <installer path>` (the same with the installer and
+  `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=...`).
 - Tray to host: `quit` (menu *Quit CockpitCast host*; the host shuts down) and `update` (menu
   *Install update*).
 

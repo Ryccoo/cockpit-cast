@@ -2,6 +2,7 @@
 Builds the Windows installers (Inno Setup 6) and the portable client zip:
 
   installer\output\CockpitCast-Host-<version>-Setup.exe     sim PC: host, capture.dll, injector, tray, hook tools
+  installer\output\CockpitCast-Host-<version>-windows.zip   the same files for updates (host/src/updateFolder.mjs)
   installer\output\CockpitCast-Client-<version>-Setup.exe   display PCs: the client app
   installer\output\CockpitCast-Client-<version>-windows.zip the client without installing (unzip and run)
 
@@ -81,6 +82,9 @@ if (-not $SkipHost) {
   if (Test-Path "$root\LICENSE") { Copy-Item "$root\LICENSE" $h }
   Copy-Item $notices $h
   Run $iscc @("/DAppVersion=$version", '/Qp', "$here\host.iss") $here
+  $zip = Join-Path $out "CockpitCast-Host-$version-windows.zip"
+  if (Test-Path $zip) { Remove-Item $zip }
+  Compress-Archive -Path "$h\*" -DestinationPath $zip
 }
 
 # ---- client ----

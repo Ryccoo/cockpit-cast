@@ -67,6 +67,7 @@ function appsState() {
 function updateInfo() {
   return shell.status?.update ?? null;
 }
+const updating = (u) => ['downloading', 'unpacking', 'installing'].includes(u?.state);
 
 // ---- status bar (every section) ----
 function renderStatusBar() {
@@ -79,8 +80,8 @@ function renderStatusBar() {
   const u = updateInfo();
   $('sbVer').textContent = `CockpitCast ${u?.current || shell.welcome?.version || ''}`;
   const upd = $('sbUpd');
-  upd.style.display = u && (u.available || u.state === 'downloading' || u.state === 'installing' || u.state === 'error') ? '' : 'none';
-  upd.textContent = !u ? '' : u.state === 'installing' ? `installing ${u.latest}\u2026` : u.state === 'downloading' ? `downloading ${u.latest}\u2026` : u.state === 'error' ? 'update failed' : `update ${u.latest} available`;
+  upd.style.display = u && (u.available || updating(u) || u.state === 'error') ? '' : 'none';
+  upd.textContent = !u ? '' : updating(u) ? `updating to ${u.latest}\u2026` : u.state === 'error' ? 'update failed' : `update ${u.latest} available`;
   upd.className = 'sbu' + (u?.state === 'error' ? ' bad' : '');
   const host = $('sbHost');
   host.className = 'sbi ' + (connected ? 'ok' : 'bad');
@@ -313,18 +314,26 @@ $('diagInst').addEventListener('click', async (ev) => {
 $('diagInstRefresh').onclick = loadInstruments;
 
 // ---- Settings section ----
+// Why the offered update cannot be installed now ('': it can, or there is none).
+function whyNotInstall(u) {
+  if (!u?.available) return '';
+  if (!u.canInstall) return 'This copy cannot update itself: download the new version from the website.';
+  if (!isLocalPage) return 'Install it on the sim PC.';
+  if (shell.status?.sim?.connected) return 'Close MSFS first: the update restarts CockpitCast, and MSFS loads the new add-on when it starts.';
+  return '';
+}
 function renderSettings() {
   const u = updateInfo();
   const notes = u?.url ? ` <a href="${esc(u.url)}" target="_blank" rel="noopener">What's new</a>` : '';
   $('setVersion').innerHTML = !u ? '\u2014'
-    : `<b>${esc(u.current)}</b>${u.state === 'installing' ? ` \u00b7 installing ${esc(u.latest)}\u2026` : u.state === 'downloading' ? ` \u00b7 downloading ${esc(u.latest)}\u2026`
+    : `<b>${esc(u.current)}</b>${updating(u) ? ` \u00b7 updating to ${esc(u.latest)}\u2026`
       : u.available ? ` \u00b7 <span class="on">${esc(u.latest)} is available</span>${notes}` : u.latest ? ' \u00b7 up to date' : ''}`
       + (u.state === 'error' ? `<div class="sub bad">Update failed: ${esc(u.error)}</div>` : '');
-  const canInstall = u?.available && u.canInstall && isLocalPage && u.state !== 'installing' && u.state !== 'downloading';
+  const whyNot = whyNotInstall(u);
   $('btnInstallUpdate').style.display = u?.available ? '' : 'none';
-  $('btnInstallUpdate').disabled = !canInstall;
+  $('btnInstallUpdate').disabled = !!whyNot || updating(u);
   $('btnInstallUpdate').textContent = u?.state === 'error' ? 'Try again' : `Install ${u?.latest ?? ''} and restart`;
-  $('setInstallHint').textContent = u?.available && !u.canInstall ? 'This copy cannot update itself: download the new version from the website.' : u?.available && !isLocalPage ? 'Install it on the sim PC.' : '';
+  $('setInstallHint').textContent = whyNot;
   $('btnCheckUpdate').disabled = shell.checking || !connected || !isLocalPage;
   $('setBeta').checked = !!u?.beta;
   $('setBeta').disabled = !isLocalPage || !connected;
@@ -352,7 +361,48 @@ $('btnCheckUpdate').onclick = () => {
   setTimeout(() => { shell.checking = false; $('setCheckMsg').textContent = ''; renderSettings(); }, 4000);
   renderSettings();
 };
-$('btnInstallUpdate').onclick = () => { $('btnInstallUpdate').disabled = true; send({ type: 'installUpdate' }); };
+const installUpdate = () => { $('btnInstallUpdate').disabled = true; send({ type: 'installUpdate' }); };
+$('btnInstallUpdate').onclick = installUpdate;
+
+// ---- the update card: a small plane flies from the old version to the new one ----
+// What it says, and where the plane is (at: 0 to 1). null: no card.
+function updateCard(u) {
+  if (!u) return null;
+  const busy = (step, at) => ({ kind: 'busy', title: 'Updating CockpitCast', from: u.current, to: u.latest, step, at });
+  if (u.state === 'downloading') return busy(u.mb ? `Downloading: ${u.mb[0]} of ${u.mb[1]} MB` : 'Downloading\u2026', u.progress ?? 0);
+  if (u.state === 'unpacking') return busy('Unpacking. Your screens go on meanwhile.', u.progress ?? 0.8);
+  if (u.state === 'installing') return busy('Restarting CockpitCast\u2026', 1);
+  if (u.state === 'error') return { kind: 'bad', title: 'The update did not work', from: u.current, to: u.latest, step: u.error, at: 0, wait: whyNotInstall(u) };
+  if (u.updated) return { kind: 'done', title: 'CockpitCast is up to date', from: u.updated.from, to: u.current, step: 'The new version runs. Your layouts, screens and settings are as they were.', at: 1, news: u.updated.url };
+  return null;
+}
+let upClosed = ''; // closed by hand: this card does not come back
+function renderUpdateCard() {
+  const c = updateCard(updateInfo()), box = $('upCard');
+  const id = c && `${c.kind} ${c.to}`;
+  if (!c || id === upClosed || (c.kind === 'done' && localStorage.getItem('updateSeen') === c.to)) {
+    if (box.open) box.close();
+    return;
+  }
+  box.className = c.kind;
+  for (const [el, text] of [['upTitle', c.title], ['upFrom', c.from], ['upTo', c.to ?? ''], ['upStep', c.step]]) if ($(el).textContent !== text) $(el).textContent = text;
+  box.style.setProperty('--p', c.at);
+  $('upNews').style.display = c.news ? '' : 'none';
+  if (c.news) $('upNews').href = c.news;
+  $('upAgain').style.display = c.kind === 'bad' && isLocalPage ? '' : 'none';
+  $('upAgain').disabled = !!c.wait;
+  $('upAgain').title = c.wait || '';
+  if (!box.open) box.showModal();
+}
+$('upAgain').onclick = () => { upClosed = ''; installUpdate(); };
+$('upClose').onclick = () => $('upCard').close();
+// Closed with the button or Esc (not by renderUpdateCard: then there is no card to remember).
+$('upCard').onclose = () => {
+  const c = updateCard(updateInfo());
+  if (!c) return;
+  upClosed = `${c.kind} ${c.to}`;
+  if (c.kind === 'done') localStorage.setItem('updateSeen', c.to);
+};
 $('setBeta').onchange = (e) => send({ type: 'setUpdateBeta', on: e.target.checked });
 $('setControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });
 $('setAllowAll').onchange = (e) => send({ type: 'setControlAllowAll', on: e.target.checked });
@@ -386,6 +436,7 @@ $('setStartup').onchange = async (e) => {
 // ---- glue: called by editor.html ----
 function renderShell() {
   renderStatusBar();
+  renderUpdateCard();
   renderSide();
   const tab = document.body.dataset.tab;
   if (tab === 'status') renderStatusPage();

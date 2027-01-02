@@ -3,13 +3,16 @@
 // monitor on this PC).
 //
 // Installing (installed copies on Windows only; a git checkout just shows that a release exists):
-//   1. download CockpitCast-Host-Setup.exe from the release, check it against the release's
-//      SHA256SUMS.txt;
+//   1. download CockpitCast-Host-windows.zip from the release, check it against the release's
+//      SHA256SUMS.txt, and unpack it next to the installed folder (updateFolder.mjs);
 //   2. the caller tells the client apps to update too;
-//   3. the tray launcher stops the host, starts the installer and exits (tray/src/tray.cpp, "install");
-//      without the launcher, the host starts the installer itself and exits.
-//   The installer runs silently (a progress window only), waits for CockpitCast to close, and starts it
-//   again when done (/UPDATE=1, see installer/host.iss). Its log: %LOCALAPPDATA%\CockpitCast\logs\update-install.log.
+//   3. the tray launcher stops the host, starts the new cockpitcast.exe and exits (tray/src/tray.cpp, "swap"):
+//      that swaps the two folders and starts CockpitCast; afterStart() does the rest.
+// Or with CockpitCast-Host-Setup.exe, when the folders cannot be swapped: the tray launcher starts it ("install");
+//   without the launcher, the host starts it itself and exits.
+//   It runs silently (a progress window only), waits for CockpitCast to close, and starts it again when done
+//   (/UPDATE=1, see installer/host.iss).
+// Both write %LOCALAPPDATA%\CockpitCast\logs\update-install.log.
 // Turn the check off with "updates": false in host/config.json or COCKPITCAST_UPDATES=0.
 //
 // Betas: a version tag with a suffix (v0.2.5-beta.1) is published as a GitHub pre-release, which
@@ -25,6 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
+import { ZIP, makeNewFolder, newFolder, oldFolder, whyNotSwap } from './updateFolder.mjs';
 
 const log = makeLog('update');
 const FIRST_CHECK_MS = 60_000;
@@ -44,8 +48,10 @@ export class Updater extends EventEmitter {
     this.installDir = cfg.root;
     this.canInstall = process.platform === 'win32' && fs.existsSync(path.join(cfg.root, 'unins000.exe')) && fs.existsSync(path.join(cfg.root, 'cockpitcast.exe'));
     this.release = null; // { version, url, assets: { name: download url } }
-    this.state = 'idle'; // idle | available | downloading | installing | error
+    this.state = 'idle'; // idle | available | downloading | unpacking | installing | error
     this.error = null;
+    this.progress = null; // while updating: how far it is (0 to 1), and the megabytes [loaded, all]
+    this.updated = null; // after an update without Setup: { from: the version before, url: what is new }
     this.timers = [];
     this.beta = cfg.updateChannel === 'beta';
     this.saved = new SavedFile(path.join(cfg.dataDir, 'update-settings.json'), {
@@ -88,6 +94,8 @@ export class Updater extends EventEmitter {
       error: this.error,
       canInstall: this.canInstall,
       beta: this.beta,
+      ...this.progress,
+      updated: this.updated,
     };
   }
 
@@ -111,15 +119,16 @@ export class Updater extends EventEmitter {
       this.release = { version, url: r.html_url, assets };
       if (newer(version, this.current)) {
         if (was !== version) log.info(`CockpitCast ${version} is available (this is ${this.current}): ${r.html_url}`);
-        if (this.state === 'idle' || this.state === 'error') this.set('available');
-      } else if (this.state === 'available') this.set('idle');
+        if (this.state === 'idle') this.set('available'); // (an error stays until someone tries again)
+      } else if (this.state === 'available' || this.state === 'error') this.set('idle');
     } catch (e) {
       log.warn(`update check failed: ${e.message}`);
     }
   }
 
-  /// Download and check the installer. Returns its path.
-  async download() {
+  /// Download the new version and check it. Returns { swap: the new cockpitcast.exe }, whose folder is ready to take
+  /// the place of the installed one, or { setup: the installer }. canSwap: the tray launcher is there to start it.
+  async download({ swap: canSwap = false } = {}) {
     if (!this.canInstall) throw new Error('this copy was not installed with the Setup program; download the new version from the website');
     if (!this.release || !newer(this.release.version, this.current)) throw new Error('no newer version');
     const { version, assets } = this.release;
@@ -127,20 +136,66 @@ export class Updater extends EventEmitter {
     this.set('downloading');
     try {
       const sums = await (await get(assets[SUMS])).text();
-      const want = sums.split(/\r?\n/).map((l) => l.trim().split(/\s+\*?/)).find((p) => p[1] === ASSET)?.[0]?.toLowerCase();
-      if (!/^[0-9a-f]{64}$/.test(want ?? '')) throw new Error(`${SUMS} has no checksum for ${ASSET}`);
-      const data = Buffer.from(await (await get(assets[ASSET])).arrayBuffer());
-      const have = crypto.createHash('sha256').update(data).digest('hex');
-      if (have !== want) throw new Error('the download does not match its checksum');
+      const load = async (name) => {
+        const want = sums.split(/\r?\n/).map((l) => l.trim().split(/\s+\*?/)).find((p) => p[1] === name)?.[0]?.toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(want ?? '')) throw new Error(`${SUMS} has no checksum for ${name}`);
+        const data = await read(await get(assets[name]), (have, all) => this.advance(0.8 * have / all, [have, all].map((n) => Math.round(n / 1e6))));
+        const have = crypto.createHash('sha256').update(data).digest('hex');
+        if (have !== want) throw new Error('the download does not match its checksum');
+        return data;
+      };
+      if (canSwap && assets[ZIP]) {
+        const root = this.installDir;
+        try {
+          const why = this.swapFailed ? 'the last swap did not work' : whyNotSwap(root);
+          if (why) throw new Error(why);
+          const zip = await load(ZIP);
+          this.set('unpacking');
+          const dir = await makeNewFolder(root, zip, (part) => this.advance(0.8 + 0.2 * part));
+          log.info(`${version} is ready in ${dir}`);
+          return { swap: path.join(dir, 'cockpitcast.exe') };
+        } catch (e) {
+          log.warn(`updating with Setup instead of a new folder: ${e.message}`);
+          this.set('downloading');
+          fs.rmSync(newFolder(root), { recursive: true, force: true });
+        }
+      }
+      const data = await load(ASSET);
       fs.mkdirSync(this.dir, { recursive: true });
       const file = path.join(this.dir, `CockpitCast-Host-${version}-Setup.exe`);
       fs.writeFileSync(file, data);
       log.info(`downloaded ${file} (${(data.length / 1e6).toFixed(1)} MB, checksum OK)`);
-      return file;
+      return { setup: file };
     } catch (e) {
       this.set('error', e.message);
       throw e;
     }
+  }
+
+  /// When CockpitCast starts: after a swap, do what else belongs to an update (finish) and remove the version before.
+  async afterStart(finish, wait = 10_000) {
+    const root = this.installDir;
+    if (!this.canInstall) return;
+    const remove = (dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
+      .catch((e) => log.warn(`could not remove ${dir} (tried again at the next start): ${e.message}`));
+    if (fs.existsSync(newFolder(root))) {
+      this.swapFailed = true;
+      log.warn('the last update could not replace the folder; the next one uses Setup');
+      await this.check(); // so that "Try again" knows what to load
+      this.set('error', 'A file of CockpitCast was in use, so the version before runs again. Try again: CockpitCast then uses its installer.');
+      await remove(newFolder(root));
+    }
+    if (!fs.existsSync(oldFolder(root))) return;
+    let from = '';
+    try {
+      from = JSON.parse(fs.readFileSync(path.join(oldFolder(root), 'host', 'package.json'), 'utf8')).version;
+    } catch {}
+    log.info(`updated to ${this.current}${from ? ` from ${from}` : ''}`);
+    this.updated = { from, url: `https://github.com/${this.repo}/releases/tag/v${this.current}` };
+    this.emit('change', this.info());
+    await finish?.();
+    await new Promise((r) => this.timers.push(setTimeout(r, wait))); // its last programs are closing
+    await remove(oldFolder(root));
   }
 
   /// The arguments for a silent update (the tray launcher uses the same ones).
@@ -161,6 +216,14 @@ export class Updater extends EventEmitter {
   set(state, error = null) {
     this.state = state;
     this.error = error;
+    if (state !== 'unpacking') this.progress = null;
+    this.emit('change', this.info());
+  }
+
+  /// How far the update is, for the plane on its card. Told in steps of 2 %: every page and device gets each one.
+  advance(progress, mb = null) {
+    if (progress - (this.progress?.progress ?? 0) < 0.02) return;
+    this.progress = { progress: Math.round(progress * 100) / 100, mb };
     this.emit('change', this.info());
   }
 
@@ -177,6 +240,18 @@ export class Updater extends EventEmitter {
   close() {
     for (const t of this.timers) clearTimeout(t);
   }
+}
+
+/// The body of an answer; onPart gets the bytes so far and all of them (when the server tells).
+async function read(res, onPart) {
+  const all = Number(res.headers.get('content-length')), parts = [];
+  let have = 0;
+  for await (const part of res.body) {
+    parts.push(part);
+    have += part.length;
+    if (all) onPart(have, all);
+  }
+  return Buffer.concat(parts);
 }
 
 async function get(url) {
