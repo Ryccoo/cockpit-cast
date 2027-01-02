@@ -290,7 +290,7 @@ Signing:
 |---|---|
 | Host log | `%LOCALAPPDATA%\CockpitCast\logs\host.log` (previous run: `host.1.log`) |
 | capture.dll log | `%LOCALAPPDATA%\CockpitCast\logs\capture.log` |
-| Update installs | `%LOCALAPPDATA%\CockpitCast\logs\update-install.log` (host; `update-again.log` after "Install it again now?"), `%LOCALAPPDATA%\CockpitCast\client-update.log` (client) |
+| Update installs | `%LOCALAPPDATA%\CockpitCast\logs\update-install.log` (host; `update-again-<time>.log` after "Install it again now?"), `%LOCALAPPDATA%\CockpitCast\client-update.log` (client) |
 | Full host state | `http://localhost:8800/api/status` |
 | Learned displays | `http://localhost:8800/api/displays`, `%LOCALAPPDATA%\CockpitCast\displays.json` |
 | Saved display pictures (editor Insert window) | `%LOCALAPPDATA%\CockpitCast\thumbs\<id>.jpg`, `http://localhost:8800/thumb/<id>.jpg` |

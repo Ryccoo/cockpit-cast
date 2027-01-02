@@ -222,8 +222,8 @@ begin
   LetStart;
   if Unfinished and (MsgBox('The update of CockpitCast did not finish. It may not work until it is installed again.' + #13#10#13#10 +
                             'Install it again now?', mbError, MB_YESNO) = IDYES) then
-    Exec(ExpandConstant('{srcexe}'), ExpandConstant('/SILENT /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG="' +
-         '{localappdata}\CockpitCast\logs\update-again.log"'), '', SW_SHOWNORMAL, ewNoWait, Code);
+    Exec(ExpandConstant('{srcexe}'), ExpandConstant('/SILENT /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG="{localappdata}' +
+         '\CockpitCast\logs\update-again-') + GetDateTimeString('hhnnss', #0, #0) + '.log"', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // ---- Community folder page: where the hook goes ----

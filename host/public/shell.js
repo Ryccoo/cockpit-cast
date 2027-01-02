@@ -108,7 +108,7 @@ function renderSide() {
 function flightText(glass, cs) {
   const captured = glass.length ? `${glass.join(', ')} captured` : '', is = (mode) => screens.some((s) => s.mode === mode);
   const kind = is('steam') ? 'Steam gauges are drawn from the sim\'s data' : is('glass') && (captured || cs === 'ok') ? 'Glass cockpit' : '';
-  return [kind, captured].filter(Boolean).join(' \u00b7 ') || 'Getting the displays ready\u2026';
+  return [kind, captured].filter(Boolean).join(' \u00b7 ') || (cs === 'bad' ? 'No glass displays: see Glass capture below' : 'Getting the displays ready\u2026');
 }
 
 // ---- Status section: the flight on top, then the way to the screens (hook, capture, apps, this PC) ----

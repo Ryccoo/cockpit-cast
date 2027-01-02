@@ -87,6 +87,7 @@ test('Status in flight: a cockpit with steam gauges is not called a glass cockpi
   for (const mode of ['waiting', null]) assert.equal(text(mode, ['GTN750']), 'GTN750 captured', 'not decided yet');
   assert.equal(text('glass', []), 'Glass cockpit', 'no screen shows a display of it');
   for (const mode of ['waiting', 'glass']) assert.equal(text(mode, [], 'warn'), 'Getting the displays ready\u2026');
+  assert.equal(text('glass', [], 'bad'), 'No glass displays: see Glass capture below', 'a file is missing, or DirectX 11');
 });
 
 test('the library of components: people\'s own groups first, each group as a whole', () => {
