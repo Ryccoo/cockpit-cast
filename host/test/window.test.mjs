@@ -87,6 +87,7 @@ test('Status in flight: a cockpit with steam gauges is not called a glass cockpi
   for (const mode of ['waiting', null]) assert.equal(text(mode, ['GTN750']), 'GTN750 captured', 'not decided yet');
   assert.equal(text('glass', []), 'Glass cockpit', 'no screen shows a display of it');
   for (const mode of ['waiting', 'glass']) assert.equal(text(mode, [], 'warn'), 'Getting the displays ready\u2026');
+  assert.equal(text('glass', [], 'bad'), 'No glass displays: see Glass capture below', 'a file is missing, or DirectX 11');
 });
 
 test('the library of components: people\'s own groups first, each group as a whole', () => {
@@ -95,4 +96,16 @@ test('the library of components: people\'s own groups first, each group as a who
   const names = (list) => groups(list).map(([g, l]) => `${g}: ${l.map((x) => x.id)}`);
   assert.deepEqual(names(lib), ['My components: first', 'Cessna: pump,dimmer', 'Switches: toggle,mine', 'Lights: lamp'], 'also with a ready-made one that was changed and moved there');
   assert.deepEqual(names([lib[1], lib[4], lib[2]]), ['Cessna: pump', 'Lights: lamp', 'Switches: mine'], 'a search does not move a group');
+});
+
+test('Status: a missing capture or injector file is an error that says what to do, not "starting"', () => {
+  const state = (injector, over, connected = false) => taken('shell.js', 'captureState')({ connected: true, shell: { status: { sim: { connected: true, inFlight: true, ...over }, capture: { connected, injector } } }, liveDisplays: () => [] })();
+  for (const [injector, file] of [['no-dll', 'cockpitcast-capture.dll'], ['no-injector', 'cockpitcast-injector.exe']]) for (const inFlight of [true, false]) {
+    const [level, short, text] = state(injector, { inFlight });
+    assert.deepEqual([level, short], ['bad', 'file missing']);
+    assert.match(text, new RegExp(`^${file} .*install CockpitCast again`));
+  }
+  assert.deepEqual(state('no-injector', {}, true).slice(0, 2), ['ok', 'ready'], 'gone after it did its work: the displays are there');
+  assert.deepEqual(state('stabilizing').slice(0, 2), ['warn', 'starting']);
+  assert.deepEqual(state('waiting-flight', { inFlight: false }).slice(0, 2), ['idle', 'waiting']);
 });
