@@ -34,7 +34,8 @@ function open(more = {}, chip = '') {
     captureStream() { const t = { live: true, calls: w.calls, stop() { this.live = false; } }; w.tracks.push(t); return { getTracks: () => [t] }; }
     play() { return Promise.resolve(); }
     setPointerCapture() {}
-    getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; }
+    setAttribute() {}
+    getBoundingClientRect() { return { left: 0, top: 0, right: this.clientWidth, bottom: this.clientHeight, width: this.clientWidth, height: this.clientHeight }; }
     // Counts every command, also one that draws nothing: a browser keeps those until the canvas is drawn.
     getContext(type, how) {
       if (type === 'webgl') return { getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1, loseContext() {} }), getParameter: () => w.chip };
@@ -92,6 +93,33 @@ const BEZEL = [{ id: 'p', type: 'panel', ...at, options: {} }, { id: 'l', type: 
 const LAMP = { id: 'c', type: 'component', ...at, options: { component: 'lamp', def: { width: 10, height: 10, areas: [], parts: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000', bind: { fill: { v: '[L:A]', map: [[0, '#000'], [1, '#fff']] } } }] } } };
 const PLATE = { id: 'f', type: 'component', ...at, options: { component: 'plate', def: { width: 10, height: 10, areas: [], parts: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000' }] } } };
 const DIAL = { id: 'd', type: 'dial', ...at, options: { var: 'rpm', max: 100 } };
+
+test('the mouse wheel goes to a display that takes the mouse, a step for each notch', () => {
+  const w = open(), zooms = () => w.sent.filter((m) => m.type === 'zoom');
+  w.connect();
+  w.show([{ id: 'g', type: 'glass', ...at, options: { display: 'efb' } }]);
+  const turn = (wheelDeltaY, more) => w.page.fire('wheel', { wheelDeltaY, clientX: 50, clientY: 50, target: { closest: () => null }, ...more });
+  const displays = (touch) => w.say({ type: 'displays', displays: [{ id: 'efb', touch }] });
+  displays(false);
+  turn(120);
+  assert.equal(zooms().length, 0, 'it takes no mouse');
+  displays(true);
+  w.inPage(`frames.efb = { bmp: { width: 400, height: 800 } }; items[0].video = null`); // in the middle of the square, bars beside it
+  turn(120);
+  turn(-240, { clientY: 25 });
+  assert.deepEqual(zooms().map((m) => [m.display, m.steps, m.x, m.y]), [['efb', 1, 0.5, 0.5], ['efb', -2, 0.5, 0.25]]);
+  for (let i = 0; i < 5; i++) turn(30);
+  assert.equal(zooms().length, 3, 'a touchpad: small parts make one notch');
+  turn(120, { ctrlKey: true });
+  turn(120, { defaultPrevented: true });
+  turn(120, { target: { closest: () => ({}) } });
+  turn(120, { clientX: 5000 });
+  turn(120, { clientX: 10 });
+  assert.equal(zooms().length, 3, 'browser zoom, a knob, a menu, beside it, the black bars');
+  turn(90);
+  turn(-120);
+  assert.equal(zooms().at(-1).steps, -1, 'the other way: it starts again');
+});
 
 test('a page from before an update of the sim PC loads itself again, but never ends a full screen that people chose', () => {
   let loads = 0;

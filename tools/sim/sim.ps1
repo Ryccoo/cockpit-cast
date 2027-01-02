@@ -212,6 +212,13 @@ function Send-Pinch($Window, $X, $Y, [double]$Times) {
   & $pair ([int]($from * $Times)) ([SimWin]::Up); Start-Sleep 1
 }
 
+# The mouse wheel, $Notches away from the person (less than 0: towards).
+function Send-Wheel($Window, $X, $Y, [int]$Notches) {
+  $p = Get-Place $Window $X $Y; [void][SimWin]::SetCursorPos($p.x, $p.y); Start-Sleep -Milliseconds 200
+  foreach ($n in 1..[Math]::Abs($Notches)) { [SimWin]::mouse_event(0x800, 0, 0, 120 * [Math]::Sign($Notches), [IntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+  Start-Sleep 1
+}
+
 function Send-Finger($Window, $X, $Y) {
   $p = Get-Place $Window $X $Y
   [SimWin]::Send([SimWin]::Finger(1, $p.x, $p.y, [SimWin]::Down)); Start-Sleep -Milliseconds 60
