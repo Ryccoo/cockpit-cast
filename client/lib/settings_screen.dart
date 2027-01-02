@@ -48,6 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _showsDisplays = false;
   List<MonitorInfo> monitors = const [];
   String? message;
+  bool _changingSignIn = false;
 
   @override
   void initState() {
@@ -131,6 +132,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
     if (!opts.any((e) => e.$1 == o.contentKey)) opts.add((o.contentKey, o.contentKey));
     return opts;
+  }
+
+  /// Now, without "Save and start": people who change to the browser switch it off and close this.
+  Future<void> _setSignIn(bool on) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      s.launchAtLogin = on;
+      _changingSignIn = true;
+    });
+    final err = await setLaunchAtLogin(on, profile: s.profile);
+    if (err == null) {
+      await s.saveSwitch('launchAtLogin', on);
+    } else {
+      s.launchAtLogin = !on;
+      messenger.showSnackBar(SnackBar(content: Text(err)));
+    }
+    _changingSignIn = false;
+    if (mounted) setState(() {});
   }
 
   Future<void> _saveAndStart() async {
@@ -285,13 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Start CockpitCast when I sign in'),
                     value: s.launchAtLogin,
-                    onChanged: (v) async {
-                      setState(() => s.launchAtLogin = v);
-                      // Now, without "Save and start": people who change to the browser switch it off and close this.
-                      await s.saveSwitch('launchAtLogin', v);
-                      final err = await setLaunchAtLogin(v, profile: s.profile);
-                      if (mounted) setState(() => message = err);
-                    },
+                    onChanged: _changingSignIn ? null : _setSignIn,
                   ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

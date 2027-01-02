@@ -284,7 +284,7 @@ class Settings {
     return s;
   }
 
-  /// Only the beta setting: its switch takes effect at once, without saving the rest of the page.
+  /// One switch that takes effect at once, without the rest of the page.
   Future<void> saveSwitch(String name, bool on) async {
     final p = await SharedPreferences.getInstance();
     await p.setBool(profile.isEmpty ? name : '$profile.$name', on);

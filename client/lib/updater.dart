@@ -40,7 +40,7 @@ class Updater extends ChangeNotifier {
   /// Latest release: version, page, and download URL per file name.
   String? latest;
   String? releaseUrl;
-  Map<String, String> _assets = const {};
+  Map<String, String> assets = const {};
   String? error;
   bool busy = false;
   DateTime? checkedAt;
@@ -53,11 +53,10 @@ class Updater extends ChangeNotifier {
   bool beta = false;
   Timer? _timer;
 
-  bool get available => newer && hasApp;
+  bool get available => newer && releaseHasApp(assets.keys);
 
-  /// There is a newer version. Without [hasApp] it comes without this app.
+  /// There is a newer version; when it is not [available], it comes without this app.
   bool get newer => latest != null && newerVersion(latest!, appVersion);
-  bool get hasApp => releaseHasApp(_assets.keys);
 
   /// Installed with the Setup program on Windows (its uninstaller is next to the app).
   bool get canInstall {
@@ -89,7 +88,7 @@ class Updater extends ChangeNotifier {
       if (!_versionRe.hasMatch(v)) throw 'unexpected release tag ${j['tag_name']}';
       latest = v;
       releaseUrl = j['html_url'] as String?;
-      _assets = {for (final a in (j['assets'] as List? ?? const [])) '${a['name']}': '${a['browser_download_url']}'};
+      assets = {for (final a in (j['assets'] as List? ?? const [])) '${a['name']}': '${a['browser_download_url']}'};
       error = null;
       AppLog.info('update', 'latest${beta ? ' (with betas)' : ''}: $v; this is $appVersion${available ? ': update available' : newer ? ': comes without this app' : ''}');
     } on _NoRelease {
@@ -118,7 +117,7 @@ class Updater extends ChangeNotifier {
     try {
       if (!available) await check();
       if (!available) throw 'no newer version';
-      final setupUrl = _assets[_asset], sumsUrl = _assets[_sums];
+      final setupUrl = assets[_asset], sumsUrl = assets[_sums];
       if (setupUrl == null || sumsUrl == null) throw 'the release has no $_asset or $_sums';
       final sums = utf8.decode(await _getBytes(sumsUrl));
       String? want;

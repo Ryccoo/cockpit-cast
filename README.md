@@ -140,8 +140,8 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
 - **Display PCs:** nothing. The web browser replaces the older display app for Windows and Linux PCs
   (`CockpitCast-Client-Setup.exe`, `CockpitCast-Client-windows.zip`, `CockpitCast-Client-linux-*.tar.gz`): it shows the
   same screens, with real video instead of single pictures. That app still works, but it gets no new functions, and a
-  later version of CockpitCast comes without it. Until 0.6.0 is released, it is the way for a PC to open its screens by
-  itself without a beta version. Your screens and layouts are on the sim PC, so they stay as they are.
+  later version of CockpitCast comes without it. Until 0.6.0 is released, it is the way for a Windows PC to
+  open its screens by itself without a beta version. Your screens and layouts are on the sim PC, so they stay as they are.
 
 After every MSFS update, run **Repair Community hook** from the Start menu (sim closed): the hook
 contains a copy of a sim file that updates change. Uninstalling removes the program and the hook, and

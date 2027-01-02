@@ -10,6 +10,13 @@ void main() {
     const linuxBuildFailed = ['CockpitCast-Host-Setup.exe', 'CockpitCast-Client-Setup.exe', 'SHA256SUMS.txt'];
     expect([for (final files in [now, later, linuxBuildFailed]) releaseHasApp(files, desktop: true)], [true, false, true]);
     expect(releaseHasApp(later, desktop: false), true, reason: 'a Raspberry Pi under flutter-pi keeps its app');
+
+    final u = Updater.instance..latest = '99.0.0';
+    Map<String, String> links(List<String> files) => {for (final f in files) f: 'https://example.com/$f'};
+    u.assets = links(now);
+    expect([u.newer, u.available], [true, true]);
+    u.assets = links(later); // (tests run on a PC)
+    expect([u.newer, u.available], [true, false], reason: 'else the app tries to install it at every start');
   });
 
   test('newerVersion orders releases and betas', () {
