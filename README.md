@@ -257,7 +257,9 @@ not reach it. Open `http://localhost:8800/` for the CockpitCast window.
 While the host runs, its icon (the CockpitCast logo with a status dot) sits in the system tray:
 
 - **Click** it to open the CockpitCast window; **right-click** for the current state, *Show local screens*
-  and *Quit*. Starting CockpitCast from the Start menu opens the window too (at sign-in: tray icon only).
+  and *Quit*, and to show another layout on a screen: point at the screen, then click a layout. Layouts with displays that this
+  cockpit does not have are under *More layouts*. (While the sim is closed, the screens in the menu are grey.) It lasts until you choose *Normal*, load another aircraft or close the sim; what you
+  chose in the Screens tab stays as it is. Starting CockpitCast from the Start menu opens the window too (at sign-in: tray icon only).
 - **Status dot:** grey = host running, blue = sim running, green = glass displays being captured.
   Hover for details.
 - Windows 11 puts new tray icons under the **^** arrow at first. To keep it visible, drag it onto the

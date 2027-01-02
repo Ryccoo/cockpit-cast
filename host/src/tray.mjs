@@ -1,5 +1,6 @@
 // Tray icon on Windows: keeps its tooltip and colour up to date. Clicking the icon opens the layout
-// editor; its menu can quit the host (emits 'quit') or install an update (emits 'update'). See
+// editor; its menu can quit the host (emits 'quit'), install an update (emits 'update') or show another layout on a
+// screen (emits 'turn' with the screen and the layout, '' for what it shows normally). See
 // tray/src/tray.cpp. Two ways round:
 //   npm start        the host starts the tray program; it exits by itself when the host does.
 //   tray launcher    (installed copies: Start menu, sign-in) the tray program started the host, with
@@ -61,14 +62,20 @@ export class Tray extends EventEmitter {
       log.info('tray launcher gone; stopping');
       this.emit('quit');
     });
+    this.tellAll();
+    this.timer = setInterval(() => this.update(), 2000);
+  }
+
+  /// To a tray program that knows nothing yet.
+  tellAll() {
     const base = `http://localhost:${this.port}`;
     this.write(`editor ${base}/editor`);
     this.write(`monitor ${base}/`);
     if (this.supportUrl) this.write(`support ${this.supportUrl}`);
     if (this.updateVersion) this.write(`update ${this.updateVersion}`);
     if (this.localState) this.write(`local ${this.localState}`);
+    if (this.screensLine) this.write(this.screensLine);
     this.update();
-    this.timer = setInterval(() => this.update(), 2000);
   }
 
   onLine(line) {
@@ -80,6 +87,9 @@ export class Tray extends EventEmitter {
       this.emit('update');
     } else if (line === 'local-toggle') {
       this.emit('local-toggle');
+    } else if (line.startsWith('turn ')) {
+      const [, screen, layout] = /^turn (\S+) ?(.*)$/.exec(line);
+      this.emit('turn', screen, layout);
     }
   }
 
@@ -100,6 +110,20 @@ export class Tray extends EventEmitter {
     if (state === this.localState) return;
     this.localState = state;
     this.write(`local ${state}`);
+  }
+
+  /// The screens and the layouts each can show (Screens.choices()), for the menu: one line, its fields between tabs, each
+  /// "<kind><mark>|<what the tray answers after 'turn '>|<text>".
+  setScreens(screens) {
+    const fields = screens.flatMap((s) => [
+      `s${s.layouts.length ? '+' : '-'}||${s.name || s.id}`,
+      ...(s.layouts.length ? [`i${s.page ? '-' : '*'}|${s.id}|Normal${s.normal ? ` (${s.normal})` : ''}`] : []),
+      ...[...s.layouts].sort((a, b) => b.fits - a.fits).map((l) => `${l.fits ? 'i' : 'm'}${l.id === s.page ? '*' : '-'}|${s.id} ${l.id}|${l.name || l.id}`),
+    ]);
+    const line = `screens ${fields.map((f) => f.replace(/[\t\r\n]/g, ' ')).join('\t')}`;
+    if (line === this.screensLine) return;
+    this.screensLine = line;
+    this.write(line);
   }
 
   /// Launcher mode: the tray stops the host, starts the new version (it swaps the folders) and exits.
@@ -136,13 +160,7 @@ export class Tray extends EventEmitter {
       log.warn(`tray icon exited (${code}); restarting`);
       setTimeout(() => !this.closing && this.spawn(), 3000);
     });
-    const base = `http://localhost:${this.port}`;
-    this.write(`editor ${base}/editor`);
-    this.write(`monitor ${base}/`);
-    if (this.supportUrl) this.write(`support ${this.supportUrl}`);
-    if (this.updateVersion) this.write(`update ${this.updateVersion}`);
-    if (this.localState) this.write(`local ${this.localState}`);
-    this.update();
+    this.tellAll();
   }
 
   update() {

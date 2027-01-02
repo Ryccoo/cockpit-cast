@@ -368,6 +368,24 @@ tray.on('local-toggle', () => localScreens.setEnabled(!localScreens.enabled));
 localScreens.on('open', () => tray.showApp());
 localScreens.on('state', (s) => tray.setLocal(s));
 tray.setLocal(localScreens.state());
+// The layouts of each screen in its menu. Many of these events come together while a cockpit loads: once for all of them.
+let trayAsked = false;
+function trayScreens() {
+  if (trayAsked || !(cfg.tray || Tray.parented)) return;
+  trayAsked = true;
+  setImmediate(() => {
+    trayAsked = false;
+    tray.setScreens(screens.choices(layouts.list(), (id) => registry.get(id)?.name ?? id));
+  });
+}
+for (const src of [screens, layouts, components, registry]) src.on('change', trayScreens);
+for (const src of [sim, hook]) src.on('status', trayScreens); // the sim opens or closes, other displays in the cockpit
+dataSource.values.on('fitted', trayScreens); // other controls, so components can show other displays
+trayScreens();
+tray.on('turn', (screen, layout) => {
+  const why = clients.showLayout(screen, layout);
+  if (why) log.info(`screen ${screen} does not show layout ${layout || '(normal)'}: ${why}`);
+});
 tray.on('update', () => installUpdate().catch((e) => log.warn(`update failed: ${e.message}`)));
 if (cfg.tray || Tray.parented) tray.start();
 updater.start();

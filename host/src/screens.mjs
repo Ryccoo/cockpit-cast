@@ -26,8 +26,8 @@
 // while that aircraft is loaded; the other screens keep the defaults. Glass displays chosen this way
 // are not handed out again to the screens that fill themselves in automatically.
 //
-// Pages: a button on a layout can show another layout on the screen it is pressed on (turnPage()), until a button goes
-// back, or until another aircraft, another choice for the screen, or the sim closed. Not saved.
+// Pages: a button on a layout can show another layout on the screen it is pressed on, and the tray menu on any screen
+// (turnPage()), until one of them goes back, or until another aircraft, another choice for the screen, or the sim closed. Not saved.
 //
 // Emits 'change' with the list whenever any screen's content changes.
 
@@ -178,6 +178,19 @@ export class Screens extends EventEmitter {
     else this.pages.set(s.id, { id: layout, from: this.placeOf(s) });
     this.update();
     return null;
+  }
+
+  /// For the tray menu: what each screen shows normally (the name of it, or null), and the layouts turnPage() can show there
+  /// instead. page: the one it shows now, or null. fits: one for the loaded cockpit, or shown now. No layouts while the sim
+  /// is closed: nothing to show then.
+  choices(layouts, displayName) {
+    const closed = this.closed(), present = this.hook.present(), shown = this.list();
+    const all = closed ? [] : layouts.map(({ id, name }) => ({ id, name, fits: this.fits(id, present) }));
+    const nameOf = ({ kind, id }) => (kind === 'layout' ? layouts.find((l) => l.id === id)?.name ?? id : kind === 'display' ? displayName(id) : null);
+    return this.normal().map((s, i) => {
+      const own = s.show.kind === 'layout' ? s.show.id : null, page = shown[i].page && shown[i].show.id !== own ? shown[i].show.id : null;
+      return { id: s.id, name: s.name, normal: nameOf(s.show), page, layouts: all.filter((l) => l.id !== own).map((l) => ({ ...l, fits: l.fits || l.id === page })) };
+    });
   }
 
   /// What each screen shows when nobody turned a page.

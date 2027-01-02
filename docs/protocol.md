@@ -219,7 +219,7 @@ Host to client:
 { "type": "data", "t": 1764000000000, "v": [105.2, -2.5, 0.0, 4512.0] }
 { "type": "layouts", "layouts": [ { "id": "six-pack", "name": "Six-pack", "width": 1200, "height": 800, "gauges": [] } ] }
 { "type": "screens", "screens": [ { "id": "1", "name": "Screen 1", "mode": "glass", "show": { "kind": "display", "id": "pfd" } },
-                                  { "id": "2", "name": "Screen 2", "mode": "steam", "show": { "kind": "layout", "id": "engine-radios" }, "custom": false, "page": true } ],   // page: a page button turned the screen to this layout
+                                  { "id": "2", "name": "Screen 2", "mode": "steam", "show": { "kind": "layout", "id": "engine-radios" }, "custom": false, "page": true } ],   // page: a page button or the tray menu turned the screen to this layout
   "aircraft": "asobo_c152", "perAircraft": { "asobo_tbm930": { "2": { "kind": "layout", "id": "tbm-panel" } } },
   "knownAircraft": ["asobo_c152", "asobo_tbm930"],
   "aircraftNames": { "asobo_c152": "Cessna 152 Asobo" },
@@ -400,8 +400,12 @@ stdout, one UTF-8 line per message. When the host exits, stdin closes and the tr
   `--swap` (and `--window` when the CockpitCast window is open), exit; it swaps the two folders and starts CockpitCast again, see
   `host/src/updateFolder.mjs`) and `install <installer path>` (the same with the installer and
   `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=...`).
-- Tray to host: `quit` (menu *Quit CockpitCast host*; the host shuts down) and `update` (menu
-  *Install update*).
+- `screens <fields between tabs>`, also host to tray: the menus of the screens, sent when they change. A field is
+  `<kind><mark>|<turn>|<text>`. Kind `s` is a screen (mark `-`: grey, no layouts to choose, as while the sim is closed); after it come *Normal* (only the screen id as `<turn>`) and its layouts, `i` in its
+  menu and `m` under *More layouts* (displays this cockpit does not have); mark `*`: shown now.
+- Tray to host: `quit` (menu *Quit CockpitCast host*; the host shuts down), `update` (menu
+  *Install update*) and `turn <screen id> <layout id>`: show that layout on that screen, as a page button does
+  (not saved); without a layout id, what it shows normally.
 
 ### Web browsers (`/view`) and WebRTC video
 

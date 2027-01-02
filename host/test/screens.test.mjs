@@ -385,3 +385,17 @@ test('the name of an aircraft is its own title, not the one of the aircraft that
   loaded('c172');
   assert.deepEqual([sc.names, sim.status().title], [{ c172: 'Cessna', tbm930: 'TBM blue', sf50: 'Vision Jet' }, 'Cessna']);
 });
+
+test('for the tray menu: what each screen shows normally, and the layouts it can show instead', (t) => {
+  const on = { six: [], left: ['pfd'], gps: ['gps'] }, layouts = [{ id: 'six', name: 'Six-pack' }, { id: 'left', name: 'Left' }, { id: 'gps', name: 'Only GPS' }];
+  const { sc, sim } = make(t, { screens: [{ id: '1', name: 'A', glass: 'pfd', steam: 'six' }, { id: '2', name: 'B', glassLayout: 'left', steam: 'six' }], present: ['pfd'], layoutDisplays: (id) => on[id] ?? null });
+  const look = () => sc.choices(layouts, (id) => id.toUpperCase()).map((s) => [s.normal, s.page, s.layouts.filter((l) => l.fits).map((l) => l.id), s.layouts.filter((l) => !l.fits).map((l) => l.id)]);
+  assert.deepEqual(look(), [['PFD', null, ['six', 'left'], ['gps']], ['Left', null, ['six'], ['gps']]], 'its own layout is "normal"');
+  assert.equal(sc.turnPage('1', 'gps'), null);
+  assert.deepEqual(look()[0], ['PFD', 'gps', ['six', 'left', 'gps'], []], 'what is shown now is not hidden under "More layouts"');
+  sc.turnPage('1', '');
+  assert.equal(look()[0][1], null);
+  sim.s.connected = false;
+  sim.emit('status');
+  assert.deepEqual(look(), [[null, null, [], []], [null, null, [], []]], 'the sim is closed');
+});

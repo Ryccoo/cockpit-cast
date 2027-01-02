@@ -1,7 +1,7 @@
 // CockpitCast tray icon (Windows): shows that the host is running (the logo, with a status dot).
 //
 //   click            open the layout editor in the default browser
-//   right-click      menu: layout editor, monitor, current status, install an update, quit the host
+//   right-click      menu: layout editor, the layout of each screen, current status, install an update, quit the host
 //
 // Two ways to run:
 //   started by the host (npm start): talks to the host over its own stdin/stdout, and goes away when
@@ -15,7 +15,9 @@
 //                  "update <version>" (a newer version can be installed: menu item and a notification),
 //                  "install <installer path>" (stop the host, run that installer silently, exit),
 //                  "swap <cockpitcast.exe of the new version>" (the same without an installer, see Swap)
-//   tray -> host   "quit", "update" (install the newer version)
+//                  "screens <fields between tabs>" (the menu of each screen, see Choice)
+//   tray -> host   "quit", "update" (install the newer version), "turn <screen id> <layout id>" (show this
+//                  layout there; without a layout: what it shows normally)
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -40,6 +42,7 @@ constexpr UINT_PTR TIMER_RESTART = 1, TIMER_KILL = 2;
 constexpr int MAX_RESTARTS = 3;
 constexpr UINT ICON_ID = 1;
 constexpr UINT CMD_EDITOR = 1, CMD_MONITOR = 2, CMD_QUIT = 3, CMD_SUPPORT = 4, CMD_UPDATE = 5, CMD_LOGS = 6, CMD_LOCAL = 7;
+constexpr UINT CMD_SCREENS = 1000;  // and up: the lines of g_screens
 
 HWND g_wnd = nullptr;
 UINT g_taskbarCreated = 0;
@@ -48,6 +51,10 @@ std::wstring g_editor = L"http://localhost:8800/editor";
 std::wstring g_monitor = L"http://localhost:8800/";
 std::wstring g_support;  // donation page, from the host
 std::wstring g_local;     // local screens: L"none" (no menu item), L"on" or L"off"
+// A line of the screens' menus: "<kind><mark>|<turn>|<text>". kind: s a screen (mark '-': grey), and after it i a layout
+// for it, m one under "More layouts" (mark '*': shown now). turn: the answer to the host after "turn ".
+struct Choice { wchar_t kind, mark; std::wstring turn, text; };
+std::vector<Choice> g_screens;
 std::wstring g_update;   // newer version that can be installed, from the host
 std::wstring g_installer;  // set by "install" and "swap": run it once the host has stopped
 bool g_swap = false;       // it is the new version's cockpitcast.exe, not the installer
@@ -80,11 +87,11 @@ std::wstring Widen(const std::string& s) {
   return w;
 }
 
-std::vector<std::wstring> Lines(const std::wstring& s) {
+std::vector<std::wstring> Lines(const std::wstring& s, wchar_t end = L'\n') {
   std::vector<std::wstring> out;
   size_t a = 0;
   for (;;) {
-    size_t b = s.find(L'\n', a);
+    size_t b = s.find(end, a);
     out.push_back(s.substr(a, b == std::wstring::npos ? std::wstring::npos : b - a));
     if (b == std::wstring::npos) break;
     a = b + 1;
@@ -390,13 +397,40 @@ void Notify(const wchar_t* title, const std::wstring& text, DWORD flags = NIIF_W
   Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
+// The screens, each with its layouts.
+void AddScreens(HMENU m, const std::vector<Choice>& screens) {
+  HMENU list = nullptr, more = nullptr;
+  for (size_t i = 0; i < screens.size(); ++i) {
+    const Choice& c = screens[i];
+    if (c.kind == L's') {
+      list = c.mark == L'-' ? nullptr : CreatePopupMenu();
+      more = nullptr;
+      AppendMenuW(m, list ? MF_POPUP : MF_GRAYED, reinterpret_cast<UINT_PTR>(list), c.text.c_str());
+      continue;
+    }
+    if (!list) continue;
+    if (c.kind == L'm' && !more) {
+      more = CreatePopupMenu();
+      AppendMenuW(list, MF_SEPARATOR, 0, nullptr);
+      AppendMenuW(list, MF_POPUP, reinterpret_cast<UINT_PTR>(more), L"More layouts");
+    }
+    const HMENU to = c.kind == L'm' ? more : list;
+    const UINT id = CMD_SCREENS + static_cast<UINT>(i);
+    AppendMenuW(to, MF_STRING, id, c.text.c_str());
+    if (c.mark == L'*') CheckMenuRadioItem(to, id, id, id, MF_BYCOMMAND);
+  }
+  if (!screens.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+}
+
 void ShowMenu(int x, int y) {
+  const std::vector<Choice> screens = g_screens;  // (the host can send others while the menu is open)
   HMENU m = CreatePopupMenu();
   // Short: everything else (status, help, logs, settings) is in the CockpitCast window.
   AppendMenuW(m, MF_STRING, CMD_EDITOR, L"Open CockpitCast");
   if (g_local == L"on" || g_local == L"off")
     AppendMenuW(m, MF_STRING | (g_local == L"on" ? MF_CHECKED : MF_UNCHECKED), CMD_LOCAL, L"Show local screens");
   AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+  AddScreens(m, screens);
   for (const auto& line : Lines(g_status)) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, line.c_str());
   AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
   if (!g_update.empty()) AppendMenuW(m, MF_STRING, CMD_UPDATE, (L"Install update " + g_update + L" and restart").c_str());
@@ -411,6 +445,7 @@ void ShowMenu(int x, int y) {
   else if (cmd == CMD_SUPPORT) Open(g_support);
   else if (cmd == CMD_LOGS) OpenLogs();
   else if (cmd == CMD_LOCAL) SendToHost("local-toggle\n");
+  else if (cmd >= CMD_SCREENS && cmd - CMD_SCREENS < screens.size()) SendToHost(("turn " + Narrow(screens[cmd - CMD_SCREENS].turn) + "\n").c_str());
   else if (cmd == CMD_UPDATE) {
     SendToHost("update\n");
     ShowApp(g_editor);  // it shows how far the update is
@@ -438,6 +473,16 @@ void OnLine(const std::wstring& line) {
   else if (cmd == L"monitor" && !rest.empty()) g_monitor = rest;
   else if (cmd == L"support" && rest.rfind(L"https://", 0) == 0) g_support = rest;
   else if (cmd == L"local") g_local = rest;
+  else if (cmd == L"screens") {
+    g_screens.clear();
+    for (const auto& f : Lines(rest, L'\t')) {
+      const size_t a = f.find(L'|'), b = a == std::wstring::npos ? a : f.find(L'|', a + 1);
+      if (a != 2 || b == std::wstring::npos) continue;
+      std::wstring text = f.substr(b + 1);
+      for (size_t i = 0; (i = text.find(L'&', i)) != std::wstring::npos; i += 2) text.insert(i, 1, L'&');  // (one alone underlines)
+      g_screens.push_back({f[0], f[1], f.substr(a + 1, b - a - 1), text});
+    }
+  }
   else if (cmd == L"show") ShowApp(g_editor);  // e.g. "Open CockpitCast" in a local screen's menu
   else if (cmd == L"update" && !rest.empty() && rest.size() < 32) {
     if (rest != g_update) Notify(L"CockpitCast update", L"Version " + rest + L" is available. Right-click the CockpitCast icon to install it.", NIIF_INFO);
@@ -617,6 +662,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_HOSTGONE:
+      g_screens.clear();  // nobody would answer; the next host sends its own
       if (!g_installer.empty()) {
         RunInstaller();
         DestroyWindow(hwnd);
