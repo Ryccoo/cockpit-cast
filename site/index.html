@@ -115,7 +115,7 @@
       <a class="btn primary" href="#download">Download for Windows</a>
       <a class="btn" href="https://github.com/Ryccoo/cockpit-cast">View on GitHub</a>
     </div>
-    <p class="note">Free and open source (GPL-3.0). Windows sim PC with MSFS 2024, or MSFS 2020 on DirectX 12; displays on Windows, Linux, Raspberry Pi and macOS, or in any web browser. Android and iOS apps are coming later.</p>
+    <p class="note">Free and open source (GPL-3.0). Windows sim PC with MSFS 2024, or MSFS 2020 on DirectX 12; displays in any web browser (Windows, Linux, Mac, Android, iPhone, iPad) and on a Raspberry Pi.</p>
     <div class="shot"><img src="images/glass-pfd-mfd.jpg" alt="The G1000 PFD and MFD of the Cessna 172, captured from MSFS 2024 and shown side by side in the CockpitCast client" width="1616" height="639"></div>
   </div>
 </header>
@@ -130,11 +130,11 @@
       <div class="card"><div class="ic">🧠</div><h3>Learns every aircraft</h3><p>Every display the sim draws becomes available the first time you fly an aircraft: G1000, G3000, airliner screens, radio and autopilot readouts, even the hour meter.</p></div>
       <div class="card"><div class="ic">🧩</div><h3>Mix glass and steam</h3><p>Design layouts in the browser: put a cropped piece of any display, like just the ADF frequency, right next to steam gauges.</p></div>
       <div class="card"><div class="ic">⚡</div><h3>One PC is enough</h3><p>Monitors on the sim PC show screens with only the host installed: no extra app, no network, straight from the graphics card. Two screens can share one monitor, side by side.</p></div>
-      <div class="card"><div class="ic">📡</div><h3>Or any screen on your network</h3><p>Old mini PCs and Raspberry Pis, even a Pi 2 without a desktop, with hardware video. The display app finds the sim PC by itself, starts full screen and needs no keyboard. A Pi is set up with one pasted command. Or open a screen in any web browser: phones and tablets play the displays as live video.</p></div>
+      <div class="card"><div class="ic">📡</div><h3>Or any screen on your network</h3><p>Open a screen in the web browser of a PC, tablet or phone: the displays play as live video, with nothing to install. An old mini PC can open its screens by itself, in full screen on each monitor. A Raspberry Pi, even a Pi 2, is set up with one pasted command.</p></div>
       <div class="card"><div class="ic">🪶</div><h3>Light on the sim</h3><p>Only what your screens show is captured. Nothing watched means nothing captured, and the sim's memory is left alone.</p></div>
-      <div class="card"><div class="ic">🔄</div><h3>Updates itself</h3><p>One click on the sim PC installs a new version there and on every Windows display PC. No new installers to download.</p></div>
+      <div class="card"><div class="ic">🔄</div><h3>Updates itself</h3><p>One click on the sim PC installs a new version. Screens in a web browser always show that version. No new installers to download.</p></div>
       <div class="card"><div class="ic">🎛️</div><h3>Press the real keys</h3><p>Ready-made G1000 PFD and MFD bezels around the display: softkeys, knobs and the autopilot, working like the real unit. Off until you switch it on; nothing else is sent to the sim.</p></div>
-      <div class="card"><div class="ic">👆</div><h3>Touch, and the sim's tablet</h3><p>Tap the touch controllers of a TBM 930 with a finger, or use a real tablet as the sim's EFB: scroll its lists, move and zoom its maps. In the display app, on the sim PC's own monitors and in a web browser.</p></div>
+      <div class="card"><div class="ic">👆</div><h3>Touch, and the sim's tablet</h3><p>Tap the touch controllers of a TBM 930 with a finger, or use a real tablet as the sim's EFB: scroll its lists, move and zoom its maps. In a web browser and on the sim PC's own monitors.</p></div>
       <div class="card"><div class="ic">🛠️</div><h3>Build your own controls <span class="badge">Beta</span></h3><p>Switches, selectors, levers, lights and gauges on panels of your own. Move a switch in the cockpit and CockpitCast knows which one it is. <a href="components.html">How to build one</a>.</p></div>
       <div class="card"><div class="ic">✈️</div><h3>Per-aircraft screens</h3><p>Give any aircraft its own layout on any screen, like a TBM panel on screen 2. The rest keep switching by themselves.</p></div>
     </div>
@@ -173,7 +173,7 @@
     <p class="sub">Installed in a few minutes. Step-by-step: the <a href="guides.html">guides</a>.</p>
     <div class="steps">
       <div class="step"><h3>Install the host on the sim PC</h3><p>It sits in the tray, builds a small Community package for MSFS from your own install, and captures the displays your screens need.</p></div>
-      <div class="step"><h3>Choose where each screen goes</h3><p><b>A monitor on the sim PC:</b> pick it under <i>On this PC</i> in the Screens section. Nothing else to install. <b>Another device:</b> install the display app there and pick "Screen 1", "Screen 2"… once. <b>A tablet or phone:</b> open the screen's address in its web browser.</p></div>
+      <div class="step"><h3>Choose where each screen goes</h3><p><b>A monitor on the sim PC:</b> pick it under <i>On this PC</i> in the Screens section. Nothing else to install. <b>A PC, tablet or phone:</b> open the screen's address in its web browser. <b>A Raspberry Pi:</b> paste one command.</p></div>
       <div class="step"><h3>Fly</h3><p>Screens show glass displays or steam gauges depending on the aircraft. Fine-tune anything in the CockpitCast window.</p></div>
     </div>
   </div>
@@ -202,24 +202,15 @@
         <tr><td><b>Sim PC</b><br><span class="small">Windows 10/11 x64, MSFS 2024, or MSFS 2020 on DirectX 12</span></td>
             <td><a class="btn primary" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Host-Setup.exe">Host installer</a></td>
             <td class="small">All you need for screens on the sim PC's own monitors. Close MSFS while installing: setup also installs the Community hook, into MSFS 2024, MSFS 2020 or both, as you choose. No admin rights needed.</td></tr>
-        <tr><td><b>Display PC</b><br><span class="small">Windows 10/11 x64</span></td>
-            <td><a class="btn" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-Setup.exe">Client installer</a><br><br><a class="small" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-windows.zip">or portable zip</a></td>
-            <td class="small">Only for screens on another computer. Includes everything it needs. The zip runs without installing.</td></tr>
-        <tr><td><b>Linux PC</b><br><span class="small">x64</span></td>
-            <td><a class="btn" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-linux-x64.tar.gz">Client for Linux</a></td>
-            <td class="small">Unpack and run <code>cockpitcast</code>. Needs GTK 3.</td></tr>
-        <tr><td><b>Raspberry Pi</b><br><span class="small">Pi 4/5, 64-bit OS</span></td>
-            <td><a class="btn" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-linux-arm64.tar.gz">Client for Pi</a></td>
-            <td class="small">Desktop session needed; can start full screen at login.</td></tr>
-        <tr><td><b>Raspberry Pi, no desktop</b><br><span class="small">Pi OS Lite, 32 or 64-bit</span></td>
+        <tr><td><b>PC, tablet or phone</b><br><span class="small">Any modern web browser</span></td>
+            <td class="small">Nothing to install</td>
+            <td class="small">Open the screen's address in the device's browser. Works on Windows, Linux, Mac, Android, iPhone and iPad. See <a href="guides.html#browser">In a web browser</a>. A PC can open its screens by itself: <a href="guides.html#start-with-pc">how</a>.</td></tr>
+        <tr><td><b>Raspberry Pi</b><br><span class="small">Pi OS Lite, 32 or 64-bit</span></td>
             <td><a class="btn" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-flutterpi-armv7.tar.gz">32-bit</a><br><br><a class="small" href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-flutterpi-arm64.tar.gz">or 64-bit</a></td>
             <td class="small">Hardware H.264 video, no desktop needed. Tested on a Pi 2 so far. Set up with one command on the Pi: <code style="word-break:break-all">curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3</code> (<a href="https://github.com/Ryccoo/cockpit-cast#raspberry-pi-without-a-desktop-flutter-pi">more</a>).</td></tr>
-        <tr><td><b>Tablet, phone or laptop</b><br><span class="small">Any modern web browser</span></td>
-            <td class="small">Nothing to install</td>
-            <td class="small">Install the host on the sim PC, then open the screen's address in the device's browser. See <a href="guides.html#browser">In a web browser</a>. Works on Android, iPhone, iPad, Windows, Mac and Linux.</td></tr>
       </tbody>
     </table>
-    <p class="note">macOS: build from source, see the <a href="https://github.com/Ryccoo/cockpit-cast#client-app">README</a>.</p>
+    <p class="note">The web browser replaces the older display app for PCs. That app still works, but it gets no new functions, and a later version comes without it: <a href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-Setup.exe">Windows</a>, <a href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-windows.zip">Windows zip</a>, <a href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-linux-x64.tar.gz">Linux</a>, <a href="https://github.com/Ryccoo/cockpit-cast/releases/latest/download/CockpitCast-Client-linux-arm64.tar.gz">Linux arm64</a> (also a Raspberry Pi 4/5 with a desktop).</p>
   </div>
 </section>
 

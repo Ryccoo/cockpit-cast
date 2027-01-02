@@ -482,7 +482,7 @@
     <select id="addAircraft" title="Give another aircraft its own choices"></select>
   </div>
   <div class="body">
-    <div class="hint" style="max-width:920px;margin-top:0">Each row is a physical screen. A display app shows the one that is chosen in its Settings.
+    <div class="hint" style="max-width:920px;margin-top:0">Each row is a physical screen. A web browser or display app shows the one that is chosen on that device.
       <b>Glass cockpits</b> show the display or layout that you choose here (<i>Automatic</i>: their own displays in order, PFD first). A layout shows in every cockpit that has one of its displays.
       <b>Other aircraft</b> show their layout.
       <b>An aircraft column</b> overrides that while the aircraft is loaded. The loaded aircraft always has a column.</div>
@@ -596,7 +596,7 @@
   <p>On a tablet, a phone or another PC, open this address in the web browser:</p>
   <p class="address" id="devAddress"></p>
   <p class="hint">A Windows PC next to your cockpit can open its screens by itself, in full screen on each of its monitors: choose <b>Start with this PC…</b> in the list of screens on that page.</p>
-  <p class="hint">The device must be on the same network as this PC. <a href="#help" data-go="help" data-open="tBrowser">It does not open?</a> A display PC or a Raspberry Pi can also use the display app, which finds this PC by itself: <a href="https://cockpitcast.ludvigh.dev/guides.html" target="_blank" rel="noopener">Guides</a>.</p>
+  <p class="hint">The device must be on the same network as this PC. <a href="#help" data-go="help" data-open="tBrowser">It does not open?</a> A Raspberry Pi has its own app, which finds this PC by itself: <a href="https://cockpitcast.ludvigh.dev/guides.html" target="_blank" rel="noopener">Guides</a>.</p>
 </div></div></section>
 
 <section id="settingsPage" class="page"><div class="body"><div class="doc" style="max-width:780px">
@@ -608,7 +608,7 @@
     <button id="btnInstallUpdate" class="primary" style="display:none">Install and restart</button>
     <span id="setCheckMsg" class="hint"></span><span id="setInstallHint" class="hint"></span>
   </div>
-  <div class="hint">CockpitCast checks by itself a minute after it starts and every 12 hours. Installing restarts it; display PCs with the installed display app update too.</div>
+  <div class="hint">CockpitCast checks by itself a minute after it starts and every 12 hours. Installing restarts it. Screens in a web browser always show this version; Windows PCs with the older display app update too.</div>
   <label class="chk"><input type="checkbox" id="setBeta"> Beta versions <span class="hint">test versions published before a release, for testers. Off: normal releases only. A beta updates to its release by itself.</span></label>
   <h2 style="margin-top:22px">Cockpit controls</h2>
   <label class="chk"><input type="checkbox" id="setControl"> CockpitCast screens press cockpit controls <span class="hint">Buttons and knobs on layouts (e.g. the G1000 bezels), and touches on displays you can click in the cockpit (touch controllers, the EFB). Off: they do nothing.</span></label>

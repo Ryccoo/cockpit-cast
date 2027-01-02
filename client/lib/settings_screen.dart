@@ -217,6 +217,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (isDesktop) BrowserInstead(address: c?.state == LinkState.connected ? 'http://${c!.host}:${c.port}/view' : null),
               section('Host (the sim PC)', [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -436,6 +437,8 @@ if (Test-Path $zip) { $zip } else { exit 1 }
             ? 'Downloading version ${u.latest}...'
             : u.available
                 ? 'Version ${u.latest} is available.'
+                : u.newer
+                ? 'Version ${u.latest} comes without this app: use the web browser on this PC.'
                 : u.checkedAt == null
                     ? 'Not checked yet.'
                     : 'Up to date.';
@@ -542,4 +545,31 @@ if (Test-Path $zip) { $zip } else { exit 1 }
       ),
     );
   }
+}
+
+/// On a PC: that the web browser replaces this app, and the way there. [address]: the host's page, once it is connected.
+class BrowserInstead extends StatelessWidget {
+  const BrowserInstead({super.key, this.address});
+  final String? address;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Use the web browser instead of this app', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            const Text('This app gets no new functions, and a later version of CockpitCast comes without it. '
+                'Google Chrome shows the same screens on this PC, with smoother pictures. On Windows it can open them by itself, '
+                'in full screen on each monitor: choose "Start with this PC…" on the page. Then switch off "Start when I sign in" here.'),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: address == null ? null : () => launchUrl(Uri.parse(address!), mode: LaunchMode.externalApplication),
+              child: const Text('Open the screens in the browser'),
+            ),
+          ]),
+        ),
+      );
 }

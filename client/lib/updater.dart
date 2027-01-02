@@ -9,6 +9,8 @@
 // when the user taps "Update now", and when the host installs its own update (the host's "update"
 // message: one click on the sim PC updates the display PCs too).
 //
+// The web browser replaces this app on PCs: a release without it is not an update, and not an error (releaseHasApp).
+//
 // Betas (tags like v0.2.5-beta.1, published as GitHub pre-releases) are only offered with "Get beta
 // versions" on: the app then looks at all releases instead of "latest". A beta counts as older than its
 // release (0.2.5-beta.1 < 0.2.5), so a beta copy updates to the release by itself.
@@ -51,7 +53,11 @@ class Updater extends ChangeNotifier {
   bool beta = false;
   Timer? _timer;
 
-  bool get available => latest != null && newerVersion(latest!, appVersion);
+  bool get available => newer && hasApp;
+
+  /// There is a newer version. Without [hasApp] it comes without this app.
+  bool get newer => latest != null && newerVersion(latest!, appVersion);
+  bool get hasApp => releaseHasApp(_assets.keys);
 
   /// Installed with the Setup program on Windows (its uninstaller is next to the app).
   bool get canInstall {
@@ -85,7 +91,7 @@ class Updater extends ChangeNotifier {
       releaseUrl = j['html_url'] as String?;
       _assets = {for (final a in (j['assets'] as List? ?? const [])) '${a['name']}': '${a['browser_download_url']}'};
       error = null;
-      AppLog.info('update', 'latest${beta ? ' (with betas)' : ''}: $v; this is $appVersion${available ? ': update available' : ''}');
+      AppLog.info('update', 'latest${beta ? ' (with betas)' : ''}: $v; this is $appVersion${available ? ': update available' : newer ? ': comes without this app' : ''}');
     } on _NoRelease {
       latest = null;
     } catch (e) {
@@ -152,6 +158,13 @@ class Updater extends ChangeNotifier {
     _timer?.cancel();
     super.dispose();
   }
+}
+
+/// Whether a release with these files still has this app for the kind of device it runs on.
+bool releaseHasApp(Iterable<String> files, {bool? windows, bool? linuxDesktop}) {
+  if (windows ?? Platform.isWindows) return files.contains(_asset);
+  if (linuxDesktop ?? (Platform.isLinux && isDesktop)) return files.any((f) => f.startsWith('CockpitCast-Client-linux-'));
+  return true;
 }
 
 class _NoRelease implements Exception {}

@@ -4,6 +4,15 @@ import 'package:cockpitcast/updater.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a release without the app for PCs is not an update', () {
+    const now = ['CockpitCast-Host-Setup.exe', 'CockpitCast-Client-Setup.exe', 'CockpitCast-Client-linux-x64.tar.gz', 'SHA256SUMS.txt'];
+    const later = ['CockpitCast-Host-Setup.exe', 'CockpitCast-Client-flutterpi-arm64.tar.gz', 'SHA256SUMS.txt'];
+    bool windows(List<String> files) => releaseHasApp(files, windows: true, linuxDesktop: false);
+    bool linux(List<String> files) => releaseHasApp(files, windows: false, linuxDesktop: true);
+    expect([windows(now), linux(now), windows(later), linux(later)], [true, true, false, false]);
+    expect(releaseHasApp(later, windows: false, linuxDesktop: false), true, reason: 'a Raspberry Pi under flutter-pi keeps its app');
+  });
+
   test('newerVersion orders releases and betas', () {
     const cases = [
       ('0.2.5', '0.2.4', true),
