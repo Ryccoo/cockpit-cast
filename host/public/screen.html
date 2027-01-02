@@ -193,6 +193,28 @@ function render() {
 
 function wantNothing() { wantGlass(new Set()); wantValues([]); }
 
+// ---- Web browser: the device's screen stays on while the sim runs ----
+// A page on a plain http address may not ask for that, but Chrome keeps the screen on while a video plays. A layout
+// without a glass display has none, so a still picture of 2 x 2 points plays as one here: nothing is sent, and nothing drawn again.
+let simRuns = false, stillVideo = null;
+function keepOn() {
+  const on = !inViewer && connected && simRuns && !paused && !document.hidden;
+  if (on === !!stillVideo) return;
+  if (!on) {
+    for (const t of stillVideo.srcObject.getTracks()) t.stop();
+    stillVideo.remove();
+    return void (stillVideo = null);
+  }
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  if (!cv.captureStream) return;
+  cv.width = cv.height = 2;
+  stillVideo = Object.assign(document.createElement('video'), { muted: true, playsInline: true, disablePictureInPicture: true, srcObject: cv.captureStream() });
+  Object.assign(stillVideo.style, { position: 'fixed', left: 0, top: 0, width: '2px', height: '2px', opacity: 0, pointerEvents: 'none' });
+  document.body.append(stillVideo);
+  ctx.fillRect(0, 0, 2, 2); // (the picture: a stream takes only what is drawn after its start)
+  stillVideo.play().catch(() => {});
+}
+
 // The displays glass parts need: as WebRTC video in a browser, else (and when this PC has no hardware
 // encoder) as JPEG frames over the WebSocket.
 function wantGlass(want) {
@@ -346,6 +368,7 @@ function glassVideo(stage, cv, g, key) {
 // A browser may refuse to start a video by itself (iPhone Low Power Mode): a touch starts it.
 document.addEventListener('pointerdown', () => {
   for (const v of videoCache.values()) if (v.vid.paused && v.vid.srcObject) v.vid.play().catch(() => {});
+  if (stillVideo?.paused) stillVideo.play().catch(() => {});
 }, true);
 
 function attachStream(it, stream) {
@@ -620,6 +643,17 @@ setInterval(look, 500);
 const finger = (e) => { if (e.type === 'pointermove' && !e.buttons) return; fingerAt = performance.now(); look(); };
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel']) addEventListener(type, finger, { capture: true, passive: true });
 
+// The graphics chip of some old tablets (Adreno 330, seen on a Galaxy Tab Pro 8.4) leaves blocks of rubbish in the shading of
+// a plate. There the processor draws bezels, plates and everything small, as quickly. (Not large dials and glass: it is much
+// too slow for those, and the rubbish hardly shows there.) Asked at the first drawing, not before the page connects.
+let badChip;
+const chipIsBad = () => (badChip ??= !inViewer && /Android/.test(navigator.userAgent) && /Adreno \(TM\) 3\d\d\b/.test((() => {
+  const gl = document.createElement('canvas').getContext('webgl'), info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
+})()));
+
 /// Looks at every piece, but draws only those that changed (AGENTS.md).
 function draw() {
   const dpr = devicePixelRatio || 1;
@@ -639,7 +673,8 @@ function draw() {
     if (asked && waits(g)) continue;
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const ctx = canvas.getContext('2d'), seen = (it.seen ??= {});
+    // (willReadFrequently is how a page asks for the processor.)
+    const ctx = (it.ctx ??= canvas.getContext('2d', { willReadFrequently: chipIsBad() && g.type !== 'glass' && (w * h < 1e5 || !showsValues(g)) })), seen = (it.seen ??= {});
     // (No command to a canvas that is not drawn then, not even this one: see redraw() in gauges.js.)
     const scaled = () => { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return ctx; };
     if (g.type === 'glass') {
@@ -696,7 +731,7 @@ function connect() {
     valuesAsked = null;
     render();
   };
-  ws.onclose = () => { connected = false; screensKnown = false; latest = null; shown = ''; render(); setTimeout(connect, 1000); };
+  ws.onclose = () => { connected = simRuns = false; screensKnown = false; latest = null; shown = ''; render(); keepOn(); setTimeout(connect, 1000); };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     look();
@@ -720,7 +755,7 @@ function connect() {
     else if (m.type === 'control') { control = m; syncTouch(); }
     else if (m.type === 'pressRefused') toast(m.message, 4, true);
     else if (m.type === 'identify') toast(deviceName(), m.seconds || 8);
-    else if (m.type === 'paused') { paused = !!m.paused; render(); }
+    else if (m.type === 'paused') { paused = !!m.paused; render(); keepOn(); }
     else if (m.type === 'displays') {
       brightness = Object.fromEntries((m.displays || []).map((d) => [d.id, d.brightness ?? 1]));
       touchIds = new Set((m.displays || []).filter((d) => d.touch).map((d) => d.id));
@@ -734,7 +769,7 @@ function connect() {
     }
     else if (m.type === 'dataErrors') unknown = m.errors ?? {};
     else if (m.type === 'data') { latest = m.v; latestAt = performance.now(); }
-    else if (m.type === 'status') { const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
+    else if (m.type === 'status') { simRuns = !!m.sim?.connected; keepOn(); const sp = m.sim?.speeds; refs = sp ? Object.fromEntries(Object.entries({ vfe: sp.vfe, vno: sp.vno }).filter(([, v]) => v)) : {}; }
   };
 }
 
@@ -819,7 +854,7 @@ addEventListener('pointerup', (e) => {
 addEventListener('pointercancel', endKnobDrag);
 addEventListener('resize', render);
 // A browser tab in the background: no video (nothing encoded for it on the sim PC).
-document.addEventListener('visibilitychange', render);
+document.addEventListener('visibilitychange', () => { render(); keepOn(); });
 render();
 connect();
 </script>

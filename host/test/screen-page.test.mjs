@@ -9,8 +9,8 @@ const file = (f) => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 
 const SCRIPTS = [...['kit', 'values', 'gauges', 'components', 'touch', 'two-fingers'].map((f) => [f, file(`${f}.js`)]), ['screen', file('screen.html').split('<script>')[1].split('</script>')[0]]];
 
 /// Opens /view on screen 1. say(message): from the host; pass(ms): time goes by, 60 pictures a second.
-function open(more = {}) {
-  const w = { now: 1000, calls: 0, looks: 0, sent: [], frames: [], timers: new Map(), byId: new Map(), sockets: [], decoded: [], n: 0 };
+function open(more = {}, chip = '') {
+  const w = { chip, drawn: [], tracks: [], now: 1000, calls: 0, looks: 0, sent: [], frames: [], timers: new Map(), byId: new Map(), sockets: [], decoded: [], n: 0 };
   class Target {
     on = {};
     addEventListener(type, f) { (this.on[type] ??= []).push(f); }
@@ -30,13 +30,17 @@ function open(more = {}) {
     querySelector() { return new Element(); }
     querySelectorAll() { return []; }
     closest() { return null; }
-    remove() {}
+    remove() { this.gone = true; }
+    captureStream() { const t = { live: true, calls: w.calls, stop() { this.live = false; } }; w.tracks.push(t); return { getTracks: () => [t] }; }
+    play() { return Promise.resolve(); }
     setPointerCapture() {}
     getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; }
     // Counts every command, also one that draws nothing: a browser keeps those until the canvas is drawn.
-    getContext() {
+    getContext(type, how) {
+      if (type === 'webgl') return { getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1, loseContext() {} }), getParameter: () => w.chip };
+      if (!this.ctx) w.drawn.push({ cv: this, byProcessor: !!how?.willReadFrequently });
       return (this.ctx ??= new Proxy({}, {
-        get: (t, k) => (k === 'canvas' ? this : k === 'measureText' ? () => (w.calls++, { width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => { w.calls++; }),
+        get: (t, k) => (k === 'canvas' ? this : k === 'getContextAttributes' ? () => how ?? {} : k === 'measureText' ? () => (w.calls++, { width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => { w.calls++; }),
         set: (t, k, v) => { w.calls++; t[k] = v; return true; },
       }));
     }
@@ -99,6 +103,46 @@ test('a page from before an update of the sim PC loads itself again, but never e
   assert.equal(again('0.6.1'), 0, 'full screen');
   w.document.fullscreenElement = null;
   assert.equal(again('0.6.1'), 1);
+});
+
+test('the screen of a tablet stays on while the sim runs, also without a display on it, and not longer', () => {
+  const w = open(), sim = (connected) => w.say({ type: 'status', sim: { connected } });
+  const stills = w.document.body.children, plays = () => stills.filter((v) => v.srcObject && !v.gone).length;
+  w.connect(); w.show([DIAL]);
+  assert.equal(plays(), 0, 'no sim');
+  sim(true); assert.equal(plays(), 1);
+  assert.ok(w.calls > w.tracks[0].calls, 'its picture is drawn after the stream began: an earlier one is not in it');
+  sim(true); w.show([PLATE]); w.pass(500); assert.equal(stills.length, 1, 'once, whatever is shown');
+  assert.equal(w.during(3000).calls, 0, 'nothing is drawn for it');
+  w.say({ type: 'paused', paused: true }); assert.equal(plays(), 0, 'paused in Devices');
+  w.say({ type: 'paused', paused: false }); assert.equal(plays(), 1);
+  w.document.hidden = true; w.document.fire('visibilitychange'); assert.equal(plays(), 0, 'in the background');
+  w.document.hidden = false; w.document.fire('visibilitychange'); assert.equal(plays(), 1);
+  sim(false); assert.equal(plays(), 0, 'the sim is closed: the tablet may sleep');
+  sim(true); w.sockets.at(-1).onclose(); assert.equal(plays(), 0, 'the sim PC is off');
+  assert.ok(w.tracks.length === 4 && w.tracks.every((t) => !t.live), 'each stream was stopped');
+  const own = open({ chrome: { webview: { postMessage() {}, addEventListener() {} } } });
+  own.connect(); own.show([DIAL]); own.say({ type: 'status', sim: { connected: true } });
+  assert.equal(own.tracks.length, 0, 'only in a web browser, not in our own windows on the sim PC');
+});
+
+test('a graphics chip that leaves rubbish in the shading: the processor draws bezels, plates and small pieces', () => {
+  const GAUGE = { ...PLATE, id: 'g', options: { component: 'gauge', def: { ...PLATE.options.def, parts: [...PLATE.options.def.parts, ...LAMP.options.def.parts] } } };
+  const tablet = (name) => {
+    const w = open({ navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0' } }, name);
+    w.connect(); w.show([...BEZEL, GAUGE, ...[PLATE, GAUGE, DIAL, { type: 'glass', ...at, options: {} }].map((g) => ({ ...g, id: g.id + 2, w: 200, h: 200 }))]); w.pass(2500);
+    return { w, shown: w.canvases().map((cv) => w.drawn.find((d) => d.cv === cv).byProcessor) };
+  };
+  const bad = tablet('ANGLE (Qualcomm, Adreno (TM) 330, OpenGL ES 3.0)'), good = tablet('ANGLE (Qualcomm, Adreno (TM) 660, OpenGL ES 3.2)');
+  assert.deepEqual(bad.shown, [true, true, true, true, true, true, false, false, false], 'bezels, small pieces and plates; not large dials and glass');
+  assert.ok(!good.shown.some(Boolean), 'any other chip draws everything itself');
+  for (const { w } of [bad, good]) assert.equal(w.during(3000).calls, 0, 'at rest');
+  // From its second drawing on, what does not move is kept as a picture (under() in gauges.js): that one too.
+  const four = { ...GAUGE, options: { component: 'four', def: { ...GAUGE.options.def, parts: [...Array(4).fill(PLATE.options.def.parts[0]), ...LAMP.options.def.parts] } } };
+  const { w } = bad; w.show([four, DIAL]); w.drawn.length = 0;
+  w.say({ type: 'dataVars', vars: ['[L:A]', 'rpm'] });
+  for (const v of [0, 1, 0]) { w.say({ type: 'data', v: [v, 50 * v] }); w.pass(1500); }
+  assert.ok(w.drawn.length === 4 && w.drawn.every((d) => d.byProcessor), `two pieces and a kept picture of each: ${w.drawn.map((d) => d.byProcessor)}`);
 });
 
 test('a screen that waits tells how to open its menu', () => {

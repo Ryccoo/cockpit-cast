@@ -58,6 +58,36 @@ test('a page that is loaded again and again: the video starts at once each time,
   assert.equal(encoder.crashes, 1);
 });
 
+test('a display that was just asked for: its video is tried again at once, and only after a while every second', (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  const v = new VideoEncoders({ cfg: { video: false, maxCaptureFps: 60 }, captureConfig: { setVideo() {} } });
+  v.canVideo = () => true;
+  let now = 0, shared = Infinity;
+  const starts = [];
+  // Instead of a real encoder: it stops at once (exit code 2) until the sim shares the display.
+  v.start = (id) => {
+    starts.push(now);
+    const e = { proc: { stdin: { end() {}, write() {} }, kill() {} }, state: 'starting', crashes: 0, logged: new Set(), fps: 30 };
+    v.encoders.set(id, e);
+    if (now >= shared) v.onMessage(id, e, 1, Buffer.from('{"width":650,"height":768}')); else v.onExit(id, e, 2);
+  };
+  const pass = (ms) => { for (const end = now + ms; now < end;) { now += 10; mock.timers.tick(10); } };
+  shared = 250; // the sim shares it a quarter of a second after it was asked
+  v.setWanted(new Map([['gtn', 30]])); pass(400);
+  assert.equal(v.state('gtn'), 'running');
+  assert.ok(starts.at(-1) <= 350, `it runs after ${starts.at(-1)} ms`);
+  // The sim is closed, and a screen waits for it: no new process ten times a second for hours.
+  v.setWanted(new Map()); v.onExit('gtn', v.encoders.get('gtn'), 0);
+  shared = Infinity; starts.length = 0;
+  v.setWanted(new Map([['gtn', 30]])); pass(5000); starts.length = 0; pass(10000);
+  assert.ok(starts.length <= 11, `${starts.length} tries in 10 s`);
+  // A browser gives up after some seconds and asks again: that is not a display that was just asked for.
+  starts.length = 0;
+  for (let i = 0; i < 5; i++) { v.setWanted(new Map()); v.setWanted(new Map([['gtn', 30]])); pass(2000); }
+  assert.ok(starts.length <= 16, `${starts.length} tries in 5 times 2 s`);
+});
+
 test('the first frame of an encoder, the keyframe, comes before its info and still reaches the viewers', () => {
   const v = new VideoEncoders({ cfg: { video: false }, captureConfig: { setVideo() {} } });
   const frames = [];
