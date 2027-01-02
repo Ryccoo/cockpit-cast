@@ -52,6 +52,16 @@ void main() {
     expect(sent, ['gtc down 0.25,0.25', 'gtc move 0.50,0.50', 'gtc up 0.75,1.00']);
   });
 
+  testWidgets('the mouse wheel: a step for each notch, at its place; nothing on the black bars', (tester) async {
+    final o = await show(tester);
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    for (final (x, y, dy) in [(50.0, 75.0, -100.0), (50.0, 75.0, 100.0), (100.0, 20.0, 100.0), (50.0, 75.0, 0.0)]) {
+      mouse.hover(o + Offset(x, y));
+      await tester.sendEventToBinding(mouse.scroll(Offset(0, dy)));
+    }
+    expect(sent, ['gtc zoom 1 0.25,0.25', 'gtc zoom -1 0.25,0.25']);
+  });
+
   testWidgets('a cropped part gives places within the whole display', (tester) async {
     final o = await show(tester, crop: const Rect.fromLTWH(0.5, 0, 0.5, 1)); // 100x100, fills the square
     await tester.tapAt(o + const Offset(100, 100));

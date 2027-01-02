@@ -87,6 +87,13 @@ class _TouchAreaState extends State<TouchArea> implements TwoFingerTarget {
     };
   }
 
+  /// The mouse wheel does here what it does on the display in the cockpit: maps zoom, lists scroll.
+  void _wheel(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || e.scrollDelta.dy == 0) return;
+    final at = _at(e.localPosition);
+    if (at != null) widget.onZoom(widget.feed.id, e.scrollDelta.dy < 0 ? 1 : -1, at);
+  }
+
   void _out(String kind) {
     if (kind == 'down') {
       _held[_display] = this;
@@ -173,6 +180,7 @@ class _TouchAreaState extends State<TouchArea> implements TwoFingerTarget {
         onPointerDown: _down,
         onPointerMove: _move,
         onPointerUp: _up,
+        onPointerSignal: _wheel,
         onPointerCancel: (e) {
           if (e.pointer == _later) _later = null;
           if (e.pointer == _pointer) _cancel();

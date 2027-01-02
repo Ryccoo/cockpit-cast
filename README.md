@@ -609,7 +609,7 @@ The sim's own tablet (map, flight plan, checklists, weight and balance) is a dis
 Tablet UI* for a screen, and open that screen on a real tablet.
 
 - **Touch:** a finger on the picture works like the mouse on the tablet in the sim (see Touchscreens above).
-  Move two fingers apart or together to zoom the map or a chart. Typing text does not work yet.
+  Move two fingers apart or together to zoom the map or a chart. With a mouse, the wheel zooms them and scrolls lists. Typing text does not work yet.
 - **Without a window (the default):** you see the picture of the tablet in the cockpit, scaled up. The sim draws
   it small (468x696 in the Cessna 172), so small text is not sharp. It moves at up to 30 pictures a second.
 - **Settings › Pop out the EFB automatically** (off by default) is much sharper: 1536x2048, up

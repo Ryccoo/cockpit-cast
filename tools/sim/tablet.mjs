@@ -8,6 +8,7 @@
 //   bar                   the same, the first finger on the black bar beside the picture
 //   three                 a tap with three fingers: nothing
 //   pinch:<x>,<y>,<k>     two fingers around a place, moved k times as far apart (0.5: together): zooms, no menu
+//   wheel:<x>,<y>,<n>     the mouse wheel there, n notches (more than 0: away from the person)
 //   close                 closes the menu
 // --base http://<this PC's address>:8800 is another device, which has no permission yet: its touches are refused.
 import { spawn } from 'node:child_process';
@@ -77,6 +78,9 @@ try {
       await touch('touchStart', pair(from));
       for (let s = 1; s <= 15; s++) { await touch('touchMove', pair(from * n[2] ** (s / 15))); await wait(30); }
       await touch('touchEnd', []);
+      await wait(1500);
+    } else if (kind === 'wheel') {
+      for (let s = 0; s < Math.abs(n[2]); s++) { await cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', ...at(n[0], n[1]), deltaX: 0, deltaY: n[2] > 0 ? -100 : 100 }); await wait(60); }
       await wait(1500);
     } else if (kind === 'close') await run(`document.getElementById('panel').className = ''`);
     else throw new Error(`unknown action ${action}`);

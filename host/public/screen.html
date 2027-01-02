@@ -797,14 +797,27 @@ addEventListener('pointermove', (e) => {
 addEventListener('pointerup', (e) => { if (two.up(e.pointerId, performance.now())) openMenu(e); }, true);
 addEventListener('pointercancel', (e) => two.cancel(e.pointerId), true);
 // The display at that point, if it takes touches: a pinch goes to it, also when the fingers leave it.
-function zoomAt({ x, y }) {
+// (inside: not from the black bars beside the picture.)
+function zoomAt({ x, y }, inside) {
   const it = [...items].reverse().find(({ canvas, g }) => {
     const b = canvas.getBoundingClientRect();
     return g.type === 'glass' && touchIds.has(g.options?.display) && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
   });
-  const p = it?.place({ clientX: x, clientY: y });
+  const p = it?.place({ clientX: x, clientY: y }, inside);
   return p ? (steps) => { if (items.includes(it)) send({ type: 'zoom', display: it.g.options.display, steps: Math.max(-10, Math.min(10, steps)), ...p }); } : null;
 }
+// The mouse wheel does on a display what it does there in the cockpit (maps zoom, lists scroll), a step for each notch. Not
+// on a key, knob or menu, and not with Ctrl, which zooms the browser.
+let notches = 0;
+addEventListener('wheel', (e) => {
+  if (e.defaultPrevented || e.ctrlKey || e.target.closest?.('[data-press], #panel')) return;
+  const n = (e.wheelDeltaY ?? e.deltaY * -1.2) / 120; // (a touchpad sends small parts of a notch)
+  if (n * notches < 0) notches = 0;
+  notches += n;
+  const steps = Math.trunc(notches);
+  notches -= steps;
+  if (steps) zoomAt({ x: e.clientX, y: e.clientY }, true)?.(steps);
+});
 addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (lastPointer === 'mouse') openMenu(e);

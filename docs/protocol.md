@@ -109,7 +109,7 @@ Client to host:
 { "type": "hold", "id": "a1", "down": ["K:SET_STARTER1_HELD:1"], "up": ["K:SET_STARTER1_HELD:0"] }   // a control held down: "down" is sent now, "up" when it is let go
 { "type": "release", "id": "a1" }   // let go; the host does it too when the connection is lost or loses its permission
 { "type": "pointer", "display": "wtg3000-gtc-1", "kind": "down", "x": 0.31, "y": 0.97 }   // a finger on a display with "touch": down, move, up or cancel; x and y are fractions of the picture
-{ "type": "zoom", "display": "efb-tablet-ui", "steps": 1, "x": 0.5, "y": 0.4 }   // two fingers there moved apart (steps 1 to 10: zoom in) or together (-1 to -10)
+{ "type": "zoom", "display": "efb-tablet-ui", "steps": 1, "x": 0.5, "y": 0.4 }   // two fingers there moved apart (steps 1 to 10: zoom in) or together (-1 to -10), or a notch of the mouse wheel
 { "type": "setEfbPopOut", "on": true }   // Settings' "Pop out the EFB automatically"; accepted from the sim PC only
 { "type": "setEfbApps", "size": "medium" }   // Settings' "Size of apps on the popped-out EFB": small, medium or large; accepted from the sim PC only
 { "type": "setControl", "on": true }   // Settings' "Cockpit controls"; accepted from the sim PC only
@@ -348,7 +348,8 @@ scroll ends without a click. For that, a press on a list or on an EFB page waits
 or moves another way: some EFB buttons act on `mousedown`. Maps, sliders and charts (`onmousemove`, `onwheel`,
 `canvas`, class `slider`, a large `img`) are no list: there the press waits until the finger moves or lifts.
 
-`zoom` becomes one `wheel` event a step (up: zoom in), which the EFB's maps and charts zoom with. It needs the
+`zoom` becomes one `wheel` event a step (up: zoom in), which the EFB's maps and charts zoom with and lists scroll with. Screens
+send it for two fingers and for the mouse wheel, a step for each notch. It needs the
 same permission, and is dropped while another connection has a finger on the display.
 
 Two fingers mean the same on every kind of screen (`host/public/two-fingers.js`, `client/lib/two_fingers.dart`,

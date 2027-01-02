@@ -17,7 +17,7 @@ done is under [How we work](#how-we-work); how to drive the real sim yourself is
   send cockpit events (`host/public/cockpit-events.js`: H-events, key events, a control of the aircraft or one of its
   variables set to a number; never code or calculator expressions), and a finger on a display that takes
   the mouse in the cockpit (touch controllers, the EFB) is passed to its page as the mouse (two fingers that
-  zoom: as its wheel; one that moves along a list: scrolls it). Events go through the Community hook or SimConnect,
+  zoom, or a mouse wheel: as its wheel; one that moves along a list: scrolls it). Events go through the Community hook or SimConnect,
   fingers through the hook, only while Settings › Cockpit controls is on (off by default) and, for a device other than the sim PC, once that device is allowed there
   (`host/src/control.mjs`). Nothing else is sent to MSFS: no other SimConnect
   writes, no changed rendering. What is held down is let go when the screen is gone. capture.dll only copies textures. (The EFB page alone is popped
@@ -236,8 +236,8 @@ node tools/sim/page.mjs eval WTG3000_GTC_1 "document.title"   # any JavaScript: 
 
 | Screen | How |
 |---|---|
-| Browser | `node tools/sim/tablet.mjs wtg3000-gtc-1 WTG3000_GTC_1 tap:Timers tap:Back two close drag:0.5,0.7,0.5,0.3`; `pinch:0.5,0.5,2` on the EFB's map. With `--base http://<this PC's LAN address>:8800` it is a device without permission: nothing may change in the sim, and the refusal shows |
-| Local screen | `node tools/sim/local-screen.mjs on wtg3000-gtc-1 1` (monitor 1), then in PowerShell `$w = Get-Viewer`, `Test-Tap $w WTG3000_GTC_1 Timers` (mouse), `… -Finger` (touch monitor), `… -Finger -Hold 1500`, `Test-TwoFingers $w WTG3000_GTC_1`, `Send-Pinch $w 0.5 0.5 2`. Then **always** `node tools/sim/local-screen.mjs off`: it puts the user's screens back |
+| Browser | `node tools/sim/tablet.mjs wtg3000-gtc-1 WTG3000_GTC_1 tap:Timers tap:Back two close drag:0.5,0.7,0.5,0.3`; `pinch:0.5,0.5,2` and `wheel:0.5,0.5,-3` on the EFB's map. With `--base http://<this PC's LAN address>:8800` it is a device without permission: nothing may change in the sim, and the refusal shows |
+| Local screen | `node tools/sim/local-screen.mjs on wtg3000-gtc-1 1` (monitor 1), then in PowerShell `$w = Get-Viewer`, `Test-Tap $w WTG3000_GTC_1 Timers` (mouse), `… -Finger` (touch monitor), `… -Finger -Hold 1500`, `Test-TwoFingers $w WTG3000_GTC_1`, `Send-Pinch $w 0.5 0.5 2`, `Send-Wheel $w 0.5 0.5 -3`. Then **always** `node tools/sim/local-screen.mjs off`: it puts the user's screens back |
 | Display app | `$a = Start-App wtg3000-gtc-1; $w = [SimWin]::Find($a.Id)`, the same tests, then `Stop-Process -Id $a.Id` |
 | Any, picture only | `node tools/sim/picture.mjs efb-tablet-ui --seconds 8`: sizes and frame rates that arrive; `--as editor` as the layout editor; `--pop-out on`/`off` for the EFB's pop-out (put it back) |
 

@@ -34,7 +34,7 @@
 //   {"type":"pointer","display":"wtg3000-gtc-1","kind":"down","x":0.5,"y":0.25}   the left button or a finger on
 //     a display with "touch": down, move, up or cancel; x and y are fractions of the picture
 //   {"type":"zoom","display":"efb-tablet-ui","steps":1,"x":0.5,"y":0.25}   two fingers there moved apart
-//     (steps > 0) or together
+//     (steps > 0) or together, or the mouse wheel
 // The viewer ends when stdin closes (the host is gone).
 
 #define WIN32_LEAN_AND_MEAN
@@ -334,6 +334,7 @@ struct Screen {
     bool fingersOurs = false;   // they go to the cockpit; else Windows makes mouse messages of them too
     std::string zoomOn;         // the display under two fingers (empty: none that takes touches)
     double zoomX = 0, zoomY = 0;
+    int notch = 0;              // the part of a notch the mouse wheel has turned (120: a whole one)
 };
 std::vector<std::unique_ptr<Screen>> g_screens;
 
@@ -517,10 +518,10 @@ void SendPointer(const Screen& s, const char* kind) {
     Out("{\"type\":\"pointer\",\"display\":\"" + Esc(s.pressed) + "\"," + b);
 }
 
-void SendZoom(const Screen& s, int steps) {
+void SendZoom(const std::string& display, int steps, double x, double y) {
     char b[96];
-    snprintf(b, sizeof b, "\"steps\":%d,\"x\":%.5f,\"y\":%.5f}", std::clamp(steps, -10, 10), s.zoomX, s.zoomY);
-    Out("{\"type\":\"zoom\",\"display\":\"" + Esc(s.zoomOn) + "\"," + b);
+    snprintf(b, sizeof b, "\"steps\":%d,\"x\":%.5f,\"y\":%.5f}", std::clamp(steps, -10, 10), x, y);
+    Out("{\"type\":\"zoom\",\"display\":\"" + Esc(display) + "\"," + b);
 }
 
 void CancelPress(Screen& s) {
@@ -586,6 +587,22 @@ void OnButton(HWND h, UINT msg, LPARAM lp) {
     } else CancelPress(*s);  // WM_CAPTURECHANGED: something else took the mouse
 }
 
+// The mouse wheel does on a display what it does there in the cockpit (maps zoom, lists scroll), a step for each notch.
+// (Windows sends it to the window under the mouse, also while the sim has the keyboard, unless the person switched that off.)
+void OnWheel(HWND h, WPARAM wp, LPARAM lp) {
+    Screen* s = ByHwnd(h);
+    if (!s || !s->touch || !s->page.empty() || (GET_KEYSTATE_WPARAM(wp) & MK_CONTROL)) return;  // (Ctrl: as in a browser)
+    POINT at{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    ScreenToClient(h, &at);
+    const int turned = GET_WHEEL_DELTA_WPARAM(wp);
+    if ((turned < 0) != (s->notch < 0)) s->notch = 0;
+    s->notch += turned;
+    const int steps = s->notch / WHEEL_DELTA;
+    s->notch %= WHEEL_DELTA;
+    double x, y;
+    if (steps && PicturePoint(*s, at, x, y)) SendZoom(s->display, steps, x, y);
+}
+
 // Fingers on a touch monitor. Two together: a tap opens the menu, a pinch zooms (two_fingers.h). One finger, on
 // a display that takes touches: straight to the cockpit, so a control can be held (Windows would make a
 // right-click of it) and dragged. False: Windows makes mouse messages of it too, as on the other displays, where
@@ -614,7 +631,7 @@ bool OnFinger(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == WM_POINTERUPDATE) {
         const int steps = s->two.Move(id, at.x / k, at.y / k);
-        if (steps && s->touch && s->zoomOn == s->display) SendZoom(*s, steps);
+        if (steps && s->touch && s->zoomOn == s->display) SendZoom(s->zoomOn, steps, s->zoomX, s->zoomY);
         if (id == s->finger) PressMove(*s, at);
         return s->fingersOurs;
     }
@@ -656,6 +673,9 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEMOVE:
         case WM_CAPTURECHANGED:
             OnButton(h, msg, lp);
+            return 0;
+        case WM_MOUSEWHEEL:
+            OnWheel(h, wp, lp);
             return 0;
         case WM_ERASEBKGND:
             return 1;
