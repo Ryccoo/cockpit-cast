@@ -18,7 +18,7 @@ function open(more = {}) {
     fire(type, more = {}) { for (const f of this.on[type] ?? []) f({ type, button: 0, buttons: 1, pointerId: 1, pointerType: 'touch', clientX: 5, clientY: 5, target: this, preventDefault() {}, stopPropagation() {}, ...more }); }
   }
   class Element extends Target {
-    style = {}; dataset = {}; children = []; classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; width = 300; height = 150;
+    style = { setProperty() {} }; dataset = {}; children = []; classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; width = 300; height = 150;
     get clientWidth() { return Math.round(parseFloat(this.style.width) || 0); }
     get clientHeight() { return Math.round(parseFloat(this.style.height) || 0); }
     get firstChild() { return (this.first ??= new Element()); }
@@ -101,6 +101,18 @@ test('a screen that waits tells how to open its menu', () => {
   assert.match(line(), /^Paused in CockpitCast on the sim PC\nMenu: /);
   const local = open({ chrome: { webview: { postMessage() {}, addEventListener() {} } } });
   assert.equal(local.byId.get('msg').lastChild.textContent, 'Waiting for CockpitCast', 'a screen on this PC has a menu of its own');
+});
+
+test('the screen list offers a Windows PC to start with its screens, but not in the windows that were started that way', () => {
+  const list = (userAgent, search = '') => {
+    const w = open({ navigator: { userAgent }, location: { search, host: 'x', hostname: 'x', protocol: 'http:', pathname: '/view', href: 'http://x/view' } });
+    w.connect();
+    w.say({ type: 'screens', screens: [{ id: '1', name: 'Left', show: { kind: 'waiting' } }] });
+    return w.byId.get('panel').children[0].children.slice(2).map((b) => b.textContent);
+  };
+  assert.deepEqual(list('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), ['Left', 'Start with this PC…']);
+  assert.deepEqual(list('Mozilla/5.0 (Linux; Android 11)'), ['Left']);
+  assert.deepEqual(list('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', '?pc'), ['Left']);
 });
 
 test('a screen where nothing changes sends no command to any canvas, and hardly looks at its pieces', () => {

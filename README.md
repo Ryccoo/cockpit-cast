@@ -540,10 +540,42 @@ Works on Android, iPhone, iPad, Windows, Mac and Linux.
 - The browser is listed in **Devices** like a display app (Identify, Pause, Allow control).
 - A browser tab in the background, or a paused device, gets no video, so nothing is encoded for it.
 - Keep the screen on in the device's own settings: browsers do not let a page on a plain `http` address
-  keep it awake.
+  keep it awake. (On a Windows PC the start file below does it.)
 - The sim PC's firewall must let Node.js in on private networks, the same as for the display app (the
   video uses UDP, which that permission covers). Nothing is sent outside your network: the host offers
   only its local addresses and asks no outside server.
+
+### A PC that opens its screens by itself
+
+A mini PC next to your cockpit monitors can open a screen in full screen **on each of its monitors**, also when it is
+switched on. Nothing is installed: a small start file uses the browser that is there, Google Chrome or else Microsoft Edge.
+
+**Windows:**
+
+1. On that PC, open the address from **Devices** in the browser, for example `http://192.168.1.54:8800/view`.
+2. Choose **Start with this PC…** and **Download the file**. Chrome blocks files from a plain `http` address at first:
+   choose **Keep**.
+3. Open the file `CockpitCast screens.cmd`. Windows asks because the file has no signature: choose **Run**.
+4. Tick the monitors, leave **Start when I sign in to Windows** ticked, and press **Show the screens**.
+5. Each monitor asks once which screen it shows. CockpitCast remembers it for each monitor.
+
+- The sim PC may be off or start later: the screens open when CockpitCast runs there, and come back after a restart of it.
+- The monitors stay on while screens are open. A monitor that is switched off or unplugged gets its screen back when it returns.
+- **Alt+F4** closes one screen. Open the file again to change something; close its window to close all screens.
+- To remove it: untick **Start when I sign in to Windows**, close the window and delete the folder
+  `%LOCALAPPDATA%\CockpitCast screens`.
+- Let Windows sign in by itself if the PC has no keyboard. Buttons and knobs need **Allow control** in **Devices**, once for
+  each monitor.
+- Another sim PC, or a new name for it: download the file again.
+
+**Linux:** add this command to the programs that start with your desktop, once for each monitor, with another folder and
+another screen each time. `--window-position` is the monitor's top left corner (`xrandr` lists them); Wayland does not let a
+program choose its monitor.
+
+```sh
+google-chrome --user-data-dir="$HOME/.cockpitcast/monitor1" --no-first-run --force-device-scale-factor=1 \
+  --window-position=0,0 --kiosk "http://192.168.1.54:8800/view?screen=1"
+```
 
 ### Touchscreens
 
