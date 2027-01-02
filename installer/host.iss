@@ -741,9 +741,29 @@ begin
   end;
 end;
 
+// Updates without setup (host/src/updateFolder.mjs) bring files that the uninstaller does not know. They leave
+// updated.txt, and only in a folder that has nothing else in it. An update may also be cut short: its folders next to
+// ours go in any case.
+procedure RemoveUpdated(const App: String);
+begin
+  DelTree(App + '.update-old', True, True, True);
+  DelTree(App + '.update-new', True, True, True);
+  if not FileExists(App + '\updated.txt') then
+    Exit;
+  DelTree(App + '\bin', True, True, True);
+  DelTree(App + '\config', True, True, True);
+  DelTree(App + '\hook', True, True, True);
+  DelTree(App + '\host', True, True, True);
+  DelTree(App + '\node', True, True, True);
+  DeleteFile(App + '\updated.txt');
+  RemoveDir(App);
+end;
+
 // Keep or remove the user's data (learned displays, layouts, screens, logs).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usPostUninstall then  // not earlier: [UninstallRun] needs the files
+    RemoveUpdated(ExpandConstant('{app}'));
   if (CurUninstallStep = usPostUninstall) and DirExists(ExpandConstant('{localappdata}\CockpitCast')) then
     if MsgBox('Also delete your CockpitCast data (learned displays, layouts, screens and logs)?',
               mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then

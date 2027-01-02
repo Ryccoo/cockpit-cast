@@ -102,7 +102,12 @@ export class Tray extends EventEmitter {
     this.write(`local ${state}`);
   }
 
-  /// Launcher mode: the tray stops the host, runs this installer (silent update) and exits.
+  /// Launcher mode: the tray stops the host, starts the new version (it swaps the folders) and exits.
+  swap(exe) {
+    this.write(`swap ${exe}`);
+  }
+
+  /// The same with the installer (silent update).
   install(file) {
     this.write(`install ${file}`);
   }

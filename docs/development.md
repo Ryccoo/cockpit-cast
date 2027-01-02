@@ -144,16 +144,28 @@ set COCKPITCAST_UPDATE_URL=http://127.0.0.1:8899/latest
 ```
 
 The URL must answer like `GET /repos/<owner>/<repo>/releases/latest` (`tag_name`, `html_url`,
-`assets[].name` and `browser_download_url`), with `SHA256SUMS.txt` among the assets. The installers must
+`assets[].name` and `browser_download_url`), with `SHA256SUMS.txt` among the assets, and with
+`CockpitCast-Host-windows.zip` (and its checksum) to test an update without Setup. The installers and the zip must
 be built with a higher version (host/package.json, client/pubspec.yaml and client/lib/about.dart).
 
-While setup replaces the files it holds the mutex `Local\CockpitCastSetup`, and `cockpitcast.exe` ends at once when that
-exists; setup starts it when the files are in place. To test a change of this: install an older build, start the update as
+An update uses `CockpitCast-Host-windows.zip` when it can (`host/src/updateFolder.mjs`): the new version is unpacked into
+`CockpitCast.update-new` next to the installed folder, and its `cockpitcast.exe --swap` renames the two folders. After the
+start, the host gives the sims the new hook and removes `CockpitCast.update-old`. Else it uses Setup: when the release has no
+zip, when there are other things in the folder, or when the last swap did not work (until CockpitCast is started again).
+To test a change of this, try also: a program that has the installed folder as its working folder (the first rename
+fails), an open file in the new folder (the second one fails), and `cockpitcast.exe` started again and again meanwhile.
+The old version or the new one must be complete and run each time. Then uninstall: nothing may be left. A host that is
+not isolated updates only while no sim runs.
+
+While setup (or `--swap`) replaces the files it holds the mutex `Local\CockpitCastSetup`, and `cockpitcast.exe` ends at once
+when that exists; setup starts it when the files are in place. To test a change of setup: install an older build, start the update as
 the tray program does (`RunInstaller` in `tray/src/tray.cpp`), and meanwhile start `cockpitcast.exe`, or block `node\node.exe`
 with a program of its own. Afterwards every file must be there, in the folder of the first install (also when that is not
 the default one). Use a copy of `host.iss` and `tray.cpp`: setup closes the real CockpitCast and writes its shortcuts. Give
 the copy another AppId, another default folder in `InstallDir`, another group, another name for the sign-in shortcut, and
-other mutex and window names, and take out `[UninstallRun]`, which removes the real hook.
+other mutex and window names, another data folder in `CurUninstallStepChanged`, which can delete the real one, and take out
+`[UninstallRun]`, which removes the real hook. Let its host listen on 127.0.0.1 only (`clientServer.mjs`): else Windows asks
+about the firewall for every new folder.
 
 ## Keeping things in sync
 
@@ -210,7 +222,7 @@ commands are for Git Bash, with `gh` logged in.
    cat new.md list.md > notes.md && gh release edit v0.6.0-beta.4 --notes-file notes.md
    ```
 
-5. **Check it.** Five files are attached to a beta, nine to 0.6.0 (with the display app for PCs). A beta is marked as a
+5. **Check it.** Six files are attached to a beta, ten to 0.6.0 (with the display app for PCs). A beta is marked as a
    pre-release, and the latest release is still the last one that is not a beta; the website shows the new text (`pages.yml` publishes it after a merge that changes `site/` or
    `docs/images/`).
 

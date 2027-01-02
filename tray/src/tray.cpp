@@ -13,7 +13,8 @@
 //   host -> tray   "editor <url>", "monitor <url>", "support <url>" (donations; menu item shown when
 //                  given), "status <idle|sim|live> <text, lines split by \n>",
 //                  "update <version>" (a newer version can be installed: menu item and a notification),
-//                  "install <installer path>" (stop the host, run that installer silently, exit)
+//                  "install <installer path>" (stop the host, run that installer silently, exit),
+//                  "swap <cockpitcast.exe of the new version>" (the same without an installer, see Swap)
 //   tray -> host   "quit", "update" (install the newer version)
 
 #define WIN32_LEAN_AND_MEAN
@@ -48,7 +49,8 @@ std::wstring g_monitor = L"http://localhost:8800/";
 std::wstring g_support;  // donation page, from the host
 std::wstring g_local;     // local screens: L"none" (no menu item), L"on" or L"off"
 std::wstring g_update;   // newer version that can be installed, from the host
-std::wstring g_installer;  // set by "install": run it once the host has stopped
+std::wstring g_installer;  // set by "install" and "swap": run it once the host has stopped
+bool g_swap = false;       // it is the new version's cockpitcast.exe, not the installer
 HANDLE g_single = nullptr; // the single-instance mutex (the installer checks it)
 std::wstring g_level = L"idle";
 // Started by the user (not with --background, as the sign-in shortcut and updates do): show the app
@@ -63,6 +65,12 @@ bool g_quitting = false;
 int g_restarts = 0;
 PROCESS_INFORMATION g_host{};
 std::wstring g_node, g_script, g_hostDir;
+
+std::string Narrow(const std::wstring& w) {
+  std::string s(WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), static_cast<int>(s.size()), nullptr, nullptr);
+  return s;
+}
 
 std::wstring Widen(const std::string& s) {
   if (s.empty()) return {};
@@ -405,7 +413,7 @@ void ShowMenu(int x, int y) {
   else if (cmd == CMD_LOCAL) SendToHost("local-toggle\n");
   else if (cmd == CMD_UPDATE) {
     SendToHost("update\n");
-    Notify(L"CockpitCast", L"Downloading the update. CockpitCast restarts by itself when it is installed.", NIIF_INFO);
+    ShowApp(g_editor);  // it shows how far the update is
   }
   else if (cmd == CMD_QUIT) {
     SendToHost("quit\n");
@@ -435,8 +443,9 @@ void OnLine(const std::wstring& line) {
     if (rest != g_update) Notify(L"CockpitCast update", L"Version " + rest + L" is available. Right-click the CockpitCast icon to install it.", NIIF_INFO);
     g_update = rest;
   }
-  else if (cmd == L"install" && g_launcher && rest.size() > 4 && _wcsicmp(rest.c_str() + rest.size() - 4, L".exe") == 0) {
+  else if ((cmd == L"install" || cmd == L"swap") && g_launcher && rest.size() > 4 && _wcsicmp(rest.c_str() + rest.size() - 4, L".exe") == 0) {
     g_installer = rest;
+    g_swap = cmd == L"swap";
     g_quitting = true;
     SendToHost("quit\n");
     SetTimer(g_wnd, TIMER_KILL, 10000, nullptr);  // the host did not stop by itself: end it
@@ -462,23 +471,121 @@ void OnLine(const std::wstring& line) {
 
 bool StartHost();
 
-// Update: run the installer silently. It shows its progress, closes what is still open, and starts
-// CockpitCast again when done (/UPDATE=1; installer/host.iss). Its log goes next to the host's.
-void RunInstaller() {
-  if (g_single) {  // the installer refuses to run while this mutex exists
-    CloseHandle(g_single);
-    g_single = nullptr;
-  }
-  wchar_t logPath[MAX_PATH] = L"";
-  ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\CockpitCast\\logs\\update-install.log", logPath, MAX_PATH);
-  std::wstring cmd = L"\"" + g_installer + L"\" /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=\"" + logPath + L"\"";
+std::wstring ExeDir() {
+  wchar_t p[MAX_PATH];
+  DWORD n = GetModuleFileNameW(nullptr, p, MAX_PATH);
+  std::wstring s(p, n);
+  return s.substr(0, s.find_last_of(L"\\/"));
+}
+
+std::wstring UpdateLog() {
+  wchar_t p[MAX_PATH] = L"";
+  ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\CockpitCast\\logs\\update-install.log", p, MAX_PATH);
+  return p;
+}
+
+// Setup, or the swap of an update, is replacing CockpitCast right now.
+bool Replacing() {
+  HANDLE setup = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\CockpitCastSetup");
+  if (setup) CloseHandle(setup);
+  return setup != nullptr;
+}
+
+bool Start(const std::wstring& exe, std::wstring cmd, HANDLE* process = nullptr) {
   STARTUPINFOW si{sizeof(si)};
   PROCESS_INFORMATION pi{};
-  if (CreateProcessW(g_installer.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
+  if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+  CloseHandle(pi.hThread);
+  if (process) *process = pi.hProcess;
+  else CloseHandle(pi.hProcess);
+  return true;
+}
+
+// Update without Setup, its last step (host/src/updateFolder.mjs): the new version, in <folder>.update-new, is
+// complete, and CockpitCast is closing. We are its cockpitcast.exe, started with --swap: give the two folders each
+// other's place and start CockpitCast, with its window when that was open. When the swap fails, the version before
+// is still whole: it starts with its window, which tells (Updater.afterStart in host/src/updater.mjs).
+int Swap(bool window) {
+  const std::wstring next = ExeDir(), ending = L".update-new";
+  if (next.size() <= ending.size() || next.compare(next.size() - ending.size(), ending.size(), ending) != 0) return 1;
+  const std::wstring dir = next.substr(0, next.size() - ending.size()), old = dir + L".update-old";
+  std::string text;
+  auto move = [&](const std::wstring& from, const std::wstring& to, int seconds) {
+    DWORD error = 0;
+    for (ULONGLONG end = GetTickCount64() + seconds * 1000ull;;) {  // a file in use, or the working folder of a program
+      if (MoveFileExW(from.c_str(), to.c_str(), 0)) break;
+      error = GetLastError();
+      if (GetTickCount64() > end) {
+        text += Narrow(L"could not rename " + from + L" (error " + std::to_wstring(error) + L")\r\n");
+        return false;
+      }
+      Sleep(100);
+    }
+    text += Narrow(L"renamed " + from + L" to " + to + L"\r\n");
+    return true;
+  };
+  // As setup does: from here CockpitCast cannot start, and one that was started meanwhile is closed.
+  HANDLE setup = CreateMutexW(nullptr, FALSE, L"Local\\CockpitCastSetup");
+  for (int i = 0; i < 100; ++i) {
+    HANDLE tray = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\CockpitCastTray");
+    if (!tray) break;
+    CloseHandle(tray);
+    if (HWND w = FindWindowW(L"CockpitCastTray", nullptr)) PostMessageW(w, WM_CLOSE, 0, 0);
+    Sleep(100);
+  }
+  bool ok = true;
+  for (const wchar_t* need : {L"\\host\\src\\index.mjs", L"\\node\\node.exe"}) {
+    if (GetFileAttributesW((next + need).c_str()) != INVALID_FILE_ATTRIBUTES) continue;
+    ok = false;
+    text += Narrow(next + need + L" is missing\r\n");
+  }
+  ok = ok && move(dir, old, 10);
+  if (ok && !move(next, dir, 10)) {
+    ok = false;
+    move(old, dir, 60);
+  }
+  if (setup) CloseHandle(setup);
+  const std::wstring exe = dir + L"\\cockpitcast.exe";
+  const bool started = Start(exe, L"\"" + exe + (window || !ok ? L"\"" : L"\" --background"));
+  if (!started) text += "could not start CockpitCast\r\n";
+  HANDLE f = CreateFileW(UpdateLog().c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
+  if (f != INVALID_HANDLE_VALUE) {
+    DWORD n;
+    WriteFile(f, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
+    CloseHandle(f);
+  }
+  if (!started) MessageBoxW(nullptr, L"CockpitCast could not start after the update. Download CockpitCast-Host-Setup.exe and install it again: your layouts and settings stay.", L"CockpitCast", MB_ICONERROR);
+  return ok ? 0 : 1;
+}
+
+// Update: start the new version, which swaps the folders (above), or run the installer silently. That shows its
+// progress, closes what is still open, and starts CockpitCast again when done (/UPDATE=1; installer/host.iss).
+void RunInstaller() {
+  auto letGo = [] {
+    if (g_single) CloseHandle(g_single);
+    g_single = nullptr;
+  };
+  if (!g_swap) letGo();  // the installer refuses to run while this mutex exists
+  if (g_app) SaveAppPlacement();  // (closing with us it does not save it)
+  const std::wstring args = g_swap ? std::wstring(g_app ? L"--swap --window" : L"--swap")
+                                   : L"/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=\"" + UpdateLog() + L"\"";
+  HANDLE next = nullptr;
+  bool started = Start(g_installer, L"\"" + g_installer + L"\" " + args, &next);
+  if (started && g_swap) {
+    // Ours goes only when the swap has its own: a CockpitCast started in between would take the new folder for a
+    // rest of a failed update, and remove it.
+    for (int i = 0; i < 1000 && !Replacing() && WaitForSingleObject(next, 20) == WAIT_TIMEOUT; ++i) {}
+    started = Replacing();
+    if (!started) TerminateProcess(next, 1);
+  }
+  if (next) CloseHandle(next);
+  letGo();
+  if (started) return;
+  if (g_swap) {  // e.g. security software stopped it: this version runs on, and its window tells (Updater.afterStart)
+    const std::wstring exe = ExeDir() + L"\\cockpitcast.exe";
+    Start(exe, L"\"" + exe + L"\"");
   } else {
-    std::wstring msg = L"CockpitCast could not start the update installer:\n" + g_installer;
+    std::wstring msg = L"CockpitCast could not start the update:\n" + g_installer;
     MessageBoxW(nullptr, msg.c_str(), L"CockpitCast", MB_ICONERROR);
   }
 }
@@ -573,13 +680,6 @@ DWORD WINAPI ReadHost(LPVOID param) {
   return 0;
 }
 
-std::wstring ExeDir() {
-  wchar_t p[MAX_PATH];
-  DWORD n = GetModuleFileNameW(nullptr, p, MAX_PATH);
-  std::wstring s(p, n);
-  return s.substr(0, s.find_last_of(L"\\/"));
-}
-
 bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 // The host: <dir>\host\src\index.mjs next to us (installed) or a few folders up (tray\build\Release in a
@@ -641,6 +741,16 @@ bool StartHost() {
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
+  // Not our own folder (the Start menu gives us that): it could not be renamed while a program that we start, such
+  // as the web browser, still has it as its working folder.
+  wchar_t system[MAX_PATH];
+  if (GetSystemDirectoryW(system, MAX_PATH)) SetCurrentDirectoryW(system);
+  int argc = 0;
+  if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+    const bool swap = argc > 1 && !wcscmp(argv[1], L"--swap");
+    LocalFree(argv);
+    if (swap) return Swap(argc > 2);
+  }
   const bool background = cmdLine && wcsstr(cmdLine, L"--background");
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   // Started by the host (its pipe on our stdin), or by itself (launcher).
@@ -664,8 +774,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     // Setup replaces the files right now: a copy that runs would stop it halfway. An update starts us when it is done.
     // (No message here: while it is open, this file is in use too. Setup shows its own window.)
     // (Checked after making our own mutex, as setup makes its own first: one of the two always sees the other.)
-    if (HANDLE setup = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\CockpitCastSetup")) {
-      CloseHandle(setup);
+    if (Replacing()) {
       CloseHandle(g_single);
       return 0;
     }

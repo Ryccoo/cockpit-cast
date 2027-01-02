@@ -170,9 +170,11 @@ Installed copies update themselves; there is no need to download a new installer
 
 - **Sim PC.** The host checks GitHub for a new release a minute after it starts and twice a day. When
   there is one, the tray icon shows a notification and its menu has **Install update**. The editor and
-  monitor also show a banner. One click downloads the new installer, checks it against the release's
-  checksums, installs it silently and starts CockpitCast again. Your layouts, screens and learned
-  displays are kept.
+  monitor also show a banner. One click downloads the new version, checks it against the release's
+  checksums, puts it in the place of the old one and starts CockpitCast again. Your layouts, screens and learned
+  displays are kept. The new version is unpacked next to the old one first, and then the two folders change places: if
+  that does not work, the old version runs on, and the next try uses the installer. Close MSFS first: CockpitCast does
+  not update while it runs.
 - **Screens in a web browser** load the new version by themselves (beta). One that you put in full screen with its menu does not,
   because loading would end the full screen: load that page again.
 - **The older display app for PCs**, installed with the Setup program on Windows, updates with the sim PC until 0.6.0, its
@@ -698,7 +700,7 @@ keys. For example:
 | `tray/` | `cockpitcast-tray.exe` (C++): the tray icon. `npm start` starts it; installed copies start the host from it (launcher, no console window) |
 | `site/` | The landing page (cockpitcast.ludvigh.dev), published by `.github/workflows/pages.yml` |
 | `.github/workflows/` | `tests.yml` (tests on every push and pull request), `release.yml` (runs the tests, then builds installers and clients on a version tag), `pages.yml` (website), `cla.yml` with `cla.mjs` (CLA check) |
-| `installer/` | Inno Setup scripts and `build.ps1`: builds the host and client installers and the portable client zip |
+| `installer/` | Inno Setup scripts and `build.ps1`: builds the host and client installers, the host zip (for updates) and the portable client zip |
 | `hook/` | Community hook source; build and install scripts |
 | `host/` | Host (Node.js): `src/` modules, `public/` the CockpitCast window, `test/` automatic tests, `tools/` test tools, `defaults/` layouts and aircraft profiles |
 | `client/` | Client app (Flutter) |
