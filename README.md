@@ -665,7 +665,7 @@ keys. For example:
 | `POST /api/inject` | Inject capture.dll now (when `autoInject` is off) |
 
 - **Logs:** `%LOCALAPPDATA%\CockpitCast\logs\`: `host.log`, `capture.log`, `hook-setup.log`,
-  `update-install.log`, and the display app's `client.log` (extra windows: `client-window2.log` ...,
+  `update-install.log` (and `update-again.log`), and the display app's `client.log` (extra windows: `client-window2.log` ...,
   and what Flutter itself says in them is in `client.log`) when it runs on this PC. The previous run's
   are kept as `*.1.log`. To open the folder: **Help > Logs**
   or **Settings** in the CockpitCast window, or the display app's **Settings > Logs** (on Linux the app
@@ -679,6 +679,7 @@ keys. For example:
 |---|---|
 | Client does not find the host | Firewall: allow Node.js on private networks. Both devices on the same subnet? The host announces itself on each network adapter separately, so virtual adapters on the PC (WSL, Hyper-V, Docker, VPN) don't hide it. Still not found: type the address in Settings |
 | Displays stay "waiting" in a glass cockpit | Is the hook installed (`/api/status`: `hook.connected`)? Rebuilt after the last sim update? **Help > Diagnostics**: is the display listed, and marked primary? |
+| **Status** says "file missing" under Glass capture | An update stopped halfway, or an antivirus program took the file away. Close MSFS and run `CockpitCast-Host-Setup.exe` again; layouts and settings stay. If the file goes away again, allow CockpitCast's folder in the antivirus program |
 | No frames after the flight loads | `capture.log` and `/api/status` (`injector`, `sources[].stats`). The injector tries once per sim session; restart the sim to retry |
 | The hook isn't installed or detected (moved add-ons, Addons Linker, MS Store version) | **Sim add-on** (`/#addon`): choose the Community folder and press Save, then Reinstall. At its bottom: a ready-made command, or copying the built hook in yourself |
 | The display app crashes (Windows: "cockpitcast has stopped working") | Its log (Settings > Logs) and Windows' crash records: **Save logs to desktop** in the app, or **Help > Logs** in the CockpitCast window |

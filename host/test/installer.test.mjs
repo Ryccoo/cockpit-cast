@@ -11,4 +11,5 @@ test('setup and the tray program use the same names for "setup runs" and "Cockpi
   const replacing = /SetupMutexName = '([^']+)'/.exec(setup)[1], running = /TrayMutexes = '([^']+)'/.exec(setup)[1].split(',');
   assert.equal(/OpenMutexW\(SYNCHRONIZE, FALSE, L"([^"]+)"\)/.exec(tray)[1].replaceAll('\\\\', '\\'), replacing);
   assert.ok(running.includes(/CreateMutexW\(nullptr, TRUE, L"([^"]+)"\)/.exec(tray)[1].replaceAll('\\\\', '\\')));
+  assert.match(setup, /--background";.*Check: IsUpdate; BeforeInstall: LetStart/, 'after an update CockpitCast starts only when setup let go of its name first');
 });

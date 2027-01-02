@@ -39,9 +39,8 @@ SetupIconFile=..\branding\cockpitcast.ico
 UsePreviousAppDir=no
 UsePreviousGroup=no
 CloseApplications=yes
-; Programs only: the sim keeps bin\cockpitcast-capture.dll loaded, and with the default filter (which
-; includes *.dll) Windows' Restart Manager would offer to close the sim. PrepareToInstall moves that DLL
-; aside instead.
+; Programs only: with the default filter (which includes *.dll) Windows' Restart Manager could offer to close
+; the sim for bin\cockpitcast-capture.dll. The sim has only a copy of it loaded (host/src/injector.mjs, stage).
 CloseApplicationsFilter=*.exe
 UninstallDisplayIcon={app}\cockpitcast.exe
 UninstallDisplayName=CockpitCast (host)
@@ -58,8 +57,7 @@ Type: files; Name: "{userprograms}\Cockpit Link\Repair Community hook.lnk"
 Type: files; Name: "{userprograms}\Cockpit Link\Uninstall Cockpit Link.lnk"
 Type: dirifempty; Name: "{userprograms}\Cockpit Link"
 Type: files; Name: "{userstartup}\Cockpit Link.lnk"
-; Capture DLLs moved aside by earlier installs while the sim had them loaded (PrepareToInstall). One the
-; sim still has loaded is not deleted (no error); a later install removes it.
+; Capture DLLs that setup moved aside up to 0.6.0-beta.12.
 Type: files; Name: "{app}\bin\*.old"
 
 [Tasks]
@@ -109,8 +107,7 @@ const
 
 var
   SetupMutex: THandle;
-  MovedDll: String;    // the capture DLL that the sim has loaded, under its new name
-  Replacing: Boolean;  // setup is replacing the files
+  Unfinished: Boolean;  // CockpitCast's own update, and its files are not all in place
 
 function CreateMutexW(Security: LongWord; Owner: BOOL; Name: String): THandle; external 'CreateMutexW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
@@ -177,6 +174,7 @@ end;
 
 function InitializeSetup: Boolean;
 begin
+  Unfinished := IsUpdate;
   Result := CloseCockpitCast;
   if not Result then
     SuppressibleMsgBox('CockpitCast is running and could not be closed. Right-click its tray icon, choose ' +
@@ -191,24 +189,6 @@ begin
            '"Quit CockpitCast host", then uninstall again.', mbError, MB_OK);
 end;
 
-function InUse(const FileName: String): Boolean;
-var
-  S: TFileStream;
-begin
-  Result := False;
-  try
-    S := TFileStream.Create(FileName, fmOpenReadWrite or fmShareDenyNone);
-    S.Free;
-  except
-    Result := True;
-  end;
-end;
-
-function CaptureDll: String;
-begin
-  Result := ExpandConstant('{app}\bin\cockpitcast-capture.dll');
-end;
-
 // The files are in place (or setup gives up): CockpitCast may start again.
 procedure LetStart;
 begin
@@ -219,44 +199,30 @@ end;
 
 // From here to the end of the copying CockpitCast cannot start, and one that was started since setup opened is
 // closed: its files would be in use, and setup would stop halfway and take away the files it had added.
-//
-// The sim keeps the capture DLL loaded until it exits, so it cannot be overwritten then; a loaded DLL
-// can be renamed, though. Move it aside: the new one is installed under the real name and used from the
-// next injection (the next sim start); [InstallDelete] removes the old copies later. One that is not loaded
-// stays: setup that stops halfway takes away only what was not there before.
+// (Called again after Back and Next.)
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Old: String;
 begin
   Result := '';
-  SetupMutex := CreateMutexW(0, False, SetupMutexName);
+  if SetupMutex = 0 then
+    SetupMutex := CreateMutexW(0, False, SetupMutexName);
   if not CloseCockpitCast then
   begin
     Result := 'CockpitCast is running and could not be closed. Right-click its tray icon, choose ' +
               '"Quit CockpitCast host", then run setup again.';
     LetStart;
-    Exit;
   end;
-  Old := CaptureDll + '.' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.old';
-  if FileExists(CaptureDll) and InUse(CaptureDll) and RenameFile(CaptureDll, Old) then
-    MovedDll := Old;
 end;
 
-// Setup stopped halfway: the files are partly the new ones. In CockpitCast's own update nobody has seen a message
-// (/SUPPRESSMSGBOXES), so this one tells it, and can start setup again: that one does show its questions.
+// CockpitCast's own update shows no messages (/SUPPRESSMSGBOXES): when it did not finish, this one tells it, and can
+// start setup again. That one does show its messages.
 procedure DeinitializeSetup;
 var
   Code: Integer;
 begin
   LetStart;
-  if not Replacing then
-    Exit;
-  if (MovedDll <> '') and not FileExists(CaptureDll) then
-    RenameFile(MovedDll, CaptureDll);
-  if IsUpdate and (MsgBox('The update of CockpitCast did not finish: one of its files could not be replaced. ' +
-                          'CockpitCast may not work until it is installed again.' + #13#10#13#10 +
-                          'Install it again now?', mbError, MB_YESNO) = IDYES) then
-    Exec(ExpandConstant('{srcexe}'), ExpandConstant('/SILENT /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /DIR="{app}" /LOG="' +
+  if Unfinished and (MsgBox('The update of CockpitCast did not finish. It may not work until it is installed again.' + #13#10#13#10 +
+                            'Install it again now?', mbError, MB_YESNO) = IDYES) then
+    Exec(ExpandConstant('{srcexe}'), ExpandConstant('/SILENT /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG="' +
          '{localappdata}\CockpitCast\logs\update-again.log"'), '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
@@ -685,11 +651,9 @@ var
   First2024: Boolean;
   Log: AnsiString;
 begin
-  if CurStep = ssInstall then
-    Replacing := True;
   if CurStep = ssPostInstall then  // (after the [Run] entry of an update)
   begin
-    Replacing := False;
+    Unfinished := False;
     LetStart;
   end;
   if (CurStep = ssPostInstall) and (SimChosen(False) or SimChosen(True)) then

@@ -49,7 +49,7 @@ function liveDisplays() {
 function captureState() {
   const c = shell.status?.capture, s = shell.status?.sim;
   if (!connected || !s?.connected) return ['idle', '\u2014', 'Starts with a flight.'];
-  if (c?.injector === 'no-dll' || c?.injector === 'no-injector') return ['bad', 'file missing', `${c.injector === 'no-dll' ? 'cockpitcast-capture.dll' : 'cockpitcast-injector.exe'} is not in CockpitCast's folder: an update stopped halfway, or an antivirus program took it away. Close MSFS and install CockpitCast again with its Setup program. Steam gauges still work.`];
+  if (!c?.connected && ['no-dll', 'no-injector'].includes(c?.injector)) return ['bad', 'file missing', `${c.injector === 'no-dll' ? 'cockpitcast-capture.dll' : 'cockpitcast-injector.exe'} is not in CockpitCast's folder: an update stopped halfway, or an antivirus program took it away. Close MSFS and install CockpitCast again with its Setup program. Steam gauges still work.`];
   if (!c?.connected) return s.inFlight ? ['warn', 'starting', `Not loaded yet (injector: ${c?.injector ?? '?'}). It loads about 10 s after a flight is live.`] : ['idle', 'waiting', 'Loads when a flight is live.'];
   if (c.noDirectX12) return ['bad', 'DirectX 11', 'MSFS draws with DirectX 11; glass displays need DirectX 12. In the sim: Options › General Options › Graphics › DirectX version › DirectX 12, then restart it. Steam gauges still work.'];
   const live = liveDisplays();

@@ -98,12 +98,13 @@ test('the library of components: people\'s own groups first, each group as a who
 });
 
 test('Status: a missing capture or injector file is an error that says what to do, not "starting"', () => {
-  const state = (injector, over) => taken('shell.js', 'captureState')({ connected: true, shell: { status: { sim: { connected: true, inFlight: true, ...over }, capture: { connected: false, injector } } }, liveDisplays: () => [] })();
+  const state = (injector, over, connected = false) => taken('shell.js', 'captureState')({ connected: true, shell: { status: { sim: { connected: true, inFlight: true, ...over }, capture: { connected, injector } } }, liveDisplays: () => [] })();
   for (const [injector, file] of [['no-dll', 'cockpitcast-capture.dll'], ['no-injector', 'cockpitcast-injector.exe']]) for (const inFlight of [true, false]) {
     const [level, short, text] = state(injector, { inFlight });
     assert.deepEqual([level, short], ['bad', 'file missing']);
     assert.match(text, new RegExp(`^${file} .*install CockpitCast again`));
   }
+  assert.deepEqual(state('no-injector', {}, true).slice(0, 2), ['ok', 'ready'], 'gone after it did its work: the displays are there');
   assert.deepEqual(state('stabilizing').slice(0, 2), ['warn', 'starting']);
   assert.deepEqual(state('waiting-flight', { inFlight: false }).slice(0, 2), ['idle', 'waiting']);
 });

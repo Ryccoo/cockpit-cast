@@ -661,7 +661,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
       }
       return 0;
     }
-    // Setup replaces the files right now: a copy that runs would stop it halfway. It starts us when it is done.
+    // Setup replaces the files right now: a copy that runs would stop it halfway. An update starts us when it is done.
+    // (No message here: while it is open, this file is in use too. Setup shows its own window.)
     // (Checked after making our own mutex, as setup makes its own first: one of the two always sees the other.)
     if (HANDLE setup = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\CockpitCastSetup")) {
       CloseHandle(setup);

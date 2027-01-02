@@ -149,10 +149,9 @@ be built with a higher version (host/package.json, client/pubspec.yaml and clien
 
 While setup replaces the files it holds the mutex `Local\CockpitCastSetup`, and `cockpitcast.exe` ends at once when that
 exists; setup starts it when the files are in place. To test a change of this: install an older build, start the update as
-the tray program does (`RunInstaller` in `tray/src/tray.cpp`), and meanwhile start `cockpitcast.exe`, block `node\node.exe`
-with a program of its own, or load `cockpitcast-capture.dll` as the sim does. Afterwards every file must be there. Use a
-copy of `host.iss` and `tray.cpp` with another AppId, `DefaultDirName` and other mutex and window names: setup closes the
-real CockpitCast.
+the tray program does (`RunInstaller` in `tray/src/tray.cpp`), and meanwhile start `cockpitcast.exe`, or block `node\node.exe`
+with a program of its own. Afterwards every file must be there. Use a copy of `host.iss` and `tray.cpp` with another AppId,
+`DefaultDirName` and other mutex and window names: setup closes the real CockpitCast.
 
 ## Keeping things in sync
 
