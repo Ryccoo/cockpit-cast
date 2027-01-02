@@ -34,6 +34,9 @@ void main() {
     unfinished = Future.delayed(const Duration(milliseconds: 50), () => done = true);
     await beforeExit();
     expect(done, true);
+
+    unfinished = Future.delayed(const Duration(milliseconds: 1), () => throw StateError('not saved'));
+    await beforeExit(); // closes all the same
   });
 
   test('one switch is saved without the rest, for its own profile', () async {

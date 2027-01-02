@@ -141,15 +141,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       s.launchAtLogin = on;
       _changingSignIn = true;
     });
-    final err = await setLaunchAtLogin(on, profile: s.profile);
-    if (err == null) {
-      await s.saveSwitch('launchAtLogin', on);
-    } else {
-      s.launchAtLogin = !on;
-      messenger.showSnackBar(SnackBar(content: Text(err)));
+    try {
+      final err = await setLaunchAtLogin(on, profile: s.profile);
+      if (err == null) {
+        await s.saveSwitch('launchAtLogin', on);
+      } else {
+        s.launchAtLogin = !on;
+        messenger.showSnackBar(SnackBar(content: Text(err)));
+      }
+    } finally {
+      _changingSignIn = false;
+      if (mounted) setState(() {});
     }
-    _changingSignIn = false;
-    if (mounted) setState(() {});
   }
 
   Future<void> _saveAndStart() async {

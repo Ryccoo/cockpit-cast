@@ -182,7 +182,9 @@ Future<void> unfinished = Future.value();
 
 Future<void> beforeExit() async {
   await stopExtraWindows();
-  await unfinished.timeout(const Duration(seconds: 3), onTimeout: () {});
+  try {
+    await unfinished.timeout(const Duration(seconds: 3));
+  } catch (_) {} // (late or failed: the app closes all the same)
 }
 
 // ---------------- start at sign-in ----------------
