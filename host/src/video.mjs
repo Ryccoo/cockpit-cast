@@ -31,6 +31,7 @@ export class VideoEncoders extends EventEmitter {
     if (cfg.video && !this.available) log.info(`video off: ${cfg.encoderPath} not found; devices get JPEG frames`);
     this.wanted = new Map(); // id -> fps
     this.encoders = new Map(); // id -> { proc, state, width, height, timer, fps, crashes }
+    this.waits = new Map(); // id -> how often its encoder found it not shared since it last ran (also when a browser gave up meanwhile)
     this.encoderIndex = null; // which of Windows' hardware encoders worked (saves probing on the next start)
     this.failed = false;
   }
@@ -81,8 +82,8 @@ export class VideoEncoders extends EventEmitter {
     const fps = this.wanted.get(id);
     if (fps === undefined || this.failed) return;
     const old = this.encoders.get(id);
-    // logged: what the encoder said since it last ran, so a retry every second does not repeat it.
-    const e = { proc: null, state: 'starting', width: 0, height: 0, timer: null, fps, crashes: old?.crashes ?? 0, waits: old?.waits ?? 0, logged: old?.logged ?? new Set() };
+    // logged: what the encoder said since it last ran, so a retry does not repeat it.
+    const e = { proc: null, state: 'starting', width: 0, height: 0, timer: null, fps, crashes: old?.crashes ?? 0, logged: old?.logged ?? new Set() };
     this.encoders.set(id, e);
     const args = ['--display', this.cfg.videoTestPattern ? 'test' : id, '--fps', String(fps), '--kbps', String(this.cfg.videoKbps)];
     if (this.encoderIndex !== null) args.push('--encoder', String(this.encoderIndex));
@@ -103,7 +104,7 @@ export class VideoEncoders extends EventEmitter {
       while ((i = errText.indexOf('\n')) >= 0) {
         const line = errText.slice(0, i).trim();
         errText = errText.slice(i + 1);
-        // Until it runs, it is started again every second (the sim starting or closed): each line once.
+        // Until it runs, it is started again and again (the sim starting or closed): each line once.
         if (!line || (e.state !== 'running' && (e.logged.has(line) || e.logged.size >= 50))) continue; // at most 50 different lines
         if (e.state !== 'running') e.logged.add(line);
         log.info(`${id}: ${line}`);
@@ -123,7 +124,7 @@ export class VideoEncoders extends EventEmitter {
       } catch {}
       e.width = info.width ?? 0;
       e.height = info.height ?? 0;
-      e.waits = 0;
+      this.waits.delete(id);
       e.logged.clear();
       // Crashes are forgiven only after it has run a while: one that starts and soon crashes, again and
       // again, still ends on JPEG frames after 5 tries.
@@ -160,7 +161,9 @@ export class VideoEncoders extends EventEmitter {
     if (e.restart) delay = 0;
     else if (code === EXIT.NOT_SHARED) {
       // The sim has not shared it yet (just asked), or the sim is not running.
-      delay = ++e.waits <= SOON ? 100 : 1000;
+      const n = (this.waits.get(id) ?? 0) + 1;
+      this.waits.set(id, n);
+      delay = n <= SOON ? 100 : 1000;
       this.setState(id, e, 'waiting');
     } else if (code === EXIT.NO_ENCODER) {
       if (this.encoderIndex !== null) {

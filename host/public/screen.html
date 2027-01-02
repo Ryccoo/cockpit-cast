@@ -196,23 +196,23 @@ function wantNothing() { wantGlass(new Set()); wantValues([]); }
 // ---- Web browser: the device's screen stays on while the sim runs ----
 // A page on a plain http address may not ask for that, but Chrome keeps the screen on while a video plays. A layout
 // without a glass display has none, so a still picture of 2 x 2 points plays as one here: nothing is sent, and nothing drawn again.
-let simRuns = false, still = null;
+let simRuns = false, stillVideo = null;
 function keepOn() {
   const on = !inViewer && connected && simRuns && !paused && !document.hidden;
-  if (on === !!still) return;
+  if (on === !!stillVideo) return;
   if (!on) {
-    for (const t of still.srcObject.getTracks()) t.stop();
-    still.remove();
-    return void (still = null);
+    for (const t of stillVideo.srcObject.getTracks()) t.stop();
+    stillVideo.remove();
+    return void (stillVideo = null);
   }
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
   if (!cv.captureStream) return;
   cv.width = cv.height = 2;
-  still = Object.assign(document.createElement('video'), { muted: true, playsInline: true, disablePictureInPicture: true, srcObject: cv.captureStream() });
-  Object.assign(still.style, { position: 'fixed', left: 0, top: 0, width: '2px', height: '2px', opacity: 0, pointerEvents: 'none' });
-  document.body.append(still);
+  stillVideo = Object.assign(document.createElement('video'), { muted: true, playsInline: true, disablePictureInPicture: true, srcObject: cv.captureStream() });
+  Object.assign(stillVideo.style, { position: 'fixed', left: 0, top: 0, width: '2px', height: '2px', opacity: 0, pointerEvents: 'none' });
+  document.body.append(stillVideo);
   ctx.fillRect(0, 0, 2, 2); // (the picture: a stream takes only what is drawn after its start)
-  still.play().catch(() => {});
+  stillVideo.play().catch(() => {});
 }
 
 // The displays glass parts need: as WebRTC video in a browser, else (and when this PC has no hardware
@@ -368,7 +368,7 @@ function glassVideo(stage, cv, g, key) {
 // A browser may refuse to start a video by itself (iPhone Low Power Mode): a touch starts it.
 document.addEventListener('pointerdown', () => {
   for (const v of videoCache.values()) if (v.vid.paused && v.vid.srcObject) v.vid.play().catch(() => {});
-  if (still?.paused) still.play().catch(() => {});
+  if (stillVideo?.paused) stillVideo.play().catch(() => {});
 }, true);
 
 function attachStream(it, stream) {
@@ -645,13 +645,14 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
 
 // The graphics chip of some old tablets (Adreno 330, seen on a Galaxy Tab Pro 8.4) leaves blocks of rubbish in the shading of
 // a plate. There the processor draws bezels, plates and everything small, as quickly. (Not large dials and glass: it is much
-// too slow for those, and the rubbish hardly shows there.)
-const badChip = !inViewer && /Android/.test(navigator.userAgent) && /Adreno \(TM\) 3\d\d\b/.test((() => {
+// too slow for those, and the rubbish hardly shows there.) Asked at the first drawing, not before the page connects.
+let badChip;
+const chipIsBad = () => (badChip ??= !inViewer && /Android/.test(navigator.userAgent) && /Adreno \(TM\) 3\d\d\b/.test((() => {
   const gl = document.createElement('canvas').getContext('webgl'), info = gl?.getExtension('WEBGL_debug_renderer_info');
   const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   return name;
-})());
+})()));
 
 /// Looks at every piece, but draws only those that changed (AGENTS.md).
 function draw() {
@@ -672,8 +673,8 @@ function draw() {
     if (asked && waits(g)) continue;
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    // (Only the first time counts. willReadFrequently is how a page asks for the processor.)
-    const ctx = canvas.getContext('2d', { willReadFrequently: badChip && g.type !== 'glass' && (w * h < 1e5 || !showsValues(g)) }), seen = (it.seen ??= {});
+    // (willReadFrequently is how a page asks for the processor.)
+    const ctx = (it.ctx ??= canvas.getContext('2d', { willReadFrequently: chipIsBad() && g.type !== 'glass' && (w * h < 1e5 || !showsValues(g)) })), seen = (it.seen ??= {});
     // (No command to a canvas that is not drawn then, not even this one: see redraw() in gauges.js.)
     const scaled = () => { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return ctx; };
     if (g.type === 'glass') {

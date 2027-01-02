@@ -68,7 +68,7 @@ test('a display that was just asked for: its video is tried again at once, and o
   // Instead of a real encoder: it stops at once (exit code 2) until the sim shares the display.
   v.start = (id) => {
     starts.push(now);
-    const e = { proc: { stdin: { end() {}, write() {} }, kill() {} }, state: 'starting', crashes: 0, waits: v.encoders.get(id)?.waits ?? 0, logged: new Set(), fps: 30 };
+    const e = { proc: { stdin: { end() {}, write() {} }, kill() {} }, state: 'starting', crashes: 0, logged: new Set(), fps: 30 };
     v.encoders.set(id, e);
     if (now >= shared) v.onMessage(id, e, 1, Buffer.from('{"width":650,"height":768}')); else v.onExit(id, e, 2);
   };
@@ -82,6 +82,10 @@ test('a display that was just asked for: its video is tried again at once, and o
   shared = Infinity; starts.length = 0;
   v.setWanted(new Map([['gtn', 30]])); pass(5000); starts.length = 0; pass(10000);
   assert.ok(starts.length <= 11, `${starts.length} tries in 10 s`);
+  // A browser gives up after some seconds and asks again: that is not a display that was just asked for.
+  starts.length = 0;
+  for (let i = 0; i < 5; i++) { v.setWanted(new Map()); v.setWanted(new Map([['gtn', 30]])); pass(2000); }
+  assert.ok(starts.length <= 16, `${starts.length} tries in 5 times 2 s`);
 });
 
 test('the first frame of an encoder, the keyframe, comes before its info and still reaches the viewers', () => {

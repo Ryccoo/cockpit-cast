@@ -542,8 +542,8 @@ Works on Android, iPhone, iPad, Windows, Mac and Linux.
   encoder, at up to 30 fps; without one, as JPEG pictures.
 - The browser is listed in **Devices** like a display app (Identify, Pause, Allow control).
 - A browser tab in the background, or a paused device, gets no video, so nothing is encoded for it.
-- Chrome on Android keeps the screen on while the sim runs. On other devices, keep it on in the device's own
-  settings if it goes dark. (On a Windows PC the start file below does it.)
+- Keep the screen on in the device's own settings. Chrome on Android does not need that: there it stays on by
+  itself while the sim runs (beta). (On a Windows PC the start file below does it.)
 - The sim PC's firewall must let Node.js in on private networks, the same as for the display app (the
   video uses UDP, which that permission covers). Nothing is sent outside your network: the host offers
   only its local addresses and asks no outside server.
