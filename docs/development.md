@@ -167,7 +167,8 @@ Only when the maintainer asks for it. The same steps for a beta (`0.6.0-beta.4`)
 commands are for Git Bash, with `gh` logged in.
 
 1. **Before.** Everything that belongs in it is merged. The README, `docs/protocol.md` and `site/guides.html` describe
-   it; in the guide, what only a beta has is marked `<span class="badge">Beta</span>`. For a release, take those marks away.
+   it; in the guide, what only a beta has is marked `<span class="badge">Beta</span>`. For a release, take those marks away, also in `site/index.html` and the
+   README (`grep -rn '>Beta<\|(beta)\|is released, it is' README.md site`).
 2. **The version**, on a branch of its own. It is in six files; the number after the `+` in `client/pubspec.yaml`
    goes up by one each time.
 
@@ -212,6 +213,20 @@ commands are for Git Bash, with `gh` logged in.
 
 If the workflow fails before it publishes: correct the cause with a pull request, then move the tag
 (`git tag -f`, `git push -f origin <tag>`). Never move the tag of a release that is published: make the next version.
+
+## The end of the display app for PCs
+
+The web browser replaces the Windows and Linux builds of `client/`; the app for boards under flutter-pi stays. Before those
+builds stop:
+
+- A **stable** release must have been out for some time with `releaseHasApp` (`client/lib/updater.dart`). Copies from before
+  it take a release without `CockpitCast-Client-Setup.exe` for a failed update and show that in their Settings; their
+  displays go on.
+- Try the web browser on a Raspberry Pi 4 or 5 with a desktop: so far the older app is the only tested way there.
+- Stop the Windows and the Linux builds in the same version: the app looks only for the Windows file.
+- In that version, change what names them: the download links in `site/index.html`, the older app in `site/guides.html`,
+  `README.md` and `host/public/editor.html`, the message of `installer/install-pi.sh` on a desktop, and in
+  [Making a release](#making-a-release) the number of files.
 
 ## Beta releases
 

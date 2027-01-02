@@ -7,7 +7,7 @@
 
 **Put your sim's cockpit displays on real screens.** CockpitCast streams the glass displays of
 Microsoft Flight Simulator 2024 and 2020 (for example the G1000 PFD and MFD) to small monitors: monitors on the
-sim PC itself, or another device on your network (a mini PC, a Raspberry Pi, or a tablet or phone in its web browser). For
+sim PC itself, or another device on your network (a mini PC, a tablet or a phone in its web browser, or a Raspberry Pi). For
 aircraft with classic round dials it draws the steam gauges itself, from live sim data.
 
 **Guides** (setting up screens, local screens, layouts, per-aircraft screens):
@@ -19,10 +19,10 @@ aircraft with classic round dials it draws the steam gauges itself, from live si
   steam-gauge aircraft they show gauge layouts you design in a web editor.
 - **One PC is enough.** Monitors on the sim PC show screens with just the host installed: no display
   app, no network, straight from the graphics card.
-- **No keyboard on the display box.** The client finds the host on the network by itself, can start
-  at sign-in in full screen, and shows whatever the host assigns to its screen.
 - **Or just a web browser.** A phone, tablet or any computer on your network can show a screen in its
   browser, with nothing to install: glass displays play as live video (WebRTC).
+- **No keyboard on the display box.** A Windows PC can open its screens by itself when it is switched on, in full screen
+  on each of its monitors (beta). So can a small Raspberry Pi, with its own app.
 - **Build your own controls.** Switches, selectors, levers, lights and gauges for any aircraft, from a kit of
   matching parts, in the browser: a fuel selector for the Cessna, an anti-ice panel for an airliner.
 - **Read-only unless you press a control.** Layout buttons (for example the ready-made G1000 PFD and MFD
@@ -67,8 +67,8 @@ former monitor page (now the window's Status and Help).
  │ SimConnect ── flight state, gauge data ──────────────────┼─┤
  │                                                         │ ▼
  │ Host (Node.js) ── JPEG frames + gauge data + layouts ────┼───────► Client app (Flutter)
- │   web: the CockpitCast window (status, screens, layouts) │ WebSocket  Windows / Linux / Pi /
- │                                                         │ + mDNS     macOS / Android
+ │   web: the CockpitCast window (status, screens, layouts) │ WebSocket  Raspberry Pi; the older
+ │                                                         │ + mDNS     app for PCs
  │        ── /view page + WebRTC video ─────────────────────┼───────► Web browser (any device)
  └─────────────────────────────────────────────────────────┘
 ```
@@ -109,18 +109,15 @@ former monitor page (now the window's Status and Help).
   which includes CMake.
 
 **Display device**, any of:
-- **Windows 10/11 PC.** Recommended for a two-monitor box: an old office mini PC with two video outputs
-  works well.
-- **Linux PC or Raspberry Pi 4/5** (64-bit OS, desktop session).
+- **Any device with a modern web browser**, with nothing to install: a phone, a tablet, or a PC. See
+  [Screens in a web browser](#screens-in-a-web-browser). Works on Android, iPhone, iPad, Windows, Mac and Linux. For
+  two or more cockpit monitors, an old office mini PC with enough video outputs works well: it can
+  [open its screens by itself](#a-pc-that-opens-its-screens-by-itself).
 - **Raspberry Pi without a desktop** (Raspberry Pi OS Lite, runs under flutter-pi, with hardware H.264
   video): `CockpitCast-Client-flutterpi-armv7.tar.gz` (32-bit OS) or `-arm64` (64-bit OS). So far tested
   on a Raspberry Pi 2 only; the Pi 5 has no H.264 decoder (issue #27). One pasted command sets it up:
-  see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi).
-- **macOS.**
-- **Any device with a modern web browser** (a phone, a tablet, a laptop), with nothing to install: see
-  [Screens in a web browser](#screens-in-a-web-browser). Works on Android, iPhone, iPad, Windows, Mac and Linux.
-
-Android and iOS apps are planned for later (app stores).
+  see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi). On a Pi 4/5 with a desktop, try its web
+  browser (not tested), or use the older app (`CockpitCast-Client-linux-arm64.tar.gz`).
 
 ## Install (Windows)
 
@@ -131,9 +128,8 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
 | Your screens are on... | Install |
 |---|---|
 | **Monitors connected to the sim PC** | Only the **host** on the sim PC. Set each screen's *On this PC* in the CockpitCast window's **Screens** section ([Local screens](#local-screens-displays-on-the-sim-pc-itself)). |
-| **Another PC or a Raspberry Pi** | The **host** on the sim PC, and the **display app** (client) on each of those devices. |
-| **A phone, tablet or laptop** | Only the **host** on the sim PC. Open the screen's address in the device's web browser ([Screens in a web browser](#screens-in-a-web-browser)). |
-| Both | Both: each screen goes to the sim PC's monitors or to a device. |
+| **Another PC, a tablet or a phone** | Only the **host** on the sim PC. Open the screen's address in the device's web browser ([Screens in a web browser](#screens-in-a-web-browser)). A Windows PC can [open its screens by itself](#a-pc-that-opens-its-screens-by-itself) (beta). |
+| **A Raspberry Pi without a desktop** | The **host** on the sim PC, and the **app for the Raspberry Pi** ([one command](#raspberry-pi-without-a-desktop-flutter-pi)). |
 
 
 - **Sim PC:** `CockpitCast-Host-Setup.exe`. It installs the host for your Windows user (no admin
@@ -141,9 +137,11 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
   setup also builds and installs the Community hook from your sim's own files. Then start
   **CockpitCast** from the Start menu. It runs as a tray icon, with no console window. Ticking
   "Start when I sign in" during setup starts it with Windows.
-- **Display PCs:** `CockpitCast-Client-Setup.exe`, or the portable
-  `CockpitCast-Client-windows.zip` (unzip anywhere and run `cockpitcast.exe`). Both include
-  the Visual C++ runtime. For Linux and macOS, see [Client app](#client-app).
+- **Display PCs:** nothing. The web browser replaces the older display app for Windows and Linux PCs
+  (`CockpitCast-Client-Setup.exe`, `CockpitCast-Client-windows.zip`, `CockpitCast-Client-linux-*.tar.gz`): it shows the
+  same screens, with real video instead of single pictures. That app still works, but it gets no new functions, and a
+  later version of CockpitCast comes without it. Until 0.6.0 is released, it is the way for a Windows PC to
+  open its screens by itself without a beta version. Your screens and layouts are on the sim PC, so they stay as they are.
 
 After every MSFS update, run **Repair Community hook** from the Start menu (sim closed): the hook
 contains a copy of a sim file that updates change. Uninstalling removes the program and the hook, and
@@ -175,7 +173,9 @@ Installed copies update themselves; there is no need to download a new installer
   monitor also show a banner. One click downloads the new installer, checks it against the release's
   checksums, installs it silently and starts CockpitCast again. Your layouts, screens and learned
   displays are kept.
-- **Display PCs** (Windows client installed with the Setup program) update with the sim PC: the same
+- **Screens in a web browser** load the new version by themselves (beta). One that you put in full screen with its menu does not,
+  because loading would end the full screen: load that page again.
+- **Display PCs with the older display app** (installed with the Setup program on Windows) update with the sim PC: the same
   click tells them to update too. They also update when the app starts (*Settings > Updates >
   Update automatically*, on by default), and *Update now* is there for a manual update. Linux, macOS
   and the portable zip show that a new version exists, with a download link. A Raspberry Pi set up
@@ -270,10 +270,12 @@ While the host runs, its icon (the CockpitCast logo with a status dot) sits in t
 Start the sim and load a flight. About 10 seconds after the flight is live, the host loads capture.dll
 into the sim, once per sim session. The window's Status then shows the displays.
 
-### 4. Run a client
+### 4. Open a screen
 
-Build the client (see [Client app](#client-app)) and start it on the display device. On the **Settings**
-page:
+Open the address from the window's **Devices** section in a web browser on the display device, and choose a screen
+([Screens in a web browser](#screens-in-a-web-browser)).
+
+Or build the client (see [Client app](#client-app)) and start it on the display device. On the **Settings** page:
 
 1. **Host.** Leave it on *Find automatically*, or type the sim PC's address.
 2. **Windows on this device.** Add one window per monitor. For each, pick the monitor, what it shows
@@ -285,6 +287,9 @@ page:
    Settings.
 
 ## Client app
+
+The app for the Raspberry Pi without a desktop, and the older display app for PCs, which the
+[web browser](#screens-in-a-web-browser) replaces.
 
 Install the [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel; this project uses
 3.50) and run `flutter doctor` to see what else your platform needs. Then:

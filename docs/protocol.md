@@ -405,7 +405,8 @@ stdout, one UTF-8 line per message. When the host exits, stdin closes and the tr
 
 `GET /view?screen=<id>` serves the screen page (`public/screen.html`) for a web browser. It connects like a
 display app (`hello` with `"window": "browser"`, `"platform": "web"` and a `deviceId` kept in the browser's
-storage), so it is listed in Devices and can be paused, identified and allowed to press controls. Gauges are
+storage), so it is listed in Devices and can be paused, identified and allowed to press controls. It loads itself again
+when the `version` in `welcome` is another one than at first (the host was updated). Gauges are
 drawn in the browser; glass displays come as WebRTC video (`host/src/webrtc.mjs`, with werift):
 
 - `POST /webrtc/offer` `{ "display": "pfd", "maxFps": 30, "page": "<key>" }` → `{ "id": "<viewer id>", "sdp": "<offer>" }`.

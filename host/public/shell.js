@@ -59,7 +59,7 @@ const viewAddress = () => (webBase ? `${webBase}/view` : '\u2026');
 function appsState() {
   const a = shell.apps;
   if (!connected || !a) return ['idle', '\u2014', ''];
-  if (!a.apps) return ['idle', 'none', `Tablet or phone: open ${viewAddress()} in its browser. Display PC: start the display app.`];
+  if (!a.apps) return ['idle', 'none', `PC, tablet or phone: open ${viewAddress()} in its browser. Raspberry Pi: start its app.`];
   const names = (a.list ?? []).filter((x) => x.kind === 'app').map((x) => `${x.name}${x.shows ? `: ${x.shows.replace(/^screen \d+: /, '')}` : ''}`);
   return ['ok', `${a.apps} connected${a.paused ? `, ${a.paused} paused` : ''}`, names.join(' \u00b7 ')];
 }

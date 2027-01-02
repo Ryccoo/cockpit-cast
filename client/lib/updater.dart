@@ -9,6 +9,8 @@
 // when the user taps "Update now", and when the host installs its own update (the host's "update"
 // message: one click on the sim PC updates the display PCs too).
 //
+// The web browser replaces this app on PCs: a release without it is not an update, and not an error (releaseHasApp).
+//
 // Betas (tags like v0.2.5-beta.1, published as GitHub pre-releases) are only offered with "Get beta
 // versions" on: the app then looks at all releases instead of "latest". A beta counts as older than its
 // release (0.2.5-beta.1 < 0.2.5), so a beta copy updates to the release by itself.
@@ -38,7 +40,7 @@ class Updater extends ChangeNotifier {
   /// Latest release: version, page, and download URL per file name.
   String? latest;
   String? releaseUrl;
-  Map<String, String> _assets = const {};
+  Map<String, String> assets = const {};
   String? error;
   bool busy = false;
   DateTime? checkedAt;
@@ -51,7 +53,10 @@ class Updater extends ChangeNotifier {
   bool beta = false;
   Timer? _timer;
 
-  bool get available => latest != null && newerVersion(latest!, appVersion);
+  bool get available => newer && releaseHasApp(assets.keys);
+
+  /// There is a newer version; when it is not [available], it comes without this app.
+  bool get newer => latest != null && newerVersion(latest!, appVersion);
 
   /// Installed with the Setup program on Windows (its uninstaller is next to the app).
   bool get canInstall {
@@ -83,9 +88,9 @@ class Updater extends ChangeNotifier {
       if (!_versionRe.hasMatch(v)) throw 'unexpected release tag ${j['tag_name']}';
       latest = v;
       releaseUrl = j['html_url'] as String?;
-      _assets = {for (final a in (j['assets'] as List? ?? const [])) '${a['name']}': '${a['browser_download_url']}'};
+      assets = {for (final a in (j['assets'] as List? ?? const [])) '${a['name']}': '${a['browser_download_url']}'};
       error = null;
-      AppLog.info('update', 'latest${beta ? ' (with betas)' : ''}: $v; this is $appVersion${available ? ': update available' : ''}');
+      AppLog.info('update', 'latest${beta ? ' (with betas)' : ''}: $v; this is $appVersion${available ? ': update available' : newer ? ': comes without this app' : ''}');
     } on _NoRelease {
       latest = null;
     } catch (e) {
@@ -112,7 +117,7 @@ class Updater extends ChangeNotifier {
     try {
       if (!available) await check();
       if (!available) throw 'no newer version';
-      final setupUrl = _assets[_asset], sumsUrl = _assets[_sums];
+      final setupUrl = assets[_asset], sumsUrl = assets[_sums];
       if (setupUrl == null || sumsUrl == null) throw 'the release has no $_asset or $_sums';
       final sums = utf8.decode(await _getBytes(sumsUrl));
       String? want;
@@ -153,6 +158,10 @@ class Updater extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// Whether a release with these files still has this app for this kind of device. The app for PCs ends for all of them at
+/// once, and only the Windows file says so: a release can come without a Linux file because its build failed.
+bool releaseHasApp(Iterable<String> files, {bool? desktop}) => !(desktop ?? isDesktop) || files.contains(_asset);
 
 class _NoRelease implements Exception {}
 

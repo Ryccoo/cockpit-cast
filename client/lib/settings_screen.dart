@@ -48,6 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _showsDisplays = false;
   List<MonitorInfo> monitors = const [];
   String? message;
+  bool _changingSignIn = false;
 
   @override
   void initState() {
@@ -131,6 +132,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
     if (!opts.any((e) => e.$1 == o.contentKey)) opts.add((o.contentKey, o.contentKey));
     return opts;
+  }
+
+  /// Now, without "Save and start": people who change to the browser switch it off and close this.
+  Future<void> _setSignIn(bool on) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      s.launchAtLogin = on;
+      _changingSignIn = true;
+    });
+    try {
+      final err = await setLaunchAtLogin(on, profile: s.profile);
+      if (err == null) {
+        await s.saveSwitch('launchAtLogin', on);
+      } else {
+        s.launchAtLogin = !on;
+        messenger.showSnackBar(SnackBar(content: Text(err)));
+      }
+    } finally {
+      _changingSignIn = false;
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _saveAndStart() async {
@@ -217,6 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (isDesktop) BrowserInstead(address: viewAddress(c)),
               section('Host (the sim PC)', [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -284,7 +307,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Start CockpitCast when I sign in'),
                     value: s.launchAtLogin,
-                    onChanged: (v) => setState(() => s.launchAtLogin = v),
+                    onChanged: _changingSignIn ? null : (on) => unfinished = _setSignIn(on),
                   ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -436,6 +459,8 @@ if (Test-Path $zip) { $zip } else { exit 1 }
             ? 'Downloading version ${u.latest}...'
             : u.available
                 ? 'Version ${u.latest} is available.'
+                : u.newer
+                ? 'Version ${u.latest} comes without this app: use the web browser on this PC.'
                 : u.checkedAt == null
                     ? 'Not checked yet.'
                     : 'Up to date.';
@@ -472,7 +497,7 @@ if (Test-Path $zip) { $zip } else { exit 1 }
             onChanged: (v) {
               setState(() => s.betaUpdates = v);
               u.beta = v;
-              s.saveBetaUpdates(); // takes effect now, without "Save and start"
+              s.saveSwitch('betaUpdates', v); // takes effect now, without "Save and start"
               u.check();
             },
           ),
@@ -542,4 +567,35 @@ if (Test-Path $zip) { $zip } else { exit 1 }
       ),
     );
   }
+}
+
+/// The host's page with its screens, once it is connected.
+String? viewAddress(HostConnection? c) => c?.state == LinkState.connected ? 'http://${c!.host}:${c.port}/view' : null;
+
+/// On a PC: that the web browser replaces this app, and the way there.
+class BrowserInstead extends StatelessWidget {
+  const BrowserInstead({super.key, this.address});
+  final String? address;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Use the web browser instead of this app', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            const Text('This app gets no new functions, and a later version of CockpitCast comes without it. '
+                'The browser shows the same screens on this PC, with real video instead of single pictures. On Windows it can open '
+                'them by itself, in full screen on each monitor: choose "Start with this PC…" in the list of screens, if the sim PC '
+                'has this version too. Then switch off "Start CockpitCast when I sign in" here.'),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: address == null ? null : () => launchUrl(Uri.parse(address!), mode: LaunchMode.externalApplication),
+              child: const Text('Open the screens in the browser'),
+            ),
+          ]),
+        ),
+      );
 }
