@@ -4,8 +4,8 @@
 // card. Its output is framed like the capture pipe (protocol.mjs): 1 info (JSON), 2 video (flags, frame
 // number, one access unit). Writing "key" on its stdin makes the next frame a keyframe.
 //
-// Per display: 'starting' -> 'running'; 'waiting' while the display is not shared (yet), retried every
-// second; 'stopped' after it stopped, until it starts again (devices get JPEG frames meanwhile); 'failed'
+// Per display: 'starting' -> 'running'; 'waiting' while the display is not shared (yet), tried again soon and
+// then every second; 'stopped' after it stopped, until it starts again (devices get JPEG frames meanwhile); 'failed'
 // when this PC has no hardware encoder that works (devices then get JPEG frames, and it is not tried
 // again until the host restarts).
 // Events: 'frame' (id, { key, number, width, height, data }), 'state' (id, state).
@@ -19,6 +19,7 @@ import { makeLog } from './log.mjs';
 const log = makeLog('video');
 const EXIT = { NOT_SHARED: 2, NO_ENCODER: 3, RESIZED: 4 };
 const HEALTHY_MS = 30000; // running this long: earlier crashes no longer count
+const SOON = 15; // tries 100 ms apart for a display that was just asked for (the sim shares it after about 250 ms), then every second
 
 export class VideoEncoders extends EventEmitter {
   constructor({ cfg, captureConfig }) {
@@ -159,8 +160,7 @@ export class VideoEncoders extends EventEmitter {
     if (e.restart) delay = 0;
     else if (code === EXIT.NOT_SHARED) {
       // The sim has not shared it yet (just asked), or the sim is not running.
-      e.waits++;
-      delay = 1000;
+      delay = ++e.waits <= SOON ? 100 : 1000;
       this.setState(id, e, 'waiting');
     } else if (code === EXIT.NO_ENCODER) {
       if (this.encoderIndex !== null) {
