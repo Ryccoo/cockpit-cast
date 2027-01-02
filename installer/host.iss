@@ -78,9 +78,10 @@ Source: "stage\host\*"; DestDir: "{app}"; Excludes: "\cockpitcast.exe,\node\node
 Name: "{group}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Comment: "Start CockpitCast (tray icon and its window). If it already runs: show its window."
 Name: "{group}\Repair Community hook"; Filename: "{app}\node\node.exe"; Parameters: """{app}\hook\setup-hook.mjs"" --pause{code:RepairSim}"; WorkingDir: "{app}"; Comment: "Rebuild and reinstall the hook (after every MSFS update)"
 Name: "{group}\Uninstall CockpitCast"; Filename: "{uninstallexe}"
-; --background: at sign-in only the tray icon, no window.
-Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Tasks: startup
-; Switched on earlier (also in CockpitCast's Settings): it must start this copy, not one in another folder.
+; --background: at sign-in only the tray icon, no window. Not in an update: setup remembers the task, also when it was
+; switched off in CockpitCast's Settings since.
+Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Tasks: startup; Check: not IsUpdate
+; Switched on already (by setup or in Settings): it must start this copy, not one in another folder.
 Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Check: FileExists(ExpandConstant('{userstartup}\CockpitCast.lnk'))
 
 [Run]
@@ -126,8 +127,11 @@ begin
      (CompareText(Dir, ExpandConstant('{localappdata}\Programs\Cockpit Link')) = 0) then
     Exit;
   Test := AddBackslash(Dir) + 'setup-test.tmp';
-  if SaveStringToFile(Test, '', False) and DeleteFile(Test) then
+  if SaveStringToFile(Test, '', False) then
+  begin
+    DeleteFile(Test);
     Result := Dir;
+  end;
 end;
 
 // Started by CockpitCast's own updater.

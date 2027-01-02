@@ -150,9 +150,10 @@ be built with a higher version (host/package.json, client/pubspec.yaml and clien
 While setup replaces the files it holds the mutex `Local\CockpitCastSetup`, and `cockpitcast.exe` ends at once when that
 exists; setup starts it when the files are in place. To test a change of this: install an older build, start the update as
 the tray program does (`RunInstaller` in `tray/src/tray.cpp`), and meanwhile start `cockpitcast.exe`, or block `node\node.exe`
-with a program of its own. Afterwards every file must be there, in the folder of the first install
-(also when that is not the default one). Use a copy of `host.iss` and `tray.cpp` with another AppId,
-another default folder in `InstallDir`, and other mutex and window names: setup closes the real CockpitCast.
+with a program of its own. Afterwards every file must be there, in the folder of the first install (also when that is not
+the default one). Use a copy of `host.iss` and `tray.cpp`: setup closes the real CockpitCast and writes its shortcuts. Give
+the copy another AppId, another default folder in `InstallDir`, another group, another name for the sign-in shortcut, and
+other mutex and window names, and take out `[UninstallRun]`, which removes the real hook.
 
 ## Keeping things in sync
 
