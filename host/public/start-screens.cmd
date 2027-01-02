@@ -36,25 +36,24 @@ function Step-Screens($s, $now) {
     if ($next) { $s.Browsers[$id] = $next; continue }
     $s.Open.Remove($id); $s.Browsers.Remove($id)
     if ($p.ExitCode -eq 0) { $s.Closed += $id; $closed = $true } # people closed it; one that crashed gets a new window
-    elseif (($p.ExitTime - $p.StartTime).TotalSeconds -lt 30) { # (the graphics driver may not be ready at sign-in)
-      $s.Later[$id] = (Get-Date).AddSeconds(30)
-      $s.Errors['open'] = "The browser stopped right after it started (code $($p.ExitCode)). The next try is 30 seconds later."
-    }
+    elseif (($p.ExitTime - $p.StartTime).TotalSeconds -lt 30) { $s.Later[$id] = (Get-Date).AddSeconds(30); $s.Code = $p.ExitCode } # (the graphics driver may not be ready at sign-in)
   }
   $ids = @($now | ForEach-Object { $_.Id })
   $s.Closed = @($s.Closed | Where-Object { $ids -contains $_ })
-  $change = Get-Change $now $s.Off $s.Open ($s.Closed + @($s.Later.Keys | Where-Object { $s.Later[$_] -gt (Get-Date) }))
+  $later = @($ids | Where-Object { $s.Later[$_] -gt (Get-Date) })
+  $s.Again = $later.Count -gt 0
+  $change = Get-Change $now $s.Off $s.Open ($s.Closed + $later)
   foreach ($id in $change.Close) { Close-Screen $id }
   $s.Waiting = $change.Open.Count -gt 0
   if ($s.Waiting) {
     # Only when the sim PC answers now: the browser's own page for an address that does not answer would stay for long.
-    if (-not $s.Base) { Find-SimPc }
+    Find-SimPc
     if (-not $s.Base) { return }
     $s.Errors.Remove('open')
     foreach ($m in $change.Open) { try { Open-Screen $m } catch { $s.Errors['open'] = $_.Exception.Message } }
-    $s.Base = $null; $s.Last = $null
     $s.Waiting = $false
-  } elseif ($closed -and -not $s.Open.Count) { $s.Running = $false } # people closed the last one (a monitor that is off comes back)
+  } elseif ($closed -and -not $s.Open.Count -and -not $s.Again) { $s.Running = $false } # people closed the last one (a monitor that is off comes back)
+  $s.Base = $null; $s.Asked = $null; $s.Last = $null # an answer of now says nothing about later
 }
 
 # The sim PC's address to use, from one round of asking ($ok: which addresses answered, in order). The first one is the one
@@ -70,7 +69,7 @@ function Get-Base($addresses, $ok, $last) {
 function Get-Arguments($exe, $m, $folder, $url) {
   $full = if ($exe -like '*msedge.exe') { "--app=$url", '--start-fullscreen' } else { '--kiosk', $url } # (Edge's own kiosk mode forgets everything)
   @("--user-data-dir=`"$folder`"", '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', '--disable-features=Translate,msImplicitSignin',
-    '--allow-browser-signin=false', '--disable-sync', '--force-device-scale-factor=1', "--window-position=$($m.X),$($m.Y)", "--window-size=$($m.W),$($m.H)") + $full
+    '--allow-browser-signin=false', '--disable-sync', '--disable-background-mode', '--force-device-scale-factor=1', "--window-position=$($m.X),$($m.Y)", "--window-size=$($m.W),$($m.H)") + $full
 }
 #WINDOW
 try {
@@ -121,7 +120,7 @@ public static class Cc {
   $quit = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\CockpitCast screens: quit'
   $only = New-Object Threading.Mutex $false, 'Local\CockpitCast screens'
   function Wait-Only($ms) { try { $only.WaitOne($ms) } catch [Threading.AbandonedMutexException] { $true } } # (that copy was ended hard: it is ours)
-  if (-not (Wait-Only 0)) { $null = $quit.Set(); if (-not (Wait-Only 30000)) { exit } }
+  if (-not (Wait-Only 0)) { $null = $quit.Set(); if (-not (Wait-Only 30000)) { throw 'The copy that runs already did not close. Sign out of Windows and sign in again.' } }
   $null = $quit.Reset()
 
   $addresses = $env:CC_ADDRESSES -split ' '
@@ -142,6 +141,7 @@ public static class Cc {
     Running = $browser -and $env:CC_DO -eq 'start'; Monitors = @(); Seen = ''; Shown = ''
     Open = @{}; Browsers = @{}; Closed = @(); Later = @{} # id -> where its window was put; id -> its process; ids people closed; id -> not before
     Waiting = $false; Base = $null; Asked = $null; Last = $null # for the sim PC: its address, once it answered
+    Again = $false; Code = 0                            # a browser stopped right after its start, with this code: a new try comes
     Errors = @{}
   }
 
@@ -233,6 +233,7 @@ public static class Cc {
     $status.Text = if ($s.Errors.Count) { "Something went wrong: $($s.Errors.Values -join ' ')" }
       elseif (-not $browser) { 'This needs Google Chrome or Microsoft Edge. Neither was found on this PC.' }
       elseif (-not $s.Running) { 'Each monitor asks once which screen it shows.' }
+      elseif ($s.Again) { "The browser stopped right after it started (code $($s.Code)). The next try is 30 seconds later." }
       elseif ($s.Waiting) { "Waiting for the sim PC ($($addresses[0])). The screens open when CockpitCast runs there." }
       elseif ($s.Closed.Count) { 'A closed screen comes back when you untick its monitor and tick it again.' }
       elseif (-not $s.Open.Count) { 'No screen is open. One opens when its monitor is on and ticked.' }
