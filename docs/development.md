@@ -199,7 +199,8 @@ commands are for Git Bash, with `gh` logged in.
    cat new.md list.md > notes.md && gh release edit v0.6.0-beta.4 --notes-file notes.md
    ```
 
-5. **Check it.** Nine files are attached; a beta is marked as a pre-release and the latest release is still the last one
+5. **Check it.** Five files are attached to a beta, nine to the next stable release. A beta is marked as a
+   pre-release, and the latest release is still the last one
    that is not a beta; the website shows the new text (`pages.yml` publishes it after a merge that changes `site/` or
    `docs/images/`).
 
@@ -216,17 +217,17 @@ If the workflow fails before it publishes: correct the cause with a pull request
 
 ## The end of the display app for PCs
 
-The web browser replaces the Windows and Linux builds of `client/`; the app for boards under flutter-pi stays. Before those
-builds stop:
+The web browser replaces the Windows and Linux builds of `client/`. The app for boards under flutter-pi stays, from the same
+code: `client/` and its tests go on.
 
-- A **stable** release must have been out for some time with `releaseHasApp` (`client/lib/updater.dart`). Copies from before
-  it take a release without `CockpitCast-Client-Setup.exe` for a failed update and show that in their Settings; their
-  displays go on.
-- Try the web browser on a Raspberry Pi 4 or 5 with a desktop: so far the older app is the only tested way there.
-- Stop the Windows and the Linux builds in the same version: the app looks only for the Windows file.
-- In that version, change what names them: the download links in `site/index.html`, the older app in `site/guides.html`,
-  `README.md` and `host/public/editor.html`, the message of `installer/install-pi.sh` on a desktop, and in
-  [Making a release](#making-a-release) the number of files.
+- Betas after 0.6.0-beta.11 come without these builds. The next **stable** release has them one last time, so that
+  installed copies get the message to change to the browser. `release.yml` does both by itself ("apps").
+- After that release: take out what depends on "apps" in `release.yml`, and let the download links in `site/index.html`
+  point to that release instead of the latest one. `README.md` and `site/guides.html` name 0.6.0 as the last version; correct
+  them if the release gets another number.
+- Copies from 0.6.0-beta.11 know that a release can come without them (`releaseHasApp` in `client/lib/updater.dart`).
+  Older ones take it for a failed update and show that in their Settings; their displays go on.
+- Not tried yet: the web browser on a Raspberry Pi 4 or 5 with a desktop.
 
 ## Beta releases
 

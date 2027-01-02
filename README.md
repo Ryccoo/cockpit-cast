@@ -137,11 +137,11 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
   setup also builds and installs the Community hook from your sim's own files. Then start
   **CockpitCast** from the Start menu. It runs as a tray icon, with no console window. Ticking
   "Start when I sign in" during setup starts it with Windows.
-- **Display PCs:** nothing. The web browser replaces the older display app for Windows and Linux PCs
-  (`CockpitCast-Client-Setup.exe`, `CockpitCast-Client-windows.zip`, `CockpitCast-Client-linux-*.tar.gz`): it shows the
-  same screens, with real video instead of single pictures. That app still works, but it gets no new functions, and a
-  later version of CockpitCast comes without it. Until 0.6.0 is released, it is the way for a Windows PC to
-  open its screens by itself without a beta version. Your screens and layouts are on the sim PC, so they stay as they are.
+- **Display PCs:** nothing. The web browser replaces the older display app for Windows and Linux PCs: it shows the same
+  screens, with real video instead of single pictures. That app still works, but it gets no new functions, and it ends with
+  version 0.6.0 (`CockpitCast-Client-Setup.exe`, `CockpitCast-Client-windows.zip`, `CockpitCast-Client-linux-*.tar.gz`;
+  betas after 0.6.0-beta.11 come without it). Until 0.6.0 is released, it is the way for a Windows PC to open
+  its screens by itself without a beta version. Your screens and layouts are on the sim PC, so they stay as they are.
 
 After every MSFS update, run **Repair Community hook** from the Start menu (sim closed): the hook
 contains a copy of a sim file that updates change. Uninstalling removes the program and the hook, and
@@ -175,12 +175,10 @@ Installed copies update themselves; there is no need to download a new installer
   displays are kept.
 - **Screens in a web browser** load the new version by themselves (beta). One that you put in full screen with its menu does not,
   because loading would end the full screen: load that page again.
-- **Display PCs with the older display app** (installed with the Setup program on Windows) update with the sim PC: the same
-  click tells them to update too. They also update when the app starts (*Settings > Updates >
-  Update automatically*, on by default), and *Update now* is there for a manual update. Linux, macOS
-  and the portable zip show that a new version exists, with a download link. A Raspberry Pi set up
-  with the [one-command setup](#raspberry-pi-without-a-desktop-flutter-pi) updates when you paste the
-  command again.
+- **The older display app for PCs**, installed with the Setup program on Windows, updates with the sim PC until 0.6.0, its
+  last version. The Linux app and the portable zip only show that a new version exists.
+- **A Raspberry Pi** set up with the [one-command setup](#raspberry-pi-without-a-desktop-flutter-pi) updates when you paste
+  the command again.
 - The only thing sent is a request for the latest release from GitHub's API. To turn the host's check
   off, set `"updates": false` in `host/config.json` (or `COCKPITCAST_UPDATES=0`). Copies built from
   source show that a new release exists but do not install it.

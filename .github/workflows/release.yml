@@ -7,6 +7,9 @@
 #   CockpitCast-Client-flutterpi-arm64.tar.gz  the same, 64-bit OS
 #   install-pi.sh                         sets the flutter-pi version up on a Pi (curl ... | bash)
 #   SHA256SUMS.txt                        checksums (the updater checks downloads against them)
+# The display app for PCs (the Client-Setup, Client-windows and Client-linux files) is not in betas any more: the web browser
+# replaces it. The next release that is not a beta has it one last time, so that installed copies get its message to change
+# to the browser. After that release, take out everything that depends on "apps" below.
 # The Android app is not built at the moment (see the android job, which is switched off).
 # The file names have no version in them, so .../releases/latest/download/<name> always gets the latest.
 # The tag must match the version in host/package.json, client/pubspec.yaml and client/lib/about.dart.
@@ -37,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      apps: ${{ steps.v.outputs.apps }}
     steps:
       - uses: actions/checkout@v7
       - id: v
@@ -50,6 +54,9 @@ jobs:
           [ "$host" = "$client" ] && [ "$client" = "$app" ] || { echo "versions differ: host/package.json, client/pubspec.yaml, client/lib/about.dart"; exit 1; }
           if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$tag" != "$host" ]; then echo "tag v$tag does not match version $host"; exit 1; fi
           echo "version=$host" >> "$GITHUB_OUTPUT"
+          # The display app for PCs (see the top): not for a version with a suffix, a beta.
+          if [ "${host%%-*}" = "$host" ]; then apps=true; else apps=false; fi
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
 
   windows:
     needs: version
@@ -60,6 +67,7 @@ jobs:
         with:
           node-version: 24
       - uses: subosito/flutter-action@v2
+        if: needs.version.outputs.apps == 'true'
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -68,7 +76,7 @@ jobs:
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - name: Build (C++, client, installers)
         shell: pwsh
-        run: ./installer/build.ps1
+        run: ./installer/build.ps1 -SkipClient:$${{ needs.version.outputs.apps != 'true' }}
       # Code signing goes here once a certificate service is set up (SignPath or Azure Trusted Signing):
       # sign installer/stage/** binaries before the installers are compiled, then the installers.
       - name: Collect
@@ -77,8 +85,10 @@ jobs:
           $v = '${{ needs.version.outputs.version }}'
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "installer/output/CockpitCast-Host-$v-Setup.exe" dist/CockpitCast-Host-Setup.exe
-          Copy-Item "installer/output/CockpitCast-Client-$v-Setup.exe" dist/CockpitCast-Client-Setup.exe
-          Copy-Item "installer/output/CockpitCast-Client-$v-windows.zip" dist/CockpitCast-Client-windows.zip
+          if ('${{ needs.version.outputs.apps }}' -eq 'true') {
+            Copy-Item "installer/output/CockpitCast-Client-$v-Setup.exe" dist/CockpitCast-Client-Setup.exe
+            Copy-Item "installer/output/CockpitCast-Client-$v-windows.zip" dist/CockpitCast-Client-windows.zip
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -86,6 +96,7 @@ jobs:
 
   linux:
     needs: version
+    if: needs.version.outputs.apps == 'true'
     strategy:
       fail-fast: false
       matrix:

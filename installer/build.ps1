@@ -5,7 +5,8 @@ Builds the Windows installers (Inno Setup 6) and the portable client zip:
   installer\output\CockpitCast-Client-<version>-Setup.exe   display PCs: the client app
   installer\output\CockpitCast-Client-<version>-windows.zip the client without installing (unzip and run)
 
-Needs: Visual Studio 2022 (C++, CMake), Node.js, the Flutter SDK, Inno Setup 6.
+Needs: Visual Studio 2022 (C++, CMake), Node.js, Inno Setup 6, and for the client the Flutter SDK.
+Betas are built with -SkipClient: the web browser replaces the client app on PCs (see release.yml).
 
   powershell -ExecutionPolicy Bypass -File installer\build.ps1 [-SkipBuild] [-SkipClient] [-SkipHost]
 
@@ -38,7 +39,7 @@ $generator = switch ($vsMajor) { 17 { 'Visual Studio 17 2022' } 18 { 'Visual Stu
 Write-Host "CMake: $cmake ($generator)"
 $iscc = Find-Tool 'ISCC.exe' @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")
 $node = (Get-Command node.exe).Source
-$flutter = Find-Tool 'flutter.bat' @("$env:USERPROFILE\Tools\flutter\bin\flutter.bat")
+if (-not $SkipClient) { $flutter = Find-Tool 'flutter.bat' @("$env:USERPROFILE\Tools\flutter\bin\flutter.bat") }
 
 function Run($exe, [string[]]$argList, $dir = $root) {
   Push-Location $dir
