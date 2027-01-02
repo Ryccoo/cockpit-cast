@@ -170,15 +170,15 @@
       <ol>
         <li>On that PC, open the address from <span class="ui">Devices</span> in the browser, for example <code>http://192.168.1.54:8800/view</code>.</li>
         <li>Choose <span class="ui">Start with this PC…</span> and <span class="ui">Download the file</span>. Chrome blocks files from a plain <code>http</code> address at first: choose <span class="ui">Keep</span>.</li>
-        <li>Open the file <code>CockpitCast screens.cmd</code>. Windows asks because the file has no signature: choose <span class="ui">Run</span>.</li>
+        <li>Open the file <code>CockpitCast screens.cmd</code>. Windows asks because the file has no signature: choose <span class="ui">Run</span>. If it says <i>Windows protected your PC</i>, <span class="ui">Run anyway</span> is under <span class="ui">More info</span>. (A PC where <i>Smart App Control</i> is on does not run such a file: open the screen's address in the browser by hand there.)</li>
         <li>Tick the monitors, leave <span class="ui">Start when I sign in to Windows</span> ticked, and press <span class="ui">Show the screens</span>.</li>
         <li>Each monitor asks once which screen it shows.</li>
       </ol>
       <ul>
         <li>The sim PC may be off or start later: the screens open when CockpitCast runs there, and come back after a restart of it.</li>
-        <li>The monitors stay on while screens are open. <b>Alt+F4</b> closes one screen; open the file again to change something.</li>
+        <li>The monitors stay on while screens are open. To close one, press <b>Alt+F4</b>, or right-click it and choose <i>Close this screen</i>. Open the file again to change something.</li>
         <li>To remove it, untick <span class="ui">Start when I sign in to Windows</span>, close the window, and delete the folder <code>%LOCALAPPDATA%\CockpitCast screens</code>.</li>
-        <li>On Linux, one Chrome command for each monitor does the same: <a href="https://github.com/Ryccoo/cockpit-cast#a-pc-that-opens-its-screens-by-itself">README</a>.</li>
+        <li>On Linux there is no start file, but one Chrome command for each monitor does most of it: <a href="https://github.com/Ryccoo/cockpit-cast#a-pc-that-opens-its-screens-by-itself">README</a>.</li>
       </ul>
     </section>
 

@@ -116,8 +116,8 @@ test('the start file for another PC: with an address that PC can reach', async (
   assert.match(r.headers['content-disposition'], /^attachment; filename="CockpitCast screens\.cmd"$/);
   assert.equal(address, `http://${name}:${port}`, 'the way the other PC reached this one');
   // Made on the sim PC itself, or asked for under a name that is not ours: never localhost, never that name.
-  for (const host of [`localhost:${port}`, `127.0.0.1:${port}`, `evil.example:${port}`]) {
-    assert.doesNotMatch((await get(host)).address, /localhost|127\.0\.0\.1|evil/, host);
+  for (const host of [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`, `evil.example:${port}`]) {
+    assert.doesNotMatch((await get(host)).address, /localhost|127\.0\.0\.1|::1|evil/, host);
   }
 });
 

@@ -425,7 +425,7 @@ function showStart() {
   panel('Start with this PC', `A small file opens CockpitCast in full screen on each monitor of this PC, also when you sign in to Windows.
 
 1. Download the file. If the browser blocks it, choose Keep.
-2. Open the file. If Windows asks, choose Run.
+2. Open the file. If Windows asks, choose Run (it can be under More info).
 3. Tick the monitors and press Show the screens. Each monitor then asks which screen it shows.`, [
     ['Download the file', () => { location.href = '/start-screens.cmd'; }],
     ['Back', showPicker],
@@ -436,7 +436,7 @@ function chooseScreen(id) {
   screenId = id;
   autoPicker = false;
   store.set('screen', id);
-  history.replaceState(null, '', `${location.pathname}?screen=${encodeURIComponent(id)}`);
+  history.replaceState(null, '', `${location.pathname}?${onStartedPc ? 'pc&' : ''}screen=${encodeURIComponent(id)}`);
   closePanel();
   send({ type: 'shows', shows: screenName(), screen: id });
   shown = '';
@@ -450,6 +450,7 @@ function showMenu() {
   panel(screenName(), `${deviceName()} · CockpitCast`, [
     ...(canFull && !onStartedPc ? [[full ? 'Leave full screen' : 'Full screen', () => { closePanel(); toggleFullscreen(); }]] : []),
     ['Choose another screen', () => { menuOpen = false; showPicker(); }],
+    ...(onStartedPc ? [['Close this screen', () => window.close()]] : []), // (there may be no keyboard for Alt+F4)
     ['Close', closePanel],
   ]);
 }

@@ -104,8 +104,9 @@ test('a screen that waits tells how to open its menu', () => {
 });
 
 test('the screen list offers a Windows PC to start with its screens, but not in the windows that were started that way', () => {
+  let w, went;
   const list = (userAgent, search = '') => {
-    const w = open({ navigator: { userAgent }, location: { search, host: 'x', hostname: 'x', protocol: 'http:', pathname: '/view', href: 'http://x/view' } });
+    w = open({ navigator: { userAgent }, history: { replaceState: (a, b, url) => (went = url) }, location: { search, host: 'x', hostname: 'x', protocol: 'http:', pathname: '/view', href: 'http://x/view' } });
     w.connect();
     w.say({ type: 'screens', screens: [{ id: '1', name: 'Left', show: { kind: 'waiting' } }] });
     return w.byId.get('panel').children[0].children.slice(2).map((b) => b.textContent);
@@ -113,6 +114,8 @@ test('the screen list offers a Windows PC to start with its screens, but not in 
   assert.deepEqual(list('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), ['Left', 'Start with this PC…']);
   assert.deepEqual(list('Mozilla/5.0 (Linux; Android 11)'), ['Left']);
   assert.deepEqual(list('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', '?pc'), ['Left']);
+  w.inPage("chooseScreen('1')");
+  assert.equal(went, '/view?pc&screen=1', 'still such a window after the page is loaded again');
 });
 
 test('a screen where nothing changes sends no command to any canvas, and hardly looks at its pieces', () => {

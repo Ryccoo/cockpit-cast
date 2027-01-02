@@ -555,26 +555,31 @@ switched on. Nothing is installed: a small start file uses the browser that is t
 1. On that PC, open the address from **Devices** in the browser, for example `http://192.168.1.54:8800/view`.
 2. Choose **Start with this PC…** and **Download the file**. Chrome blocks files from a plain `http` address at first:
    choose **Keep**.
-3. Open the file `CockpitCast screens.cmd`. Windows asks because the file has no signature: choose **Run**.
+3. Open the file `CockpitCast screens.cmd`. Windows asks because the file has no signature: choose **Run**. If it says
+   *Windows protected your PC*, **Run anyway** is under **More info**. A PC where *Smart App Control* is on does not run
+   such a file; there, open the screen's address in the browser by hand.
 4. Tick the monitors, leave **Start when I sign in to Windows** ticked, and press **Show the screens**.
 5. Each monitor asks once which screen it shows. CockpitCast remembers it for each monitor.
 
 - The sim PC may be off or start later: the screens open when CockpitCast runs there, and come back after a restart of it.
 - The monitors stay on while screens are open. A monitor that is switched off or unplugged gets its screen back when it returns.
-- **Alt+F4** closes one screen. Open the file again to change something; close its window to close all screens.
+- To close one screen, press **Alt+F4**, or right-click it (two fingers on a touchscreen) and choose *Close this screen*.
+  Open the file again to change something; close its window to close all screens.
 - To remove it: untick **Start when I sign in to Windows**, close the window and delete the folder
   `%LOCALAPPDATA%\CockpitCast screens`.
 - Let Windows sign in by itself if the PC has no keyboard. Buttons and knobs need **Allow control** in **Devices**, once for
   each monitor.
 - Another sim PC, or a new name for it: download the file again.
 
-**Linux:** add this command to the programs that start with your desktop, once for each monitor, with another folder and
-another screen each time. `--window-position` is the monitor's top left corner (`xrandr` lists them); Wayland does not let a
-program choose its monitor.
+**Linux:** there is no start file, but the browser can do most of it. Add this command to the programs that start with your
+desktop, once for each monitor, with another folder and another screen each time. `--window-position` is the monitor's top
+left corner (`xrandr` lists them); with Wayland a program cannot choose its monitor. Turn off screen blanking in the
+desktop's settings. If the sim PC starts later, Chrome tries again by itself, but that can take some minutes. The program
+can also be called `chromium`.
 
 ```sh
-google-chrome --user-data-dir="$HOME/.cockpitcast/monitor1" --no-first-run --force-device-scale-factor=1 \
-  --window-position=0,0 --kiosk "http://192.168.1.54:8800/view?screen=1"
+google-chrome --user-data-dir="$HOME/.cockpitcast/monitor1" --no-first-run --hide-crash-restore-bubble \
+  --force-device-scale-factor=1 --window-position=0,0 --kiosk "http://192.168.1.54:8800/view?screen=1"
 ```
 
 ### Touchscreens

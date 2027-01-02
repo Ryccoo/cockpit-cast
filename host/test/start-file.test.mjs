@@ -15,7 +15,7 @@ test('the address people used comes first, then the name of the PC', () => {
 test('only plain names and addresses get into the script', () => {
   assert.equal(addresses(startFile('http://192.168.1.54:8800', 'PC "& calc')), 'http://192.168.1.54:8800');
   assert.equal(addresses(startFile('http://192.168.1.54:8800', 'Büro')), 'http://192.168.1.54:8800');
-  assert.throws(() => startFile('http://[fe80::1]:8800', 'Büro'), /no address/);
+  assert.equal(startFile('http://[fe80::1]:8800', 'Büro'), null, 'no address another PC could use');
 });
 
 test('a script cmd.exe can read: Windows line ends, plain letters', () => {
@@ -59,6 +59,52 @@ test('monitors that come, go, move and are not wanted', windows, () => {
   assert.deepEqual(lines, [
     'first close= open=a,b,c', 'same close= open=', 'one close= open=a', 'unticked close=b open=c', 'gone close=b open=', 'back close= open=b',
     'moved close=b open=b', 'closed close= open=', 'replaced close=b open=c',
+  ]);
+});
+
+test('a whole day of screens: what is opened, closed and left alone', windows, () => {
+  const lines = run(`
+    function Monitor($id, $x) { [pscustomobject]@{ Id = $id; X = $x; Y = 0; W = 1920; H = 1080 } }
+    function Ends($id, $code, $ran) { $p = $s.Browsers[$id]; $p.HasExited = $true; $p.ExitCode = $code; $p.ExitTime = $p.StartTime.AddSeconds($ran) }
+    function New-Process { [pscustomobject]@{ HasExited = $false; ExitCode = $null; StartTime = Get-Date; ExitTime = $null } }
+    function Open-Screen($m) { if ($m.Id -eq $t.broken) { throw 'no browser' }; $t.did += "+$($m.Id)"; $s.Open[$m.Id] = Get-Place $m; $s.Browsers[$m.Id] = New-Process }
+    function Close-Screen($id) { $t.did += "-$id"; $s.Open.Remove($id); $s.Browsers.Remove($id) }
+    function Find-Browser($id) { $t.again }
+    function Find-SimPc { $t.asked++; if ($t.sim) { $s.Base = 'http://pc:8800' } }
+    function Look($name, $now) { $t.did = @(); $t.asked = 0; Step-Screens $s $now; "$($name): $(($t.did | Sort-Object) -join ' ')$(if ($t.asked) { ' asked' })$(if ($s.Waiting) { ' waiting' })$(if (-not $s.Running) { ' stopped' })" }
+    $t = @{ sim = $false; again = $null; broken = ''; did = @(); asked = 0 }
+    $a = Monitor 'a' 0; $b = Monitor 'b' 1920
+    $s = @{ Off = @(); Running = $true; Open = @{}; Browsers = @{}; Closed = @(); Waiting = $false; Base = $null; Errors = @{} }
+    Look 'sim PC off' @($a, $b)
+    $t.sim = $true
+    Look 'sim PC on' @($a, $b)
+    Look 'nothing new' @($a, $b)
+    Look 'b off' @(,$a)
+    $t.sim = $false
+    Look 'b on, sim PC off' @($a, $b)
+    $t.sim = $true
+    Look 'sim PC on again' @($a, $b)
+    Look 'both off' @(,(Monitor 'other' -5000))
+    $s.Off = @('other')
+    Look 'only one nobody wants' @(,(Monitor 'other' -5000))
+    Look 'both on' @($a, $b)
+    Ends 'a' 0 500
+    Look 'a closed' @($a, $b)
+    Look 'a stays closed' @($a, $b)
+    Ends 'b' 5 500
+    Look 'b crashed' @($a, $b)
+    Ends 'b' 0 500; $t.again = New-Process
+    Look 'b updated itself' @($a, $b)
+    "b watched: $([object]::ReferenceEquals($t.again, $s.Browsers['b']))"; $t.again = $null
+    Ends 'b' 5 3
+    Look 'b cannot run' @($a, $b)
+    $s.Running = $true; $s.Closed = @(); $t.broken = 'a'
+    Look 'a fails' @($a, $b)
+    "error: $($s.Errors['open'])"`);
+  assert.deepEqual(lines, [
+    'sim PC off:  asked waiting', 'sim PC on: +a +b asked', 'nothing new: ', 'b off: -b', 'b on, sim PC off:  asked waiting', 'sim PC on again: +b asked',
+    'both off: +other -a -b asked', 'only one nobody wants: -other', 'both on: +a +b asked', 'a closed: ', 'a stays closed: ', 'b crashed: +b asked',
+    'b updated itself: ', 'b watched: True', 'b cannot run:  stopped', 'a fails: +b asked', 'error: no browser',
   ]);
 });
 

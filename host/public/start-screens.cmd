@@ -1,13 +1,13 @@
 @echo off
 rem CockpitCast screens: shows CockpitCast screens in the web browser, in full screen on each monitor of this PC.
 rem It can start them when you sign in to Windows. It needs no administrator, and it writes only to its own folder
-rem (%LOCALAPPDATA%\CockpitCast screens) and, when you tick "Start when I sign in", one shortcut in your Startup folder.
+rem (%LOCALAPPDATA%\CockpitCast screens) and, when you tick "Start when I sign in", one small file in your Startup folder.
 rem
 rem Your sim PC made this file: its address is below. (In the project: host/public/start-screens.cmd, host/src/startFile.mjs)
 set "CC_ADDRESSES=@ADDRESSES@"
 set "CC_FILE=%~f0"
 set "CC_DO=%~1"
-start "" /min powershell -NoProfile -STA -WindowStyle Hidden -Command "$t = [IO.File]::ReadAllText($env:CC_FILE); & ([scriptblock]::Create($t.Substring($t.IndexOf('#' + 'POWERSHELL'))))"
+start "" /min "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -WindowStyle Hidden -Command "$t = [IO.File]::ReadAllText($env:CC_FILE); & ([scriptblock]::Create($t.Substring($t.IndexOf('#' + 'POWERSHELL'))))"
 exit /b
 #POWERSHELL
 $ErrorActionPreference = 'Stop'
@@ -24,6 +24,35 @@ function Get-Change($now, $off, $open, $closed) {
   }
 }
 function Get-Place($m) { "$($m.X),$($m.Y),$($m.W),$($m.H)" }
+
+# One look at the screens. $s: what the window knows (below); $now: the monitors there are. What it does to the PC is in
+# functions of the window: Open-Screen, Close-Screen, Find-Browser and Find-SimPc.
+function Step-Screens($s, $now) {
+  $closed = $false
+  foreach ($id in @($s.Browsers.Keys)) {
+    $p = $s.Browsers[$id]
+    if (-not $p.HasExited) { continue }
+    $next = Find-Browser $id # (a browser that was updated starts itself again)
+    if ($next) { $s.Browsers[$id] = $next; continue }
+    $s.Open.Remove($id); $s.Browsers.Remove($id)
+    # People closed it, or it cannot run here. One that crashed later gets a new window.
+    if ($p.ExitCode -eq 0 -or ($p.ExitTime - $p.StartTime).TotalSeconds -lt 30) { $s.Closed += $id; $closed = $true }
+  }
+  $ids = @($now | ForEach-Object { $_.Id })
+  $s.Closed = @($s.Closed | Where-Object { $ids -contains $_ })
+  $change = Get-Change $now $s.Off $s.Open $s.Closed
+  foreach ($id in $change.Close) { Close-Screen $id }
+  $s.Waiting = $change.Open.Count -gt 0
+  if ($s.Waiting) {
+    # Only when the sim PC answers now: the browser's own page for an address that does not answer would stay for long.
+    if (-not $s.Base) { Find-SimPc }
+    if (-not $s.Base) { return }
+    $s.Errors.Remove('open')
+    foreach ($m in $change.Open) { try { Open-Screen $m } catch { $s.Errors['open'] = $_.Exception.Message } }
+    $s.Base = $null
+    $s.Waiting = $false
+  } elseif ($closed -and -not $s.Open.Count) { $s.Running = $false } # people closed the last one (a monitor that is off comes back)
+}
 
 # The sim PC's address to use, from one round of asking ($ok: which addresses answered, in order). The first one is the one
 # that worked when this file was made, so another is used only when that one is silent twice (the sim PC may just be
@@ -70,8 +99,9 @@ public static class Cc {
       var i = new Info(); i.Size = Marshal.SizeOf(i);
       if (!GetMonitorInfo(monitor, ref i)) return true;
       var d = new Device(); d.Size = Marshal.SizeOf(d);
-      var known = EnumDisplayDevices(i.Name, 0, ref d, 1) && !string.IsNullOrEmpty(d.Id);
-      var id = (known ? d.Id.Split('{')[0] : i.Name).Trim('\\', '?', '.', '#');
+      var id = i.Name;
+      for (var n = 0; EnumDisplayDevices(i.Name, n, ref d, 1); n++) if ((d.State & 1) != 0 && d.Id != "") { id = d.Id.Split('{')[0]; break; } // (the one in use)
+      id = id.Trim('\\', '?', '.', '#');
       list.Add(new CcMonitor { Id = id, X = i.Area.L, Y = i.Area.T, W = i.Area.R - i.Area.L, H = i.Area.B - i.Area.T, Main = (i.Flags & 1) != 0 });
       return true;
     }, IntPtr.Zero);
@@ -87,14 +117,16 @@ public static class Cc {
   # Opened again (a new file from the sim PC, or to change something): the copy that runs closes its screens and ends.
   $quit = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\CockpitCast screens: quit'
   $only = New-Object Threading.Mutex $false, 'Local\CockpitCast screens'
-  try { if (-not $only.WaitOne(0)) { $null = $quit.Set(); $null = $only.WaitOne(30000); $null = $quit.Reset() } } catch [Threading.AbandonedMutexException] {}
+  function Wait-Only($ms) { try { $only.WaitOne($ms) } catch [Threading.AbandonedMutexException] { $true } } # (that copy was ended hard: it is ours)
+  if (-not (Wait-Only 0)) { $null = $quit.Set(); if (-not (Wait-Only 30000)) { exit } }
+  $null = $quit.Reset()
 
   $addresses = $env:CC_ADDRESSES -split ' '
   $folder = Join-Path $env:LOCALAPPDATA 'CockpitCast screens'
   $copy = Join-Path $folder 'CockpitCast screens.cmd'
   $offFile = Join-Path $folder 'monitors not used.txt'
-  $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'CockpitCast screens.lnk'
-  $first = -not (Test-Path -LiteralPath $folder)
+  $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'CockpitCast screens.cmd'
+  $first = -not (Test-Path -LiteralPath $copy)
   $null = New-Item -ItemType Directory -Force $folder
   $browser = foreach ($name in 'chrome.exe', 'msedge.exe') { foreach ($root in 'HKCU', 'HKLM') {
     (Get-ItemProperty "${root}:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$name" -ErrorAction SilentlyContinue).'(default)' } }
@@ -104,8 +136,10 @@ public static class Cc {
 
   $s = @{
     Off = @(if (Test-Path -LiteralPath $offFile) { Get-Content -LiteralPath $offFile })
-    Running = $env:CC_DO -eq 'start'; Base = $null; Asked = $null; Last = $null; Monitors = @(); Seen = ''
-    Open = @{}; Browsers = @{}; Closed = @()
+    Running = $env:CC_DO -eq 'start'; Monitors = @(); Seen = ''; Shown = ''
+    Open = @{}; Browsers = @{}; Closed = @()            # id -> where its window was put; id -> its process; ids people closed
+    Waiting = $false; Base = $null; Asked = $null; Last = $null # for the sim PC: its address, once it answered
+    Errors = @{}
   }
 
   function New-Control($type, $with) { New-Object "Windows.Forms.$type" -Property (@{ AutoSize = $true; Margin = '0,4,0,4' } + $with) }
@@ -113,17 +147,19 @@ public static class Cc {
   $form.Font = New-Object Drawing.Font 'Segoe UI', 10
   $page = New-Control 'FlowLayoutPanel' @{ FlowDirection = 'TopDown'; WrapContents = $false; Dock = 'Fill' }
   $list = New-Control 'FlowLayoutPanel' @{ FlowDirection = 'TopDown'; WrapContents = $false }
-  $signIn = New-Control 'CheckBox' @{ Text = 'Start when I sign in to Windows'; Checked = $first -or (Test-Path -LiteralPath $shortcut) }
+  $signIn = New-Control 'CheckBox' @{ Text = 'Start when I sign in to Windows'; Checked = $first -or (Test-Path -LiteralPath $startup) }
   $button = New-Control 'Button' @{ Padding = '12,4,12,4' }
   $status = New-Control 'Label' @{ MaximumSize = (New-Object Drawing.Size ([int](30 * $form.Font.Height)), 0) }
   $page.Controls.AddRange(@((New-Control 'Label' @{ Text = 'Show a CockpitCast screen on (from left to right):' }), $list, $signIn, $button, $status))
   $form.Controls.Add($page)
 
   function Set-SignIn {
-    if (-not $signIn.Checked) { if (Test-Path -LiteralPath $shortcut) { Remove-Item -LiteralPath $shortcut }; return }
-    if ($env:CC_FILE -ne $copy) { [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText($env:CC_FILE)) }
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-    $link.TargetPath = $copy; $link.Arguments = 'start'; $link.WindowStyle = 7; $link.Save()
+    $s.Errors.Remove('sign-in')
+    try {
+      if ($env:CC_FILE -ne $copy) { [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText($env:CC_FILE)) }
+      if ($signIn.Checked) { [IO.File]::WriteAllText($startup, "@`"%LOCALAPPDATA%\CockpitCast screens\CockpitCast screens.cmd`" start`r`n") }
+      elseif (Test-Path -LiteralPath $startup) { Remove-Item -LiteralPath $startup }
+    } catch { $s.Errors['sign-in'] = $_.Exception.Message }
   }
   function Show-Monitors {
     $list.Controls.Clear()
@@ -147,12 +183,19 @@ public static class Cc {
     $null = $p.CloseMainWindow()
     if (-not $p.WaitForExit(3000)) { $p.Kill(); $null = $p.WaitForExit(3000) } # (else the next one would be a second window of it)
   }
+  function Get-Folder($id) { Join-Path $folder ($id -replace '[^A-Za-z0-9]+', '-') }
+  function Find-Browser($id) { # the one that runs with the folder of this monitor
+    $own = [Management.Automation.WildcardPattern]::Escape((Get-Folder $id))
+    $found = Get-CimInstance Win32_Process -Filter "Name='$(Split-Path $browser -Leaf)'" | Where-Object { $_.CommandLine -like "*$own`"*" -and $_.CommandLine -notlike '*--type=*' } | Select-Object -First 1
+    if ($found) { $p = Get-Process -Id $found.ProcessId -ErrorAction SilentlyContinue; if ($p) { $null = $p.Handle; $p } }
+  }
   function Open-Screen($m) {
-    $own = Join-Path $folder ($m.Id -replace '[^A-Za-z0-9]+', '-')
     # A browser left over from a copy of this that was ended hard would take the new window over, and not put it in its place.
-    Get-CimInstance Win32_Process -Filter "Name='$(Split-Path $browser -Leaf)'" | Where-Object { $_.CommandLine -like "*$own`"*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    $s.Browsers[$m.Id] = Start-Process $browser (Get-Arguments $browser $m $own "$($s.Base)/view?pc") -PassThru
-    $s.Open[$m.Id] = Get-Place $m
+    $old = Find-Browser $m.Id
+    if ($old) { $old.Kill(); $null = $old.WaitForExit(3000) }
+    $p = Start-Process $browser (Get-Arguments $browser $m (Get-Folder $m.Id) "$($s.Base)/view?pc") -PassThru
+    $null = $p.Handle # (else Windows forgets its exit code)
+    $s.Browsers[$m.Id] = $p; $s.Open[$m.Id] = Get-Place $m
   }
   function Find-SimPc {
     if (-not $s.Asked) { $s.Asked = @($addresses | ForEach-Object { $http.GetStringAsync("$_/view") }); return }
@@ -162,7 +205,7 @@ public static class Cc {
     $s.Last = $ok; $s.Asked = $null
   }
   function Set-Running($on) {
-    $s.Running = $on; $s.Base = $null; $s.Asked = $null; $s.Last = $null; $s.Closed = @()
+    $s.Running = $on; $s.Base = $null; $s.Asked = $null; $s.Last = $null; $s.Closed = @(); $s.Errors.Remove('open')
     foreach ($id in @($s.Open.Keys)) { Close-Screen $id }
   }
   function Step {
@@ -170,30 +213,31 @@ public static class Cc {
     # The same twice: while a monitor comes on, Windows arranges them more than once.
     $now = [Cc]::Monitors()
     $seen = ($now | ForEach-Object { "$($_.Id) $(Get-Place $_) $($_.Main)" }) -join '|'
-    $settled = $seen -eq $s.Seen
+    $settled = $seen -eq $s.Seen -and $now.Count
     $s.Seen = $seen
-    if ($settled -and $now.Count -and ($s.Monitors | ForEach-Object { "$($_.Id) $(Get-Place $_) $($_.Main)" }) -join '|' -ne $seen) { $s.Monitors = $now; Show-Monitors }
-    if ($s.Running -and -not $s.Base) { Find-SimPc }
-    if ($s.Running -and $s.Base -and $settled) {
-      foreach ($id in @($s.Browsers.Keys)) { if ($s.Browsers[$id].HasExited) { $s.Open.Remove($id); $s.Browsers.Remove($id); $s.Closed += $id } }
-      $s.Closed = @($s.Closed | Where-Object { @($s.Monitors.Id) -contains $_ })
-      $change = Get-Change $s.Monitors $s.Off $s.Open $s.Closed
-      foreach ($id in $change.Close) { Close-Screen $id }
-      foreach ($m in $change.Open) { Open-Screen $m }
-      if (-not $s.Open.Count) { Set-Running $false; $form.Activate() } # people closed the last one
+    if ($settled -and $s.Shown -ne $seen) { $s.Shown = $seen; $s.Monitors = $now; Show-Monitors }
+    if ($s.Running -and $settled) {
+      Step-Screens $s $s.Monitors
+      if (-not $s.Running) { $form.Activate() }
     }
-    $null = [Cc]::SetThreadExecutionState($(if ($s.Open.Count) { 2147483651 } else { 2147483648 })) # the monitors stay on while screens are open
+    # The monitors stay on, also before the sim PC is there: nobody can wake a PC without a keyboard.
+    $null = [Cc]::SetThreadExecutionState($(if ($s.Running) { 2147483651 } else { 2147483648 }))
     $button.Text = if ($s.Running) { 'Close the screens' } else { 'Show the screens' }
     $button.Enabled = $s.Running -or ($browser -and @($s.Monitors | Where-Object { $s.Off -notcontains $_.Id }).Count -gt 0)
-    $status.Text = if (-not $browser) { 'This needs Google Chrome or Microsoft Edge. Neither was found on this PC.' }
-      elseif (-not $s.Running) { 'Each monitor asks once which screen it shows.' }
-      elseif (-not $s.Base) { "Waiting for the sim PC ($($addresses[0])). The screens open when CockpitCast runs there." }
-      else { 'The screens are open. To close one, press Alt+F4 on it. Close this window to close all of them.' }
+    $s.Errors.Remove('step')
   }
-  function Step-Safely { try { Step } catch { $status.Text = "Something went wrong: $($_.Exception.Message)" } }
+  function Show-Status {
+    $status.Text = if ($s.Errors.Count) { "Something went wrong: $($s.Errors.Values -join ' ')" }
+      elseif (-not $browser) { 'This needs Google Chrome or Microsoft Edge. Neither was found on this PC.' }
+      elseif (-not $s.Running) { 'Each monitor asks once which screen it shows.' }
+      elseif ($s.Waiting) { "Waiting for the sim PC ($($addresses[0])). The screens open when CockpitCast runs there." }
+      elseif (-not $s.Open.Count) { 'None of the ticked monitors is on. Its screen opens when it is.' }
+      else { 'The screens are open. To close one, press Alt+F4 on it, or choose Close this screen in its menu. Close this window to close all of them.' }
+  }
+  function Step-Safely { try { Step } catch { $s.Errors['step'] = $_.Exception.Message }; Show-Status }
 
-  $button.add_Click({ try { if (-not $s.Running) { Set-SignIn }; Set-Running (-not $s.Running) } catch { $status.Text = "Something went wrong: $($_.Exception.Message)" }; Step-Safely })
-  $signIn.add_CheckedChanged({ if ($s.Running -or -not $signIn.Checked) { try { Set-SignIn } catch { $status.Text = "Something went wrong: $($_.Exception.Message)" } } })
+  $button.add_Click({ Set-Running (-not $s.Running); if ($s.Running) { Set-SignIn }; Step-Safely })
+  $signIn.add_CheckedChanged({ if ($s.Running -or -not $signIn.Checked) { Set-SignIn; Show-Status } })
   $timer = New-Object Windows.Forms.Timer -Property @{ Interval = 1000 }
   $timer.add_Tick({ Step-Safely })
   $form.add_Shown({ Step-Safely; Step-Safely; $timer.Start() })

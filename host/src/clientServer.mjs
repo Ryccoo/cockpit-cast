@@ -245,8 +245,9 @@ export class ClientServer {
     // For a PC on the network that opens its screens by itself. With the address by which that PC reached this one.
     if (url.pathname === '/start-screens.cmd') {
       const host = String(req.headers.host).replace(/:\d+$/, '');
-      const here = !ownName(host) || /^(localhost|127\.0\.0\.1)$|\.localhost$/i.test(host);
-      const body = startFile(here ? webBase(this.port) : `http://${host}:${this.port}`);
+      const reachable = ownName(host) && !/^(localhost|127\.0\.0\.1)$|\.localhost$|[^a-z0-9._-]/i.test(host);
+      const body = startFile(reachable ? `http://${host}:${this.port}` : webBase(this.port));
+      if (!body) return void res.writeHead(500, { 'content-type': 'text/plain' }).end('This PC has no address on the network that another PC could use.');
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="CockpitCast screens.cmd"', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
       res.end(body);
       return;
