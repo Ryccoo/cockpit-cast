@@ -9,7 +9,7 @@
 #   SHA256SUMS.txt                        checksums (the updater checks downloads against them)
 # The display app for PCs (the Client-Setup, Client-windows and Client-linux files) is not in betas any more: the web browser
 # replaces it. The next release that is not a beta has it one last time, so that installed copies get its message to change
-# to the browser. After that release, take out everything that depends on "apps" below.
+# to the browser. What to do after that release: docs/development.md, "The end of the display app for PCs".
 # The Android app is not built at the moment (see the android job, which is switched off).
 # The file names have no version in them, so .../releases/latest/download/<name> always gets the latest.
 # The tag must match the version in host/package.json, client/pubspec.yaml and client/lib/about.dart.

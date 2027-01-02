@@ -176,16 +176,16 @@ Installed copies update themselves; there is no need to download a new installer
 - **Screens in a web browser** load the new version by themselves (beta). One that you put in full screen with its menu does not,
   because loading would end the full screen: load that page again.
 - **The older display app for PCs**, installed with the Setup program on Windows, updates with the sim PC until 0.6.0, its
-  last version. The Linux app and the portable zip only show that a new version exists.
+  last version. The last beta that has it is [0.6.0-beta.11](https://github.com/Ryccoo/cockpit-cast/releases/tag/v0.6.0-beta.11).
+  The Linux app and the portable zip only show that a new version exists.
 - **A Raspberry Pi** set up with the [one-command setup](#raspberry-pi-without-a-desktop-flutter-pi) updates when you paste
   the command again.
 - The only thing sent is a request for the latest release from GitHub's API. To turn the host's check
   off, set `"updates": false` in `host/config.json` (or `COCKPITCAST_UPDATES=0`). Copies built from
   source show that a new release exists but do not install it.
 - **Beta versions** (for testers): test versions published before a release. Nobody gets them unless
-  they switch them on: *Beta versions* in the CockpitCast window's Settings (on the sim PC), and
-  *Settings > Updates > Get beta versions* in the display app. When the final release is out, a beta
-  offers it like any other update.
+  they switch them on: *Beta versions* in the CockpitCast window's Settings (on the sim PC). When the
+  final release is out, a beta offers it like any other update.
 
 To build from source instead, follow the quick start below.
 

@@ -169,6 +169,9 @@ commands are for Git Bash, with `gh` logged in.
 1. **Before.** Everything that belongs in it is merged. The README, `docs/protocol.md` and `site/guides.html` describe
    it; in the guide, what only a beta has is marked `<span class="badge">Beta</span>`. For a release, take those marks away, also in `site/index.html` and the
    README (`grep -rn '>Beta<\|(beta)\|is released, it is' README.md site`).
+   **For 0.6.0:** betas do not build the display app for PCs, so try that build before the tag. On the branch of step 2, run
+   `gh workflow run release.yml --ref <branch>`: it builds everything and publishes nothing. If the Windows app does not
+   build, the release stops.
 2. **The version**, on a branch of its own. It is in six files; the number after the `+` in `client/pubspec.yaml`
    goes up by one each time.
 
@@ -199,9 +202,8 @@ commands are for Git Bash, with `gh` logged in.
    cat new.md list.md > notes.md && gh release edit v0.6.0-beta.4 --notes-file notes.md
    ```
 
-5. **Check it.** Five files are attached to a beta, nine to the next stable release. A beta is marked as a
-   pre-release, and the latest release is still the last one
-   that is not a beta; the website shows the new text (`pages.yml` publishes it after a merge that changes `site/` or
+5. **Check it.** Five files are attached to a beta, nine to 0.6.0 (with the display app for PCs). A beta is marked as a
+   pre-release, and the latest release is still the last one that is not a beta; the website shows the new text (`pages.yml` publishes it after a merge that changes `site/` or
    `docs/images/`).
 
    ```
@@ -222,11 +224,14 @@ code: `client/` and its tests go on.
 
 - Betas after 0.6.0-beta.11 come without these builds. The next **stable** release has them one last time, so that
   installed copies get the message to change to the browser. `release.yml` does both by itself ("apps").
-- After that release: take out what depends on "apps" in `release.yml`, and let the download links in `site/index.html`
-  point to that release instead of the latest one. `README.md` and `site/guides.html` name 0.6.0 as the last version; correct
-  them if the release gets another number.
+- After that release, in `release.yml`: keep `./installer/build.ps1 -SkipClient` (without the condition), and take out the
+  `linux` job, its name in the `needs` of the `release` job, its download, and the rest that depends on "apps".
+- After that release, in the texts: let the download links in `site/index.html` and the Linux file in `README.md` point to
+  that release instead of the latest one, and correct the number of files and the note for 0.6.0 in
+  [Making a release](#making-a-release). `README.md` and `site/guides.html` name 0.6.0 as the last version.
 - Copies from 0.6.0-beta.11 know that a release can come without them (`releaseHasApp` in `client/lib/updater.dart`).
-  Older ones take it for a failed update and show that in their Settings; their displays go on.
+  Older ones with *Get beta versions* on take such a beta for a failed update and show that in their Settings; their
+  displays go on. They can install 0.6.0-beta.11 by hand.
 - Not tried yet: the web browser on a Raspberry Pi 4 or 5 with a desktop.
 
 ## Beta releases
