@@ -211,7 +211,7 @@ export class Updater extends EventEmitter {
         log.warn('the last update could not replace the folder; the next one uses Setup');
         await this.check(); // so that "Try again" knows what to load
         this.tried = Date.now();
-        this.set('error', 'A file of CockpitCast was in use, so the version before runs again. Try again: CockpitCast then uses its installer.');
+        this.set('error', 'The new version could not take its place (a file was in use, or security software stopped it), so the version before runs again. Try again: CockpitCast then uses its installer.');
       }
       await remove(newFolder(root));
     }

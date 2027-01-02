@@ -376,22 +376,28 @@ function updateCard(u) {
   if (u.state === 'installing') return busy('Restarting CockpitCast\u2026', 1);
   if (u.error) { // refused (the state is "available" then), or failed
     const wait = whyNotInstall(u), failed = u.state === 'error';
-    return { kind: 'bad', id: id('bad'), title: failed ? 'The update did not work' : 'The update has to wait', from: u.current, to: u.latest, step: failed && wait ? `${u.error} ${wait}` : wait || u.error, at: 0, wait };
+    return { kind: 'bad', id: id('bad'), title: failed ? 'The update did not work' : 'The update has to wait', from: u.current, to: u.latest, step: failed && wait ? `${u.error} ${wait}` : (isLocalPage && wait) || u.error, at: 0, wait };
   }
   if (u.updated) return { kind: 'done', id: `done ${u.current}`, title: 'CockpitCast is up to date', from: u.updated.from, to: u.current, step: 'The new version runs. Your layouts, screens and settings are as they were.', at: 1, news: u.updated.url };
   return null;
 }
-let upClosed = ''; // the id of the card closed by hand: it does not come back, also not when the window opens again
-try { upClosed = localStorage.getItem('updateClosed') ?? ''; } catch {}
+let upShown = ''; // the id of the card on the page
+let upClosed = []; // the last ones closed by hand: they do not come back, also not when the window opens again
+try { upClosed = JSON.parse(localStorage.getItem('updateClosed')) ?? []; } catch {}
 function renderUpdateCard() {
   const c = updateCard(updateInfo()), box = $('upCard');
-  if (!c || c.id === upClosed) {
+  // What is not saved yet can still be saved: its own card, so it comes also when the one before was closed.
+  const ask = c?.kind === 'busy' && c.at < 1 && unsaved();
+  if (ask) {
+    c.id = `ask ${c.id}`;
+    c.step = c.step.replace(/[.\u2026]?$/, '. You have changes that are not saved: close this and save them before the restart.');
+  }
+  if (!c || upClosed.includes(c.id)) {
+    upShown = '';
     if (box.open) box.close();
     return;
   }
-  // Started from the tray menu: what is not saved yet can still be saved.
-  const ask = c.kind === 'busy' && c.at < 1 && unsaved();
-  if (ask) c.step = c.step.replace(/[.\u2026]?$/, '. You have changes that are not saved: close this and save them before the restart.');
+  upShown = c.id;
   box.className = ask ? 'busy ask' : c.kind;
   for (const [el, text] of [['upTitle', c.title], ['upFrom', c.from], ['upTo', c.to ?? ''], ['upStep', c.step]]) if ($(el).textContent !== text) $(el).textContent = text;
   box.style.setProperty('--p', c.at);
@@ -404,12 +410,10 @@ function renderUpdateCard() {
 }
 $('upAgain').onclick = installUpdate;
 $('upClose').onclick = () => $('upCard').close();
-// Closed with the button or Esc (not by renderUpdateCard: then there is no card to remember).
 $('upCard').onclose = () => {
-  const c = updateCard(updateInfo());
-  if (!c) return;
-  upClosed = c.id;
-  try { localStorage.setItem('updateClosed', c.id); } catch {}
+  if (!upShown) return; // closed by renderUpdateCard, not by hand
+  upClosed = [...upClosed, upShown].slice(-5);
+  try { localStorage.setItem('updateClosed', JSON.stringify(upClosed)); } catch {}
 };
 $('setBeta').onchange = (e) => send({ type: 'setUpdateBeta', on: e.target.checked });
 $('setControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });

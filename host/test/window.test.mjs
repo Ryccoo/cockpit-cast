@@ -112,7 +112,7 @@ test('Status: a missing capture or injector file is an error that says what to d
 
 test('The update card: what it says and where the plane is', () => {
   let wait = '';
-  const card = taken('shell.js', 'updateCard')({ whyNotInstall: () => wait }), u = { current: '1.0.0', latest: '1.1.0', available: true, error: null, updated: null, tried: 1 };
+  const cardOn = (isLocalPage) => taken('shell.js', 'updateCard')({ isLocalPage, whyNotInstall: () => wait }), card = cardOn(true), u = { current: '1.0.0', latest: '1.1.0', available: true, error: null, updated: null, tried: 1 };
   assert.equal(card(null), null);
   for (const state of ['idle', 'available']) assert.equal(card({ ...u, state }), null, state);
   const at = (over) => { const c = card({ ...u, ...over }); return [c.kind, c.from, c.to, c.at, c.step]; };
@@ -125,6 +125,7 @@ test('The update card: what it says and where the plane is', () => {
   assert.deepEqual(['available', 'error'].map((state) => card({ ...u, state, error: 'why.' }).title), ['The update has to wait', 'The update did not work']);
   wait = 'Close MSFS first.';
   assert.deepEqual(['available', 'error'].map((state) => card({ ...u, state, error: 'why.' }).step), ['Close MSFS first.', 'why. Close MSFS first.']);
+  assert.equal(cardOn(false)({ ...u, state: 'available', error: 'why.' }).step, 'why.', 'another device says what is wrong on the sim PC');
   wait = '';
   assert.notEqual(card({ ...u, state: 'error', error: 'why' }).id, card({ ...u, state: 'error', error: 'why', tried: 2 }).id, 'closed once, the next failure is shown again');
   const updated = { from: '1.0.0', url: 'news' };
@@ -142,4 +143,35 @@ test('An update can be installed on the sim PC only, and not while MSFS runs', (
   assert.match(why(u, { local: false, sim: true }), /sim PC/);
   assert.match(why({ ...u, canInstall: false }), /download the new version/);
   for (const none of [null, { ...u, available: false }]) assert.equal(why(none, { sim: true }), '', 'no update: nothing to say');
+});
+
+test('The update card: closed by hand it stays away, and unsaved changes bring it back', () => {
+  const src = fs.readFileSync(new URL('../public/shell.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const part = src.slice(src.indexOf('function updateCard('), src.indexOf("$('setBeta').onchange"));
+  const els = {}, saved = {};
+  const $ = (id) => (els[id] ??= { style: { setProperty() {} }, open: false, showModal() { this.open = true; }, close() { this.open = false; this.onclose(); } });
+  let u, dirty = false;
+  const start = () => new Function('$', 'localStorage', 'updateInfo', 'unsaved', 'isLocalPage', 'whyNotInstall', 'installUpdate', `${part}; return renderUpdateCard;`)(
+    $, { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } }, () => u, () => dirty, true, () => '', () => {});
+  let render = start();
+  const show = (o) => { u = { current: '1.1.0', latest: '1.2.0', updated: null, error: null, ...o }; render(); return els.upCard.open; };
+  const going = { state: 'downloading', progress: 0.3, tried: 1 }, done = { state: 'available', updated: { from: '1.0.0', url: 'x' } };
+  assert.ok(show(done));
+  els.upCard.close();
+  assert.ok(!show(done));
+  assert.ok(show(going));
+  els.upCard.close();
+  assert.ok(!show({ ...going, progress: 0.4 }));
+  dirty = true;
+  assert.ok(show({ ...going, progress: 0.5 }), 'edited after the card was closed');
+  assert.match(els.upStep.textContent, /not saved/);
+  els.upCard.close();
+  assert.ok(!show({ ...going, progress: 0.6 }));
+  assert.ok(show({ state: 'error', error: 'why', tried: 1 }));
+  els.upCard.close();
+  els.upCard.open = false;
+  render = start(); // the window is opened again
+  assert.ok(!show({ state: 'error', error: 'why', tried: 1 }));
+  assert.ok(!show(done), '"up to date" does not come back either');
+  assert.ok(show({ state: 'error', error: 'why', tried: 2 }), 'another failure');
 });
