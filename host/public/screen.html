@@ -84,6 +84,7 @@ let screenId = new URLSearchParams(location.search).get('screen') || (inViewer ?
 if (!inViewer && screenId) store.set('screen', screenId);
 let paused = false;        // paused in Devices on the sim PC (web browser)
 let menuOpen = false;
+let startOpen = false; // the steps of "Start with this PC": a new list of screens or window size leaves them
 let screensKnown = false;   // the host has sent the screen list (until then nothing is decided)
 let autoPicker = false;    // the screen list is open because this browser has no (valid) screen yet
 let ws = null, connected = false;
@@ -147,7 +148,7 @@ function render() {
   if (layoutKey !== shownLayout) { shownLayout = layoutKey; knobStates = new Map(); touch.clear(); }
   if (!connected) { wantNothing(); return message(s?.name || (screenId ? `Screen ${screenId}` : 'CockpitCast'), `Waiting for CockpitCast${MENU}`); }
   if (!inViewer && !screensKnown) { wantNothing(); return message('CockpitCast', 'Connecting'); }
-  if (!inViewer && (!screenId || !s)) { wantNothing(); message(''); autoPicker = true; return showPicker(); }
+  if (!inViewer && (!screenId || !s)) { wantNothing(); message(''); autoPicker = true; if (!startOpen) showPicker(); return; }
   if (autoPicker) { autoPicker = false; closePanel(); } // the screen is known now (a list opened from the menu stays)
   if (hidden) { wantNothing(); return message(s.name || `Screen ${screenId}`, paused ? `Paused in CockpitCast on the sim PC${MENU}` : ''); }
   if (!layout) { wantNothing(); return message(s?.name || `Screen ${screenId}`, `${s?.show?.kind === 'layout' ? `Layout ${s.show.id} not found` : 'Waiting for a flight'}${MENU}`); }
@@ -410,9 +411,10 @@ function panel(title, note, buttons) {
   p.className = 'on';
 }
 
-function closePanel() { $('panel').className = ''; menuOpen = false; }
+function closePanel() { $('panel').className = ''; menuOpen = startOpen = false; }
 
 function showPicker() {
+  startOpen = false;
   panel('Which screen does this device show?', 'CockpitCast keeps the choice. To change it later: tap the screen with two fingers, or right-click it.', [
     ...screens.map((s) => [s.name || `Screen ${s.id}`, () => chooseScreen(s.id), s.id === screenId]),
     ...(/Windows/.test(navigator.userAgent) && !onStartedPc ? [['Start with this PC…', showStart]] : []),
@@ -422,6 +424,7 @@ function showPicker() {
 
 /// For a PC next to the cockpit: a small file that opens this page in full screen on each of its monitors.
 function showStart() {
+  startOpen = true;
   panel('Start with this PC', `A small file opens CockpitCast in full screen on each monitor of this PC, also when you sign in to Windows.
 
 1. Download the file. If the browser blocks it, choose Keep.
