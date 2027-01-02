@@ -1,7 +1,7 @@
 ; CockpitCast host installer (Inno Setup 6). Build with installer\build.ps1, which stages the files in
 ; installer\stage\host first.
 ;
-; Installs per user (no admin rights): %LOCALAPPDATA%\Programs\CockpitCast
+; Installs per user (no admin rights): %LOCALAPPDATA%\Programs\CockpitCast, or the folder chosen in the wizard
 ;   cockpitcast.exe   tray icon and launcher: starts the host (bundled Node.js, no console window)
 ;   node\              Node.js runtime
 ;   host\              the host (JavaScript) with its packages
@@ -20,7 +20,7 @@ AppName=CockpitCast
 AppVersion={#AppVersion}
 AppVerName=CockpitCast {#AppVersion}
 AppPublisher=CockpitCast contributors
-DefaultDirName={localappdata}\Programs\CockpitCast
+DefaultDirName={code:InstallDir}
 DefaultGroupName=CockpitCast
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -35,7 +35,7 @@ WizardStyle=modern
 SetupIconFile=..\branding\cockpitcast.ico
 ; No AppMutex: setup and the uninstaller close a running CockpitCast themselves (CloseCockpitCast in
 ; [Code]); AppMutex only told people to close it, which needs the tray icon's menu or Task Manager.
-; Install into the folder named after the current name, not into an old install's folder.
+; InstallDir ([Code]) finds the folder of an earlier install.
 UsePreviousAppDir=no
 UsePreviousGroup=no
 CloseApplications=yes
@@ -78,8 +78,11 @@ Source: "stage\host\*"; DestDir: "{app}"; Excludes: "\cockpitcast.exe,\node\node
 Name: "{group}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Comment: "Start CockpitCast (tray icon and its window). If it already runs: show its window."
 Name: "{group}\Repair Community hook"; Filename: "{app}\node\node.exe"; Parameters: """{app}\hook\setup-hook.mjs"" --pause{code:RepairSim}"; WorkingDir: "{app}"; Comment: "Rebuild and reinstall the hook (after every MSFS update)"
 Name: "{group}\Uninstall CockpitCast"; Filename: "{uninstallexe}"
-; --background: at sign-in only the tray icon, no window.
-Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Tasks: startup
+; --background: at sign-in only the tray icon, no window. Not in an update: setup remembers the task, also when it was
+; switched off in CockpitCast's Settings since.
+Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Tasks: startup; Check: not IsUpdate
+; Switched on already (by setup or in Settings): it must start this copy, not one in another folder.
+Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Check: FileExists(ExpandConstant('{userstartup}\CockpitCast.lnk'))
 
 [Run]
 ; runasoriginaluser: even if setup was started "as administrator", CockpitCast runs as the normal user
@@ -111,6 +114,25 @@ var
 
 function CreateMutexW(Security: LongWord; Owner: BOOL; Name: String): THandle; external 'CreateMutexW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+// Where CockpitCast is installed now, so that an update does not put a second copy into the default folder. Not the
+// folder of the former name (up to 0.1.1), and not one that is gone or that setup may not write to.
+function InstallDir(Param: String): String;
+var
+  Dir, Test: String;
+begin
+  Result := ExpandConstant('{localappdata}\Programs\CockpitCast');
+  if not RegQueryStringValue(HKCU, ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'),
+                             'Inno Setup: App Path', Dir) or
+     (CompareText(Dir, ExpandConstant('{localappdata}\Programs\Cockpit Link')) = 0) then
+    Exit;
+  Test := AddBackslash(Dir) + 'setup-test.tmp';
+  if SaveStringToFile(Test, '', False) then
+  begin
+    DeleteFile(Test);
+    Result := Dir;
+  end;
+end;
 
 // Started by CockpitCast's own updater.
 function IsUpdate: Boolean;
