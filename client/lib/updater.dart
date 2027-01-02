@@ -160,12 +160,9 @@ class Updater extends ChangeNotifier {
   }
 }
 
-/// Whether a release with these files still has this app for the kind of device it runs on.
-bool releaseHasApp(Iterable<String> files, {bool? windows, bool? linuxDesktop}) {
-  if (windows ?? Platform.isWindows) return files.contains(_asset);
-  if (linuxDesktop ?? (Platform.isLinux && isDesktop)) return files.any((f) => f.startsWith('CockpitCast-Client-linux-'));
-  return true;
-}
+/// Whether a release with these files still has this app for this kind of device. The app for PCs ends for all of them at
+/// once, and only the Windows file says so: a release can come without a Linux file because its build failed.
+bool releaseHasApp(Iterable<String> files, {bool? desktop}) => !(desktop ?? isDesktop) || files.contains(_asset);
 
 class _NoRelease implements Exception {}
 

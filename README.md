@@ -22,7 +22,7 @@ aircraft with classic round dials it draws the steam gauges itself, from live si
 - **Or just a web browser.** A phone, tablet or any computer on your network can show a screen in its
   browser, with nothing to install: glass displays play as live video (WebRTC).
 - **No keyboard on the display box.** A Windows PC can open its screens by itself when it is switched on, in full screen
-  on each of its monitors. So can a small Raspberry Pi, with its own app.
+  on each of its monitors (beta). So can a small Raspberry Pi, with its own app.
 - **Build your own controls.** Switches, selectors, levers, lights and gauges for any aircraft, from a kit of
   matching parts, in the browser: a fuel selector for the Cessna, an anti-ice panel for an airliner.
 - **Read-only unless you press a control.** Layout buttons (for example the ready-made G1000 PFD and MFD
@@ -116,7 +116,8 @@ former monitor page (now the window's Status and Help).
 - **Raspberry Pi without a desktop** (Raspberry Pi OS Lite, runs under flutter-pi, with hardware H.264
   video): `CockpitCast-Client-flutterpi-armv7.tar.gz` (32-bit OS) or `-arm64` (64-bit OS). So far tested
   on a Raspberry Pi 2 only; the Pi 5 has no H.264 decoder (issue #27). One pasted command sets it up:
-  see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi).
+  see [Raspberry Pi without a desktop](#raspberry-pi-without-a-desktop-flutter-pi). On a Pi 4/5 with a desktop, try its web
+  browser (not tested), or use the older app (`CockpitCast-Client-linux-arm64.tar.gz`).
 
 ## Install (Windows)
 
@@ -127,8 +128,8 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
 | Your screens are on... | Install |
 |---|---|
 | **Monitors connected to the sim PC** | Only the **host** on the sim PC. Set each screen's *On this PC* in the CockpitCast window's **Screens** section ([Local screens](#local-screens-displays-on-the-sim-pc-itself)). |
-| **Another PC, a tablet or a phone** | Only the **host** on the sim PC. Open the screen's address in the device's web browser ([Screens in a web browser](#screens-in-a-web-browser)). A PC can [open its screens by itself](#a-pc-that-opens-its-screens-by-itself). |
-| **A Raspberry Pi** | The **host** on the sim PC, and the **app for the Raspberry Pi** ([one command](#raspberry-pi-without-a-desktop-flutter-pi)). |
+| **Another PC, a tablet or a phone** | Only the **host** on the sim PC. Open the screen's address in the device's web browser ([Screens in a web browser](#screens-in-a-web-browser)). A Windows PC can [open its screens by itself](#a-pc-that-opens-its-screens-by-itself) (beta). |
+| **A Raspberry Pi without a desktop** | The **host** on the sim PC, and the **app for the Raspberry Pi** ([one command](#raspberry-pi-without-a-desktop-flutter-pi)). |
 
 
 - **Sim PC:** `CockpitCast-Host-Setup.exe`. It installs the host for your Windows user (no admin
@@ -139,7 +140,8 @@ Download from [cockpitcast.ludvigh.dev](https://cockpitcast.ludvigh.dev) or the 
 - **Display PCs:** nothing. The web browser replaces the older display app for Windows and Linux PCs
   (`CockpitCast-Client-Setup.exe`, `CockpitCast-Client-windows.zip`, `CockpitCast-Client-linux-*.tar.gz`): it shows the
   same screens, with real video instead of single pictures. That app still works, but it gets no new functions, and a
-  later version of CockpitCast comes without it. Your screens and layouts are on the sim PC, so they stay as they are.
+  later version of CockpitCast comes without it. Until 0.6.0 is released, it is the way for a PC to open its screens by
+  itself without a beta version. Your screens and layouts are on the sim PC, so they stay as they are.
 
 After every MSFS update, run **Repair Community hook** from the Start menu (sim closed): the hook
 contains a copy of a sim file that updates change. Uninstalling removes the program and the hook, and

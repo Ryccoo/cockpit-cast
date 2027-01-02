@@ -62,7 +62,7 @@
         <tbody>
           <tr><td><b>Monitors connected to the sim PC</b></td><td>Only the <b>host</b> on the sim PC. Nothing else: screens are drawn straight from the graphics card. See <a href="#local">Screens on the sim PC</a>.</td></tr>
           <tr><td><b>Another PC, a tablet or a phone</b></td><td>Only the <b>host</b> on the sim PC. Open the screen's address in the device's web browser. See <a href="#browser">In a web browser</a>.</td></tr>
-          <tr><td><b>A Raspberry Pi</b></td><td>The <b>host</b> on the sim PC, and the <b>app for the Raspberry Pi</b>. See <a href="#devices">Display devices</a>.</td></tr>
+          <tr><td><b>A Raspberry Pi without a desktop</b></td><td>The <b>host</b> on the sim PC, and the <b>app for the Raspberry Pi</b>. See <a href="#devices">Display devices</a>.</td></tr>
         </tbody>
       </table>
       <p><a class="btn" href="./#download">Downloads</a></p>
@@ -139,13 +139,13 @@
       <h2>Display devices</h2>
       <p class="sub">A device next to your cockpit monitors, on the same network as the sim PC.</p>
       <ul>
-        <li><b>A PC, a tablet or a phone</b> shows a screen <a href="#browser">in its web browser</a>, with nothing to install. A Windows PC can <a href="#start-with-pc">open its screens by itself</a>.</li>
-        <li><b>A Raspberry Pi</b> has its own app, for Raspberry Pi OS Lite (without a desktop; tested on a Pi 2). On the Pi, paste <code style="word-break:break-all">curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3</code>, with your screen's number instead of 3. It installs everything, starts the app at every power-on and plays the displays as hardware video. Paste it again to update. <a href="https://github.com/Ryccoo/cockpit-cast#raspberry-pi-without-a-desktop-flutter-pi">All options</a>.</li>
+        <li><b>A PC, a tablet or a phone</b> shows a screen <a href="#browser">in its web browser</a>, with nothing to install. A Windows PC can <a href="#start-with-pc">open its screens by itself</a> <span class="badge">Beta</span>.</li>
+        <li><b>A Raspberry Pi</b> has its own app, for Raspberry Pi OS Lite (without a desktop; tested on a Pi 2). On the Pi, paste <code style="word-break:break-all">curl -fsSL https://github.com/Ryccoo/cockpit-cast/releases/latest/download/install-pi.sh | bash -s -- --screen 3</code>, with your screen's number instead of 3. It installs everything, starts the app at every power-on and plays the displays as hardware video. Paste it again to update. <a href="https://github.com/Ryccoo/cockpit-cast#raspberry-pi-without-a-desktop-flutter-pi">All options</a>. On a Pi with a desktop, try its web browser (we have not tested that), or use the older app below.</li>
       </ul>
-      <p><b>A small or slow device</b>? <span class="ui">Steam gauge smoothness</span> in the display app's Settings (under <span class="ui">Other</span>) sets how often moving gauges redraw: <i>Smooth</i> (60 a second), <i>Balanced</i> (30) or <i>Low power</i> (15).</p>
+      <p><b>A slow Raspberry Pi, or the older app on a slow PC?</b> <span class="ui">Steam gauge smoothness</span> in the app's Settings (under <span class="ui">Other</span>) sets how often moving gauges redraw: <i>Smooth</i> (60 a second), <i>Balanced</i> (30) or <i>Low power</i> (15).</p>
       <details>
         <summary>The older display app for Windows and Linux PCs</summary>
-        <p>The web browser replaces this app: it shows the same screens, with real video instead of single pictures. The app still works, but it gets no new functions, and a later version of CockpitCast comes without it.</p>
+        <p>The web browser replaces this app: it shows the same screens, with real video instead of single pictures. The app still works, but it gets no new functions, and a later version of CockpitCast comes without it. Until 0.6.0 is released, it is the way for a PC to open its screens by itself without a beta version.</p>
         <ol>
           <li>Install it: <code>CockpitCast-Client-Setup.exe</code> on Windows, or unpack the Linux download. The links are under the table on the <a href="./#download">download page</a>.</li>
           <li>Start it. On its <span class="ui">Settings</span> page:

@@ -7,10 +7,9 @@ void main() {
   test('a release without the app for PCs is not an update', () {
     const now = ['CockpitCast-Host-Setup.exe', 'CockpitCast-Client-Setup.exe', 'CockpitCast-Client-linux-x64.tar.gz', 'SHA256SUMS.txt'];
     const later = ['CockpitCast-Host-Setup.exe', 'CockpitCast-Client-flutterpi-arm64.tar.gz', 'SHA256SUMS.txt'];
-    bool windows(List<String> files) => releaseHasApp(files, windows: true, linuxDesktop: false);
-    bool linux(List<String> files) => releaseHasApp(files, windows: false, linuxDesktop: true);
-    expect([windows(now), linux(now), windows(later), linux(later)], [true, true, false, false]);
-    expect(releaseHasApp(later, windows: false, linuxDesktop: false), true, reason: 'a Raspberry Pi under flutter-pi keeps its app');
+    const linuxBuildFailed = ['CockpitCast-Host-Setup.exe', 'CockpitCast-Client-Setup.exe', 'SHA256SUMS.txt'];
+    expect([for (final files in [now, later, linuxBuildFailed]) releaseHasApp(files, desktop: true)], [true, false, true]);
+    expect(releaseHasApp(later, desktop: false), true, reason: 'a Raspberry Pi under flutter-pi keeps its app');
   });
 
   test('newerVersion orders releases and betas', () {

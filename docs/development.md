@@ -213,6 +213,16 @@ commands are for Git Bash, with `gh` logged in.
 If the workflow fails before it publishes: correct the cause with a pull request, then move the tag
 (`git tag -f`, `git push -f origin <tag>`). Never move the tag of a release that is published: make the next version.
 
+## The end of the display app for PCs
+
+The web browser replaces the Windows and Linux builds of `client/`; the app for boards under flutter-pi stays. Before those
+builds stop:
+
+- A **stable** release must have been out for some time with `releaseHasApp` (`client/lib/updater.dart`). Copies from before
+  it take a release without `CockpitCast-Client-Setup.exe` for a failed update and show that in their Settings; their
+  displays go on.
+- Stop the Windows and the Linux builds in the same version: the app looks only for the Windows file.
+
 ## Beta releases
 
 A beta is a test version for your own machines (and testers) before everyone gets it. How to make one:

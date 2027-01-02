@@ -217,7 +217,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (isDesktop) BrowserInstead(address: c?.state == LinkState.connected ? 'http://${c!.host}:${c.port}/view' : null),
+              if (isDesktop) BrowserInstead(address: viewAddress(c)),
               section('Host (the sim PC)', [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -285,7 +285,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Start CockpitCast when I sign in'),
                     value: s.launchAtLogin,
-                    onChanged: (v) => setState(() => s.launchAtLogin = v),
+                    onChanged: (v) async {
+                      setState(() => s.launchAtLogin = v);
+                      // Now, without "Save and start": people who change to the browser switch it off and close this.
+                      await s.saveSwitch('launchAtLogin', v);
+                      final err = await setLaunchAtLogin(v, profile: s.profile);
+                      if (mounted) setState(() => message = err);
+                    },
                   ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -475,7 +481,7 @@ if (Test-Path $zip) { $zip } else { exit 1 }
             onChanged: (v) {
               setState(() => s.betaUpdates = v);
               u.beta = v;
-              s.saveBetaUpdates(); // takes effect now, without "Save and start"
+              s.saveSwitch('betaUpdates', v); // takes effect now, without "Save and start"
               u.check();
             },
           ),
@@ -547,7 +553,10 @@ if (Test-Path $zip) { $zip } else { exit 1 }
   }
 }
 
-/// On a PC: that the web browser replaces this app, and the way there. [address]: the host's page, once it is connected.
+/// The host's page with its screens, once it is connected.
+String? viewAddress(HostConnection? c) => c?.state == LinkState.connected ? 'http://${c!.host}:${c.port}/view' : null;
+
+/// On a PC: that the web browser replaces this app, and the way there.
 class BrowserInstead extends StatelessWidget {
   const BrowserInstead({super.key, this.address});
   final String? address;
@@ -562,8 +571,9 @@ class BrowserInstead extends StatelessWidget {
             Text('Use the web browser instead of this app', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             const Text('This app gets no new functions, and a later version of CockpitCast comes without it. '
-                'Google Chrome shows the same screens on this PC, with smoother pictures. On Windows it can open them by itself, '
-                'in full screen on each monitor: choose "Start with this PC…" on the page. Then switch off "Start when I sign in" here.'),
+                'The browser shows the same screens on this PC, with real video instead of single pictures. On Windows it can open '
+                'them by itself, in full screen on each monitor: choose "Start with this PC…" in the list of screens, if the sim PC '
+                'has this version too. Then switch off "Start CockpitCast when I sign in" here.'),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: address == null ? null : () => launchUrl(Uri.parse(address!), mode: LaunchMode.externalApplication),
