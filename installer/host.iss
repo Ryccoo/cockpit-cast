@@ -80,6 +80,8 @@ Name: "{group}\Repair Community hook"; Filename: "{app}\node\node.exe"; Paramete
 Name: "{group}\Uninstall CockpitCast"; Filename: "{uninstallexe}"
 ; --background: at sign-in only the tray icon, no window.
 Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Tasks: startup
+; Switched on earlier (also in CockpitCast's Settings): it must start this copy, not one in another folder.
+Name: "{userstartup}\CockpitCast"; Filename: "{app}\cockpitcast.exe"; Parameters: "--background"; Check: FileExists(ExpandConstant('{userstartup}\CockpitCast.lnk'))
 
 [Run]
 ; runasoriginaluser: even if setup was started "as administrator", CockpitCast runs as the normal user
@@ -112,13 +114,20 @@ var
 function CreateMutexW(Security: LongWord; Owner: BOOL; Name: String): THandle; external 'CreateMutexW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
 
-// Where CockpitCast is installed now, so that an update does not put a second copy into the default folder. A folder
-// without cockpitcast.exe does not count: it is gone, or has the former name (up to 0.1.1).
+// Where CockpitCast is installed now, so that an update does not put a second copy into the default folder. Not the
+// folder of the former name (up to 0.1.1), and not one that is gone or that setup may not write to.
 function InstallDir(Param: String): String;
+var
+  Dir, Test: String;
 begin
+  Result := ExpandConstant('{localappdata}\Programs\CockpitCast');
   if not RegQueryStringValue(HKCU, ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'),
-                             'Inno Setup: App Path', Result) or not FileExists(AddBackslash(Result) + 'cockpitcast.exe') then
-    Result := ExpandConstant('{localappdata}\Programs\CockpitCast');
+                             'Inno Setup: App Path', Dir) or
+     (CompareText(Dir, ExpandConstant('{localappdata}\Programs\Cockpit Link')) = 0) then
+    Exit;
+  Test := AddBackslash(Dir) + 'setup-test.tmp';
+  if SaveStringToFile(Test, '', False) and DeleteFile(Test) then
+    Result := Dir;
 end;
 
 // Started by CockpitCast's own updater.

@@ -152,7 +152,7 @@ exists; setup starts it when the files are in place. To test a change of this: i
 the tray program does (`RunInstaller` in `tray/src/tray.cpp`), and meanwhile start `cockpitcast.exe`, or block `node\node.exe`
 with a program of its own. Afterwards every file must be there, in the folder of the first install
 (also when that is not the default one). Use a copy of `host.iss` and `tray.cpp` with another AppId,
-`DefaultDirName` and other mutex and window names: setup closes the real CockpitCast.
+another default folder in `InstallDir`, and other mutex and window names: setup closes the real CockpitCast.
 
 ## Keeping things in sync
 
