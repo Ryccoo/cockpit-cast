@@ -1,7 +1,7 @@
 ; CockpitCast host installer (Inno Setup 6). Build with installer\build.ps1, which stages the files in
 ; installer\stage\host first.
 ;
-; Installs per user (no admin rights): %LOCALAPPDATA%\Programs\CockpitCast
+; Installs per user (no admin rights): %LOCALAPPDATA%\Programs\CockpitCast, or the folder chosen in the wizard
 ;   cockpitcast.exe   tray icon and launcher: starts the host (bundled Node.js, no console window)
 ;   node\              Node.js runtime
 ;   host\              the host (JavaScript) with its packages
@@ -20,7 +20,7 @@ AppName=CockpitCast
 AppVersion={#AppVersion}
 AppVerName=CockpitCast {#AppVersion}
 AppPublisher=CockpitCast contributors
-DefaultDirName={localappdata}\Programs\CockpitCast
+DefaultDirName={code:InstallDir}
 DefaultGroupName=CockpitCast
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -35,7 +35,7 @@ WizardStyle=modern
 SetupIconFile=..\branding\cockpitcast.ico
 ; No AppMutex: setup and the uninstaller close a running CockpitCast themselves (CloseCockpitCast in
 ; [Code]); AppMutex only told people to close it, which needs the tray icon's menu or Task Manager.
-; Install into the folder named after the current name, not into an old install's folder.
+; InstallDir ([Code]) finds the folder of an earlier install.
 UsePreviousAppDir=no
 UsePreviousGroup=no
 CloseApplications=yes
@@ -111,6 +111,15 @@ var
 
 function CreateMutexW(Security: LongWord; Owner: BOOL; Name: String): THandle; external 'CreateMutexW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+// Where CockpitCast is installed now, so that an update does not put a second copy into the default folder. A folder
+// without cockpitcast.exe does not count: it is gone, or has the former name (up to 0.1.1).
+function InstallDir(Param: String): String;
+begin
+  if not RegQueryStringValue(HKCU, ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'),
+                             'Inno Setup: App Path', Result) or not FileExists(AddBackslash(Result) + 'cockpitcast.exe') then
+    Result := ExpandConstant('{localappdata}\Programs\CockpitCast');
+end;
 
 // Started by CockpitCast's own updater.
 function IsUpdate: Boolean;
