@@ -3,7 +3,7 @@
 // swap the installed version is not touched, so an update that stops halfway leaves it as it was.
 //
 //   CockpitCast             the installed version
-//   CockpitCast.update-new  the next one. Still there when CockpitCast starts: the swap did not work
+//   CockpitCast.update-new  the next one. Still there when CockpitCast starts: the swap did not work, or it is a rest
 //   CockpitCast.update-old  the version before. There when CockpitCast starts: it was just updated
 //
 // Setup stays for the first install, and for an update that cannot be done this way.
@@ -86,8 +86,8 @@ export async function tellWindows(root, version) {
   await run('reg', ['add', key, '/v', 'DisplayVersion', '/d', version, '/f'], options);
 }
 
-/// Copy what the new version does not bring: the uninstaller, the hook built on this PC, host/config.json. (Not
-/// fs.cpSync: some Node versions fail on folders with letters like "ří" in their name.)
+/// Copy every file that the new version does not bring: the uninstaller, the hook built on this PC, host/config.json
+/// (and files that only older versions had; Setup leaves those too). (Not fs.cpSync: some Node versions fail on folders with letters like "ří" in their name.)
 async function keepOthers(from, to) {
   await fs.promises.mkdir(to, { recursive: true });
   for (const e of await fs.promises.readdir(from, { withFileTypes: true })) {

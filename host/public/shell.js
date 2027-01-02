@@ -320,6 +320,7 @@ function whyNotInstall(u) {
   if (!u.canInstall) return 'This copy cannot update itself: download the new version from the website.';
   if (!isLocalPage) return 'Install it on the sim PC.';
   if (shell.status?.sim?.connected) return 'Close MSFS first: the update restarts CockpitCast, and MSFS loads the new add-on when it starts.';
+  if (unsaved()) return 'Save your changes first (Layouts, Components or Screens): the update restarts CockpitCast.';
   return '';
 }
 function renderSettings() {
@@ -368,24 +369,30 @@ $('btnInstallUpdate').onclick = installUpdate;
 // What it says, and where the plane is (at: 0 to 1). null: no card.
 function updateCard(u) {
   if (!u) return null;
-  const busy = (step, at) => ({ kind: 'busy', title: 'Updating CockpitCast', from: u.current, to: u.latest, step, at });
+  const id = (kind) => `${kind} ${u.tried}`;
+  const busy = (step, at) => ({ kind: 'busy', id: id('busy'), title: 'Updating CockpitCast', from: u.current, to: u.latest, step, at });
   if (u.state === 'downloading') return busy(u.mb ? `Downloading: ${u.mb[0]} of ${u.mb[1]} MB` : 'Downloading\u2026', u.progress ?? 0);
   if (u.state === 'unpacking') return busy('Unpacking. Your screens go on meanwhile.', u.progress ?? 0.8);
   if (u.state === 'installing') return busy('Restarting CockpitCast\u2026', 1);
-  if (u.state === 'error') return { kind: 'bad', title: 'The update did not work', from: u.current, to: u.latest, step: u.error, at: 0, wait: whyNotInstall(u) };
-  if (u.updated) return { kind: 'done', title: 'CockpitCast is up to date', from: u.updated.from, to: u.current, step: 'The new version runs. Your layouts, screens and settings are as they were.', at: 1, news: u.updated.url };
+  if (u.error) { // refused (the state is "available" then), or failed
+    const wait = whyNotInstall(u), failed = u.state === 'error';
+    return { kind: 'bad', id: id('bad'), title: failed ? 'The update did not work' : 'The update has to wait', from: u.current, to: u.latest, step: failed && wait ? `${u.error} ${wait}` : wait || u.error, at: 0, wait };
+  }
+  if (u.updated) return { kind: 'done', id: `done ${u.current}`, title: 'CockpitCast is up to date', from: u.updated.from, to: u.current, step: 'The new version runs. Your layouts, screens and settings are as they were.', at: 1, news: u.updated.url };
   return null;
 }
-let upClosed = ''; // closed by hand: this card does not come back
+let upClosed = ''; // the id of the card closed by hand: it does not come back, also not when the window opens again
+try { upClosed = localStorage.getItem('updateClosed') ?? ''; } catch {}
 function renderUpdateCard() {
   const c = updateCard(updateInfo()), box = $('upCard');
-  const id = c && `${c.kind} ${c.to}`;
-  if (c && id !== upClosed) upClosed = ''; // something new happened: a second failure is shown again
-  if (!c || id === upClosed || (c.kind === 'done' && localStorage.getItem('updateSeen') === c.to)) {
+  if (!c || c.id === upClosed) {
     if (box.open) box.close();
     return;
   }
-  box.className = c.kind;
+  // Started from the tray menu: what is not saved yet can still be saved.
+  const ask = c.kind === 'busy' && c.at < 1 && unsaved();
+  if (ask) c.step = c.step.replace(/[.\u2026]?$/, '. You have changes that are not saved: close this and save them before the restart.');
+  box.className = ask ? 'busy ask' : c.kind;
   for (const [el, text] of [['upTitle', c.title], ['upFrom', c.from], ['upTo', c.to ?? ''], ['upStep', c.step]]) if ($(el).textContent !== text) $(el).textContent = text;
   box.style.setProperty('--p', c.at);
   $('upNews').style.display = c.news ? '' : 'none';
@@ -395,14 +402,14 @@ function renderUpdateCard() {
   $('upAgain').title = c.wait || '';
   if (!box.open) box.showModal();
 }
-$('upAgain').onclick = () => { upClosed = ''; installUpdate(); };
+$('upAgain').onclick = installUpdate;
 $('upClose').onclick = () => $('upCard').close();
 // Closed with the button or Esc (not by renderUpdateCard: then there is no card to remember).
 $('upCard').onclose = () => {
   const c = updateCard(updateInfo());
   if (!c) return;
-  upClosed = `${c.kind} ${c.to}`;
-  if (c.kind === 'done') localStorage.setItem('updateSeen', c.to);
+  upClosed = c.id;
+  try { localStorage.setItem('updateClosed', c.id); } catch {}
 };
 $('setBeta').onchange = (e) => send({ type: 'setUpdateBeta', on: e.target.checked });
 $('setControl').onchange = (e) => send({ type: 'setControl', on: e.target.checked });

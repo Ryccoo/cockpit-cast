@@ -491,12 +491,13 @@ bool Replacing() {
   return setup != nullptr;
 }
 
-bool Start(const std::wstring& exe, std::wstring cmd) {
+bool Start(const std::wstring& exe, std::wstring cmd, HANDLE* process = nullptr) {
   STARTUPINFOW si{sizeof(si)};
   PROCESS_INFORMATION pi{};
   if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
   CloseHandle(pi.hThread);
-  CloseHandle(pi.hProcess);
+  if (process) *process = pi.hProcess;
+  else CloseHandle(pi.hProcess);
   return true;
 }
 
@@ -568,15 +569,25 @@ void RunInstaller() {
   if (g_app) SaveAppPlacement();  // (closing with us it does not save it)
   const std::wstring args = g_swap ? std::wstring(g_app ? L"--swap --window" : L"--swap")
                                    : L"/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=\"" + UpdateLog() + L"\"";
-  if (!Start(g_installer, L"\"" + g_installer + L"\" " + args)) {
-    std::wstring msg = L"CockpitCast could not start the update:\n" + g_installer;
-    MessageBoxW(nullptr, msg.c_str(), L"CockpitCast", MB_ICONERROR);
-  } else if (g_swap) {
+  HANDLE next = nullptr;
+  bool started = Start(g_installer, L"\"" + g_installer + L"\" " + args, &next);
+  if (started && g_swap) {
     // Ours goes only when the swap has its own: a CockpitCast started in between would take the new folder for a
     // rest of a failed update, and remove it.
-    for (int i = 0; i < 1000 && !Replacing(); ++i) Sleep(20);
+    for (int i = 0; i < 1000 && !Replacing() && WaitForSingleObject(next, 20) == WAIT_TIMEOUT; ++i) {}
+    started = Replacing();
+    if (!started) TerminateProcess(next, 1);
   }
+  if (next) CloseHandle(next);
   letGo();
+  if (started) return;
+  if (g_swap) {  // e.g. security software stopped it: this version runs on, and its window tells (Updater.afterStart)
+    const std::wstring exe = ExeDir() + L"\\cockpitcast.exe";
+    Start(exe, L"\"" + exe + L"\"");
+  } else {
+    std::wstring msg = L"CockpitCast could not start the update:\n" + g_installer;
+    MessageBoxW(nullptr, msg.c_str(), L"CockpitCast", MB_ICONERROR);
+  }
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {

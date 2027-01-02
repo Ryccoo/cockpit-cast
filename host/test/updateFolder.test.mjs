@@ -161,6 +161,19 @@ test('a swap that did not work: the next try uses Setup', async (t) => {
   assert.ok((await u.download({ swap: true })).setup);
 });
 
+test('after a failure the pages still hear of the next release', async (t) => {
+  const { u } = await updater(t, installed(t), both, { sums: { [SETUP]: '0'.repeat(64) } });
+  await assert.rejects(u.download(), /checksum/);
+  const first = u.info().tried, told = [];
+  assert.ok(first > 0);
+  u.on('change', (x) => told.push([x.state, x.available]));
+  await u.betaChanged();
+  assert.deepEqual(told, [['error', false], ['error', true]], 'or "Try again" is gone until something else happens');
+  await new Promise((r) => setTimeout(r, 5));
+  await assert.rejects(u.download(), /checksum/);
+  assert.ok(u.info().tried > first, 'a second failure is another one');
+});
+
 test('the rest of an update that was cut short, or that Setup did meanwhile, is removed and not called a failure', async (t) => {
   for (const [why, files] of [
     ['closed while it unpacked', { 'host/package.json': '{"version":"9.0.0"}' }],
@@ -194,7 +207,7 @@ test('no update while the sim runs, also when it was started during the download
   for (const swap of [true, false]) {
     let times = 0;
     await assert.rejects(u.download({ swap, whyNot: async () => (++times > 1 ? why : null) }), /MSFS runs/);
-    assert.deepEqual([u.state, u.error], ['error', why]);
+    assert.deepEqual([u.state, u.error], ['available', why], 'refused, not failed');
     assert.ok(!fs.existsSync(newFolder(root)), 'or the next start takes it for a failed swap');
   }
   assert.ok((await u.download({ swap: true })).swap, 'and later it works');

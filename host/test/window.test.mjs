@@ -111,7 +111,8 @@ test('Status: a missing capture or injector file is an error that says what to d
 });
 
 test('The update card: what it says and where the plane is', () => {
-  const card = taken('shell.js', 'updateCard')({ whyNotInstall: () => '' }), u = { current: '1.0.0', latest: '1.1.0', available: true, error: null, updated: null };
+  let wait = '';
+  const card = taken('shell.js', 'updateCard')({ whyNotInstall: () => wait }), u = { current: '1.0.0', latest: '1.1.0', available: true, error: null, updated: null, tried: 1 };
   assert.equal(card(null), null);
   for (const state of ['idle', 'available']) assert.equal(card({ ...u, state }), null, state);
   const at = (over) => { const c = card({ ...u, ...over }); return [c.kind, c.from, c.to, c.at, c.step]; };
@@ -120,6 +121,12 @@ test('The update card: what it says and where the plane is', () => {
   assert.equal(at({ state: 'unpacking', progress: 0.9 })[3], 0.9);
   assert.equal(at({ state: 'installing' })[3], 1);
   assert.deepEqual(at({ state: 'error', error: 'why' }), ['bad', '1.0.0', '1.1.0', 0, 'why']);
+  // Refused is not failed; and what is in the way now is said instead of what was.
+  assert.deepEqual(['available', 'error'].map((state) => card({ ...u, state, error: 'why.' }).title), ['The update has to wait', 'The update did not work']);
+  wait = 'Close MSFS first.';
+  assert.deepEqual(['available', 'error'].map((state) => card({ ...u, state, error: 'why.' }).step), ['Close MSFS first.', 'why. Close MSFS first.']);
+  wait = '';
+  assert.notEqual(card({ ...u, state: 'error', error: 'why' }).id, card({ ...u, state: 'error', error: 'why', tried: 2 }).id, 'closed once, the next failure is shown again');
   const updated = { from: '1.0.0', url: 'news' };
   assert.deepEqual(at({ state: 'idle', current: '1.1.0', available: false, updated }).slice(0, 4), ['done', '1.0.0', '1.1.0', 1]);
   assert.equal(card({ ...u, state: 'available', current: '1.1.0', latest: '1.2.0', updated }).to, '1.1.0', 'a newer one meanwhile does not change what was installed');
@@ -127,10 +134,11 @@ test('The update card: what it says and where the plane is', () => {
 });
 
 test('An update can be installed on the sim PC only, and not while MSFS runs', () => {
-  const why = (u, { local = true, sim = false } = {}) => taken('shell.js', 'whyNotInstall')({ isLocalPage: local, shell: { status: { sim: { connected: sim } } } })(u);
+  const why = (u, { local = true, sim = false, unsaved = false } = {}) => taken('shell.js', 'whyNotInstall')({ isLocalPage: local, unsaved: () => unsaved, shell: { status: { sim: { connected: sim } } } })(u);
   const u = { available: true, canInstall: true };
   assert.equal(why(u), '');
   assert.match(why(u, { sim: true }), /^Close MSFS first/);
+  assert.match(why(u, { unsaved: true }), /^Save your changes first/);
   assert.match(why(u, { local: false, sim: true }), /sim PC/);
   assert.match(why({ ...u, canInstall: false }), /download the new version/);
   for (const none of [null, { ...u, available: false }]) assert.equal(why(none, { sim: true }), '', 'no update: nothing to say');

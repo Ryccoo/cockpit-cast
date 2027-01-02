@@ -55,6 +55,7 @@ export class Updater extends EventEmitter {
     this.error = null;
     this.progress = null; // while updating: how far it is (0 to 1), and the megabytes [loaded, all]
     this.updated = null; // after an update without Setup: { from: the version before, url: what is new }
+    this.tried = 0; // when the last update was tried
     this.timers = [];
     this.beta = cfg.updateChannel === 'beta';
     this.saved = new SavedFile(path.join(cfg.dataDir, 'update-settings.json'), {
@@ -99,6 +100,7 @@ export class Updater extends EventEmitter {
       beta: this.beta,
       ...this.progress,
       updated: this.updated,
+      tried: this.tried,
     };
   }
 
@@ -122,7 +124,8 @@ export class Updater extends EventEmitter {
       this.release = { version, url: r.html_url, assets };
       if (newer(version, this.current)) {
         if (was !== version) log.info(`CockpitCast ${version} is available (this is ${this.current}): ${r.html_url}`);
-        if (this.state === 'idle') this.set('available'); // (an error stays until someone tries again)
+        if (this.state === 'idle') this.set('available');
+        else this.emit('change', this.info()); // (an error stays until someone tries again)
       } else if (this.state === 'available' || this.state === 'error') this.set('idle');
     } catch (e) {
       log.warn(`update check failed: ${e.message}`);
@@ -140,8 +143,9 @@ export class Updater extends EventEmitter {
     const root = this.installDir;
     const askFirst = async () => {
       const why = await whyNot();
-      if (why) throw new Error(why);
+      if (why) throw Object.assign(new Error(why), { refused: true });
     };
+    this.tried = Date.now();
     this.set('downloading');
     try {
       await askFirst();
@@ -183,7 +187,7 @@ export class Updater extends EventEmitter {
       return { setup: file };
     } catch (e) {
       await remove(newFolder(root)); // or the next start takes it for a swap that did not work
-      this.set('error', e.message);
+      this.set(e.refused ? 'available' : 'error', e.message);
       throw e;
     }
   }
@@ -206,6 +210,7 @@ export class Updater extends EventEmitter {
         this.swapFailed = true;
         log.warn('the last update could not replace the folder; the next one uses Setup');
         await this.check(); // so that "Try again" knows what to load
+        this.tried = Date.now();
         this.set('error', 'A file of CockpitCast was in use, so the version before runs again. Try again: CockpitCast then uses its installer.');
       }
       await remove(newFolder(root));
@@ -213,9 +218,13 @@ export class Updater extends EventEmitter {
     if (!fs.existsSync(oldFolder(root))) return;
     const from = versionIn(oldFolder(root));
     log.info(`updated to ${this.current}${from ? ` from ${from}` : ''}`);
-    // Missing only when the swap broke off halfway (the power went) and Setup installed CockpitCast again.
+    // Missing only when the swap broke off halfway (the power went) and Setup installed CockpitCast again. (Used from
+    // the next start on: this one has read its settings.)
     const config = path.join('host', 'config.json');
-    if (!fs.existsSync(path.join(root, config))) await fs.promises.copyFile(path.join(oldFolder(root), config), path.join(root, config)).catch(() => {});
+    if (!fs.existsSync(path.join(root, config))) {
+      await fs.promises.copyFile(path.join(oldFolder(root), config), path.join(root, config))
+        .then(() => log.warn('host/config.json is back from the version before: start CockpitCast again to use it'), () => {});
+    }
     try {
       await finish?.();
     } catch (e) {

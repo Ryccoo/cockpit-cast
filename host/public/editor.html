@@ -66,7 +66,7 @@
   #upRoute .plane { fill: var(--text); offset-path: path("M44 109H84C152 109 164 58 238 58H282C356 58 368 109 436 109H476"); offset-distance: calc(var(--p) * 100%); offset-anchor: 0 0; transition: offset-distance .5s linear; }
   #upRoute .glass { fill: #5b87a8; } #upRoute .line { fill: none; stroke: var(--text); stroke-width: 1.600; } #upRoute .prop { stroke: var(--muted); stroke-width: 1.400; }
   #upCard .ends { display: flex; justify-content: space-between; font-size: 12px; } #upCard #upFrom { color: var(--muted); font-weight: 500; }
-  #upCard p { margin: 12px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; } #upCard .row { justify-content: flex-end; margin-top: 14px; } #upCard.busy .row { display: none; } #upCard a { color: var(--accent); margin-right: auto; }
+  #upCard p { margin: 12px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; } #upCard .row { justify-content: flex-end; margin-top: 14px; } #upCard.busy:not(.ask) .row { display: none; } #upCard a { color: var(--accent); margin-right: auto; }
   @media (prefers-reduced-motion: reduce) { #upRoute .flown, #upRoute .plane { transition: none; } }
   #dzAsk { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; } #dzAsk::backdrop { background: #000000a0; } #dzAsk p { margin: 0 0 14px; }
   .complaint { grid-column: 2; color: #ffb4ae; font-size: 12px; } .dzpos { display: grid; grid-template-columns: 1fr 80px auto; gap: 5px 6px; align-items: center; } .dzpos small { color: var(--muted); } .dzpos .complaint { grid-column: 1 / -1; }
@@ -3020,7 +3020,8 @@ window.addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
-window.addEventListener('beforeunload', (e) => { if (dirty || kept.size || screensDirty || Designer.dirty) { e.preventDefault(); e.returnValue = ''; } });
+const unsaved = () => !!(dirty || kept.size || screensDirty || Designer.dirty);
+window.addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
 let saved = 'demo';
 try { saved = localStorage.getItem('clEditorData') || 'demo'; } catch {}

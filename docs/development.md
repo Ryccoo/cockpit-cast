@@ -151,10 +151,11 @@ be built with a higher version (host/package.json, client/pubspec.yaml and clien
 An update uses `CockpitCast-Host-windows.zip` when it can (`host/src/updateFolder.mjs`): the new version is unpacked into
 `CockpitCast.update-new` next to the installed folder, and its `cockpitcast.exe --swap` renames the two folders. After the
 start, the host gives the sims the new hook and removes `CockpitCast.update-old`. Else it uses Setup: when the release has no
-zip, when there are other things in the folder, or when the last swap did not work. To test a change of this, try also: a
-program that has the installed folder as its working folder (the first rename fails), an open file in the new folder (the
-second one fails), and `cockpitcast.exe` started again and again meanwhile. The old version or the new one must be complete
-and run each time. Then uninstall: nothing may be left. A host that is not isolated updates only while no sim runs.
+zip, when there are other things in the folder, or when the last swap did not work (until CockpitCast is started again).
+To test a change of this, try also: a program that has the installed folder as its working folder (the first rename
+fails), an open file in the new folder (the second one fails), and `cockpitcast.exe` started again and again meanwhile.
+The old version or the new one must be complete and run each time. Then uninstall: nothing may be left. A host that is
+not isolated updates only while no sim runs.
 
 While setup (or `--swap`) replaces the files it holds the mutex `Local\CockpitCastSetup`, and `cockpitcast.exe` ends at once
 when that exists; setup starts it when the files are in place. To test a change of setup: install an older build, start the update as
