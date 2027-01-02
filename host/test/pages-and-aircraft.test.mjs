@@ -145,6 +145,17 @@ test('the second tap of a double tap presses nothing on the new page', async (t)
   h.later(); a.say({ type: 'press', event: 'H:X' });
   assert.deepEqual(h.pressed, ['H:Y', 'H:X']);
 });
+test('a layout from the tray menu: on that screen only, and a tap at that moment presses nothing there', async (t) => {
+  const h = await make(t), a = h.device({ screen: '1' });
+  assert.equal(h.s.showLayout('1', 'two'), null);
+  assert.deepEqual(h.shown(), ['two', 'home']);
+  a.say({ type: 'press', event: 'H:X' });
+  assert.deepEqual(h.pressed, []);
+  assert.equal(h.s.showLayout('1', ''), null);
+  assert.deepEqual(h.shown(), ['home', 'home']);
+  for (const no of [['9', 'two'], ['1', 'deleted']]) assert.ok(h.s.showLayout(...no));
+  assert.deepEqual(h.shown(), ['home', 'home']);
+});
 test('the button of the page that is there already: nothing changes, and the next press counts', async (t) => {
   const h = await make(t), a = h.device({ screen: '1' });
   for (const to of ['home', '']) { a.turn(to); a.say({ type: 'press', event: 'H:X' }); }
