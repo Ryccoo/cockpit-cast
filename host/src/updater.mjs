@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SavedFile } from './files.mjs';
 import { makeLog } from './log.mjs';
-import { ZIP, makeNewFolder, newFolder, oldFolder, whyNotSwap } from './updateFolder.mjs';
+import { MARK, ZIP, makeNewFolder, newFolder, oldFolder, whyNotSwap } from './updateFolder.mjs';
 
 const log = makeLog('update');
 const FIRST_CHECK_MS = 60_000;
@@ -36,6 +36,9 @@ const CHECK_EVERY_MS = 12 * 3600_000;
 const ASSET = 'CockpitCast-Host-Setup.exe';
 const VERSION_RE = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;
 const SUMS = 'SHA256SUMS.txt';
+// Never fails: a folder that is still in use goes at the next start.
+const remove = (dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
+  .catch((e) => log.warn(`could not remove ${dir}: ${e.message}`));
 
 export class Updater extends EventEmitter {
   constructor({ cfg, version }) {
@@ -128,13 +131,20 @@ export class Updater extends EventEmitter {
 
   /// Download the new version and check it. Returns { swap: the new cockpitcast.exe }, whose folder is ready to take
   /// the place of the installed one, or { setup: the installer }. canSwap: the tray launcher is there to start it.
-  async download({ swap: canSwap = false } = {}) {
+  /// whyNot: tells why no update can be installed now, or null. Asked again at the end: loading takes its time.
+  async download({ swap: canSwap = false, whyNot = async () => null } = {}) {
     if (!this.canInstall) throw new Error('this copy was not installed with the Setup program; download the new version from the website');
     if (!this.release || !newer(this.release.version, this.current)) throw new Error('no newer version');
     const { version, assets } = this.release;
     if (!assets[ASSET] || !assets[SUMS]) throw new Error(`the release has no ${ASSET} or ${SUMS}`);
+    const root = this.installDir;
+    const askFirst = async () => {
+      const why = await whyNot();
+      if (why) throw new Error(why);
+    };
     this.set('downloading');
     try {
+      await askFirst();
       const sums = await (await get(assets[SUMS])).text();
       const load = async (name) => {
         const want = sums.split(/\r?\n/).map((l) => l.trim().split(/\s+\*?/)).find((p) => p[1] === name)?.[0]?.toLowerCase();
@@ -144,8 +154,8 @@ export class Updater extends EventEmitter {
         if (have !== want) throw new Error('the download does not match its checksum');
         return data;
       };
+      let next = null;
       if (canSwap && assets[ZIP]) {
-        const root = this.installDir;
         try {
           const why = this.swapFailed ? 'the last swap did not work' : whyNotSwap(root);
           if (why) throw new Error(why);
@@ -153,20 +163,26 @@ export class Updater extends EventEmitter {
           this.set('unpacking');
           const dir = await makeNewFolder(root, zip, (part) => this.advance(0.8 + 0.2 * part));
           log.info(`${version} is ready in ${dir}`);
-          return { swap: path.join(dir, 'cockpitcast.exe') };
+          next = { swap: path.join(dir, 'cockpitcast.exe') };
         } catch (e) {
           log.warn(`updating with Setup instead of a new folder: ${e.message}`);
           this.set('downloading');
-          fs.rmSync(newFolder(root), { recursive: true, force: true });
+          await remove(newFolder(root));
         }
       }
+      if (next) {
+        await askFirst();
+        return next;
+      }
       const data = await load(ASSET);
+      await askFirst();
       fs.mkdirSync(this.dir, { recursive: true });
       const file = path.join(this.dir, `CockpitCast-Host-${version}-Setup.exe`);
       fs.writeFileSync(file, data);
       log.info(`downloaded ${file} (${(data.length / 1e6).toFixed(1)} MB, checksum OK)`);
       return { setup: file };
     } catch (e) {
+      await remove(newFolder(root)); // or the next start takes it for a swap that did not work
       this.set('error', e.message);
       throw e;
     }
@@ -176,24 +192,37 @@ export class Updater extends EventEmitter {
   async afterStart(finish, wait = 10_000) {
     const root = this.installDir;
     if (!this.canInstall) return;
-    const remove = (dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
-      .catch((e) => log.warn(`could not remove ${dir} (tried again at the next start): ${e.message}`));
+    const versionIn = (dir) => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(dir, 'host', 'package.json'), 'utf8')).version;
+      } catch {
+        return '';
+      }
+    };
     if (fs.existsSync(newFolder(root))) {
-      this.swapFailed = true;
-      log.warn('the last update could not replace the folder; the next one uses Setup');
-      await this.check(); // so that "Try again" knows what to load
-      this.set('error', 'A file of CockpitCast was in use, so the version before runs again. Try again: CockpitCast then uses its installer.');
+      // Complete, and newer than what runs: the swap did not work. Else it is only a rest: CockpitCast was closed while
+      // it unpacked, or Setup installed that version meanwhile.
+      if (fs.existsSync(path.join(newFolder(root), MARK)) && newer(versionIn(newFolder(root)), this.current)) {
+        this.swapFailed = true;
+        log.warn('the last update could not replace the folder; the next one uses Setup');
+        await this.check(); // so that "Try again" knows what to load
+        this.set('error', 'A file of CockpitCast was in use, so the version before runs again. Try again: CockpitCast then uses its installer.');
+      }
       await remove(newFolder(root));
     }
     if (!fs.existsSync(oldFolder(root))) return;
-    let from = '';
-    try {
-      from = JSON.parse(fs.readFileSync(path.join(oldFolder(root), 'host', 'package.json'), 'utf8')).version;
-    } catch {}
+    const from = versionIn(oldFolder(root));
     log.info(`updated to ${this.current}${from ? ` from ${from}` : ''}`);
-    this.updated = { from, url: `https://github.com/${this.repo}/releases/tag/v${this.current}` };
+    // Missing only when the swap broke off halfway (the power went) and Setup installed CockpitCast again.
+    const config = path.join('host', 'config.json');
+    if (!fs.existsSync(path.join(root, config))) await fs.promises.copyFile(path.join(oldFolder(root), config), path.join(root, config)).catch(() => {});
+    try {
+      await finish?.();
+    } catch (e) {
+      log.warn(`after the update: ${e.message}`);
+    }
+    this.updated = { from, url: `https://github.com/${this.repo}/releases/tag/v${this.current}` }; // now it is all done
     this.emit('change', this.info());
-    await finish?.();
     await new Promise((r) => this.timers.push(setTimeout(r, wait))); // its last programs are closing
     await remove(oldFolder(root));
   }

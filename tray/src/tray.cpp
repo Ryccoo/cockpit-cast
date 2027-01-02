@@ -13,7 +13,8 @@
 //   host -> tray   "editor <url>", "monitor <url>", "support <url>" (donations; menu item shown when
 //                  given), "status <idle|sim|live> <text, lines split by \n>",
 //                  "update <version>" (a newer version can be installed: menu item and a notification),
-//                  "install <installer path>" (stop the host, run that installer silently, exit)
+//                  "install <installer path>" (stop the host, run that installer silently, exit),
+//                  "swap <cockpitcast.exe of the new version>" (the same without an installer, see Swap)
 //   tray -> host   "quit", "update" (install the newer version)
 
 #define WIN32_LEAN_AND_MEAN
@@ -483,6 +484,13 @@ std::wstring UpdateLog() {
   return p;
 }
 
+// Setup, or the swap of an update, is replacing CockpitCast right now.
+bool Replacing() {
+  HANDLE setup = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\CockpitCastSetup");
+  if (setup) CloseHandle(setup);
+  return setup != nullptr;
+}
+
 bool Start(const std::wstring& exe, std::wstring cmd) {
   STARTUPINFOW si{sizeof(si)};
   PROCESS_INFORMATION pi{};
@@ -493,11 +501,13 @@ bool Start(const std::wstring& exe, std::wstring cmd) {
 }
 
 // Update without Setup, its last step (host/src/updateFolder.mjs): the new version, in <folder>.update-new, is
-// complete, and CockpitCast is closing. We are its cockpitcast.exe, started with --swap <folder>: give the two
-// folders each other's place and start CockpitCast, with its window when that was open. When the swap fails, the
-// version before is still whole: it starts with its window, which tells (Updater.afterStart in host/src/updater.mjs).
-int Swap(const std::wstring& dir, bool window) {
-  if (_wcsicmp(ExeDir().c_str(), (dir + L".update-new").c_str()) != 0) return 1;
+// complete, and CockpitCast is closing. We are its cockpitcast.exe, started with --swap: give the two folders each
+// other's place and start CockpitCast, with its window when that was open. When the swap fails, the version before
+// is still whole: it starts with its window, which tells (Updater.afterStart in host/src/updater.mjs).
+int Swap(bool window) {
+  const std::wstring next = ExeDir(), ending = L".update-new";
+  if (next.size() <= ending.size() || next.compare(next.size() - ending.size(), ending.size(), ending) != 0) return 1;
+  const std::wstring dir = next.substr(0, next.size() - ending.size()), old = dir + L".update-old";
   std::string text;
   auto move = [&](const std::wstring& from, const std::wstring& to, int seconds) {
     DWORD error = 0;
@@ -522,9 +532,14 @@ int Swap(const std::wstring& dir, bool window) {
     if (HWND w = FindWindowW(L"CockpitCastTray", nullptr)) PostMessageW(w, WM_CLOSE, 0, 0);
     Sleep(100);
   }
-  const std::wstring old = dir + L".update-old";
-  bool ok = move(dir, old, 10);
-  if (ok && !move(dir + L".update-new", dir, 10)) {
+  bool ok = true;
+  for (const wchar_t* need : {L"\\host\\src\\index.mjs", L"\\node\\node.exe"}) {
+    if (GetFileAttributesW((next + need).c_str()) != INVALID_FILE_ATTRIBUTES) continue;
+    ok = false;
+    text += Narrow(next + need + L" is missing\r\n");
+  }
+  ok = ok && move(dir, old, 10);
+  if (ok && !move(next, dir, 10)) {
     ok = false;
     move(old, dir, 60);
   }
@@ -545,17 +560,23 @@ int Swap(const std::wstring& dir, bool window) {
 // Update: start the new version, which swaps the folders (above), or run the installer silently. That shows its
 // progress, closes what is still open, and starts CockpitCast again when done (/UPDATE=1; installer/host.iss).
 void RunInstaller() {
-  if (g_single) {  // the installer refuses to run while this mutex exists
-    CloseHandle(g_single);
+  auto letGo = [] {
+    if (g_single) CloseHandle(g_single);
     g_single = nullptr;
-  }
+  };
+  if (!g_swap) letGo();  // the installer refuses to run while this mutex exists
   if (g_app) SaveAppPlacement();  // (closing with us it does not save it)
-  const std::wstring args = g_swap ? L"--swap \"" + ExeDir() + (g_app ? L"\" --window" : L"\"")
+  const std::wstring args = g_swap ? std::wstring(g_app ? L"--swap --window" : L"--swap")
                                    : L"/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=\"" + UpdateLog() + L"\"";
   if (!Start(g_installer, L"\"" + g_installer + L"\" " + args)) {
     std::wstring msg = L"CockpitCast could not start the update:\n" + g_installer;
     MessageBoxW(nullptr, msg.c_str(), L"CockpitCast", MB_ICONERROR);
+  } else if (g_swap) {
+    // Ours goes only when the swap has its own: a CockpitCast started in between would take the new folder for a
+    // rest of a failed update, and remove it.
+    for (int i = 0; i < 1000 && !Replacing(); ++i) Sleep(20);
   }
+  letGo();
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -715,9 +736,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
   if (GetSystemDirectoryW(system, MAX_PATH)) SetCurrentDirectoryW(system);
   int argc = 0;
   if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
-    const std::wstring swap = argc >= 3 && !wcscmp(argv[1], L"--swap") ? argv[2] : L"";
+    const bool swap = argc > 1 && !wcscmp(argv[1], L"--swap");
     LocalFree(argv);
-    if (!swap.empty()) return Swap(swap, argc > 3);
+    if (swap) return Swap(argc > 2);
   }
   const bool background = cmdLine && wcsstr(cmdLine, L"--background");
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -742,8 +763,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     // Setup replaces the files right now: a copy that runs would stop it halfway. An update starts us when it is done.
     // (No message here: while it is open, this file is in use too. Setup shows its own window.)
     // (Checked after making our own mutex, as setup makes its own first: one of the two always sees the other.)
-    if (HANDLE setup = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\CockpitCastSetup")) {
-      CloseHandle(setup);
+    if (Replacing()) {
       CloseHandle(g_single);
       return 0;
     }

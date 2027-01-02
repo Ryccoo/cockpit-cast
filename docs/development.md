@@ -144,7 +144,8 @@ set COCKPITCAST_UPDATE_URL=http://127.0.0.1:8899/latest
 ```
 
 The URL must answer like `GET /repos/<owner>/<repo>/releases/latest` (`tag_name`, `html_url`,
-`assets[].name` and `browser_download_url`), with `SHA256SUMS.txt` among the assets. The installers must
+`assets[].name` and `browser_download_url`), with `SHA256SUMS.txt` among the assets, and with
+`CockpitCast-Host-windows.zip` (and its checksum) to test an update without Setup. The installers and the zip must
 be built with a higher version (host/package.json, client/pubspec.yaml and client/lib/about.dart).
 
 An update uses `CockpitCast-Host-windows.zip` when it can (`host/src/updateFolder.mjs`): the new version is unpacked into

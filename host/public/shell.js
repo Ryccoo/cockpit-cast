@@ -380,6 +380,7 @@ let upClosed = ''; // closed by hand: this card does not come back
 function renderUpdateCard() {
   const c = updateCard(updateInfo()), box = $('upCard');
   const id = c && `${c.kind} ${c.to}`;
+  if (c && id !== upClosed) upClosed = ''; // something new happened: a second failure is shown again
   if (!c || id === upClosed || (c.kind === 'done' && localStorage.getItem('updateSeen') === c.to)) {
     if (box.open) box.close();
     return;

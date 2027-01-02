@@ -21,11 +21,16 @@ test('an update without setup and the uninstaller mean the same app and the same
   const setup = read('installer/host.iss'), update = read('host/src/updateFolder.mjs');
   const id = /^AppId=\{(\{[0-9A-F-]+\})/m.exec(setup)[1];
   assert.ok(update.includes(`\\\\${id}_is1`), id);
-  const ours = [...new Function(`const MARK = ''; return ${/new Set\((\[[^\]]+\])\)/.exec(update)[1]}`)()].filter((n) => n && !n.includes('.') && n !== 'license');
+  const known = new Function(`const MARK = ''; return ${/new Set\((\[[^\]]+\])\)/.exec(update)[1]}`)();
+  const ours = known.filter((n) => n && !n.includes('.') && n !== 'license');
   const removed = [...setup.matchAll(/DelTree\(App \+ '\\(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(removed.sort(), ours.sort());
   // What the build puts into the folder is all known there, or no copy could ever be swapped.
-  const built = [...read('installer/build.ps1').matchAll(/"\$h\\(\w+)"/g)].map((m) => m[1]);
-  assert.ok(built.length >= 5);
-  for (const dir of built) assert.ok(ours.includes(dir), dir);
+  const build = read('installer/build.ps1');
+  const built = [...build.matchAll(/"\$h\\([\w.-]+)/g)].map((m) => m[1]); // its folders, and cockpitcast.exe
+  for (const [, from] of build.matchAll(/Copy-Item (.+) \$h\b/g)) { // files copied under their own name
+    built.push(from.startsWith('$') ? new RegExp(`\\${from} = [^']*'([^']+)'`).exec(build)[1] : from.replace(/^.*\\|"/g, ''));
+  }
+  assert.ok(['cockpitcast.exe', 'README.md', 'THIRD-PARTY-NOTICES.txt', 'bin'].every((n) => built.includes(n)), built.join());
+  for (const name of built) assert.ok(known.includes(name.toLowerCase()), name);
 });

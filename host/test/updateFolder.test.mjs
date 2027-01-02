@@ -39,10 +39,13 @@ const put = (dir, files) => {
 };
 const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
 
+const remove = fs.promises.rm; // (a test below replaces it)
+
 /// An installed CockpitCast in a folder with letters that are not in every code page.
 function installed(t, extra = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-update Jiří 日本 '));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  // (Not rmSync: with such letters, Node before 24.24 crashes in it when a file is in use for a moment.)
+  t.after(() => remove(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const root = path.join(base, 'CockpitCast');
   put(root, { 'cockpitcast.exe': 'old exe', 'unins000.exe': 'uninstaller', 'unins000.dat': 'its list', 'README.md': 'old', 'host/src/index.mjs': 'old host', 'host/config.json': '{"mine":1}', 'hook/dist/zzz/layout.json': 'built here', 'node/node.exe': 'old node', ...extra });
   return root;
@@ -147,7 +150,7 @@ test('Setup does the update when the folder cannot be swapped', async (t) => {
 
 test('a swap that did not work: the next try uses Setup', async (t) => {
   const root = installed(t);
-  put(newFolder(root), { 'cockpitcast.exe': 'left' });
+  put(newFolder(root), { 'cockpitcast.exe': 'left', [MARK]: '', 'host/package.json': '{"version":"9.0.0"}' });
   const { u } = await updater(t, root, both);
   await u.afterStart();
   assert.ok(!fs.existsSync(newFolder(root)));
@@ -158,12 +161,67 @@ test('a swap that did not work: the next try uses Setup', async (t) => {
   assert.ok((await u.download({ swap: true })).setup);
 });
 
+test('the rest of an update that was cut short, or that Setup did meanwhile, is removed and not called a failure', async (t) => {
+  for (const [why, files] of [
+    ['closed while it unpacked', { 'host/package.json': '{"version":"9.0.0"}' }],
+    ['Setup installed this version meanwhile', { [MARK]: '', 'host/package.json': '{"version":"1.0.0"}' }],
+    ['no version in it', { [MARK]: '' }],
+  ]) {
+    const root = installed(t);
+    put(newFolder(root), files);
+    const { u } = await updater(t, root, both);
+    await u.afterStart();
+    assert.equal(u.state, 'available', why);
+    assert.ok(!fs.existsSync(newFolder(root)), why);
+    assert.ok((await u.download({ swap: true })).swap, why);
+  }
+});
+
+test('Setup does the update too when the new folder cannot be made or removed', async (t) => {
+  const root = installed(t);
+  const { u } = await updater(t, root, both);
+  t.after(() => { fs.promises.rm = remove; });
+  fs.promises.rm = async () => { throw Object.assign(new Error('EBUSY: in use'), { code: 'EBUSY' }); };
+  assert.ok((await u.download({ swap: true })).setup);
+});
+
+test('no update while the sim runs, also when it was started during the download', async (t) => {
+  const root = installed(t);
+  const { u, asked } = await updater(t, root, both);
+  const why = 'MSFS runs';
+  await assert.rejects(u.download({ swap: true, whyNot: async () => why }), /MSFS runs/);
+  assert.ok(!asked.includes(ZIP), 'nothing was loaded');
+  for (const swap of [true, false]) {
+    let times = 0;
+    await assert.rejects(u.download({ swap, whyNot: async () => (++times > 1 ? why : null) }), /MSFS runs/);
+    assert.deepEqual([u.state, u.error], ['error', why]);
+    assert.ok(!fs.existsSync(newFolder(root)), 'or the next start takes it for a failed swap');
+  }
+  assert.ok((await u.download({ swap: true })).swap, 'and later it works');
+});
+
 test('a wrong checksum stops the update, whatever the file', async (t) => {
   const root = installed(t);
   const { u } = await updater(t, root, both, { sums: { [ZIP]: '0'.repeat(64), [SETUP]: '0'.repeat(64) } });
   await assert.rejects(u.download({ swap: true }), /checksum/);
   assert.equal(u.state, 'error');
   assert.ok(!fs.existsSync(newFolder(root)));
+});
+
+test('the page is told "updated" only when the rest is done, and a lost host/config.json comes back', async (t) => {
+  const root = installed(t);
+  put(oldFolder(root), { 'host/package.json': '{"version":"0.9.0"}', 'host/config.json': '{"port":8801}' });
+  const { u } = await updater(t, root, both);
+  await u.afterStart(async () => {
+    assert.equal(u.info().updated, null);
+    throw new Error('the hook could not be built');
+  }, 0);
+  assert.equal(u.info().updated.from, '0.9.0');
+  assert.equal(read(root, 'host/config.json'), '{"mine":1}', 'its own one stays');
+  await remove(path.join(root, 'host/config.json'));
+  put(oldFolder(root), { 'host/config.json': '{"port":8801}' });
+  await u.afterStart(null, 0);
+  assert.equal(read(root, 'host/config.json'), '{"port":8801}');
 });
 
 test('the first start after a swap finishes the update once', async (t) => {

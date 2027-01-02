@@ -396,7 +396,7 @@ stdout, one UTF-8 line per message. When the host exits, stdin closes and the tr
   `status <idle|sim|live> <tooltip>` (lines separated by a literal `\n`; at most 127 characters; sent when
   it changes, checked every 2 s), `update <version>` (a newer version can be installed: menu item and a
   notification), `swap <new cockpitcast.exe>` (launcher mode: stop the host, start that program with
-  `--swap <installed folder>`, exit; it swaps the two folders and starts CockpitCast again, see
+  `--swap`, exit; it swaps the two folders and starts CockpitCast again, see
   `host/src/updateFolder.mjs`) and `install <installer path>` (the same with the installer and
   `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1 /LOG=...`).
 - Tray to host: `quit` (menu *Quit CockpitCast host*; the host shuts down) and `update` (menu

@@ -700,7 +700,7 @@ keys. For example:
 | `tray/` | `cockpitcast-tray.exe` (C++): the tray icon. `npm start` starts it; installed copies start the host from it (launcher, no console window) |
 | `site/` | The landing page (cockpitcast.ludvigh.dev), published by `.github/workflows/pages.yml` |
 | `.github/workflows/` | `tests.yml` (tests on every push and pull request), `release.yml` (runs the tests, then builds installers and clients on a version tag), `pages.yml` (website), `cla.yml` with `cla.mjs` (CLA check) |
-| `installer/` | Inno Setup scripts and `build.ps1`: builds the host and client installers and the portable client zip |
+| `installer/` | Inno Setup scripts and `build.ps1`: builds the host and client installers, the host zip (for updates) and the portable client zip |
 | `hook/` | Community hook source; build and install scripts |
 | `host/` | Host (Node.js): `src/` modules, `public/` the CockpitCast window, `test/` automatic tests, `tools/` test tools, `defaults/` layouts and aircraft profiles |
 | `client/` | Client app (Flutter) |

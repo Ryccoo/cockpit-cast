@@ -385,12 +385,11 @@ async function installUpdate() {
   installing = true;
   try {
     // The displays would stop in the middle of a flight, and the sim loads a new hook only when it starts.
-    const sim = cfg.isolated ? null : await hookSetup.runningSim();
-    if (sim) {
-      installing = false;
-      return updater.set('error', `${sim} is running. Close it, then try again.`);
-    }
-    const next = await updater.download({ swap: !!tray.parent });
+    const whyNot = async () => {
+      const sim = cfg.isolated ? null : await hookSetup.runningSim();
+      return sim && `${sim} is running. Close it, then try again.`;
+    };
+    const next = await updater.download({ swap: !!tray.parent, whyNot });
     clients.broadcast({ type: 'update' });
     updater.installing();
     setTimeout(() => {
