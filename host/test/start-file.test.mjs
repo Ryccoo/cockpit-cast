@@ -74,7 +74,7 @@ test('a whole day of screens: what is opened, closed and left alone', windows, (
     function Look($name, $now) { $t.did = @(); $t.asked = 0; Step-Screens $s $now; "$($name): $(($t.did | Sort-Object) -join ' ')$(if ($t.asked) { ' asked' })$(if ($s.Waiting) { ' waiting' })$(if (-not $s.Running) { ' stopped' })" }
     $t = @{ sim = $false; again = $null; broken = ''; did = @(); asked = 0 }
     $a = Monitor 'a' 0; $b = Monitor 'b' 1920
-    $s = @{ Off = @(); Running = $true; Open = @{}; Browsers = @{}; Closed = @(); Waiting = $false; Base = $null; Errors = @{} }
+    $s = @{ Off = @(); Running = $true; Open = @{}; Browsers = @{}; Closed = @(); Later = @{}; Waiting = $false; Base = $null; Errors = @{} }
     Look 'sim PC off' @($a, $b)
     $t.sim = $true
     Look 'sim PC on' @($a, $b)
@@ -97,14 +97,23 @@ test('a whole day of screens: what is opened, closed and left alone', windows, (
     Look 'b updated itself' @($a, $b)
     "b watched: $([object]::ReferenceEquals($t.again, $s.Browsers['b']))"; $t.again = $null
     Ends 'b' 5 3
-    Look 'b cannot run' @($a, $b)
+    Look 'b cannot start' @($a, $b)
+    "error: $($s.Errors['open'])"
+    Look 'b waits' @($a, $b)
+    $s.Later['b'] = Get-Date
+    Look 'b again' @($a, $b)
+    "errors: $($s.Errors.Count)"
+    Ends 'b' 0 3
+    Look 'b closed at once' @($a, $b)
     $s.Running = $true; $s.Closed = @(); $t.broken = 'a'
     Look 'a fails' @($a, $b)
     "error: $($s.Errors['open'])"`);
   assert.deepEqual(lines, [
     'sim PC off:  asked waiting', 'sim PC on: +a +b asked', 'nothing new: ', 'b off: -b', 'b on, sim PC off:  asked waiting', 'sim PC on again: +b asked',
     'both off: +other -a -b asked', 'only one nobody wants: -other', 'both on: +a +b asked', 'a closed: ', 'a stays closed: ', 'b crashed: +b asked',
-    'b updated itself: ', 'b watched: True', 'b cannot run:  stopped', 'a fails: +b asked', 'error: no browser',
+    'b updated itself: ', 'b watched: True', 'b cannot start: ',
+    'error: The browser stopped right after it started (code 5). The next try is 30 seconds later.', 'b waits: ', 'b again: +b asked', 'errors: 0',
+    'b closed at once:  stopped', 'a fails: +b asked', 'error: no browser',
   ]);
 });
 

@@ -246,8 +246,9 @@ export class ClientServer {
     if (url.pathname === '/start-screens.cmd') {
       const host = String(req.headers.host).replace(/:\d+$/, '');
       const reachable = ownName(host) && !/^(localhost|127\.0\.0\.1)$|\.localhost$|[^a-z0-9._-]/i.test(host);
-      const body = startFile(reachable ? `http://${host}:${this.port}` : webBase(this.port));
-      if (!body) return void res.writeHead(500, { 'content-type': 'text/plain' }).end('This PC has no address on the network that another PC could use.');
+      let body, why = 'This PC has no address on the network that another PC could use.';
+      try { body = startFile(reachable ? `http://${host}:${this.port}` : webBase(this.port)); } catch (e) { why = `CockpitCast cannot read its start file: ${e.message}`; } // (a virus scanner may take it away)
+      if (!body) return void res.writeHead(500, { 'content-type': 'text/plain' }).end(why);
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="CockpitCast screens.cmd"', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
       res.end(body);
       return;

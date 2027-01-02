@@ -552,7 +552,8 @@ switched on. Nothing is installed: a small start file uses the browser that is t
 
 **Windows:**
 
-1. On that PC, open the address from **Devices** in the browser, for example `http://192.168.1.54:8800/view`.
+1. On that PC, open the address from **Devices** in the browser, for example `http://192.168.1.54:8800/view`. If a screen shows already, right-click it and choose
+   *Choose another screen*.
 2. Choose **Start with this PC…** and **Download the file**. Chrome blocks files from a plain `http` address at first:
    choose **Keep**.
 3. Open the file `CockpitCast screens.cmd`. Windows asks because the file has no signature: choose **Run**. If it says
@@ -562,14 +563,15 @@ switched on. Nothing is installed: a small start file uses the browser that is t
 5. Each monitor asks once which screen it shows. CockpitCast remembers it for each monitor.
 
 - The sim PC may be off or start later: the screens open when CockpitCast runs there, and come back after a restart of it.
-- The monitors stay on while screens are open. A monitor that is switched off or unplugged gets its screen back when it returns.
+- The PC and its monitors stay on as long as this runs, also while it waits for the sim PC. A monitor that is switched off or unplugged gets its screen back when it returns.
 - To close one screen, press **Alt+F4**, or right-click it (two fingers on a touchscreen) and choose *Close this screen*.
   Open the file again to change something; close its window to close all screens.
 - To remove it: untick **Start when I sign in to Windows**, close the window and delete the folder
   `%LOCALAPPDATA%\CockpitCast screens`.
 - Let Windows sign in by itself if the PC has no keyboard. Buttons and knobs need **Allow control** in **Devices**, once for
   each monitor.
-- Another sim PC, or a new name for it: download the file again.
+- Give the sim PC a fixed address in your router. If its address changes, close the screens and show them again: each monitor
+  then asks once more for its screen, and needs **Allow control** again. For another sim PC, download the file again.
 
 **Linux:** there is no start file, but the browser can do most of it. Add this command to the programs that start with your
 desktop, once for each monitor, with another folder and another screen each time. `--window-position` is the monitor's top

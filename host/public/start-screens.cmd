@@ -35,12 +35,15 @@ function Step-Screens($s, $now) {
     $next = Find-Browser $id # (a browser that was updated starts itself again)
     if ($next) { $s.Browsers[$id] = $next; continue }
     $s.Open.Remove($id); $s.Browsers.Remove($id)
-    # People closed it, or it cannot run here. One that crashed later gets a new window.
-    if ($p.ExitCode -eq 0 -or ($p.ExitTime - $p.StartTime).TotalSeconds -lt 30) { $s.Closed += $id; $closed = $true }
+    if ($p.ExitCode -eq 0) { $s.Closed += $id; $closed = $true } # people closed it; one that crashed gets a new window
+    elseif (($p.ExitTime - $p.StartTime).TotalSeconds -lt 30) { # (the graphics driver may not be ready at sign-in)
+      $s.Later[$id] = (Get-Date).AddSeconds(30)
+      $s.Errors['open'] = "The browser stopped right after it started (code $($p.ExitCode)). The next try is 30 seconds later."
+    }
   }
   $ids = @($now | ForEach-Object { $_.Id })
   $s.Closed = @($s.Closed | Where-Object { $ids -contains $_ })
-  $change = Get-Change $now $s.Off $s.Open $s.Closed
+  $change = Get-Change $now $s.Off $s.Open ($s.Closed + @($s.Later.Keys | Where-Object { $s.Later[$_] -gt (Get-Date) }))
   foreach ($id in $change.Close) { Close-Screen $id }
   $s.Waiting = $change.Open.Count -gt 0
   if ($s.Waiting) {
@@ -49,7 +52,7 @@ function Step-Screens($s, $now) {
     if (-not $s.Base) { return }
     $s.Errors.Remove('open')
     foreach ($m in $change.Open) { try { Open-Screen $m } catch { $s.Errors['open'] = $_.Exception.Message } }
-    $s.Base = $null
+    $s.Base = $null; $s.Last = $null
     $s.Waiting = $false
   } elseif ($closed -and -not $s.Open.Count) { $s.Running = $false } # people closed the last one (a monitor that is off comes back)
 }
@@ -136,8 +139,8 @@ public static class Cc {
 
   $s = @{
     Off = @(if (Test-Path -LiteralPath $offFile) { Get-Content -LiteralPath $offFile })
-    Running = $env:CC_DO -eq 'start'; Monitors = @(); Seen = ''; Shown = ''
-    Open = @{}; Browsers = @{}; Closed = @()            # id -> where its window was put; id -> its process; ids people closed
+    Running = $browser -and $env:CC_DO -eq 'start'; Monitors = @(); Seen = ''; Shown = ''
+    Open = @{}; Browsers = @{}; Closed = @(); Later = @{} # id -> where its window was put; id -> its process; ids people closed; id -> not before
     Waiting = $false; Base = $null; Asked = $null; Last = $null # for the sim PC: its address, once it answered
     Errors = @{}
   }
@@ -156,7 +159,7 @@ public static class Cc {
   function Set-SignIn {
     $s.Errors.Remove('sign-in')
     try {
-      if ($env:CC_FILE -ne $copy) { [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText($env:CC_FILE)) }
+      [IO.File]::WriteAllText($copy, $t) # ($t: this file, from the line that started this)
       if ($signIn.Checked) { [IO.File]::WriteAllText($startup, "@`"%LOCALAPPDATA%\CockpitCast screens\CockpitCast screens.cmd`" start`r`n") }
       elseif (Test-Path -LiteralPath $startup) { Remove-Item -LiteralPath $startup }
     } catch { $s.Errors['sign-in'] = $_.Exception.Message }
@@ -170,7 +173,7 @@ public static class Cc {
       $box.add_CheckedChanged({ param($from)
         $id = $from.Tag
         $s.Off = @($s.Off | Where-Object { $_ -ne $id }) + @(if (-not $from.Checked) { $id })
-        $s.Closed = @($s.Closed | Where-Object { $_ -ne $id })
+        $s.Closed = @($s.Closed | Where-Object { $_ -ne $id }); $s.Later.Remove($id); $s.Errors.Remove('open')
         Set-Content -LiteralPath $offFile -Value $s.Off
       })
       $list.Controls.Add($box)
@@ -183,7 +186,7 @@ public static class Cc {
     $null = $p.CloseMainWindow()
     if (-not $p.WaitForExit(3000)) { $p.Kill(); $null = $p.WaitForExit(3000) } # (else the next one would be a second window of it)
   }
-  function Get-Folder($id) { Join-Path $folder ($id -replace '[^A-Za-z0-9]+', '-') }
+  function Get-Folder($id) { Join-Path $folder "$([IO.Path]::GetFileNameWithoutExtension($browser))-$($id -replace '[^A-Za-z0-9]+', '-')" }
   function Find-Browser($id) { # the one that runs with the folder of this monitor
     $own = [Management.Automation.WildcardPattern]::Escape((Get-Folder $id))
     $found = Get-CimInstance Win32_Process -Filter "Name='$(Split-Path $browser -Leaf)'" | Where-Object { $_.CommandLine -like "*$own`"*" -and $_.CommandLine -notlike '*--type=*' } | Select-Object -First 1
@@ -205,7 +208,7 @@ public static class Cc {
     $s.Last = $ok; $s.Asked = $null
   }
   function Set-Running($on) {
-    $s.Running = $on; $s.Base = $null; $s.Asked = $null; $s.Last = $null; $s.Closed = @(); $s.Errors.Remove('open')
+    $s.Running = $on; $s.Base = $null; $s.Asked = $null; $s.Last = $null; $s.Closed = @(); $s.Later = @{}; $s.Errors.Remove('open')
     foreach ($id in @($s.Open.Keys)) { Close-Screen $id }
   }
   function Step {
@@ -231,7 +234,8 @@ public static class Cc {
       elseif (-not $browser) { 'This needs Google Chrome or Microsoft Edge. Neither was found on this PC.' }
       elseif (-not $s.Running) { 'Each monitor asks once which screen it shows.' }
       elseif ($s.Waiting) { "Waiting for the sim PC ($($addresses[0])). The screens open when CockpitCast runs there." }
-      elseif (-not $s.Open.Count) { 'None of the ticked monitors is on. Its screen opens when it is.' }
+      elseif ($s.Closed.Count) { 'A closed screen comes back when you untick its monitor and tick it again.' }
+      elseif (-not $s.Open.Count) { 'No screen is open. One opens when its monitor is on and ticked.' }
       else { 'The screens are open. To close one, press Alt+F4 on it, or choose Close this screen in its menu. Close this window to close all of them.' }
   }
   function Step-Safely { try { Step } catch { $s.Errors['step'] = $_.Exception.Message }; Show-Status }
@@ -241,7 +245,7 @@ public static class Cc {
   $timer = New-Object Windows.Forms.Timer -Property @{ Interval = 1000 }
   $timer.add_Tick({ Step-Safely })
   $form.add_Shown({ Step-Safely; Step-Safely; $timer.Start() })
-  $form.add_FormClosing({ $timer.Stop(); Set-Running $false })
+  $form.add_FormClosed({ $timer.Stop(); Set-Running $false })
   [Windows.Forms.Application]::Run($form)
   $only.ReleaseMutex()
 } catch {
