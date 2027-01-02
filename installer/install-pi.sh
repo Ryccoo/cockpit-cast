@@ -119,7 +119,7 @@ EOF
   esac
   if systemctl is-active --quiet display-manager 2>/dev/null; then
     fail "a desktop is running. This build draws straight to the screen and needs it free: use Raspberry Pi
-       OS Lite, or the desktop build (CockpitCast-Client-linux-arm64.tar.gz) instead."
+       OS Lite, or open the screen's address in this Pi's web browser instead."
   fi
 
   # Typed on the Pi's own keyboard: that login is on tty1, so turning tty1's login off now would end this

@@ -145,7 +145,7 @@
       <p><b>A slow Raspberry Pi, or the older app on a slow PC?</b> <span class="ui">Steam gauge smoothness</span> in the app's Settings (under <span class="ui">Other</span>) sets how often moving gauges redraw: <i>Smooth</i> (60 a second), <i>Balanced</i> (30) or <i>Low power</i> (15).</p>
       <details>
         <summary>The older display app for Windows and Linux PCs</summary>
-        <p id="older-app">The web browser replaces this app: it shows the same screens, with real video instead of single pictures. The app still works, but it gets no new functions, and a later version of CockpitCast comes without it. Until 0.6.0 is released, it is the way for a Windows PC to open its screens by itself without a beta version.</p>
+        <p id="older-app">The web browser replaces this app: it shows the same screens, with real video instead of single pictures. It still works, but it gets no new functions, and it ends with version 0.6.0. Until 0.6.0 is released, it is the way for a Windows PC to open its screens by itself without a beta version.</p>
         <ol>
           <li>Install it: <code>CockpitCast-Client-Setup.exe</code> on Windows, or unpack the Linux download. The links are under the table on the <a href="./#download">download page</a>.</li>
           <li>Start it. On its <span class="ui">Settings</span> page:
@@ -207,7 +207,7 @@
         <li><b>HSI and CDI with the GPS:</b> insert <i>HSI</i> or <i>CDI (GPS)</i>, or click a VOR gauge and change its <span class="ui">Source</span>: NAV 1, NAV 2, GPS, or <i>As in the cockpit</i>. The GPS shows the course and the needle of your flight plan or Direct-To, also while the cockpit shows a VOR. <i>As in the cockpit</i> follows the CDI key of the aircraft. In an aircraft without a GPS that the sim knows about, it shows NAV, and <i>GPS</i> shows the flight plan of the sim itself.</li>
         <li><b>Red flag:</b> the radio has no signal, or the GPS has no route.</li>
         <li><b>Turboprops and jets:</b> dials for torque (in % or ft-lb), propeller RPM (in % or RPM), Ng, ITT, N1 and N2, for engines 1 to 4. Change the range and the colour arcs to those of your aircraft, or give <a href="#gauge-aircraft">each aircraft its own</a>.</li>
-        <li><b>Update the display app too:</b> an older one shows NAV 1 where the layout says GPS, and no HSI. A browser screen needs no update.</li>
+        <li><b>Update the older display app too</b> (to <a href="https://github.com/Ryccoo/cockpit-cast/releases/tag/v0.6.0-beta.11">0.6.0-beta.11</a>, the last beta that has it): before that it shows NAV 1 where the layout says GPS, and no HSI. A browser screen needs no update.</li>
       </ul>
       <figure><img src="images/gauges-gps-turboprop.png" alt="Two HSIs and two CDIs, each on the GPS and on NAV 1, and dials for torque, propeller RPM in %, Ng and ITT" width="1600" height="800" loading="lazy"><figcaption>Top: an HSI on the GPS and one on the ILS, then a CDI on the GPS and a VOR gauge on the ILS. Bottom: dials of a turboprop.</figcaption></figure>
       <h3 id="drum-altimeter">Altimeter with a drum <span class="badge">Beta</span></h3>
@@ -215,7 +215,7 @@
         <li><b>For jets:</b> insert <i>Altimeter (drum)</i>, or click an altimeter and change its <span class="ui">Look</span> to <i>Drum and one needle</i>.</li>
         <li><b>How to read it:</b> the drum shows the altitude in feet. The needle turns once every 1,000 feet. Stripes stand for no ten thousands. NEG stands for an altitude below sea level: there, read the drum and not the needle.</li>
         <li><b>Pressure:</b> the two small windows show the setting of the aircraft's altimeter in millibars and in inches of mercury.</li>
-        <li><b>Update the display app too:</b> an older one shows the altimeter with three needles. A browser screen needs no update.</li>
+        <li><b>Update the older display app too</b> (to <a href="https://github.com/Ryccoo/cockpit-cast/releases/tag/v0.6.0-beta.11">0.6.0-beta.11</a>, the last beta that has it): before that it shows the altimeter with three needles. A browser screen needs no update.</li>
       </ul>
       <figure class="side"><img src="images/altimeter-drum.gif" alt="The altimeter with a drum climbs through 10,000 feet: the reels turn on, and the stripes make place for a 1" width="418" height="418" loading="lazy"><figcaption>A climb through 10,000 feet.</figcaption></figure>
       <h3 id="gauge-aircraft">Colour arcs and range for each aircraft <span class="badge">Beta</span></h3>
@@ -317,7 +317,7 @@
 
     <section id="cockpitcast-updates">
       <h2>CockpitCast updates</h2>
-      <p>CockpitCast checks for new versions by itself. When one is out, the status bar says so; <span class="ui">Settings</span> > <span class="ui">Install and restart</span> updates the sim PC. Screens in a web browser load it by themselves <span class="badge">Beta</span> (one that you put in full screen with its menu: load the page again), and a Windows PC with the older display app updates too. <span class="ui">Beta versions</span> in Settings also offers test versions before a release. They have the parts of these guides marked <span class="badge">Beta</span>. When the normal release is out, a beta offers it like any other update. The older display app has its own switch: <span class="ui">Get beta versions</span> in its Settings.</p>
+      <p>CockpitCast checks for new versions by itself. When one is out, the status bar says so; <span class="ui">Settings</span> > <span class="ui">Install and restart</span> updates the sim PC. Screens in a web browser load it by themselves <span class="badge">Beta</span> (one that you put in full screen with its menu: load the page again). <span class="ui">Beta versions</span> in Settings also offers test versions before a release. They have the parts of these guides marked <span class="badge">Beta</span>. When the normal release is out, a beta offers it like any other update. The older display app for PCs is not in newer betas: <a href="https://github.com/Ryccoo/cockpit-cast/releases/tag/v0.6.0-beta.11">0.6.0-beta.11</a> is the last one that has it.</p>
     </section>
 
     <section id="help">
