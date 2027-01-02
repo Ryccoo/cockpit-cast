@@ -173,7 +173,8 @@ Installed copies update themselves; there is no need to download a new installer
   monitor also show a banner. One click downloads the new installer, checks it against the release's
   checksums, installs it silently and starts CockpitCast again. Your layouts, screens and learned
   displays are kept.
-- **Screens in a web browser** need no update: they always show the version of the sim PC.
+- **Screens in a web browser** load the new version by themselves. One that you put in full screen with its menu does not,
+  because loading would end the full screen: load that page again.
 - **Display PCs with the older display app** (installed with the Setup program on Windows) update with the sim PC: the same
   click tells them to update too. They also update when the app starts (*Settings > Updates >
   Update automatically*, on by default), and *Update now* is there for a manual update. Linux, macOS

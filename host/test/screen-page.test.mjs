@@ -75,7 +75,7 @@ function open(more = {}) {
   };
   /// The layout is shown on this screen.
   w.show = (gauges) => { w.say({ type: 'layouts', layouts: [{ id: 'l', name: 'L', width: 800, height: 600, gauges }] }); w.say({ type: 'screens', screens: [{ id: '1', name: 'One', show: { kind: 'layout', id: 'l' } }], control: { enabled: true, allowed: true } }); };
-  w.connect = () => { const s = w.sockets.at(-1); s.readyState = 1; s.onopen(); w.say({ type: 'welcome', page: 'p' }); };
+  w.connect = (version = '0.6.0') => { const s = w.sockets.at(-1); s.readyState = 1; s.onopen(); w.say({ type: 'welcome', page: 'p', version }); };
   w.canvases = () => w.document.getElementById('stage').children;
   /// How often values were last asked for, a second; 0: not any more; undefined: never.
   w.values = () => { const m = w.sent.filter((x) => /subscribeData$/.test(x.type)).at(-1); return m && (m.maxHz ?? 0); };
@@ -88,6 +88,18 @@ const BEZEL = [{ id: 'p', type: 'panel', ...at, options: {} }, { id: 'l', type: 
 const LAMP = { id: 'c', type: 'component', ...at, options: { component: 'lamp', def: { width: 10, height: 10, areas: [], parts: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000', bind: { fill: { v: '[L:A]', map: [[0, '#000'], [1, '#fff']] } } }] } } };
 const PLATE = { id: 'f', type: 'component', ...at, options: { component: 'plate', def: { width: 10, height: 10, areas: [], parts: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000' }] } } };
 const DIAL = { id: 'd', type: 'dial', ...at, options: { var: 'rpm', max: 100 } };
+
+test('a page from before an update of the sim PC loads itself again, but never ends a full screen that people chose', () => {
+  let loads = 0;
+  const w = open({ location: { search: '?pc&screen=1', host: 'x', hostname: 'x', protocol: 'http:', pathname: '/view', href: 'http://x/view', reload: () => loads++ } });
+  const again = (version) => { w.connect(version); return loads; };
+  assert.equal(again('0.6.0'), 0, 'the version it came with');
+  assert.equal(again('0.6.0'), 0, 'only a restart');
+  w.document.fullscreenElement = {};
+  assert.equal(again('0.6.1'), 0, 'full screen');
+  w.document.fullscreenElement = null;
+  assert.equal(again('0.6.1'), 1);
+});
 
 test('a screen that waits tells how to open its menu', () => {
   const w = open(), line = () => w.byId.get('msg').lastChild.textContent;

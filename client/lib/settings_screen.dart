@@ -304,7 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Start CockpitCast when I sign in'),
                     value: s.launchAtLogin,
-                    onChanged: _changingSignIn ? null : _setSignIn,
+                    onChanged: _changingSignIn ? null : (on) => unfinished = _setSignIn(on),
                   ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

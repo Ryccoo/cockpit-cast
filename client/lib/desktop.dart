@@ -157,7 +157,7 @@ Future<void> stopExtraWindows() async {
 ///
 /// Not windowManager.destroy(): letting the Flutter engine tear the window down crashes it on Windows
 /// (Flutter 3.50: an access violation in flutter::FlutterWindowsView::GetEngine while a window message
-/// is handled, 0xC0000005 then 0xC000041D), every time. Nothing is left to save at that point: settings
+/// is handled, 0xC0000005 then 0xC000041D), every time. Nothing is left to save then but [unfinished]: settings
 /// are saved when the user saves them, and the log is written line by line.
 class ExtraWindowsCloser with WindowListener {
   static final ExtraWindowsCloser instance = ExtraWindowsCloser._();
@@ -172,9 +172,17 @@ class ExtraWindowsCloser with WindowListener {
   @override
   void onWindowClose() async {
     AppLog.info('app', 'closing');
-    await stopExtraWindows();
+    await beforeExit();
     exit(0);
   }
+}
+
+/// A switch that takes effect at once and is still being changed when people close the app.
+Future<void> unfinished = Future.value();
+
+Future<void> beforeExit() async {
+  await stopExtraWindows();
+  await unfinished.timeout(const Duration(seconds: 3), onTimeout: () {});
 }
 
 // ---------------- start at sign-in ----------------

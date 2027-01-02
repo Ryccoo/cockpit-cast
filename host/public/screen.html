@@ -210,6 +210,7 @@ function wantGlass(want) {
 // ---- Web browser: glass displays as WebRTC video ----
 const rtc = new Map();       // display id -> { pc, stream, viewer: its id on the host }
 let pageKey;                 // this connection's key: the host ends its videos when it closes
+let version = null;  // of the sim PC when this page was loaded
 const jpegOnly = new Set();  // displays the host cannot send as video (no hardware encoder, or it failed)
 const retryAt = new Map();   // display id -> its retry timer (waits longer after each failure)
 const retryDelay = new Map(); // display id -> the next wait, ms
@@ -700,7 +701,12 @@ function connect() {
     if (typeof ev.data !== 'string') return void onFrame(ev.data);
     look();
     const m = JSON.parse(ev.data);
-    if (m.type === 'welcome') pageKey = m.page;
+    if (m.type === 'welcome') {
+      pageKey = m.page;
+      // The sim PC was updated: this page is the old one. (Loading it ends a full screen that people chose: not then.)
+      if (version && m.version !== version && !document.fullscreenElement && !document.webkitFullscreenElement) location.reload();
+      version ??= m.version;
+    }
     else if (m.type === 'screens') {
       const before = screenName();
       screens = m.screens || [];

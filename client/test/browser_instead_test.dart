@@ -1,6 +1,7 @@
 // On a PC the web browser replaces this app: the message in Settings (lib/settings_screen.dart), its address, and the
 // switch that people turn off when they change (saved at once, lib/settings.dart).
 
+import 'package:cockpitcast/desktop.dart';
 import 'package:cockpitcast/host_connection.dart';
 import 'package:cockpitcast/settings.dart';
 import 'package:cockpitcast/settings_screen.dart';
@@ -26,6 +27,13 @@ void main() {
     expect(viewAddress(null), null);
     expect([for (final s in LinkState.values) if (at(s) != null) s], [LinkState.connected]);
     expect(at(LinkState.connected), 'http://sim-pc:8810/view');
+  });
+
+  test('closing the app waits for a switch that is being changed', () async {
+    var done = false;
+    unfinished = Future.delayed(const Duration(milliseconds: 50), () => done = true);
+    await beforeExit();
+    expect(done, true);
   });
 
   test('one switch is saved without the rest, for its own profile', () async {
